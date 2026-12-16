@@ -9,6 +9,7 @@ import sys
 import time
 from datetime import datetime
 
+from nivri import handoff
 from nivri.cli import home
 from nivri.connect import agent
 from nivri.handoff import live
@@ -63,7 +64,10 @@ def verify(messages, target, request, body, call):
     require(
         history.get("state") == "done"
         and len(prompts) == 1
-        and request in prompts[0].replace(body, "")
+        and re.search(
+            r"(?<![A-Za-z0-9_-])" + re.escape(request) + r"(?![A-Za-z0-9_-])",
+            prompts[0].replace(body, ""),
+        )
         and ("\n" + body + "\n") in ("\n" + prompts[0] + "\n"),
         "未能匹配本次输入或不是独立新会话",
     )
@@ -71,14 +75,32 @@ def verify(messages, target, request, body, call):
     return answer["body"], digest(sender)
 
 
-def relay(path, role, job, bot, confirm_send=None, *, call=orca, attempts=60):
-    require(path.is_file(), "找不到个人库")
+def _target(bot, call):
     require(re.fullmatch(r"[A-Za-z0-9_-]{1,100}", bot), "请使用本机 Bot 编号")
     bots = call("bot", "list")["bots"]
     matches = [b for b in bots if b["id"] == bot and b["paused"] is False]
     require(len(matches) == 1, "未找到唯一可用的本机 Bot")
     target = matches[0]
     require(sum(b["name"] == target["name"] for b in bots) == 1, "同名成员无法区分回信")
+    return target
+
+
+def _transport(s, job, receipt, session, sent, text):
+    s.put(
+        "handoff_transport",
+        str(job),
+        receipt=receipt,
+        session=session,
+        request=sent["request"],
+        recipient=sent["recipient"],
+        answer=digest(text.strip()),
+    )
+    return {"id": receipt, "job": job, "confirmed_reply": True}
+
+
+def relay(path, role, job, bot, confirm_send=None, *, call=orca, attempts=60):
+    require(path.is_file(), "找不到个人库")
+    target = _target(bot, call)
     with database(path) as s:
         available = agent(s, role, dict(op="handoff_list"))
         require(
@@ -106,6 +128,7 @@ def relay(path, role, job, bot, confirm_send=None, *, call=orca, attempts=60):
         packet = agent(s, role, dict(op="handoff_claim", job=job))
         require(digest(packet["message"]) == view["request_hash"], "资料已变化")
     # A committed claim prevents resending, including after a lost CLI response.
+    terminal = os.getenv("ORCA_TERMINAL_HANDLE", "")
     sent = call(
         "orchestration",
         "send",
@@ -122,6 +145,19 @@ def relay(path, role, job, bot, confirm_send=None, *, call=orca, attempts=60):
         body=packet["message"],
     )
     fields(sent, "messageId")
+    with database(path) as s:
+        claim = s.last("handoff_claim", str(job))
+        require(claim and claim["fingerprint"] == digest(packet["claim"]), "原领取记录已变化")
+        binding = dict(
+            request=digest(sent["messageId"]),
+            recipient=digest(bot),
+            name=digest(target["name"]),
+            provider=digest(target["agent"]),
+            terminal=digest(terminal),
+            claim=claim["id"],
+            request_hash=view["request_hash"],
+        )
+        s.put("handoff_sent", str(job), **binding)
     for attempt in range(attempts):
         if attempt:
             time.sleep(4)
@@ -144,17 +180,112 @@ def relay(path, role, job, bot, confirm_send=None, *, call=orca, attempts=60):
                 role,
                 dict(op="handoff_reply", job=job, claim=packet["claim"], text=text, result="done"),
             )
-            s.put(
-                "handoff_transport",
-                str(job),
-                receipt=saved["id"],
-                session=session,
-                request=digest(sent["messageId"]),
-                recipient=digest(bot),
-                answer=digest(text.strip()),
-            )
-        return {"id": saved["id"], "job": job, "confirmed_reply": True}
+            if saved.get("duplicate"):
+                require(live(s, job)["matched"], "已有其他回执")
+                return {"id": saved["id"], "job": job, "confirmed_reply": True, "duplicate": True}
+            return _transport(s, job, saved["id"], session, binding, text)
     raise TimeoutError("未核实回信，请检查原会话，不要重发")
+
+
+def _binding(s, role, job, bot, terminal):
+    row = live(s, job)
+    key = str(job)
+    records = list(s.get("handoff_sent", key))
+    claims = list(s.get("handoff_claim", key))
+    require(len(records) == len(claims) == 1, "没有唯一的发送与领取凭据")
+    sent = records[0]
+    require(
+        sum(r["request"] == sent["request"] for r in s.get("handoff_sent")) == 1,
+        "同一请求关联了多项派工",
+    )
+    require(
+        not row["parent"]
+        and row["role"] == role
+        and sent["recipient"] == digest(bot)
+        and terminal
+        and sent["terminal"] == digest(terminal)
+        and sent["claim"] == claims[0]["id"] < sent["id"]
+        and sent["request_hash"] == row["request_hash"],
+        "终端、成员或原派工不符",
+    )
+    if row["reply"]:
+        proof = s.last("handoff_transport", key)
+        require(
+            row["status"] == "submitted"
+            and row["matched"]
+            and proof["request"] == sent["request"]
+            and proof["recipient"] == sent["recipient"],
+            "已有其他回执",
+        )
+        return (
+            sent,
+            None,
+            {"id": proof["receipt"], "job": job, "confirmed_reply": True, "duplicate": True},
+        )
+    require(row["status"] == "claimed" and not s.last("handoff_transport", key), "派工已撤回或失效")
+    item = handoff._request(s, row["project"], row["note"])
+    body = handoff._message(s, item, row)
+    require(digest(body) == sent["request_hash"], "原派工内容已变化")
+    return sent, body, None
+
+
+def _inbox_reply(messages, terminal, sent, target, body, call):
+    candidates = []
+    for message in messages:
+        thread = message.get("thread_id")
+        try:
+            payload = json.loads(message.get("payload", ""))
+        except (TypeError, ValueError):
+            payload = None
+        request = payload.get("requestId") if isinstance(payload, dict) else None
+        if sent["request"] not in (digest(thread), digest(request)):
+            continue
+        require(
+            message.get("type") == "status"
+            and thread == request
+            and message.get("to_handle") == terminal
+            and isinstance(payload.get("botAnswer"), dict)
+            and isinstance(message.get("from_handle"), str),
+            "回信线程、收件终端或发送方不符",
+        )
+        candidates.append(
+            {"from": message["from_handle"], "payload": payload, "body": message.get("body")}
+        )
+    require(len(candidates) == 1, "未找到唯一对应的回信，请在原终端核对")
+    result = verify(candidates, target, candidates[0]["payload"]["requestId"], body, call)
+    require(result, "原会话尚未完成")
+    return result
+
+
+def resume(path, role, job, bot, terminal, *, call=orca):
+    """Read the original terminal's inbox without consuming mail, claiming or resending."""
+    require(path.is_file(), "找不到个人库")
+    with database(path) as s:
+        sent, body, existing = _binding(s, role, job, bot, terminal)
+        if existing:
+            return existing
+    target = _target(bot, call)
+    require(
+        sent["provider"] == digest(target["agent"]) and sent["name"] == digest(target["name"]),
+        "原成员或提供方已变化",
+    )
+    mailbox = call("orchestration", "inbox", "--terminal", terminal, "--limit", "20", "--full")
+    text, session = _inbox_reply(mailbox["messages"], terminal, sent, target, body, call)
+    with database(path) as s:
+        current, prompt, existing = _binding(s, role, job, bot, terminal)
+        require(current == sent, "发送记录已变更")
+        if existing:
+            return existing
+        require(prompt == body, "原派工内容已变化")
+        require(
+            not any(
+                t["request"] == sent["request"] or t["session"] == session
+                for t in s.get("handoff_transport")
+            ),
+            "已有派工使用了这次会话或请求",
+        )
+        saved = s.put("handoff_reply", str(job), result="done", text=text.strip())
+        return _transport(s, job, saved["id"], session, sent, text)
 
 
 def main():
@@ -162,16 +293,19 @@ def main():
     parser.add_argument("--role", type=int, required=True)
     parser.add_argument("--job", type=int, required=True)
     parser.add_argument("--bot-id", required=True)
-    parser.add_argument("--confirm-send", help="仅在本人确认本次外发、目标与用量后填写预览摘要")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--confirm-send", help="仅在本人确认本次外发、目标与用量后填写预览摘要")
+    mode.add_argument("--resume-terminal", help="只读取原终端的晚到回信，填写原终端句柄")
     args = parser.parse_args()
     if args.confirm_send is not None and not os.getenv("ORCA_TERMINAL_HANDLE"):
         parser.error("请在自己的独立 Orca 终端核对并执行")
     try:
-        print(
-            encode(
-                relay(home() / "personal.sqlite3", args.role, args.job, args.bot_id, args.confirm_send)
-            )
-        )
+        params = (home() / "personal.sqlite3", args.role, args.job, args.bot_id)
+        if args.resume_terminal is not None:
+            result = resume(*params, args.resume_terminal)
+        else:
+            result = relay(*params, args.confirm_send)
+        print(encode(result))
     except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError) as error:
         # Never echo host JSON, prompts, handles or credentials on failure.
         reason = str(error) if type(error) is ValueError else type(error).__name__
