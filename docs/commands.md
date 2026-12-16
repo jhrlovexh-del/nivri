@@ -57,6 +57,8 @@ run 接收一个 UTF-8 JSON 文件或标准输入，返回一份 JSON。成功�
 
 ## 项目
 
+普通待办仅生成本机记录和通知。请在工作台单独确认[单次派工](handoff.md)。成员端增加 `handoff_list`、`handoff_claim`、`handoff_reply`，不接受本人确认、撤回、验收或复用命令。
+
 所有写入带 role、key。project 带 title、version、goal、contributors 成员编号数组。note 带 expected 当前项目记录编号、kind（note / request / evidence / question / proposal / decision）和 message。advance 带 expected、目标 stage、version、proof。只能逐步前进，回到早期阶段需 reason，不能跳回复核或交付。
 
 工作台 `model_preview` 与 `model_run` 的证据比较使用 revisit 关联原任务编号，compare 指定补充证据编号。evidence 恰好包含原材料与该补充证据，原有编号的相对顺序保持不变。independent 默认为 true，sources_first 默认为 false。请求仍需原成员、原问题、同一项目版本及当前项目记录编号，任何一方材料被替代都会让旧预览失效。judgment 仅从完成的原答文字中读取，缺少明确标签时为空。此入口不向成员命令开放。
