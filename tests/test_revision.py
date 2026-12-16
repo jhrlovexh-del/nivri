@@ -93,7 +93,7 @@ def test_reopen_revisit_and_restore_without_unrelated_context(tmp_path):
         return dict(answer(b, c), text=f"36 [{last}] and a bogus [999]")
 
     rt = Runtime(LocalModel("other", 8002), infer=model)
-    again = dict(d, revisit=row["id"], evidence=[last])
+    again = dict(d, revisit=row["id"], evidence=[last], independent=False)
     view = rt.action(copy, "personal", again)
     prompt = encode(view["messages"])
     assert row["text"] in prompt and "audited sample 36" in prompt and "third report" in prompt
@@ -134,12 +134,32 @@ def test_recheck_without_change_and_without_citation(tmp_path):
     rt = Runtime(LocalModel("unit", 8001), infer=answer)
     prior = run(rt, db, d)
     result = run(Runtime(rt.config, infer=answer), db, dict(d, revisit=prior["id"]))
+    assert result["independent"]
     assert result["text"] == prior["text"]
     assert result["evidence"] and not result["cited"] and not result["outdated"]
     with database(db) as s:
         s.put("run_end", "999", run=999, status="succeeded", text="unrelated")
     with pytest.raises(ValueError):
         rt.action(db, "personal", dict(d, revisit=999))
+
+
+def test_independent_revisit_omits_the_previous_reply_and_requires_its_own_confirmation(tmp_path):
+    db, d = fixture(tmp_path)
+    rt = Runtime(LocalModel("unit", 8001), infer=answer)
+    old = run(rt, db, d)
+    new = revise(db, d)
+    fresh = dict(d, evidence=[new["id"]])
+    reask = dict(fresh, revisit=old["id"], independent=True)
+    preview = rt.action(db, "personal", reask)
+    assert preview["messages"] == rt.action(db, "personal", fresh)["messages"]
+    assert old["text"] not in encode(preview["messages"])
+    for patch in (dict(independent=False), dict(independent="true")):
+        with pytest.raises(ValueError):
+            rt.action(db, "personal", dict(reask, op="model_run", permit=preview["permit"]) | patch)
+    with pytest.raises(ValueError):
+        rt.action(db, "personal", dict(fresh, independent=True))
+    result = run(rt, db, reask)
+    assert result["independent"] and result["prior_receipt"] == old["receipt"]
 
 
 def test_no_silent_replacements_or_cross_project_transfer(tmp_path):

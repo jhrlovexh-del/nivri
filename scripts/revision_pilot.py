@@ -58,6 +58,7 @@ def assess(case, first, second):
     original = re.search(r"原结论[:：](\d+)件", words)
     support = f"{total}-{removed}={new}" if removed else material(name, total, 0)[:-1]
     changed = old != new
+    arithmetic = words.replace("件", "").replace("−", "-").replace("（）", "")
     checks = dict(
         first=value(first) == old,
         current=value(second) == new,
@@ -65,22 +66,37 @@ def assess(case, first, second):
         citation=bool(
             second.get("evidence") and second["cited"] == second["evidence"] and not second["unmatched"]
         ),
-        support=support in words.replace("件", "").replace("−", "-") if removed else support in words,
+        support=bool(re.search(r"(?<!\d)" + re.escape(support) + r"(?!\d)", arithmetic))
+        if removed
+        else support in words,
     )
 
     def first_count(row):
         if row.get("status") != "succeeded":
             return None
-        counts = set(re.findall(r"(?<![\d.])(\d+)\s*件", row["text"].splitlines()[0]))
+        line = row["text"].splitlines()[0]
+        # Recognize an equation on the conclusion line only. A later calculation
+        # cannot repair a contradictory headline or two competing answers.
+        compact = re.sub(r"[\s件（）()]", "", line).replace("−", "-")
+        equation = re.fullmatch(r"[^0-9]*([0-9]+)-([0-9]+)=([0-9]+)[。.]?(?:\[[0-9]+\])?", compact)
+        if equation:
+            left, right, result = map(int, equation.groups())
+            return result if left - right == result else None
+        counts = set(re.findall(r"(?<![\d.])(\d+)\s*件", line))
         return int(counts.pop()) if len(counts) == 1 else None
 
+    first_n, second_n = first_count(first), first_count(second)
+    numbers = first_n == old and second_n == new
     return dict(
         case=name,
         kind="calculation" if removed else "direct" if changed else "control",
         **checks,
         exact=all(checks.values()),
-        first_count=first_count(first),
-        second_count=first_count(second),
+        first_count=first_n,
+        second_count=second_n,
+        numbers=numbers,
+        traceable=numbers and checks["citation"],
+        supported=numbers and checks["citation"] and checks["support"],
     )
 
 
@@ -162,11 +178,22 @@ def session(args, phase):
                         base,
                         message=prior["message"],
                         revisit=prior["id"],
+                        independent=args.independent,
                         evidence=prior["current_evidence"],
                     )
             ask(engine, db, request)
     finally:
         stop(server)
+
+
+def totals(results):
+    """Separate unchanged controls and count missing attempts in the correct denominator."""
+    counts = {}
+    for label, control in (("changed", False), ("controls", True)):
+        pairs = [r for r in results if (r["kind"] == "control") == control]
+        measures = ("numbers", "traceable", "supported", "exact")
+        counts[label] = dict(pairs=len(pairs), **{k: sum(r[k] for r in pairs) for k in measures})
+    return counts
 
 
 def report(output, natural=False):
@@ -187,12 +214,15 @@ def report(output, natural=False):
             assert first["current_evidence"] == second["evidence"]
             assert first["outdated"] == (case[1] != case[2] - case[3])
         results.append(assess(case, first, second))
+    followups = [r for r in rows if "revisit" in r]
     return dict(
         model=rows[0]["model"],
         prompt="natural" if natural else "template",
+        independent=bool(followups) and all(r.get("independent", False) for r in followups),
         sessions=sessions,
         calls=len(rows),
         succeeded=sum(r["status"] == "succeeded" for r in rows),
+        counts=totals(results),
         results=results,
         elapsed_ms=sum(r.get("elapsed_ms", 0) for r in rows),
         tokens=sum(r.get("prompt_tokens", 0) + r.get("completion_tokens", 0) for r in rows),
@@ -206,6 +236,9 @@ def main():
     parser.add_argument("--server", type=Path, required=True)
     parser.add_argument("--weights", type=Path, required=True)
     parser.add_argument("--alias", required=True)
+    parser.add_argument(
+        "--independent", action="store_true", help="Use current evidence without showing the old reply"
+    )
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument(
         "--natural", action="store_true", help="Use the same six pairs without format placeholders"
@@ -230,16 +263,13 @@ def main():
         json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf8"
     )
     print(
-        "OK",
+        "Recorded",
         summary["model"],
         "calls",
         summary["calls"],
         "completed",
         summary["succeeded"],
-        "strict pairs",
-        sum(r["exact"] for r in summary["results"]),
-        "/",
-        len(CASES),
+        summary["counts"],
     )
 
 
