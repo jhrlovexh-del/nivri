@@ -35,6 +35,7 @@ def main():
                 expect(review).to_have_count(0)
 
         def open_time():
+            page.locator(".inspector").wait_for()
             button("设置每日可用时间")
             page.get_by_role("dialog", name="每日可用时间").wait_for()
 
@@ -61,6 +62,8 @@ def main():
 
         draft = page.get_by_label("项目记录")
         draft.fill("只是举例，每天投入 60 分钟，不要保存为个人设置。")
+        expect(page.locator(".inspector")).to_have_count(0)
+        button("切换详情")
         open_time()
         expect(dialog).to_contain_text("尚未设置")
         assert not dialog.get_by_label("本人原句").input_value()
@@ -87,6 +90,7 @@ def main():
         page.locator(".tab").first.locator("button").first.click()
         page.locator("[title=切换明暗主题]").click()
         page.set_viewport_size(dict(width=390, height=844))
+        page.locator(".inspector").wait_for(state="hidden")
         button("切换详情")
         open_time()
         proposal("开学后，每天留 20 分钟做这项验证。", 20)

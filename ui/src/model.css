@@ -505,3 +505,140 @@
   display: block;
   margin-top: 5px;
 }
+
+/* A plan is editable before sending and read-only on the resulting receipt. */
+.inquiryDialog:has(.verification) {
+  width: min(620px, calc(100vw - 26px));
+  max-height: min(92dvh, 925px);
+}
+.methodSwitch {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  margin-top: 9px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--button);
+}
+.methodSwitch button {
+  padding: 7px 2px;
+  color: var(--sub);
+  border-radius: 9px;
+  font-size: 14px;
+}
+.methodSwitch button[aria-pressed="true"] {
+  color: var(--text);
+  background: var(--paper);
+  box-shadow: 0 1px 3px var(--shadow);
+  font-weight: 550;
+}
+.verification p,
+.verification .limit {
+  font-size: 13px;
+  color: var(--sub);
+}
+.verification label {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+  margin-top: 12px;
+}
+.verification textarea {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  line-height: 1.65;
+  resize: vertical;
+  background: var(--bg);
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--edge);
+  font-size: 14px;
+  font-weight: 400;
+}
+.verification textarea::placeholder,
+.composer textarea::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+.verification textarea:focus {
+  border-color: var(--sub);
+  outline: none;
+}
+.verification .limit {
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  margin-top: 9px;
+  font-size: 12px;
+}
+.limit span {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.verificationHistory .paired {
+  padding: 8px 0 2px;
+  border-top: 1px solid var(--edge);
+  margin: 10px 0 5px;
+}
+.planText {
+  display: grid;
+  gap: 10px;
+  margin: 10px 0 14px;
+}
+.planText > div {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: 6px;
+}
+.planText b {
+  font-weight: 500;
+  color: var(--sub);
+}
+.inquiryHistory .planText p {
+  margin: 0;
+}
+.priorText,
+.priorChoice,
+.basisText {
+  border: 0;
+  background: var(--rail);
+  border-radius: 13px;
+  padding: 13px 16px;
+}
+.priorChoice summary,
+.inquiryHistory summary,
+.wire summary {
+  padding: 4px 0;
+}
+.entry.generated .entrybody .referenceHelp {
+  line-height: 1.7;
+}
+.inquiryHistory span {
+  color: var(--sub);
+}
+.receiptLine button.revisitButton {
+  color: var(--text);
+  border-radius: 9px;
+}
+.receiptLine .revisitButton:hover {
+  background: var(--button);
+}
+.modelSources span {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 620px) {
+  .methodSwitch button {
+    font-size: 13px;
+  }
+  .modelDialog > footer button {
+    padding: 9px 10px;
+  }
+  .receiptLine {
+    gap: 6px 9px;
+  }
+  .receiptLine details {
+    flex-basis: 100%;
+  }
+}

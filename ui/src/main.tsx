@@ -4,6 +4,7 @@ import {
   PanelRight,
   PanelLeft,
   ArrowUp,
+  ArrowDown,
   SquarePen,
   HardDrive,
   FolderOpen,
@@ -65,6 +66,7 @@ import {
 } from "lucide-react";
 import "./style.css";
 import { ModelPreview, ModelReply } from "./Model";
+import { counterpart } from "./Verification";
 import { BudgetHistory, OwnerReview, ownerRequest, type Review } from "./Owner";
 import "./folds.css";
 
@@ -112,7 +114,6 @@ const colors = [
   "#bf627f",
 ];
 const icons = [Trophy, Github, Cpu, Atom, BookOpen, RadioTower];
-const roleNames = ["竞赛", "开源", "工程", "科研", "成长", "情报"];
 const layers = [
   "identity",
   "user",
@@ -678,7 +679,12 @@ function Thread({
     requestAnimationFrame(() => {
       document
         .getElementById((reverse ? "note-" : "ref-") + mark)
-        ?.scrollIntoView({ block: "center", behavior: "smooth" });
+        ?.scrollIntoView({
+          block: "center",
+          behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
+            ? "auto"
+            : "smooth",
+        });
     });
   }
   const evidence = notes.filter((x: Row) =>
@@ -752,22 +758,6 @@ function Thread({
   return (
     <div className="desk">
       <div className="room">
-        <div className="roomtitle">
-          <span>{p.title}</span>
-          <button title="查看项目阶段" onClick={() => openProject(p)}>
-            <span className="stageDot" />
-            {s.stages[p.stage]}
-            <ChevronDown size={13} />
-          </button>
-          <button
-            className="rbtn"
-            onClick={() => setFold(!fold)}
-            aria-label="切换详情"
-            title="项目详情"
-          >
-            <PanelRight size={18} />
-          </button>
-        </div>
         <div
           className="thread"
           ref={stream}
@@ -776,15 +766,22 @@ function Thread({
           }
         >
           <div className="paper">
-            <div className="separator">
-              <span>
-                {mode ? "演示记录" : "项目记录"} · {p.version}
-              </span>
-            </div>
+            <header className="projectHead">
+              <div className="projectMeta">
+                <span>
+                  {mode ? "演示记录" : "项目记录"} · {p.version}
+                </span>
+                <button title="查看项目阶段" onClick={() => openProject(p)}>
+                  <span className="stageDot" />
+                  {s.stages[p.stage]} <ChevronDown size={13} />
+                </button>
+              </div>
+              <h1>{p.title}</h1>
+            </header>
+
             {!transcript.length && (
               <div className="startnote">
                 <FolderOpen size={27} />
-                <h2>{p.title}</h2>
                 <p>{p.goal}</p>
                 <button onClick={() => openProject(p)}>
                   查看下一步 <ArrowRight size={15} />
@@ -796,6 +793,7 @@ function Thread({
                 <ModelReply
                   key={n.id}
                   row={n}
+                  peer={counterpart(n, runs)}
                   refs={evidence}
                   trace={trace}
                   prior={runs.find((r) => r.id === n.revisit)}
@@ -860,12 +858,14 @@ function Thread({
                       <button
                         className="ticket"
                         title="追溯这条记录"
+                        aria-expanded={mark === n.id && !fold && panel === 1}
                         onClick={() => trace(n.id)}
                       >
                         {label[n.note_type]}{" "}
                         <b>
                           {String(evidence.indexOf(n) + 1).padStart(2, "0")}
                         </b>
+                        <ArrowUpRight size={13} />
                       </button>
                     )}
                     <button
@@ -904,6 +904,11 @@ function Thread({
                       i === 1 &&
                       n.message.startsWith("固定同一设备") && (
                         <div className="compare">
+                          <div className="chartlabel">
+                            <span>正确识别率</span>
+                            <small>合成试验 · 各 100 次</small>
+                            <strong>下降 23 个百分点</strong>
+                          </div>
                           <div>
                             <span>训练房间</span>
                             <div>
@@ -917,10 +922,6 @@ function Thread({
                               <i style={{ width: "71%" }} />
                             </div>
                             <b>71%</b>
-                          </div>
-                          <div className="chartlabel">
-                            正确识别率 · 各 100 次合成试验
-                            <strong>相差 23 个百分点</strong>
                           </div>
                         </div>
                       )}
@@ -972,7 +973,7 @@ function Thread({
             />
             <div className="controls">
               <label>
-                <SquarePen size={15} />
+                <Plus size={18} />
                 {label[kind]}
                 <ChevronDown size={12} />
                 <select
@@ -1005,7 +1006,23 @@ function Thread({
                   </select>
                 </label>
               )}
-              <span className="hint">Ctrl + Enter</span>
+              {fold && recent ? (
+                <button
+                  className="jumpLatest"
+                  aria-label="定位最近答复"
+                  title="定位最近答复"
+                  onClick={() =>
+                    document
+                      .getElementById("reply-" + recent.id)
+                      ?.scrollIntoView({ block: "center" })
+                  }
+                >
+                  <ArrowDown size={15} />
+                  <span>最近答复</span>
+                </button>
+              ) : (
+                <span className="hint">Ctrl + Enter</span>
+              )}
               {kind === "note" && (
                 <button
                   className="askLocal"
@@ -1370,15 +1387,19 @@ function App() {
     return () => clearTimeout(t);
   }, [toast]);
   const [fold, setFold] = useState(
-    () => innerWidth <= 1040 || localStorage.getItem("folded") === "1",
+    () => innerWidth <= 1040 || localStorage.getItem("folded") !== "0",
   );
   useEffect(() => {
     const medium = matchMedia("(max-width:1040px)");
     const sync = () =>
-      setFold(medium.matches || localStorage.getItem("folded") === "1");
+      setFold(medium.matches || localStorage.getItem("folded") !== "0");
     medium.addEventListener("change", sync);
     return () => medium.removeEventListener("change", sync);
   }, []);
+  function toggleDetails(closed: boolean) {
+    setFold(closed);
+    if (innerWidth > 1040) localStorage.setItem("folded", closed ? "1" : "0");
+  }
   const [mini, miniSet] = useState(false);
   const [dark, theme] = useState(localStorage.getItem("theme") === "ink");
   const [tabs, tabSet] = useState<string[] | null>(null);
@@ -2681,20 +2702,24 @@ function App() {
               <Plus />
             </button>
           </div>
-          {ms.map((x) => (
-            <button
-              className="member"
-              onClick={() => {
-                toggle(false);
-                openMember(x);
-              }}
-              key={x.id}
-            >
-              <Avatar m={x} size={23} />
-              <span>{x.name}</span>
-              <small>{roleNames[x.lens - 1]}</small>
-            </button>
-          ))}
+          <div className="people">
+            {" "}
+            {ms.map((x) => (
+              <button
+                className="member"
+                aria-label={x.name + " · " + x.lens_name}
+                title={x.name + " · " + x.lens_name}
+                onClick={() => {
+                  toggle(false);
+                  openMember(x);
+                }}
+                key={x.id}
+              >
+                <Avatar m={x} size={23} />
+                <span>{x.name}</span>
+              </button>
+            ))}
+          </div>
           <div className="groupName">工具</div>
           {[4, 5, 6, 7, 8].map((i) => {
             const [name, Icon] = pages[i];
@@ -2794,6 +2819,18 @@ function App() {
             >
               {dark ? <Sun size={17} /> : <Moon size={16} />}
             </button>
+            {page === 0 && activeP && (
+              <button
+                className="icon detailsToggle"
+                onClick={() => toggleDetails(!fold)}
+                aria-label="切换详情"
+                aria-expanded={!fold}
+                title="项目详情"
+              >
+                <PanelRight size={17} />
+                <span>项目详情</span>
+              </button>
+            )}{" "}
           </div>
         </div>
         {page === 0 && activeP ? (
@@ -2832,11 +2869,8 @@ function App() {
             m={m}
             send={send}
             fold={fold}
-            setFold={(b) => {
-              setFold(b);
-              if (innerWidth > 1040)
-                localStorage.setItem("folded", b ? "1" : "0");
-            }}
+            setFold={toggleDetails}
+
             s={s}
           />
         ) : (
@@ -2848,7 +2882,7 @@ function App() {
                   src={dark ? "/nivri.svg#night" : "/nivri.svg"}
                   alt="Nivri"
                 />
-                <h1>想从哪件事开始？</h1>
+                <h1>从哪件事开始？</h1>
                 <p>
                   {ms.length
                     ? "先给项目定一个能验证的目标。"

@@ -66,13 +66,26 @@ with tempfile.TemporaryDirectory() as tmp:
                     assert p.request.get(url + file).ok
 
             check_brand(False)
+            assert not p.locator(".inspector").count()
+            assert p.locator(".projectHead h1").inner_text() == "无线感知 · 跨场景验证"
             snap("workspace")
+            p.locator("[title=收起侧栏]").click()
+            p.locator("aside").wait_for(state="hidden")
+            snap("focus")
+            btn("展开侧栏")
+            p.locator("aside").wait_for()
             p.locator("[title=切换明暗主题]").click()
             check_brand(True)
             snap("ink")
             p.locator("[title=切换明暗主题]").click()
             p.set_viewport_size(dict(width=390, height=844))
             p.locator(".inspector").wait_for(state="hidden")
+            for w in [320, 768, 1024, 390]:
+                p.set_viewport_size(dict(width=w, height=844))
+                assert p.evaluate("""() => ['.thread','.paper','.composer','.controls'].every(
+                  k=> { const el=document.querySelector(k); return el.scrollWidth<=el.clientWidth+1 }
+                )""")
+                assert p.locator(".record").bounding_box()["x"] < w - 30
             snap("mobile")
             btn("切换详情")
             p.locator(".inspector").wait_for()
@@ -82,6 +95,8 @@ with tempfile.TemporaryDirectory() as tmp:
             p.locator(".member").first.click()
             btn("关闭")
             p.set_viewport_size(dict(width=1440, height=950))
+            p.locator(".inspector").wait_for(state="hidden")
+            btn("切换详情")
             p.locator(".inspector").wait_for()
             p.locator(".ticket").first.click()
             p.locator(".evi.chosen").wait_for()
@@ -113,6 +128,8 @@ with tempfile.TemporaryDirectory() as tmp:
             btn("登记答案")
             btn("关闭")
             p.locator(".switcher").click()
+            p.locator(".blank").wait_for()
+            snap("empty")
             btn("添加第一个智能体")
             p.locator(".modal select").select_option("6")
             p.locator(".modal input").fill("New")

@@ -11,6 +11,13 @@ import {
   X,
 } from "lucide-react";
 import "./model.css";
+import {
+  Verification,
+  VerificationHistory,
+  blankPlan,
+  planError,
+  type Method,
+} from "./Verification";
 type Row = Record<string, any>;
 type Review = "repeat" | "compare" | "inquiry";
 function AnswerHistory({ answer, title }: { answer?: Row; title: string }) {
@@ -60,6 +67,10 @@ export function ModelPreview({
   const comparing = mode === "compare";
   const inquiry = mode === "inquiry";
   const checking = inquiry && !!previous?.inquiry;
+  const [method, setMethod] = useState<Method>("check");
+  const [plan, editPlan] = useState(blankPlan);
+  const usingPlan = checking && method === "given";
+  const warning = usingPlan ? planError(plan) : "";
   const [prompted, setPrompted] = useState(false);
   const [extra, selectExtra] = useState<number | undefined>(
     inquiry && !checking ? 0 : undefined,
@@ -93,7 +104,14 @@ export function ModelPreview({
     ...(previous ? { revisit: previous.id } : {}),
     ...(inquiry
       ? {
-          inquiry: checking ? "check" : prompted ? "plan" : "open",
+          inquiry: checking
+            ? method === "check"
+              ? "check"
+              : "audit"
+            : prompted
+              ? "plan"
+              : "open",
+          ...(usingPlan ? { protocol: plan } : {}),
           addition: extra,
         }
       : previous
@@ -102,14 +120,17 @@ export function ModelPreview({
   };
   const fingerprint = JSON.stringify(input);
   const ready =
-    !needsSource && preview?.request === fingerprint && !!preview.permit;
+    !needsSource &&
+    !warning &&
+    preview?.request === fingerprint &&
+    !!preview.permit;
   useEffect(() => {
     const el = ref.current!;
     el.showModal();
     return () => el.close();
   }, []);
   useEffect(() => {
-    if (!model || needsSource) return;
+    if (!model || needsSource || warning) return;
     const controller = new AbortController();
     setError("");
     setPreview(undefined);
@@ -129,9 +150,21 @@ export function ModelPreview({
         if (!controller.signal.aborted) setError((e as Error).message);
       }
     }
-    build();
-    return () => controller.abort();
-  }, [fingerprint, token, space, pending, !!model, needsSource]);
+    const timer = window.setTimeout(build, usingPlan ? 200 : 0);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [
+    fingerprint,
+    token,
+    space,
+    pending,
+    !!model,
+    needsSource,
+    warning,
+    usingPlan,
+  ]);
   async function confirm() {
     if (!ready || busy) return;
     setBusy(true);
@@ -384,7 +417,16 @@ export function ModelPreview({
                 )}
               </fieldset>
             )}
-            {!needsSource && (
+            {checking && (
+              <Verification
+                method={method}
+                plan={plan}
+                change={setMethod}
+                edit={editPlan}
+                busy={busy}
+              />
+            )}
+            {!needsSource && !warning && (
               <details className="wire">
                 <summary>
                   <ChevronDown size={14} />
@@ -407,7 +449,7 @@ export function ModelPreview({
               本机端口 {model.port} · 回复上限 {model.tokens} 个 token ·
               最多等待 {model.timeout} 秒
             </p>
-            {error && (
+            {error && !warning && !needsSource && (
               <p className="modelError" role="alert">
                 {error}{" "}
                 <button onClick={() => restart(pending + 1)}>重新预览</button>
@@ -429,9 +471,11 @@ export function ModelPreview({
                   ? checking
                     ? "请选择有无新材料"
                     : "请选择补充材料"
-                  : !ready && !error
-                    ? "准备预览…"
-                    : "发送给 " + person?.name}
+                  : warning
+                    ? warning
+                    : !ready && !error
+                      ? "准备预览…"
+                      : "发送给 " + person?.name}
               <ArrowUpRight size={15} />
             </button>
           </footer>
@@ -454,6 +498,7 @@ type RunProps = {
   revisit?: (mode: Review) => void;
   compared: boolean;
   queried: boolean;
+  peer?: Row;
 };
 export function ModelReply({
   row,
@@ -468,11 +513,12 @@ export function ModelReply({
   revisit,
   compared,
   queried,
+  peer,
 }: RunProps) {
   const [stopping, setStopping] = useState(false);
   const live = row.status === "running";
   const complete = row.status === "succeeded";
-  const checking = row.inquiry === "check";
+  const checking = row.inquiry === "check" || row.inquiry === "audit";
   const preparing = row.inquiry === "open" || row.inquiry === "plan";
   const label: Row = {
     running: "生成中",
@@ -528,6 +574,9 @@ export function ModelReply({
                     : "只问原题"}
               </strong>
               {checking && <AnswerHistory answer={anchor} title="首次回答" />}
+              {row.inquiry === "audit" && (
+                <VerificationHistory row={row} peer={peer} />
+              )}
               <AnswerHistory
                 answer={prior}
                 title={
@@ -593,7 +642,9 @@ export function ModelReply({
                 {row.judgment && !row.text.trim().includes("\n")
                   ? "只给出判断，未说明依据。"
                   : checking
-                    ? "请核对判断、补证前的条件和实际依据。"
+                    ? row.inquiry === "audit"
+                      ? "请核对每步用到的记录、实际字段和判断依据。"
+                      : "请核对判断、补证前的条件和实际依据。"
                     : "请核对判断、正文和双方依据是否一致。"}
                 未自动采纳。
               </span>
