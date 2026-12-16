@@ -1,1 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48"><defs><linearGradient id="g" x1=".2" y1="0" x2=".7" y2="1"><stop stop-color="#a5ffeb"/><stop offset="1" stop-color="#60badc"/></linearGradient></defs><path d="M7 36V12Q7 6 13 10L34 38Q41 43 41 35V10M8 35L21 7M40 12L27 41" fill="none" stroke="url(#g)" stroke-width="4.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Nivri">
+<defs>
+<linearGradient id="paper" x1=".2" x2=".6" y2="1"><stop stop-color="#353335"/><stop offset=".9" stop-color="#1a191b"/></linearGradient>
+<linearGradient id="first" x1="0" y1="1" x2=".8" y2=".18"><stop stop-color="#ff9561"/><stop offset=".58" stop-color="#ef5c36"/><stop offset="1" stop-color="#9f342d"/></linearGradient>
+<linearGradient id="last" x1=".3" y1=".95" x2=".8" y2="0"><stop stop-color="#962f25"/><stop offset=".6" stop-color="#ed6845"/><stop offset="1" stop-color="#ffba7f"/></linearGradient>
+<linearGradient id="fold" x1="0" y1="0" x2="1" y2=".85"><stop stop-color="#fff4d4"/><stop offset=".51" stop-color="#ffca93"/><stop offset="1" stop-color="#ff8154"/></linearGradient>
+</defs>
+<rect fill="url(#paper)" x="2" y="2" width="124" height="124" rx="31"/>
+<path d="M22 106V48Q22 43 27 40L51 24V83Q51 88 46 91L25 107Q22 109 22 106Z" fill="url(#first)"/>
+<path d="M77 104V45Q77 40 82 37L103 21Q106 19 106 22V80Q106 85 101 88Z" fill="url(#last)"/>
+<path d="M25 42L48 23Q52 20 56 24L100 80Q103 84 106 80Q105 85 101 88L81 104Q76 108 72 103L28 47Q25 43 22 48Q22 45 25 42Z" fill="url(#fold)"/>
+<path d="M25 42L48 23Q52 20 56 24L82 57L62 66Z" fill="#fff6d3" opacity=".26"/>
+<path d="M77 51L100 80Q103 84 106 80L81 104Q77 107 75 105Z" fill="#ff7141" opacity=".28"/>
+</svg>

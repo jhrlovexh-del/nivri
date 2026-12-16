@@ -1,0 +1,245 @@
+/* The margin is a navigable index of the project's evidence. */
+.app {
+  --paper: #fffefa;
+  --bg: #fefdf9;
+  --rail: #f5f4ed;
+  --edge: #e6e4db;
+  --mint: #b74924;
+  --highlight: #f5e8d9;
+  --green: #26725e;
+}
+.app.ink {
+  --paper: #292927;
+  --bg: #222220;
+  --rail: #191918;
+  --edge: #3d3d39;
+  --mint: #f69b77;
+  --highlight: #452e23;
+  --green: #8fcaba;
+}
+.brand {
+  letter-spacing: -1.4px;
+  font-size: 25px;
+  gap: 9px;
+}
+.brand img {
+  width: 31px;
+  height: 31px;
+}
+.brand:after {
+  content: "";
+  height: 5px;
+  width: 5px;
+  background: #e16e42;
+  border-radius: 50%;
+  align-self: end;
+  margin: 0 0 6px -7px;
+}
+.wordmark {
+  height: 61px;
+}
+.rail .pick {
+  box-shadow: inset 2.5px 0 var(--mint);
+}
+.rail button.pick {
+  background: color-mix(in srgb, var(--mint) 7%, var(--rail));
+}
+.roomtitle {
+  border-bottom: 1px solid color-mix(in srgb, var(--edge) 62%, transparent);
+}
+.roomtitle > span {
+  font-size: 15px;
+}
+.separator {
+  font-size: 11px;
+  margin: 5px 0 21px;
+  letter-spacing: 0.04em;
+}
+.separator img {
+  width: 16px;
+  height: 16px;
+  border-radius: 5px;
+}
+.entry {
+  position: relative;
+}
+.entry:not(:last-of-type):after {
+  content: "";
+  position: absolute;
+  top: 34px;
+  bottom: -16px;
+  width: 1px;
+  background: var(--edge);
+  left: 13px;
+}
+.entry header .avatar {
+  border-radius: 9px;
+}
+.entry header .ticket {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  background: color-mix(in srgb, var(--green) 9%, transparent);
+  color: var(--green);
+  font-size: 11px;
+  clip-path: polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 0 100%);
+  position: relative;
+  border-radius: 4px;
+  padding: 4px 10px 4px 7px;
+}
+.entry header .ticket:after,
+.evi:before {
+  position: absolute;
+  content: "";
+  right: 0;
+  top: 0;
+  border: 3px solid currentColor;
+  border-right-color: transparent;
+  border-top-color: transparent;
+  opacity: 0.6;
+}
+.entry header .ticket b {
+  font:
+    11px Consolas,
+    monospace;
+}
+.entry header .ticket:hover {
+  background: color-mix(in srgb, var(--green) 22%, transparent);
+}
+.question header .ticket {
+  color: var(--mint);
+  background: var(--highlight);
+}
+.entry.chosen .entrybody {
+  box-shadow: inset 3px 0 var(--mint);
+  padding-left: 13px;
+  margin-left: 23px;
+}
+.entry.chosen:after {
+  display: none;
+}
+.evi {
+  position: relative;
+  clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%);
+  color: var(--green);
+  background: color-mix(in srgb, var(--green) 6%, var(--bg));
+  border-radius: 9px 0 9px 9px;
+  padding: 15px;
+  margin: 16px 14px;
+  border: 0;
+}
+.evi.question {
+  color: var(--mint);
+  background: var(--highlight);
+}
+.evi:before {
+  border-width: 8px;
+}
+.evi label {
+  color: currentColor;
+}
+.evi.chosen {
+  box-shadow: inset 3px 0 currentColor;
+}
+.evi button {
+  font-size: 12px;
+}
+.tab.sel {
+  position: relative;
+}
+.tab.sel:before {
+  position: absolute;
+  left: 15px;
+  right: 15px;
+  top: -1px;
+  height: 2px;
+  background: #d36c45;
+  border-radius: 2px;
+  content: "";
+}
+.phase {
+  color: var(--mint);
+  font-weight: 500;
+}
+.infoRow .avatar {
+  border-radius: 6px;
+}
+.composer {
+  border-radius: 16px;
+  box-shadow:
+    0 2px 6px var(--shadow),
+    0 8px 26px #2e170609;
+  padding: 16px;
+}
+.composer:focus-within {
+  border-color: #d18159;
+  box-shadow: 0 0 0 3px #d1815910;
+}
+.record,
+.record:disabled {
+  background: #bf5735;
+  color: #fff;
+  opacity: 1;
+  border-radius: 10px;
+}
+.record:disabled {
+  background: var(--selected);
+  color: var(--sub);
+}
+.compare .chartlabel {
+  display: flex;
+  justify-content: space-between;
+}
+.compare .chartlabel strong {
+  color: var(--mint);
+  font-weight: 500;
+}
+.entry .compare {
+  background:
+    repeating-linear-gradient(90deg, transparent 0 29px, #77777708 29px 30px),
+    var(--paper);
+}
+.reviewLine {
+  color: var(--mint);
+}
+.mbody .actions button {
+  max-width: 100%;
+}
+.mbody textarea {
+  resize: vertical;
+}
+@media (max-width: 620px) {
+  .entry:after {
+    display: none;
+  }
+  .entry.chosen .entrybody {
+    margin-left: 0;
+  }
+  .entry header {
+    gap: 7px;
+  }
+  .entry header > span {
+    display: none;
+  }
+  .entrybody p {
+    line-height: 1.84;
+  }
+  .chartlabel {
+    gap: 6px;
+  }
+  .controls label {
+    max-width: 48%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .record {
+    flex-shrink: 0;
+  }
+  .toast {
+    font-size: 12px;
+  }
+  .brand img {
+    width: 27px;
+    height: 27px;
+  }
+}

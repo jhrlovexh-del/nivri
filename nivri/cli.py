@@ -15,7 +15,11 @@ from .team import setup, tick
 
 
 def home():
-    return Path(os.environ.get("NIVRI_HOME", Path.home() / ".nivri")).expanduser().resolve()
+    return (
+        Path(os.environ.get("NIVRI_HOME", Path(__file__).resolve().parents[1] / "local"))
+        .expanduser()
+        .resolve()
+    )
 
 
 def run(argv=None):

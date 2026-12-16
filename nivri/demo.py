@@ -39,10 +39,25 @@ def seed(s):
                 minutes=60,
                 assumption="采样频率固定",
                 unknowns="跨设备差异",
-                failure_case="未见过的房间",
-                artifact="synthetic-v1",
-                selfcheck="合成样例冒烟测试",
+                failure_case="换到新房间后识别率下降",
+                artifact="场景 A 与 B · 合成数据",
+                selfcheck="已跑通两个场景的合成样本",
             )
+    for who, kind, msg in [
+        (4, "note", "想把这套模型用在另一个房间，现有结果够不够？"),
+        (
+            3,
+            "evidence",
+            "固定同一设备和采样频率，分别在训练房间和新房间跑了 100 次。代码能跑通，但换场景后，识别正确的次数从 94 次降到了 71 次。",
+        ),
+        (4, "question", "还不能确认是模型泛化出了问题。新房间同时出现漏采，两个因素混在了一起。"),
+        (
+            4,
+            "proposal",
+            "先做一次小对照：沿用原模型，在两个房间各取 30 个完整样本。若差距仍然明显，再考虑重新训练。",
+        ),
+    ]:
+        call("note", who, "field", kind=kind, message=msg, expected=s.last("project", "field")["id"])
     call("signal", 1, "资格复查", revision="v1", message="确认个人参赛资格与组队要求", urgent=True)
     call("signal", 5, "时间取舍", revision="v1", message="本周只够一次实验，先验证哪一个假设？")
     call(

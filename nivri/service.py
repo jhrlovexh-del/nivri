@@ -91,6 +91,25 @@ def execute(s, d):
         if d.get("urgent") is True:
             t.notify(s, n, k, d["version"], data["impact"], True)
         return result
+    if op == "note":
+        current = s.last("project", k)
+        require(current and current["id"] == d["expected"], "项目已更新，请先刷新")
+        require(
+            d["kind"] in ("note", "request", "evidence", "question", "proposal", "decision"), "kind"
+        )
+        body = l.text(d, "message")
+        row = s.put(
+            "note",
+            k,
+            role=n,
+            note_type=d["kind"],
+            project_id=current["id"],
+            version=current["version"],
+            **body,
+        )
+        if d["kind"] == "request":
+            t.notify(s, n, k, str(row["id"]), body["message"])
+        return row
     if op == "grade":
         return exams.grade(s, n, k, d)
     if op in ("project", "advance", "review"):
@@ -196,5 +215,7 @@ def state(s):
             if not s.last("grade", x["key"])
         ],
         reviews=list(s.get("review")),
+        notes=list(s.get("note")),
+        timeline=list(s.get("project")),
         reflections=list(s.get("reflect")),
     )

@@ -1,0 +1,124 @@
+"""Optional UI smoke test. Use an installed Chrome and playwright, with throwaway data."""
+
+import os
+import socket
+import subprocess
+import tempfile
+import time
+import urllib.request
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+root = Path(__file__).resolve().parents[1]
+out = os.getenv("NIVRI_SCREENSHOTS")
+with socket.socket() as sock:
+    sock.bind(("127.0.0.1", 0))
+    port = sock.getsockname()[1]
+url = f"http://127.0.0.1:{port}/"
+with tempfile.TemporaryDirectory() as tmp:
+    exe = root / (".venv/Scripts/python.exe" if os.name == "nt" else ".venv/bin/python")
+    app = subprocess.Popen(
+        [str(exe), "-I", "nivri.py", "start", "--port", str(port)],
+        cwd=root,
+        env={**os.environ, "NIVRI_HOME": tmp},
+    )
+    try:
+        for i in range(100):
+            try:
+                with urllib.request.urlopen(url, timeout=1) as r:
+                    assert r.status == 200
+                break
+            except OSError:
+                time.sleep(0.2)
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(channel="chrome", headless=True)
+            p = browser.new_page(viewport={"width": 1440, "height": 950}, reduced_motion="reduce")
+            errors = []
+            p.on("pageerror", lambda e: errors.append(str(e)))
+            p.set_default_timeout(3500)
+            p.goto(url)
+            p.wait_for_selector(".thread")
+
+            def btn(s):
+                p.get_by_role("button", name=s, exact=True).first.click()
+
+            def save():
+                btn("保存记录")
+                p.locator(".modal").wait_for(state="hidden")
+
+            def snap(tag):
+                if out:
+                    p.screenshot(path=str(Path(out) / (tag + ".png")), full_page=True)
+
+            snap("workspace")
+            p.locator("[title=切换明暗主题]").click()
+            snap("ink")
+            p.locator("[title=切换明暗主题]").click()
+            p.set_viewport_size(dict(width=390, height=844))
+            p.locator(".inspector").wait_for(state="hidden")
+            snap("mobile")
+            btn("切换详情")
+            p.locator(".inspector").wait_for()
+            p.locator("[title=收起]").click()
+            assert p.evaluate("document.documentElement.scrollWidth") == 390
+            btn("展开侧栏")
+            p.locator(".member").first.click()
+            btn("关闭")
+            p.set_viewport_size(dict(width=1440, height=950))
+            p.locator(".inspector").wait_for()
+            p.locator(".ticket").first.click()
+            p.locator(".evi.chosen").wait_for()
+            snap("trace")
+            p.locator(".evi.chosen button").click()
+            p.locator(".switch button").first.click()
+            btn("查看验收依据")
+            p.locator(".modal").get_by_role("button", name="独立复核", exact=True).click()
+            btn("关闭")
+            p.locator("textarea").fill("first draft")
+            p.locator(".tab").nth(1).locator("button").first.click()
+            assert not p.locator("textarea").input_value()
+            p.locator(".tab").first.locator("button").first.click()
+            assert p.locator("textarea").input_value() == "first draft"
+            p.keyboard.press("Control+Enter")
+            p.get_by_text("first draft").first.wait_for()
+            btn("关闭 无线感知 · 跨场景验证")
+            p.locator("[title=恢复最近关闭的标签]").click()
+            p.get_by_text("first draft").first.wait_for()
+            for x in ["圆桌讨论", "记忆", "技能", "个人成长", "实验室", "收件箱", "能力考试"]:
+                p.locator(".rail").get_by_text(x, exact=x != "收件箱").first.click()
+                p.locator("article h1").wait_for()
+            btn("生成考题")
+            p.locator(".modal select").select_option("4")
+            p.locator(".modal input").fill("A1")
+            btn("保存记录")
+            p.get_by_role("dialog", name="独立考题").wait_for()
+            btn("关闭")
+            btn("登记答案")
+            btn("关闭")
+            p.locator(".switcher").click()
+            btn("添加第一个智能体")
+            p.locator(".modal select").select_option("6")
+            p.locator(".modal input").fill("New")
+            save()
+            p.locator(".rail").get_by_text("新建项目").click()
+            for i, v in enumerate(["New project", "p1", "v1", "test"]):
+                p.locator(".modal input,.modal textarea").nth(i).fill(v)
+            p.locator(".modal select").first.select_option("1")
+            save()
+            p.reload()
+            p.wait_for_selector(".thread")
+            assert (
+                p.locator(".member").count() == 1 and "New project" in p.locator(".desk").inner_text()
+            )
+            p.locator(".switcher").click()
+            p.locator(".member").nth(5).wait_for()
+            assert "New project" not in p.locator(".desk").inner_text()
+            assert not errors, errors
+            print(
+                "OK: browser, themes, mobile, navigation, draft isolation, tabs, assessment, persistence"
+            )
+            browser.close()
+    finally:
+        app.terminate()
+        app.wait()
