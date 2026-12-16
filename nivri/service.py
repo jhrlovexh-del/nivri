@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 from . import exams
 from . import learning as l
 from . import team as t
+from .evidence import notes, revise
 from .inbox import inbox
 from .owner import OWNER_OPS
 from .roles import ROLES, STEPS
@@ -107,7 +108,10 @@ def execute(s, d):
         if d.get("urgent") is True:
             t.notify(s, n, k, d["version"], data["impact"], True)
         return result
+    if op == "revise_evidence":
+        return revise(s, n, k, d)
     if op == "note":
+        require(not {"replaces", "superseded_by", "latest"} & d.keys(), "请本人使用证据更正入口")
         current = s.last("project", k)
         require(current and current["id"] == d["expected"], "项目已更新，请先刷新")
         require(
@@ -240,7 +244,7 @@ def state(s):
             if not s.last("grade", x["key"])
         ],
         reviews=list(s.get("review")),
-        notes=list(s.get("note")),
+        notes=list(notes(s).values()),
         timeline=list(s.get("project")),
         reflections=list(s.get("reflect")),
     )
