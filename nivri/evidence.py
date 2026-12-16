@@ -113,6 +113,13 @@ def annotate(row, sources):
         latest.append(note.get("latest", i))
     row["current_evidence"] = latest
     row["outdated"] = latest != ids
+    # A diagnostic can depend on evidence it must not reveal to the model.
+    if "dependencies" in row:
+        parent = dict(project=row["project"], version=row["version"], evidence=row["dependencies"])
+        annotate(parent, sources)
+        row["outdated"] |= parent["outdated"]
+        if parent.get("missing_evidence"):
+            row["missing_evidence"] = True
     refs = list(dict.fromkeys(int(x) for x in re.findall(r"\[([0-9]{1,18})\]", row.get("text", ""))))
     row["cited"] = [i for i in refs if i in ids]
     row["unmatched"] = [i for i in refs if i not in ids]
