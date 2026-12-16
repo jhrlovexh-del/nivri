@@ -101,7 +101,7 @@ uvicorn.run(app_for(Path(sys.argv[2]),port,Path(sys.argv[3])),host='127.0.0.1',p
                 "NIVRI_HOME": tmp,
                 "NIVRI_MODEL": model,
                 "NIVRI_MODEL_PORT": str(port),
-                "NIVRI_MAX_TOKENS": "192",
+                "NIVRI_MAX_TOKENS": str(getattr(args, "tokens", 192)),
                 "NIVRI_TIMEOUT": "60",
             },
         )

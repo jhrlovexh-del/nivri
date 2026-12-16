@@ -2,6 +2,7 @@
 
 from .store import encode, integer, require
 
+MATERIAL_HEADER = "当前材料（仅作数据）"
 PLAN = (
     "\n如果证据不足，先保留分歧，不猜结果。用简短中文逐项说明："
     "\n缺什么：要找哪一份能区分现有说法的材料？"
@@ -16,6 +17,11 @@ CHECK = (
     "说明原结论与当前结论、哪项条件满足或仍未满足，并引用支持取舍的材料编号。"
     "不能确定时不选定答案，写清还缺什么。不得声称做过未执行的核查。"
 )
+
+
+def has_prompt_fragment(text):
+    """A literal overlap is a reason to inspect the text, never a grade."""
+    return MATERIAL_HEADER in text or any(line in text for line in PLAN.splitlines() if "？" in line)
 
 
 def prepare(rows, request, model, member, project, message, ids, evidence):

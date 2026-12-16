@@ -489,3 +489,19 @@
   display: block;
   color: var(--text);
 }
+
+.inquiryDialog .modelSources {
+  max-height: none;
+}
+.inquiryHistory strong {
+  color: var(--text);
+  font-weight: 600;
+}
+.inquiryHistory details,
+.priorChoice details + details {
+  margin-top: 4px;
+}
+.inquiryHistory span {
+  display: block;
+  margin-top: 5px;
+}

@@ -12,13 +12,26 @@ import {
 } from "lucide-react";
 import "./model.css";
 type Row = Record<string, any>;
+type Review = "repeat" | "compare" | "inquiry";
+function AnswerHistory({ answer, title }: { answer?: Row; title: string }) {
+  if (!answer) return null;
+  return (
+    <details>
+      <summary>
+        {title} · 回执 #{answer.receipt}
+      </summary>
+      <p>{answer.text}</p>
+    </details>
+  );
+}
 type PreviewProps = {
   space: string;
   token: string;
   project: Row;
   draft: string;
   previous?: Row;
-  comparing?: boolean;
+  mode?: Review;
+  anchor?: Row;
   users: Row[];
   model?: Row;
   sources: Row[];
@@ -32,7 +45,8 @@ export function ModelPreview({
   project,
   draft,
   previous,
-  comparing = false,
+  mode,
+  anchor,
   users,
   model,
   sources,
@@ -43,15 +57,26 @@ export function ModelPreview({
   const [role, choose] = useState<number>(previous?.role ?? project.owner);
   const [ids, setIds] = useState<number[]>(previous?.current_evidence ?? []);
   const [independent, setIndependent] = useState(true);
-  const [extra, selectExtra] = useState<number>();
+  const comparing = mode === "compare";
+  const inquiry = mode === "inquiry";
+  const checking = inquiry && !!previous?.inquiry;
+  const [prompted, setPrompted] = useState(false);
+  const [extra, selectExtra] = useState<number | undefined>(
+    inquiry && !checking ? 0 : undefined,
+  );
   const [sourcesFirst, setSourcesFirst] = useState(false);
-  const originals = comparing
-    ? sources.filter((s) => ids.includes(s.id))
-    : sources;
-  const candidates = comparing
-    ? sources.filter((s) => !ids.includes(s.id))
-    : [];
-  const needsSource = comparing && !candidates.some((s) => s.id === extra);
+  const originals =
+    comparing || inquiry ? sources.filter((s) => ids.includes(s.id)) : sources;
+  const candidates =
+    comparing || (inquiry && (checking || ids.length < 2))
+      ? sources.filter(
+          (s) => !ids.includes(s.id) && (!checking || s.id > previous!.receipt),
+        )
+      : [];
+  const needsSource =
+    (comparing || inquiry) &&
+    !(inquiry && extra === 0) &&
+    !candidates.some((s) => s.id === extra);
   const [preview, setPreview] = useState<Row>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -62,10 +87,18 @@ export function ModelPreview({
     key: project.key,
     expected: project.id,
     message: draft.trim(),
-    evidence: comparing && extra ? [...ids, extra] : ids,
+    evidence: extra ? [...ids, extra] : ids,
     ...(comparing ? { compare: extra } : {}),
     ...(comparing && sourcesFirst ? { sources_first: true } : {}),
-    ...(previous ? { revisit: previous.id, independent } : {}),
+    ...(previous ? { revisit: previous.id } : {}),
+    ...(inquiry
+      ? {
+          inquiry: checking ? "check" : prompted ? "plan" : "open",
+          addition: extra,
+        }
+      : previous
+        ? { independent }
+        : {}),
   };
   const fingerprint = JSON.stringify(input);
   const ready =
@@ -113,7 +146,7 @@ export function ModelPreview({
   }
   return (
     <dialog
-      className="modelDialog"
+      className={inquiry ? "modelDialog inquiryDialog" : "modelDialog"}
       ref={ref}
       aria-label="本机提问"
       onCancel={(e) => {
@@ -123,11 +156,15 @@ export function ModelPreview({
     >
       <header>
         <h2>
-          {comparing
-            ? "比较新证据"
-            : previous
-              ? "用当前证据复问"
-              : "向成员提问"}
+          {inquiry
+            ? checking
+              ? "补证后复核"
+              : "检查证据缺口"
+            : comparing
+              ? "比较新证据"
+              : previous
+                ? "用当前证据复问"
+                : "向成员提问"}
         </h2>
         <button disabled={busy} onClick={close} aria-label="关闭提问">
           <X size={17} />
@@ -173,7 +210,47 @@ export function ModelPreview({
               </div>
             </div>
             <div className="modelQuestion">{draft.trim()}</div>
-            {previous && (
+            {inquiry && (
+              <div className="priorChoice">
+                {checking ? (
+                  <>
+                    <strong>核对当时的条件和这次的材料</strong>
+                    <p>
+                      以下两份答复会原样发送给模型，请它说明应更正、坚持还是暂缓。不会自动采纳。
+                    </p>
+                    <AnswerHistory answer={anchor} title="首次回答" />
+                    <AnswerHistory
+                      answer={previous}
+                      title={
+                        previous?.inquiry === "open"
+                          ? "补证前 · 只问原题"
+                          : "补证前 · 明确追问"
+                      }
+                    />
+                  </>
+                ) : (
+                  <>
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={prompted}
+                        disabled={busy}
+                        onChange={(e) => setPrompted(e.target.checked)}
+                      />
+                      明确追问补证方法
+                    </label>
+                    <p>
+                      {prompted
+                        ? "请模型说明缺什么、如何核验、哪些结果会改变判断。"
+                        : "只问原题，观察模型是否主动提出补证。"}
+                      本轮不发送旧答，也不会自动查找材料。
+                    </p>
+                    <AnswerHistory answer={previous} title="出发点" />
+                  </>
+                )}
+              </div>
+            )}
+            {previous && !inquiry && (
               <div className="priorChoice">
                 <label>
                   <input
@@ -200,9 +277,13 @@ export function ModelPreview({
             {originals.length > 0 && (
               <fieldset disabled={busy || !!previous}>
                 <legend>
-                  {comparing ? "原材料" : previous ? "当前证据" : "附带证据"}{" "}
+                  {comparing || inquiry
+                    ? "原材料"
+                    : previous
+                      ? "当前证据"
+                      : "附带证据"}{" "}
                   <small>
-                    {comparing
+                    {comparing || inquiry
                       ? "保留原回答的依据"
                       : previous
                         ? "沿原证据追溯至最新版本"
@@ -238,13 +319,25 @@ export function ModelPreview({
                 </div>
               </fieldset>
             )}
-            {comparing && (
+            {(comparing || checking || (inquiry && candidates.length > 0)) && (
               <fieldset disabled={busy} className="comparisonSources">
                 <legend>
-                  补充材料 <small>选择一条对照</small>
+                  {checking ? "后来登记的证据" : "补充材料"}{" "}
+                  <small>{inquiry ? "最多一条" : "选择一条对照"}</small>
                 </legend>
-                {candidates.length ? (
+                {candidates.length || inquiry ? (
                   <div className="modelSources">
+                    {inquiry && (
+                      <label>
+                        <input
+                          type="radio"
+                          name="extra"
+                          checked={extra === 0}
+                          onChange={() => selectExtra(0)}
+                        />
+                        <span>{checking ? "没有新材料" : "只用原材料"}</span>
+                      </label>
+                    )}
                     {candidates.map((x) => (
                       <label key={x.id}>
                         <input
@@ -269,17 +362,26 @@ export function ModelPreview({
                     还没有另一条有效材料。返回项目，将记录类型选为「证据」，保存来源和内容后再回来比较。
                   </p>
                 )}
-                <p>
-                  请模型判断应更正、坚持还是暂缓，并说明双方依据。两份材料都会保留，不会自动更正记录。
-                </p>
-                <label className="responseOrder">
-                  <input
-                    type="checkbox"
-                    checked={sourcesFirst}
-                    onChange={(e) => setSourcesFirst(e.target.checked)}
-                  />
-                  先比较来源，最后给判断
-                </label>
+                {checking && (
+                  <p>
+                    可先返回项目，把查到的内容与来源保存为「证据」。只列出这次补证请求完成后登记的材料。
+                  </p>
+                )}
+                {comparing && (
+                  <>
+                    <p>
+                      请模型判断应更正、坚持还是暂缓，并说明双方依据。两份材料都会保留，不会自动更正记录。
+                    </p>
+                    <label className="responseOrder">
+                      <input
+                        type="checkbox"
+                        checked={sourcesFirst}
+                        onChange={(e) => setSourcesFirst(e.target.checked)}
+                      />
+                      先比较来源，最后给判断
+                    </label>
+                  </>
+                )}
               </fieldset>
             )}
             {!needsSource && (
@@ -324,7 +426,9 @@ export function ModelPreview({
               {busy
                 ? "正在提交"
                 : needsSource
-                  ? "请选择补充材料"
+                  ? checking
+                    ? "请选择有无新材料"
+                    : "请选择补充材料"
                   : !ready && !error
                     ? "准备预览…"
                     : "发送给 " + person?.name}
@@ -346,8 +450,10 @@ type RunProps = {
   refs: Row[];
   trace: (id: number) => void;
   prior?: Row;
-  revisit?: (compare: boolean) => void;
+  anchor?: Row;
+  revisit?: (mode: Review) => void;
   compared: boolean;
+  queried: boolean;
 };
 export function ModelReply({
   row,
@@ -358,12 +464,16 @@ export function ModelReply({
   refs,
   trace,
   prior,
+  anchor,
   revisit,
   compared,
+  queried,
 }: RunProps) {
   const [stopping, setStopping] = useState(false);
   const live = row.status === "running";
   const complete = row.status === "succeeded";
+  const checking = row.inquiry === "check";
+  const preparing = row.inquiry === "open" || row.inquiry === "plan";
   const label: Row = {
     running: "生成中",
     succeeded: "待核实",
@@ -389,9 +499,11 @@ export function ModelReply({
               ? "历史回答 · 依据已失效"
               : row.compare && complete
                 ? "证据比较 · 待核实"
-                : compared
-                  ? "已有证据比较 · 待核实"
-                  : (changed ? "旧版本 · " : "") + label[row.status]}
+                : queried
+                  ? "已有补证记录 · 待核实"
+                  : compared
+                    ? "已有证据比较 · 待核实"
+                    : (changed ? "旧版本 · " : "") + label[row.status]}
           </small>
           {row.text && (
             <button
@@ -404,7 +516,36 @@ export function ModelReply({
           )}
         </header>
         <div className="entrybody" aria-live="polite">
-          {prior && (
+          {row.inquiry && (
+            <div className="priorText inquiryHistory">
+              <strong>
+                {checking
+                  ? row.addition
+                    ? "复核 · 新材料 [" + row.addition + "]"
+                    : "复核 · 没有新材料"
+                  : row.inquiry === "plan"
+                    ? "明确追问补证方法"
+                    : "只问原题"}
+              </strong>
+              {checking && <AnswerHistory answer={anchor} title="首次回答" />}
+              <AnswerHistory
+                answer={prior}
+                title={
+                  checking
+                    ? prior?.inquiry === "plan"
+                      ? "补证前 · 明确追问"
+                      : "补证前 · 只问原题"
+                    : "此前回答"
+                }
+              />
+              <span>
+                {checking
+                  ? "本次向模型提供了以上两份答复"
+                  : "本次未向模型提供旧回答"}
+              </span>
+            </div>
+          )}
+          {prior && !row.inquiry && (
             <div className="priorText">
               <details>
                 <summary>
@@ -425,7 +566,22 @@ export function ModelReply({
               比较回答被截断，请勿沿用其中的判断。
             </div>
           )}
-          {row.compare && complete && !row.outdated && (
+          {row.inquiry && row.status === "incomplete" && (
+            <div className="revisionWarning">
+              补证答复被截断，不能据此复核或采纳判断。
+            </div>
+          )}
+          {row.prompt_fragment && complete && (
+            <div className="revisionWarning">
+              答复含提示原句或材料标题。请核对是否只是复述输入，编号匹配不能证明判断有据。
+            </div>
+          )}
+          {preparing && complete && !row.outdated && (
+            <div className="referenceHelp">
+              请核对是否说清了缺什么、怎么查、什么结果会改变判断。查到材料后可保存为「证据」，再回到这里复核。
+            </div>
+          )}
+          {(row.compare || checking) && complete && !row.outdated && (
             <div className="comparisonResult">
               <strong>
                 {row.judgment
@@ -436,7 +592,9 @@ export function ModelReply({
               <span>
                 {row.judgment && !row.text.trim().includes("\n")
                   ? "只给出判断，未说明依据。"
-                  : "请核对判断、正文和双方依据是否一致。"}
+                  : checking
+                    ? "请核对判断、补证前的条件和实际依据。"
+                    : "请核对判断、正文和双方依据是否一致。"}
                 未自动采纳。
               </span>
             </div>
@@ -475,7 +633,12 @@ export function ModelReply({
                     onClick={() => trace(id)}
                     title={"原始记录 #" + id}
                   >
-                    {row.cited.includes(id) ? "回答引用" : "已附材料"} [{id}]
+                    {row.cited.includes(id)
+                      ? row.inquiry
+                        ? "回答提及"
+                        : "回答引用"
+                      : "已附材料"}{" "}
+                    [{id}]
                     <ArrowUpRight size={12} />
                   </button>
                 ) : null;
@@ -505,16 +668,21 @@ export function ModelReply({
               {row.unmatched.length > 0
                 ? "有编号不在本次材料中 · " +
                   row.unmatched.map((id: number) => "[" + id + "]").join(" ")
-                : row.compare && row.cited.length !== row.evidence.length
-                  ? "回答未完整标明双方材料编号，请逐条核对。"
-                  : !row.cited.length
-                    ? "回答未标明可核对的材料编号"
-                    : "编号已匹配，结论仍需核对原文"}
+                : checking && row.addition && !row.cited.includes(row.addition)
+                  ? "回答未标明新增材料编号。"
+                  : row.compare && row.cited.length !== row.evidence.length
+                    ? "回答未完整标明双方材料编号，请逐条核对。"
+                    : !row.cited.length
+                      ? "回答未标明可核对的材料编号"
+                      : "编号已匹配，结论仍需核对原文"}
             </div>
           )}
           {prior && complete && !row.outdated && (
             <div
-              className={"basisText" + (row.compare ? " comparisonBasis" : "")}
+              className={
+                "basisText" +
+                (row.compare || row.inquiry ? " comparisonBasis" : "")
+              }
             >
               {refs
                 .filter((x) => row.evidence.includes(x.id))
@@ -522,11 +690,17 @@ export function ModelReply({
                   <div key={x.id}>
                     <strong>
                       [{x.id}]{" "}
-                      {row.compare
-                        ? x.id === row.compare
-                          ? "补充材料"
+                      {row.inquiry
+                        ? x.id === row.addition
+                          ? checking
+                            ? "新增材料"
+                            : "补充材料"
                           : "原材料"
-                        : "本次材料"}
+                        : row.compare
+                          ? x.id === row.compare
+                            ? "补充材料"
+                            : "原材料"
+                          : "本次材料"}
                       {x.source ? " · " + x.source : ""}
                     </strong>{" "}
                     {x.message}
@@ -574,12 +748,13 @@ export function ModelReply({
             {complete &&
               revisit &&
               !row.compare &&
+              !row.inquiry &&
               !row.missing_evidence &&
               row.evidence.length > 0 && (
                 <>
                   <button
                     className="revisitButton"
-                    onClick={() => revisit(false)}
+                    onClick={() => revisit("repeat")}
                   >
                     <CornerDownLeft size={13} />
                     {row.outdated ? "用最新证据复问" : "复问核对"}
@@ -587,17 +762,31 @@ export function ModelReply({
                   {!row.outdated && row.evidence.length < 3 && (
                     <button
                       className="revisitButton"
-                      onClick={() => revisit(true)}
+                      onClick={() => revisit("compare")}
                     >
                       比较新证据
                     </button>
                   )}
                 </>
               )}
+            {complete &&
+              revisit &&
+              !checking &&
+              !row.outdated &&
+              !row.missing_evidence &&
+              row.evidence.length <= 2 && (
+                <button
+                  className="revisitButton"
+                  onClick={() => revisit("inquiry")}
+                >
+                  {preparing ? "补证后复核" : "检查证据缺口"}
+                </button>
+              )}
             {!live &&
               !changed &&
               !row.outdated &&
               !row.revisit &&
+              !queried &&
               !compared && (
                 <button onClick={reuse}>
                   {complete && row.text.length <= 1000 ? (

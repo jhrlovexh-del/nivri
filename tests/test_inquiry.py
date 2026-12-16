@@ -184,3 +184,29 @@ def test_changed_material_blocks_check_and_late_result(tmp_path):
     assert row["status"] == "stale" and "text" not in row and "judgment" not in row
     with pytest.raises(ValueError):
         rt.action(db, "personal", d)
+
+
+def test_echoed_input_is_flagged_even_if_every_number_matches(tmp_path):
+    rt, db, _, prior, d = start(tmp_path)
+    echo = Runtime(
+        LocalModel("unit", 8001),
+        infer=lambda b, c: dict(answer(b, c), text=b["messages"][1]["content"]),
+    )
+    row = run(echo, db, d)
+    assert row["cited"] == d["evidence"] and not row["unmatched"]
+    assert row["prompt_fragment"] and not row["judgment"]
+    assert not prior["prompt_fragment"]
+    result = run(rt, db, d)
+    assert not result["prompt_fragment"]
+
+
+def test_ask_without_initial_material_then_register_one_source(tmp_path):
+    db, d = fixture(tmp_path)
+    d["evidence"] = []
+    rt = Runtime(LocalModel("unit", 8001), infer=answer)
+    first = run(rt, db, d)
+    pre = run(rt, db, dict(d, inquiry="open", revisit=first["id"], addition=0))
+    assert pre["evidence"] == []
+    new = add(db, d, "register for the first time")
+    result = run(rt, db, dict(d, inquiry="check", revisit=pre["id"], addition=new, evidence=[new]))
+    assert result["evidence"] == [new] and result["anchor"] == first["id"]

@@ -632,7 +632,10 @@ function Thread({
   const [draft, write] = useState(() => sessionStorage.getItem(id) || "");
   const [kind, setKind] = useState("note");
   const [asking, ask] = useState(false);
-  const [reviewing, setReviewing] = useState<{ row: Row; compare: boolean }>();
+  const [reviewing, setReviewing] = useState<{
+    row: Row;
+    mode: "repeat" | "compare" | "inquiry";
+  }>();
   const previous = reviewing?.row;
   const [follow, followRun] = useState(false);
   const [role, choose] = useState(p.owner);
@@ -647,6 +650,11 @@ function Thread({
     runs
       .filter((r) => r.compare && r.status === "succeeded")
       .map((r) => r.revisit),
+  );
+  const queried = new Set(
+    runs
+      .filter((r) => r.inquiry && r.status === "succeeded")
+      .map((r) => r.anchor),
   );
   const generating = s.runs.some((x: Row) => x.status === "running");
   const transcript: Row[] = [...notes, ...runs].sort((a, b) => a.id - b.id);
@@ -791,12 +799,14 @@ function Thread({
                   refs={evidence}
                   trace={trace}
                   prior={runs.find((r) => r.id === n.revisit)}
+                  anchor={runs.find((r) => r.id === n.anchor)}
+                  queried={queried.has(n.id)}
                   compared={compared.has(n.id)}
                   revisit={
                     n.version === p.version &&
                     m(n.role)?.id === n.member_id &&
                     !generating
-                      ? (compare) => setReviewing({ row: n, compare })
+                      ? (mode) => setReviewing({ row: n, mode })
                       : undefined
                   }
                   changed={
@@ -1041,7 +1051,8 @@ function Thread({
           project={p}
           draft={previous?.message ?? draft}
           previous={previous}
-          comparing={reviewing?.compare}
+          mode={reviewing?.mode}
+          anchor={runs.find((r) => r.id === previous?.anchor)}
           users={ms}
           model={s.local_model}
           sources={evidence
@@ -1052,7 +1063,7 @@ function Thread({
                 n.version === p.version &&
                 !n.superseded_by &&
                 (!previous ||
-                  reviewing?.compare ||
+                  reviewing?.mode !== "repeat" ||
                   previous.current_evidence.includes(n.id)),
             )}
           close={() => {
