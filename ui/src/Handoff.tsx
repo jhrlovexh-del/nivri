@@ -111,7 +111,8 @@ export function Handoff(props: Props) {
               {j.reply ? (
                 <>
                   <small>
-                    成员回报 #{j.reply.id} ·{" "}
+                    {j.matched ? "Orca 会话已匹配" : "本地成员回报"} #
+                    {j.reply.id} ·{" "}
                     {j.reply.result === "done"
                       ? "已答复"
                       : j.reply.result === "pass"

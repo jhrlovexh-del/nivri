@@ -86,6 +86,28 @@ def test_selected_budget_reaches_exactly_one_member_and_receipt_once(tmp_path):
         assert state(s)["handoffs"][0]["status"] == "submitted"
 
 
+@pytest.mark.parametrize("claimed", [False, True])
+def test_restore_does_not_reopen_a_grant_revoked_after_backup(tmp_path, claimed):
+    db, d = fixture(tmp_path)
+    change = request(db, d)
+    with database(db) as s:
+        job = confirm(s, change)["id"]
+        replay = dict(op="handoff_claim", job=job)
+        if claimed:
+            mail = agent(s, 1, replay)
+            replay = dict(op="handoff_reply", job=job, claim=mail["claim"], text="late", result="done")
+        export_file(s, tmp_path / "before-stop")
+        OwnerChanges().action(s, "personal", dict(op="handoff_stop", job=job))
+    with database(tmp_path / "restored") as s:
+        restore_file(s, tmp_path / "before-stop")
+        with pytest.raises(ValueError):
+            agent(s, 1, replay)
+        assert state(s)["handoffs"][-1]["status"] == "cancelled"
+        new = confirm(s, change)["id"]
+        assert new != job
+        assert agent(s, 1, dict(op="handoff_list"))[0]["job"] == new
+
+
 def complete(s, job, n=1, result="done", **extra):
     parcel = agent(s, n, dict(op="handoff_claim", job=job))
     cmd = dict(

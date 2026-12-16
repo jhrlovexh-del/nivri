@@ -17,7 +17,8 @@ AGENT_OPS = frozenset(
 def agent(s, n, d):
     member(s, n)
     if isinstance(d, dict) and d.get("op") in handoff.AGENT:
-        return handoff.agent_action(s, n, d)
+        require(integer(d.get("role", n), 1) == n, "不能代替其他成员")
+        return handoff.agent_action(s, n, {k: v for k, v in d.items() if k != "role"})
     require(isinstance(d, dict) and d.get("op") in AGENT_OPS, "请本人操作")
     require(d.get("role", n) == n, "不能代替其他成员")
     if d["op"] == "meeting":

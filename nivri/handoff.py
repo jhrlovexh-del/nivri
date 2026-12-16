@@ -78,7 +78,13 @@ def _state(s, job, cache):
         status = "expired"
     else:
         status = "claimed" if s.last("handoff_claim", key) else "ready"
-    return dict(job, status=status, reply=reply, accepted=accepted and accepted["id"])
+    transport = s.last("handoff_transport", key) if reply else None
+    matched = bool(
+        transport
+        and transport["receipt"] == reply["id"]
+        and transport["answer"] == digest(reply["text"])
+    )
+    return dict(job, status=status, reply=reply, accepted=accepted and accepted["id"], matched=matched)
 
 
 def rows(s):
@@ -87,10 +93,21 @@ def rows(s):
     return [dict(_state(s, job, cache), name=names[job["member_id"]]) for job in s.get("handoff")]
 
 
-def _live(s, job):
+def live(s, job):
     row = _by_id(s, job)
     require(s.last("handoff", row["key"])["id"] == job, "已有更新的派工")
     return _state(s, row, {})
+
+
+def revoke_on_restore(s):
+    """A backup cannot prove a still-open grant has not been consumed elsewhere."""
+    latest = {r["key"]: r for r in s.get("handoff")}
+    stopped = 0
+    for job in latest.values():
+        if _state(s, job, {})["status"] in ("ready", "claimed", "submitted", "pass"):
+            s.put("handoff_stop", str(job["id"]), reason="restore")
+            stopped += 1
+    return stopped
 
 
 def prepare(s, d, issued):
@@ -105,7 +122,7 @@ def prepare(s, d, issued):
         require(type(ids) is list, "请重新选择记忆")
     else:
         require(set(d) == {"op", "job", "reviewer"}, "请单独选择复核人")
-        previous = _live(s, integer(d["job"], 1))
+        previous = live(s, integer(d["job"], 1))
         require(previous["status"] == "submitted", "先取得本次任务的有效答复")
         item = _request(s, previous["project"], previous["note"])
         role, ids, parent = integer(d["reviewer"], 1), [], previous["id"]
@@ -141,7 +158,7 @@ def apply(s, view):
 
 def owner_action(s, cmd):
     require(set(cmd) == {"op", "job"}, "请核对派工编号")
-    row = _live(s, integer(cmd["job"], 1))
+    row = live(s, integer(cmd["job"], 1))
     key = str(row["id"])
     if cmd["op"] == "handoff_stop":
         require(row["status"] in ("ready", "claimed", "submitted", "pass"), "派工已结束")

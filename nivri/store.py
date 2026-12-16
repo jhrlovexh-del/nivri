@@ -133,4 +133,7 @@ def restore_file(store, name):
             chain = digest([chain, row])
             store.conn.execute("insert into entries values(?,?,?,?,?)", row)
     require(end, "missing footer")
-    return {"verified": chain}
+    from .handoff import revoke_on_restore
+
+    stopped = revoke_on_restore(store)
+    return {"verified": chain, **({"stopped_handoffs": stopped} if stopped else {})}
