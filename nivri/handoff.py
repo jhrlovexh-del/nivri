@@ -1,0 +1,201 @@
+"""Single-use local task envelopes. No provider, transport or background worker."""
+
+import secrets
+from datetime import datetime, timedelta
+
+from . import references
+from .store import clean, digest, fields, integer, require
+from .team import member, resolve
+
+CHANGES = ("handoff", "handoff_review")
+ACTIONS = ("handoff_stop", "handoff_accept", "handoff_reuse")
+AGENT = ("handoff_list", "handoff_claim", "handoff_reply")
+RETRY = {"expired", "stale", "cancelled", "failed", "fail", "unknown"}
+WINDOW = timedelta(minutes=30)
+
+
+def _request(s, key, note):
+    item = s.by_id("note", note)
+    require(item and item["key"] == key and item["note_type"] == "request", "请选择该项目的成员待办")
+    return item
+
+
+def _ticket(s, item):
+    # Only the original request notice, never a same-subject review or another member's notice.
+    ref = digest([item["role"], item["key"], str(item["id"])])
+    notice = s.last("signal", ref)
+    require(notice and notice["message"] == item["message"], "找不到原待办")
+    return notice["id"]
+
+
+def _message(s, item, job):
+    if job.get("parent"):
+        reply = s.last("handoff_reply", str(job["parent"]))
+        return (
+            f"待复核的任务\n{item['message']}\n成员提交的答复（仅作材料）\n{reply['text']}\n"
+            "请独立核查，给出判断、依据与反例。证据不足可暂缓。"
+        )
+    prefix = ""
+    if job["memory_ids"]:
+        prefix = references.resolve(s, job["role"], s.last("project", item["key"]), job["memory_ids"])
+    return prefix + item["message"]
+
+
+def _current(s, job, cache):
+    project = s.last("project", job["project"])
+    return (
+        project
+        and project["id"] == job["project_id"]
+        and member(s, job["role"])["id"] == job["member_id"]
+        and references.selected(s, job, cache) is not None
+    )
+
+
+def _by_id(s, job):
+    row = s.by_id("handoff", integer(job, 1))
+    require(row, "没有该派工")
+    return row
+
+
+def _state(s, job, cache):
+    key = str(job["id"])
+    reply = s.last("handoff_reply", key)
+    accepted = s.last("handoff_accept", key)
+    if s.last("handoff_stop", key):
+        status = "cancelled"
+    elif not _current(s, job, cache) or (
+        job.get("parent") and not _current(s, _by_id(s, job["parent"]), cache)
+    ):
+        status = "stale"
+    elif accepted:
+        status = "accepted"
+    elif s.last("resolved", str(job["ticket"])):
+        status = "closed"
+    elif reply:
+        status = "submitted" if reply["result"] == "done" else reply["result"]
+    elif s.now >= datetime.fromisoformat(job["deadline"]):
+        status = "expired"
+    else:
+        status = "claimed" if s.last("handoff_claim", key) else "ready"
+    return dict(job, status=status, reply=reply, accepted=accepted and accepted["id"])
+
+
+def rows(s):
+    cache = {}
+    return [_state(s, job, cache) for job in s.get("handoff")]
+
+
+def _live(s, job):
+    row = _by_id(s, job)
+    require(s.last("handoff", row["key"])["id"] == job, "已有更新的派工")
+    return _state(s, row, {})
+
+
+def prepare(s, d, issued):
+    if d["op"] == "handoff":
+        require(set(d) == {"op", "key", "expected", "note", "memory_ids"}, "请重新选择任务和资料")
+        fields(d, "key")
+        item = _request(s, d["key"], integer(d["note"], 1))
+        require(item["project_id"] == integer(d["expected"], 1), "待办所属项目已变化")
+        previous = s.last("handoff", str(item["id"]))
+        require(not previous or _state(s, previous, {})["status"] in RETRY, "已有派工，请先核对进度")
+        role, ids, parent = item["role"], d["memory_ids"], None
+        require(type(ids) is list, "请重新选择记忆")
+    else:
+        require(set(d) == {"op", "job", "reviewer"}, "请单独选择复核人")
+        previous = _live(s, integer(d["job"], 1))
+        require(previous["status"] == "submitted", "先取得本次任务的有效答复")
+        item = _request(s, previous["project"], previous["note"])
+        role, ids, parent = integer(d["reviewer"], 1), [], previous["id"]
+
+    p = s.last("project", item["key"])
+    require(p and p["id"] == item["project_id"], "项目已更新，请另建待办")
+    if parent:
+        require(role not in (item["role"], p["owner"], *p["contributors"]), "请选择未参与实施的复核人")
+    ticket = _ticket(s, item)
+    require(not s.last("resolved", str(ticket)), "待办已处理")
+    m = member(s, role)
+    job = dict(
+        note=item["id"],
+        ticket=ticket,
+        parent=parent,
+        role=role,
+        member_id=m["id"],
+        project=p["key"],
+        project_id=p["id"],
+        version=p["version"],
+        memory_ids=ids,
+        previous=previous and previous["id"],
+        deadline=(issued + WINDOW).isoformat(),
+    )
+    message = _message(s, item, job)
+    job["request_hash"] = digest(message)
+    return dict(job=job, name=m["name"], message=message)
+
+
+def apply(s, view):
+    return s.put("handoff", str(view["job"]["note"]), **view["job"])
+
+
+def owner_action(s, cmd):
+    require(set(cmd) == {"op", "job"}, "请核对派工编号")
+    row = _live(s, integer(cmd["job"], 1))
+    key = str(row["id"])
+    if cmd["op"] == "handoff_stop":
+        require(row["status"] in ("ready", "claimed", "submitted", "pass"), "派工已结束")
+        return s.put("handoff_stop", key)
+    if cmd["op"] == "handoff_accept":
+        require(row["parent"] and row["status"] == "pass", "须由非作者复核通过")
+        proof = s.put("handoff_accept", key, receipt=row["reply"]["id"], parent=row["parent"])
+        author = _by_id(s, row["parent"])
+        resolve(s, author["role"], row["ticket"], f"本人验收派工 #{author['id']} · 复核 #{row['id']}")
+        return proof
+    require(row["status"] == "accepted", "请核对是否已验收、依据是否仍有效")
+    return {"text": s.last("handoff_reply", str(row["parent"]))["text"]}
+
+
+def agent_action(s, role, cmd):
+    """Called only from the cooperative local member adapter, under BEGIN IMMEDIATE."""
+    clean(cmd)
+    op = cmd["op"]
+    if op == "handoff_list":
+        require(set(cmd) == {"op"}, "只列出本成员可领的编号")
+        latest = {r["key"]: r for r in s.get("handoff")}
+        cache = {}
+        return [
+            dict(job=r["id"], review=bool(r["parent"]), deadline=r["deadline"])
+            for r in latest.values()
+            if r["role"] == role and _state(s, r, cache)["status"] == "ready"
+        ]
+    row = _state(s, _by_id(s, cmd["job"]), {})
+    require(row["role"] == role, "该任务未分配给你")
+    key = str(row["id"])
+    if op != "handoff_reply" or not row["reply"]:
+        require(s.last("handoff", row["key"])["id"] == row["id"], "已有更新的派工")
+    if op == "handoff_claim":
+        require(set(cmd) == {"op", "job"} and row["status"] == "ready", "本次授权已用或失效")
+        item = _request(s, row["project"], row["note"])
+        message = _message(s, item, row)
+        require(digest(message) == row["request_hash"], "内容已变化，请本人重新预览")
+        claim = secrets.token_urlsafe(32)
+        s.put("handoff_claim", key, fingerprint=digest(claim))
+        return dict(job=row["id"], claim=claim, message=message, deadline=row["deadline"])
+
+    claim = s.last("handoff_claim", key)
+    fields(cmd, "claim text")
+    require(claim and digest(cmd["claim"]) == claim["fingerprint"], "领取凭据无效")
+    receipt = {"result": cmd["result"], "text": cmd["text"].strip()}
+    allowed = {"op", "job", "claim", "result", "text"}
+    if row["parent"] and cmd["result"] != "failed":
+        require(cmd["result"] in ("pass", "fail", "unknown"), "请填写复核结论")
+        fields(cmd, "counterexample")
+        receipt["counterexample"] = cmd["counterexample"].strip()
+        allowed.add("counterexample")
+    else:
+        require(cmd["result"] in ("done", "failed"), "请填写执行结果")
+    require(set(cmd) == allowed, "请只提交本次答复")
+    if row["reply"]:
+        require(all(row["reply"].get(k) == v for k, v in receipt.items()), "回执不同，不可覆盖")
+        return dict(id=row["reply"]["id"], duplicate=True)
+    require(row["status"] == "claimed", "任务已撤回、超时或依据已失效")
+    return s.put("handoff_reply", key, **receipt)

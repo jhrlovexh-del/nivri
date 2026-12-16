@@ -1,5 +1,6 @@
 """Provider-neutral local hand-off. No network requests or execution of saved content."""
 
+from . import handoff
 from .service import execute
 from .store import integer, require
 from .team import member, notify, pending, resolve, tick
@@ -15,6 +16,8 @@ AGENT_OPS = frozenset(
 
 def agent(s, n, d):
     member(s, n)
+    if isinstance(d, dict) and d.get("op") in handoff.AGENT:
+        return handoff.agent_action(s, n, d)
     require(isinstance(d, dict) and d.get("op") in AGENT_OPS, "请本人操作")
     require(d.get("role", n) == n, "不能代替其他成员")
     if d["op"] == "meeting":

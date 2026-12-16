@@ -3,11 +3,19 @@
 import secrets
 import time
 
+from . import handoff
 from .learning import apply_memory, current, prepare_memory
 from .store import clean, digest, fields, integer, require
 from .team import member
 
-OWNER_OPS = ("owner_preview", "owner_cancel", "owner_confirm", "owner_list", "budget_view")
+OWNER_OPS = (
+    "owner_preview",
+    "owner_cancel",
+    "owner_confirm",
+    "owner_list",
+    "budget_view",
+    *handoff.ACTIONS,
+)
 DAILY = "daily-minutes"
 TTL = 300
 
@@ -106,6 +114,8 @@ def _personal_change(s, d, issued):
 
 def _prepare(s, d, issued):
     require(type(d) is dict, "请重新填写")
+    if d["op"] in handoff.CHANGES:
+        return handoff.prepare(s, d, issued)
     prepare = _daily_change if d["op"] in ("budget", "budget_stop") else _personal_change
     view = prepare(s, d, issued)
     m = member(s, view["role"])
@@ -122,6 +132,8 @@ class OwnerChanges:
         clean(cmd)
         op = cmd["op"]
         require(space in ("demo", "personal") and op in OWNER_OPS, "仅可在本人工作台操作")
+        if op in handoff.ACTIONS:
+            return handoff.owner_action(s, cmd)
         if op == "budget_view":
             _, history, old = _budget(s, cmd)
             return dict(history=history, current=old)
@@ -147,4 +159,6 @@ class OwnerChanges:
         require(0 <= (s.now - issued).total_seconds() < TTL, "预览已过期，请重新核对")
         view = _prepare(s, cmd["change"], issued)
         require(digest([cmd["change"], view]) == expected, "内容或成员有变，请重新核对")
+        if cmd["change"]["op"] in handoff.CHANGES:
+            return handoff.apply(s, view)
         return apply_memory(s, view["role"], view["key"], view)

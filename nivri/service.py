@@ -2,7 +2,7 @@
 
 from datetime import datetime, timedelta
 
-from . import exams
+from . import exams, handoff
 from . import learning as l
 from . import team as t
 from .evidence import notes, revise
@@ -17,7 +17,7 @@ def execute(s, d):
     require(type(d) is dict, "JSON object")
     clean(d)
     op = d["op"]
-    require(op not in (*OWNER_OPS, "budget", "budget_stop"), "请在工作台核对个人记忆")
+    require(op not in (*OWNER_OPS, *handoff.CHANGES, "budget", "budget_stop"), "请在工作台核对本人授权")
     k = d.get("key", "")
     if op == "check_values":
         from .judgment import check_values
@@ -115,6 +115,7 @@ def execute(s, d):
     if op == "revise_evidence":
         return revise(s, n, k, d)
     if op == "note":
+        require("memory_ids" not in d, "记录不发送记忆，请先保存待办，再单独预览派工")
         require(not {"replaces", "superseded_by", "latest"} & d.keys(), "请本人使用证据更正入口")
         current = s.last("project", k)
         require(current and current["id"] == d["expected"], "项目已更新，请先刷新")
@@ -264,6 +265,7 @@ def state(s):
         ],
         reviews=list(s.get("review")),
         notes=list(notes(s).values()),
+        handoffs=handoff.rows(s),
         timeline=list(s.get("project")),
         reflections=list(s.get("reflect")),
     )
