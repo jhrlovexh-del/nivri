@@ -2,7 +2,7 @@
 
 from datetime import datetime, timedelta
 
-from . import exams, handoff
+from . import evolution, exams, handoff
 from . import learning as l
 from . import team as t
 from .evidence import notes, revise
@@ -17,7 +17,10 @@ def execute(s, d):
     require(type(d) is dict, "JSON object")
     clean(d)
     op = d["op"]
-    require(op not in (*OWNER_OPS, *handoff.CHANGES, "budget", "budget_stop"), "请在工作台核对本人授权")
+    require(
+        op not in (*OWNER_OPS, *handoff.CHANGES, "handoff_draft", "budget", "budget_stop"),
+        "请在工作台核对本人授权",
+    )
     k = d.get("key", "")
     if op == "check_values":
         from .judgment import check_values
@@ -201,6 +204,7 @@ def execute(s, d):
 def state(s):
     """Owner dashboard. Sealed opinions, exam keys and role-private facts stay out."""
     active, archive = inbox(s)
+    jobs = handoff.rows(s)
     by_id = t.members(s)
     team = []
     gaps = t.metrics(s)
@@ -265,7 +269,8 @@ def state(s):
         ],
         reviews=list(s.get("review")),
         notes=list(notes(s).values()),
-        handoffs=handoff.rows(s),
+        handoffs=jobs,
+        lessons=evolution.lessons(s, jobs),
         timeline=list(s.get("project")),
         reflections=list(s.get("reflect")),
     )
