@@ -22,6 +22,10 @@ run 接收一个 UTF-8 JSON 文件或标准输入，返回一份 JSON。成功�
 
 成员走 agent 1 文件名 或相同格式的标准输入。role 可省，填了必须匹配。这个入口按 nivri/connect.py 限制操作。没有代替用户做决定、标记本人能力、发考试、改成员、改变共享范围和确认工具成熟度的权限。已有宿主的只读或授权限制仍然有效。run、网页和数据库文件属于本人操作面，使用同一系统账号的程序能直接访问它们。严格盲测请在隔离账号或独立机器只传题面，收齐答案后再由本人评分。
 
+## 本机执行
+
+[模型接入](model.md)为可选功能。运行时的预览、确认、取消只在工作台的本人操作面提供。通用 run、agent、plan 和后台复盘都不会自动发送问题。对话回执独立于项目证据与验收。
+
 ## 日常使用
 
 | op | 需要的字段和效果 |
@@ -41,7 +45,10 @@ run 接收一个 UTF-8 JSON 文件或标准输入，返回一份 JSON。成功�
 
 以下均需要 role 和 key，recall 可省 key。
 
-- remember 使用 layer、scope、fact、source、confidence（low / medium / high）、recheck、days（1 至 730）。layer 取 identity / user / project / knowledge / experience / skill。用户与身份需 intent 为 confirmed，并说明 authority。讨论与举例不写。默认私有，shared 为 true 要注明 authority。知识另加 version、limitation。经验另加 cause、correction、regression。纠正同一条时传 replaces 旧编号和 why。retire 同样提供 replaces、why。recall 的 history 为 true 可查旧记录。reuse 带 entry、target、proof，知识记录的 version 必须一致。
+- remember 使用 layer、scope、fact、source、confidence（low / medium / high）、recheck、days（1 至 730）。通用命令的 layer 取 identity / project / knowledge / experience / skill。身份需 intent 为 confirmed，并说明 authority。讨论与举例不写。默认私有，shared 为 true 要注明 authority。知识另加 version、limitation。经验另加 cause、correction、regression。纠正同一条时传 replaces 旧编号和 why。retire 同样提供 replaces、why。recall 的 history 为 true 可查旧记录。reuse 带 entry、target、proof，知识记录的 version 必须一致。
+- 第六种记忆层 user 从 0.4 起仅接受工作台内的本人确认。用「记忆 → 添加记忆」选择「用户」，核对来源、范围、共享对象和复查条件。相同成员、名称与范围已有一条记录时会预览替换。通过「管理个人记忆」可指定原记录更正或停用。导入 JSON、成员命令、项目证据和模型输出中的 confirmed 都不能授权。
+- 项目「每日可用时间」单独填写原句、分钟数（1 至 1440）与复查间隔，默认 7 天。按预览时刻计算复查时间。仅负责人查询对应项目的 context 或 recall 时可见，例如 `python -I -B -X utf8 nivri.py context 1 --project p1`。JSON 查询传 `project` 项目标识。到期后转为待复查。旧值可通过带 project 和 history 的 recall 查询。这项设置跨该项目的阶段保留，不能通过 reuse 转到其他项目。
+- 工作台的 owner_preview 返回五分钟内有效的单次凭据。owner_confirm 需原变更和凭据，owner_cancel 会使凭据失效。服务只暂存校验摘要和时间，重启即失效。收到确认时重新检查工作区、字段、成员版本、原记录和关联项目版本。未收到保存结果时先查当前记录，避免重复更正。网页只适合可信的本机单用户环境，同一账号下能直接访问应用或数据库的程序仍有操作能力。
 - case 由本人给出错误经验编号 entry、prompt、expected、basis。check_case 省略答案可取题，另带 answer、version、proof 可重复判定并留存每次失败。只比较去掉首尾空格的文本，不运行任意脚本。
 - practice 带 actor 为 human、level（0 至 5）、exercise、proof、help、bottleneck、method，可选复习间隔 days 和关联项目 project。独立解释 L2 和 L4 以上要求 help 为 none。L4 另带 counterexample、fix。L5 再加 improvement、teaching。只存实际练习，不拿代理的产物代替个人成绩。
 - skill 的每一版都从 stage 0 开始，带 version、proof。1 增加 method，2 增加 procedure、limits，3 增加 tool、tests、rollback、passed 为 true。4 带 receipts 数组，至少两项，每项 task 与 evidence 需分别不同，real 与 passed 均为 true。降级带 reason。工具仅存定位，脚本执行与核查在工作目录另行完成。
@@ -51,6 +58,8 @@ run 接收一个 UTF-8 JSON 文件或标准输入，返回一份 JSON。成功�
 
 所有写入带 role、key。project 带 title、version、goal、contributors 成员编号数组。note 带 expected 当前项目记录编号、kind（note / request / evidence / question / proposal / decision）和 message。advance 带 expected、目标 stage、version、proof。只能逐步前进，回到早期阶段需 reason，不能跳回复核或交付。
 
+更正已采用的项目证据使用 `revise_evidence`。携带原证据的关联成员 role、项目 key、当前项目记录编号 expected、待替代的证据编号 replaces、新正文 message、来源 source 和原因 why。只接受同一项目当前版本内仍有效的证据。新记录用 replaces 指回原文，查询时原记录给出 superseded_by 和 latest。单独写入一条 note 不改变任何旧材料的效力。另见[复问](revision.md)。
+
 | 目标阶段 | 额外要求 |
 | --- | --- |
 | 0 发现 | project 创建 |
@@ -59,6 +68,12 @@ run 接收一个 UTF-8 JSON 文件或标准输入，返回一份 JSON。成功�
 | 5 独立复核 | selfcheck、failure_case、assumption、unknowns、artifact。其他非实施者用 review，带 expected、version、claim、counterexample、proof、result（pass / fail / unknown）。 |
 | 6 交付 | 仅接受本轮同版本的最新通过记录 |
 | 7 能力沉淀 | ability 为交付之后本人为本项目完成的 practice 编号，至少 L2。跟做与独立完成分开记。 |
+
+## 复核提醒的去向
+
+交付后原来的待复核消息曾一直留在队列中。从 0.2 起，state 的 pending 包含仍需处理的事项，archive 按处理凭证倒序展示历史。原通知保留。复核申请在第一份有效回执后归档。最新结果在下一份复核、退回或交付后归档。失败和证据不足仍会拦截交付。提交复核及退回修改要从相应项目入口操作，普通的 resolve 不能替代复核。
+
+归档的 closed_by、closed_at、reason、proof 分别指向对应的凭据编号、时间、原因和依据。归档记录表示提醒已处理，不代表通过验收。对旧版项目，只识别紧邻项目或复核事件、对象和原始消息都匹配的通知。无法确定来源的历史通知保留在队列。不迁移、不重写既有 SQLite 数据。
 
 ## 圆桌与评测
 
