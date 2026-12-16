@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 from . import exams
 from . import learning as l
 from . import team as t
+from .inbox import inbox
 from .roles import ROLES, STEPS
 from .store import clean, fields, integer, require
 from .workflow import STAGES, discussion, latest, project
@@ -55,8 +56,10 @@ def execute(s, d):
         ticket = integer(d["ticket"], 1)
         row = next((x for x in t.pending(s) if x["id"] == ticket), None)
         require(
-            row and not row["subject"].startswith(("review.", "external.")),
-            "请提交复盘或返回原收件箱处理",
+            row
+            and row.get("origin") not in ("review_request", "review_result")
+            and not row["subject"].startswith(("review.", "external.")),
+            "请按来源完成复核、复盘或协作事项",
         )
         return t.resolve(s, n, ticket, d["proof"])
     if op == "exam":
@@ -178,6 +181,7 @@ def execute(s, d):
 
 def state(s):
     """Owner dashboard. Sealed opinions, exam keys and role-private facts stay out."""
+    active, archive = inbox(s)
     by_id = t.members(s)
     team = []
     gaps = t.metrics(s)
@@ -208,7 +212,8 @@ def state(s):
     return dict(
         members=team,
         projects=projects,
-        pending=t.pending(s),
+        pending=active,
+        archive=archive,
         stages=STAGES,
         tiers=STEPS,
         labels=exams.LABELS,
