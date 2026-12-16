@@ -7,7 +7,7 @@ import time
 from datetime import datetime, timedelta
 
 from .evidence import COMPARISON, SOURCES_FIRST, annotate, comparison, notes
-from .inquiry import MATERIAL_HEADER, has_prompt_fragment
+from .inquiry import AUDIT_TASK, MATERIAL_HEADER, has_prompt_fragment
 from .inquiry import prepare as prepare_inquiry
 from .provider import Control, LocalModel, ProviderError
 from .provider import infer as request_model
@@ -66,9 +66,11 @@ def _prepare(s, d, config):
         "sources_first",
         "inquiry",
         "addition",
+        "protocol",
     }
     require(not set(d) - allowed, "请求只能指定问题、成员与项目证据")
     require("addition" not in d or "inquiry" in d, "新增材料仅用于补证")
+    require("protocol" not in d or d.get("inquiry") == "audit", "仅在指定核验时提供方案")
     require("compare" not in d or "revisit" in d, "比较证据需要携带原回答")
     require(
         "sources_first" not in d or ("compare" in d and type(d["sources_first"]) is bool),
@@ -169,6 +171,8 @@ def _prepare(s, d, config):
         system += "回答要给出材料中的依据，按原样引用对应的方括号编号。"
         user += MATERIAL_HEADER + "\n" + encode(evidence) + "\n用户问题\n"
     user += message
+    if d.get("inquiry") == "audit":
+        user += AUDIT_TASK
     body = dict(
         model=config.model,
         messages=[dict(role="system", content=system), dict(role="user", content=user)],
