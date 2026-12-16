@@ -1,0 +1,1 @@
+{"op":"remember","role":1,"key":"demo-build","layer":"knowledge","scope":"fixture","fact":"合成输入中存在一个空行","source":"fixture A","confidence":"high","recheck":"更换输入时","days":30,"version":"1","limitation":"仅限样例","shared":true,"authority":"演示样本允许团队共享"}

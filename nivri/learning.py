@@ -95,6 +95,8 @@ def practice(s, role, k, d):
     level = integer(d["level"], 0, 5)
     data = text(d, "exercise proof help bottleneck method")
     require(d["actor"] == "human", "AI output is not learner evidence")
+    if level == 2:
+        require(data["help"] == "none", "独立解释必须无提示")
     if level >= 4:
         require(data["help"] == "none", "independent attempt required")
         data.update(text(d, "counterexample fix"))
@@ -140,6 +142,7 @@ def skill(s, role, k, d):
     if n == 3:
         data.update(text(d, "tool tests rollback"))
         require(d.get("passed") is True, "tool test failed")
+        data["passed"] = True
     if n == 4:
         receipts = d["receipts"]
         require(type(receipts) is list and 2 <= len(receipts) <= 10, "two field uses required")
@@ -153,6 +156,8 @@ def skill(s, role, k, d):
             all(r.get("real") is True and r.get("passed") is True for r in receipts),
             "real, successful use required",
         )
+        for receipt in data["receipts"]:
+            receipt.update(real=True, passed=True)
     return s.put("skill", k, role=role, stage=n, **data)
 
 

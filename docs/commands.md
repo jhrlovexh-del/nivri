@@ -1,0 +1,66 @@
+# 接口与验证
+
+所有示例都在项目根目录执行。先用独立的 NIVRI_HOME 做测试。系统 Python 可运行核心命令。界面需要 README 中的虚拟环境和前端构建。首次打开个人区会建立空团队，想用 init 预置成员须先初始化。
+
+```powershell
+$env:NIVRI_HOME = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
+python -I -B -X utf8 nivri.py init --names Ada Lin --goal "交付可复现的程序"
+python -I -B -X utf8 nivri.py context 1
+python -I -B -X utf8 nivri.py agent 1 examples/plan.json
+python -I -B -X utf8 nivri.py run examples/fact.json
+python -I -B -X utf8 nivri.py context 2
+python -I -B -X utf8 nivri.py tick
+```
+
+## 数据约定
+
+run 接收一个 UTF-8 JSON 文件或标准输入，返回一份 JSON。成功写入时的 id 是追加记录编号。失败时整次命令回滚。key 是同一对象跨版本稳定的短标识，role 是成员编号。日期按带时区的时间戳记录。字符串须非空，单字段上限 1000 字，key 上限 100 字，长材料用本机定位符。验收和来源由人核实，切勿粘贴口令、令牌或未授权内容。下面为一条本地命令的输入。
+
+```json
+{"op":"plan","role":1,"kind":"critical","mode":"collab","contributors":[1]}
+```
+
+成员走 agent 1 文件名 或相同格式的标准输入。role 可省，填了必须匹配。这个入口按 nivri/connect.py 限制操作。没有代替用户做决定、标记本人能力、发考试、改成员、改变共享范围和确认工具成熟度的权限。已有宿主的只读或授权限制仍然有效。run、网页和数据库文件属于本人操作面，使用同一系统账号的程序能直接访问它们。严格盲测请在隔离账号或独立机器只传题面，收齐答案后再由本人评分。
+
+## 日常使用
+
+| op | 需要的字段和效果 |
+| --- | --- |
+| member | name、lens（1 至 6 为视角模板，可重复）。改已有成员时加 role、expected、authority、why，并传完整 mission、question、test 以保留自定义内容。 |
+| goal / weights | goal 与 authority。比例用 values 数组如 [60,25,15] 与 evidence，每项是 5 的倍数，和为 100。 |
+| context / soul | role。查看有效记录、待查编号、到期项、建议探索方向与本人练习，或导出该角色的通用职责。 |
+| plan | role、kind 取 routine / explain / project / critical / strategy。dispute、consequential 可提高级别，contributors 排除实施者。mode 取 core / collab / routine。返回建议，不派发。 |
+| signal / resolve | 通知用 role、key、revision、message，可选 urgent 布尔值。结清用 role、ticket、proof。重复版本不再提醒。 |
+| reflect | role、period 取 daily / weekly / monthly / term，observation、evidence、next_check。非 daily 补 gap、change、test。 |
+| explore | role、key、lane 取 core / adjacent / open，source、version、observation、impact、check。urgent 只在本机提醒。同来源同版本去重。 |
+| history | role、key，查该成员相关的项目、复核、技能、试验、练习或成绩记录。 |
+| state / tick | 查看本人概况，或运行到期检查。独立命令 status、tick 也可用。 |
+
+## 记忆与能力
+
+以下均需要 role 和 key，recall 可省 key。
+
+- remember 使用 layer、scope、fact、source、confidence（low / medium / high）、recheck、days（1 至 730）。layer 取 identity / user / project / knowledge / experience / skill。用户与身份需 intent 为 confirmed，并说明 authority。讨论与举例不写。默认私有，shared 为 true 要注明 authority。知识另加 version、limitation。经验另加 cause、correction、regression。纠正同一条时传 replaces 旧编号和 why。retire 同样提供 replaces、why。recall 的 history 为 true 可查旧记录。reuse 带 entry、target、proof，知识记录的 version 必须一致。
+- case 由本人给出错误经验编号 entry、prompt、expected、basis。check_case 省略答案可取题，另带 answer、version、proof 可重复判定并留存每次失败。只比较去掉首尾空格的文本，不运行任意脚本。
+- practice 带 actor 为 human、level（0 至 5）、exercise、proof、help、bottleneck、method，可选复习间隔 days 和关联项目 project。独立解释 L2 和 L4 以上要求 help 为 none。L4 另带 counterexample、fix。L5 再加 improvement、teaching。只存实际练习，不拿代理的产物代替个人成绩。
+- skill 的每一版都从 stage 0 开始，带 version、proof。1 增加 method，2 增加 procedure、limits，3 增加 tool、tests、rollback、passed 为 true。4 带 receipts 数组，至少两项，每项 task 与 evidence 需分别不同，real 与 passed 均为 true。降级带 reason。工具仅存定位，脚本执行与核查在工作目录另行完成。
+- experiment 带 candidate、baseline、sample、metric、source、risk、rollback、old_ms、new_ms、old_errors、new_errors、cases、safe。只有相同样本下至少 3 例、安全确认、无退步且至少一项改善才建议试点。adoption 必须带最新 experiment 编号、choice（adopt / decline / revert）、authority、evidence、followup。复用后再测同 key 新一轮，不自动安装。
+
+## 项目
+
+所有写入带 role、key。project 带 title、version、goal、contributors 成员编号数组。note 带 expected 当前项目记录编号、kind（note / request / evidence / question / proposal / decision）和 message。advance 带 expected、目标 stage、version、proof。只能逐步前进，回到早期阶段需 reason，不能跳回复核或交付。
+
+| 目标阶段 | 额外要求 |
+| --- | --- |
+| 0 发现 | project 创建 |
+| 1 评估 | value、alternative、displaced、why_now、stop、salvage、cost、test、minutes |
+| 2 学习 / 3 最小验证 / 4 实现 | 留下证据，改版返回实现或更早阶段 |
+| 5 独立复核 | selfcheck、failure_case、assumption、unknowns、artifact。其他非实施者用 review，带 expected、version、claim、counterexample、proof、result（pass / fail / unknown）。 |
+| 6 交付 | 仅接受本轮同版本的最新通过记录 |
+| 7 能力沉淀 | ability 为交付之后本人为本项目完成的 practice 编号，至少 L2。跟做与独立完成分开记。 |
+
+## 圆桌与评测
+
+- council 带 role、key、question、material、panel 成员编号数组。opinion 带 role、key、position、evidence、falsifier、unknowns。收齐前 meeting 加 key 只显示题面、已提交者与摘要。本人用 reveal 带 key、chair 为 true 揭示。challenge 带 role、key、target、reason、evidence。本人 decide 带 key、chair 为 true、decision、dissent、reopen 即可保留分歧或暂缓。开会不会执行方案。
+- exam 带 role、version。把生成题面交给对应成员，收答案后用 grade 带 role、key、answers 两个短字符串、seconds、cost_milli、repeats、fit（0 至 2）、receipt。前 3 项指标按参考答案计算，后 4 项人工录入。费用按同一币种的千分之一计。只与同成员、同类题、不同版本的上一次记录比较。两道题只作冒烟检查。
+- 可执行样例见 tests/test_flow.py、tests/test_learning.py、tests/test_connect.py。对外公开的合成试题只用于验证评分代码。

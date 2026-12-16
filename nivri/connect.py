@@ -1,0 +1,60 @@
+"""Provider-neutral local hand-off. No network requests or execution of saved content."""
+
+from .service import execute
+from .store import integer, require
+from .team import member, notify, pending, resolve, tick
+
+# This is a restricted command set for cooperative adapters, not an authentication mechanism.
+AGENT_OPS = frozenset(
+    """
+    context plan recall reuse remember retire signal explore reflect note project advance
+    review meeting opinion challenge skill experiment history check_case
+""".split()
+)
+
+
+def agent(s, n, d):
+    member(s, n)
+    require(isinstance(d, dict) and d.get("op") in AGENT_OPS, "请本人操作")
+    require(d.get("role", n) == n, "不能代替其他成员")
+    if d["op"] == "meeting":
+        row = s.last("council", d["key"])
+        require(row and n in row["panel"], "不在名单")
+    if d["op"] == "remember":
+        require(d["layer"] not in ("identity", "user") and not d.get("shared"), "请本人确认记忆范围")
+    if d["op"] == "retire":
+        rec = next((v for v in s.get("remember", d["key"]) if v["id"] == d["replaces"]), None)
+        require(
+            rec and rec["layer"] not in ("identity", "user") and not rec["shared"], "请本人确认变更"
+        )
+    if d["op"] == "note":
+        require(d.get("kind") not in ("decision", "request"), "不能代替本人发言")
+    if d["op"] == "skill":
+        prev = next((x for x in reversed(list(s.get("skill", d["key"]))) if x["role"] == n), None)
+        require(
+            (not prev or prev["stage"] <= 2) and integer(d["stage"], 0, 4) <= 2,
+            "工具测试与真实验收交本人核对",
+        )
+    return execute(s, {**d, "role": n})
+
+
+def sync(s, incoming, closed=()):
+    """Mirror only stable positive integer IDs. Never infer closure from a missing row."""
+    notifications = tick(s)
+    added = cleared = 0
+    closed = {integer(i, 1) for i in closed}
+    for row in incoming:
+        require(set(row) == {"id", "role"}, "only id and role allowed")
+        i, n = integer(row["id"], 1), integer(row["role"], 1)
+        require(i not in closed, "inconsistent source")
+        subject = f"external.{i}"
+        message = f"协作记录 #{i} 有变化。由负责人回原收件箱核对，处理后在来源处登记。"
+        if not notify(s, n, subject, str(i), message).get("duplicate"):
+            added += 1
+    for row in pending(s):
+        if row["subject"].startswith("external.") and row["revision"].isdecimal():
+            i = int(row["revision"])
+            if i in closed and row["subject"] == f"external.{i}":
+                resolve(s, row["role"], row["id"], f"原收件箱已登记处理 #{i}")
+                cleared += 1
+    return {"new": added, "closed": cleared, "reviews": len(notifications)}

@@ -73,6 +73,7 @@ def execute(s, d):
         )
         return s.put("reuse", k, role=n, entry=entry["id"], **l.text(d, "target proof"))
     if op == "signal":
+        require(not k.startswith(("external.", "review.", "memory.")), "保留的事件名")
         return t.notify(s, n, k, d["revision"], d["message"], d.get("urgent") is True)
     if op == "explore":
         data = l.text(d, "source version observation impact check")
@@ -110,6 +111,10 @@ def execute(s, d):
         if d["kind"] == "request":
             t.notify(s, n, k, str(row["id"]), body["message"])
         return row
+    if op in ("case", "check_case"):
+        from .regression import regression
+
+        return regression(s, n, k, op, d)
     if op == "grade":
         return exams.grade(s, n, k, d)
     if op in ("project", "advance", "review"):
@@ -151,6 +156,7 @@ def execute(s, d):
             "reflect",
             "practice",
             "grade",
+            "check_case",
             "explore",
         ):
             out[kind] = [

@@ -99,7 +99,7 @@ def seed(s):
         "信号采样",
         actor="human",
         level=2,
-        help="示例说明",
+        help="none",
         exercise="解释漏采",
         proof="演示用作答",
         bottleneck="分母选择",

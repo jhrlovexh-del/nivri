@@ -34,6 +34,9 @@ def run(argv=None):
     init.add_argument("--names", nargs="*", default=NAMES)
     init.add_argument("--goal", default="")
     sub.add_parser("run").add_argument("file", nargs="?")
+    actor = sub.add_parser("agent")
+    actor.add_argument("role", type=int)
+    actor.add_argument("file", nargs="?")
     sub.add_parser("context").add_argument("role", type=int)
     for what in ("export", "restore"):
         sub.add_parser(what).add_argument("file")
@@ -83,7 +86,12 @@ def run(argv=None):
         if args.cmd == "context":
             return execute(s, dict(op="context", role=args.role))
         content = Path(args.file).read_bytes() if args.file else sys.stdin.buffer.read(65536)
-        return execute(s, json.loads(content.decode("utf-8-sig")))
+        d = json.loads(content.decode("utf-8-sig"))
+        if args.cmd == "agent":
+            from .connect import agent
+
+            return agent(s, args.role, d)
+        return execute(s, d)
 
 
 def main():
