@@ -63,6 +63,17 @@ def prompt(exercise):
             allowed.add("short")
             require(exercise["short"] is True, "只输出选项时请明确指定")
             parts.append(question + "只写一个选项（" + choices + "），不要解释。")
+        elif "reason_first" in exercise:
+            allowed.add("reason_first")
+            require(exercise["reason_first"] is True, "先写依据时请明确指定")
+            parts.append(
+                question
+                + "先"
+                + (WHY_VALUES if compare else WHY_DECISION)
+                + "最后给出一个选项（"
+                + choices
+                + "）。"
+            )
         else:
             parts.append(
                 question

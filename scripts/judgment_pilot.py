@@ -5,6 +5,7 @@ import json
 import multiprocessing
 import os
 import sys
+from functools import partial
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -44,19 +45,27 @@ def before(folder, engine, pid):
         export_file(s, folder / "transfer.jsonl")
 
 
-def after(folder, engine, pid):
+def cases(reason_first=False):
+    for label, ex, expected in trials():
+        if not reason_first:
+            yield label, ex, expected
+        elif ex["stage"] != "both" and not ex.get("short"):
+            yield label, dict(ex, reason_first=True), expected
+
+
+def after(folder, engine, pid, reason_first=False):
     path = folder / "checks.sqlite3"
     with database(path) as s:
         restore_file(s, folder / "transfer.jsonl")
         s.put("session", "after", app=os.getpid(), server=pid)
         req = dict(original(s), inquiry="judgment", revisit=runs(s)[0]["id"])
-    for i, (_, exercise, _) in enumerate(trials(), 1):
+    for i, (_, exercise, _) in enumerate(cases(reason_first), 1):
         ask(engine, path, dict(req, exercise=exercise))
         if i % 12 == 0:
             print("checked", i, flush=True)
 
 
-def verify(folder):
+def verify(folder, reason_first=False):
     with database() as s:
         checksum = restore_file(s, folder / "transfer.jsonl")["verified"]
         frozen = s.conn.execute("select * from entries order by id").fetchall()
@@ -96,7 +105,7 @@ def verify(folder):
         validate(original(s), first)
         checks = []
         previous = sessions[1]["id"]
-        for (label, exercise, expected), row in zip(trials(), answers, strict=True):
+        for (label, exercise, expected), row in zip(cases(reason_first), answers, strict=True):
             require(row["id"] > previous, "overlap")
             previous = row["receipt"]
             validate(dict(original(s), inquiry="judgment", revisit=first["id"], exercise=exercise), row)
@@ -106,7 +115,7 @@ def verify(folder):
                     receipt=row["receipt"],
                     expected=expected,
                     status=row["status"],
-                    **measure(row, exercise, expected),
+                    **({} if reason_first else measure(row, exercise, expected)),
                 )
             )
         return dict(
@@ -124,15 +133,18 @@ def main():
     for name in ("server", "weights", "output"):
         parser.add_argument("--" + name, type=Path, required=True)
     parser.add_argument("--alias", required=True)
+    parser.add_argument(
+        "--reason-first", action="store_true", help="Run only the 27 explanation-first follow-ups"
+    )
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=False)
-    for phase in (before, after):
+    for phase in (before, partial(after, reason_first=args.reason_first)):
         child = multiprocessing.get_context("spawn").Process(target=session, args=(args, phase, LIMIT))
         child.start()
         child.join()
         if child.exitcode:
             raise SystemExit("Keep the partial run. Start again only in a new directory.")
-    data = verify(args.output)
+    data = verify(args.output, args.reason_first)
     (args.output / "summary.json").write_text(
         json.dumps(data, indent=2, ensure_ascii=False), encoding="utf8"
     )

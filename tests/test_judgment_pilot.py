@@ -63,15 +63,33 @@ def test_no_inferred_success_from_fragments_or_unsupported_decision():
     assert not score("相同、不同、无法确定｜更正")["relation"]
 
 
-def test_rebuild_every_request_and_reject_drift(tmp_path, monkeypatch):
+def test_reason_first_only_changes_last_line():
+    main = {k: (ex, target) for k, ex, target in trials()}
+    extra = list(pilot.cases(True))
+    assert Counter(ex["stage"] for _, ex, _ in extra) == {"decision": 9, "relation": 18}
+    for key, ex, target in extra:
+        old, expected = main[key]
+        assert target == expected and ex == dict(old, reason_first=True)
+        assert prompt(ex).splitlines()[:-1] == prompt(old).splitlines()[:-1]
+        assert "先用一句话" in prompt(ex) and "首行" not in prompt(ex)
+        for bad in (dict(ex, short=True), dict(ex, reason_first=1)):
+            with pytest.raises(ValueError):
+                prompt(bad)
+    with pytest.raises(ValueError):
+        prompt(dict(stage="both", old="2", new="1", reason_first=True))
+
+
+@pytest.mark.parametrize("extra, count", [(False, 72), (True, 27)])
+def test_rebuild_every_request_and_reject_drift(tmp_path, monkeypatch, extra, count):
     monkeypatch.setattr(pilot, "ask", lambda rt, db, d: run(rt, db, dict(d, op="model_preview")))
     rt = Runtime(LocalModel("unit", 8001, tokens=pilot.LIMIT), infer=answer)
     pilot.before(tmp_path, rt, 101)
-    pilot.after(tmp_path, rt, 102)
-    stats = pilot.verify(tmp_path)
-    assert stats["calls"] == 73 and stats["completed"] == 72
-    assert not any(x["exact"] for x in stats["checks"])
+    pilot.after(tmp_path, rt, 102, extra)
+    stats = pilot.verify(tmp_path, extra)
+    assert stats["calls"] == count + 1 and stats["completed"] == count
+    assert not any(x.get("exact") for x in stats["checks"])
+    assert all(("exact" in x) != extra for x in stats["checks"])
     with database(tmp_path / "checks.sqlite3") as s:
         s.put("session", "extra", app=1, server=2)
     with pytest.raises(ValueError, match="session drift"):
-        pilot.verify(tmp_path)
+        pilot.verify(tmp_path, extra)
