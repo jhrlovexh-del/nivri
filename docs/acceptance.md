@@ -1,11 +1,12 @@
 # Nivri 的 25 项验收表
 
-适用版本 0.9。运行方法见 [README](../README.md)。下列测试在隔离的合成数据上执行。表内最后一列是开放的验收条件，不能因程序测试通过而勾销。个人安装记录和身份回执留在本地。
+适用版本 0.10。运行方法见 [README](../README.md)。下列测试在隔离的合成数据上执行。表内最后一列是开放的验收条件，不能因程序测试通过而勾销。个人安装记录和身份回执留在本地。
 
 | 测试简称 | 可执行文件 |
 | --- | --- |
 | 契约 | [test_contract.py](../tests/test_contract.py) |
 | 本人确认 | [test_owner.py](../tests/test_owner.py) 和 [浏览器用例](../scripts/e2e_owner.py) |
+| 判断核查 | [比较与决策隔离](../tests/test_judgment.py) |
 | 拆查核验 | [分步隔离和回执](../tests/test_diagnostics.py) · [配对回归](../tests/test_diagnostic_pilot.py) · [浏览器](../scripts/e2e_diagnostics.py) · [实测](diagnostics.md) |
 | 按方案核验 | [预览与记录](../tests/test_audit.py) · [配对与判分](../tests/test_audit_pilot.py) · [浏览器](../scripts/e2e_audit.py) · [实测](audit.md) |
 | 补证 | [回执与时序](../tests/test_inquiry.py) · [判分与隔离](../tests/test_inquiry_pilot.py) · [试验约定](inquiry.md) |
