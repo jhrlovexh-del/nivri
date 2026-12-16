@@ -11,6 +11,7 @@ import {
   X,
 } from "lucide-react";
 import "./model.css";
+import { MemoryPicker, RuleResult } from "./References";
 import {
   JudgmentForm,
   JudgmentHistory,
@@ -82,6 +83,7 @@ export function ModelPreview({
   const ref = useRef<HTMLDialogElement>(null);
   const [role, choose] = useState<number>(previous?.role ?? project.owner);
   const [ids, setIds] = useState<number[]>(previous?.current_evidence ?? []);
+  const [memoryIds, setMemoryIds] = useState<number[]>([]);
   const [independent, setIndependent] = useState(true);
   const comparing = mode === "compare";
   const inquiry = mode === "inquiry";
@@ -138,6 +140,7 @@ export function ModelPreview({
     key: project.key,
     expected: project.id,
     message: draft.trim(),
+    ...(!previous && memoryIds.length ? { memory_ids: memoryIds } : {}),
     evidence: judging
       ? []
       : diagnosing
@@ -295,7 +298,10 @@ export function ModelPreview({
                   aria-label="回答成员"
                   disabled={busy || !!previous}
                   value={role}
-                  onChange={(e) => choose(Number(e.target.value))}
+                  onChange={(e) => {
+                    setMemoryIds([]);
+                    choose(Number(e.target.value));
+                  }}
                 >
                   {users.map((x) => (
                     <option key={x.id} value={x.number}>
@@ -509,6 +515,21 @@ export function ModelPreview({
                 )}
               </fieldset>
             )}
+            {!previous && (
+              <MemoryPicker
+                key={role}
+                space={space}
+                token={token}
+                project={project}
+                role={role}
+                selected={memoryIds}
+                change={setMemoryIds}
+                busy={busy}
+              />
+            )}
+            {judging && ready && preview?.rule && (
+              <RuleResult rule={preview.rule} preview />
+            )}
             {checking && (
               <Verification
                 method={method}
@@ -671,6 +692,19 @@ export function ModelReply({
             />
           )}
           {judgment && <JudgmentHistory row={row} siblings={siblings} />}
+          {judgment && row.rule && !changed && <RuleResult rule={row.rule} />}
+          {row.memory_ids?.length > 0 && (
+            <div className="referenceHelp">
+              {row.confirmed_minutes && !changed && (
+                <strong>
+                  本人已确认 · 每日上限 {row.confirmed_minutes} 分钟。{" "}
+                </strong>
+              )}
+              本次授权的记忆　
+              {row.memory_ids.map((id: number) => "M" + id).join(" · ")}
+              。再次使用时请新提问并重新选择。
+            </div>
+          )}
           {row.inquiry && !diagnostic && !judgment && (
             <div className="priorText inquiryHistory">
               <strong>
@@ -812,7 +846,9 @@ export function ModelReply({
           )}
           {complete && row.outdated && (
             <div className="revisionWarning">
-              {row.missing_evidence ? (
+              {row.memory_outdated ? (
+                "引用的记忆已失效，请重新选择有效记录。"
+              ) : row.missing_evidence ? (
                 "原证据缺失，请核对历史记录。"
               ) : (
                 <>
@@ -920,6 +956,7 @@ export function ModelReply({
             {complete &&
               revisit &&
               !row.compare &&
+              !row.memory_ids &&
               !row.inquiry &&
               !row.missing_evidence &&
               row.evidence.length > 0 && (
@@ -959,6 +996,7 @@ export function ModelReply({
             {revisit &&
               !row.outdated &&
               !row.missing_evidence &&
+              !row.memory_ids &&
               (complete || (judgment && !live)) && (
                 <button
                   className="judgeButton"
@@ -969,6 +1007,7 @@ export function ModelReply({
               )}
             {complete &&
               revisit &&
+              !row.memory_ids &&
               !judgment &&
               !diagnostic &&
               !checking &&
@@ -985,6 +1024,7 @@ export function ModelReply({
             {!live &&
               !changed &&
               !row.outdated &&
+              !row.memory_ids &&
               !row.revisit &&
               !queried &&
               !compared && (

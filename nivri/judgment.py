@@ -86,6 +86,23 @@ def prompt(exercise):
     return "\n".join(parts)
 
 
+def check_values(exercise):
+    """A local result for the declared inputs, separate from the independent model trial."""
+    prompt(exercise)  # Same field validation and literal comparison policy as the wire format.
+    if exercise["stage"] == "decision":
+        relation, reason = exercise["relation"], "使用本次给定的关系"
+    elif exercise.get("mismatch"):
+        relation, reason = "无法确定", "统计口径不同，需先对齐口径"
+    elif None in (exercise["old"], exercise["new"]):
+        relation, reason = "无法确定", "有值尚未核定，需先补齐材料"
+    elif exercise["old"] == exercise["new"]:
+        relation, reason = "相同", "已标记可比，两个值逐字一致"
+    else:
+        relation, reason = "不同", "已标记可比，两个值逐字不同"
+    action = ACTIONS[RELATIONS.index(relation)]
+    return dict(relation=relation, action=action, hold=action == "暂缓", reason=reason)
+
+
 def prepare(rows, request, model, member, project, message):
     require(
         "revisit" in request

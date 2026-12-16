@@ -8,7 +8,7 @@ from .team import member, notify, pending, resolve, tick
 AGENT_OPS = frozenset(
     """
     context plan recall reuse remember retire signal explore reflect note project advance
-    review meeting opinion challenge skill experiment history check_case
+    review meeting opinion challenge skill experiment history check_case check_values
 """.split()
 )
 

@@ -66,6 +66,7 @@ import {
 } from "lucide-react";
 import "./style.css";
 import { ModelPreview, ModelReply, type ReviewMode } from "./Model";
+import { QuickCheck } from "./References";
 import type { Exercise } from "./Judgment";
 import { counterpart } from "./Verification";
 import { BudgetHistory, OwnerReview, ownerRequest, type Review } from "./Owner";
@@ -1191,6 +1192,7 @@ function Thread({
                       查看与设置 <ChevronRight size={14} />
                     </button>
                   </div>
+                  <QuickCheck key={p.id} space={space} token={token} />
                 </div>
                 <div className="info">
                   <label>
@@ -1503,7 +1505,7 @@ function App() {
         p.title +
         " · 仅限负责人 " +
         m(p.owner).name +
-        " 在本项目中参考。不会更改日程或发送给模型。";
+        " 在本项目中参考。不会更改日程。提问时可手动选择这条记忆。";
       const stop = () =>
         modal({
           title: "停用每日可用时间",
@@ -1877,8 +1879,17 @@ function App() {
               </span>
             ))}
           </div>
-          {p.achievement==="unverified" && <p role="status">历史项目保留原来的阶段。这份练习不能证明独立掌握，请另做无提示复测。</p>}
-          {p.stage===6 && <p>已交付。L3 跟做保留在练习记录中，独立解释、排错或教学需要无提示的本人凭据。</p>}
+          {p.achievement === "unverified" && (
+            <p role="status">
+              历史项目保留原来的阶段。这份练习不能证明独立掌握，请另做无提示复测。
+            </p>
+          )}
+          {p.stage === 6 && (
+            <p>
+              已交付。L3
+              跟做保留在练习记录中，独立解释、排错或教学需要无提示的本人凭据。
+            </p>
+          )}
           <FieldBook
             data={{
               key: p.key,
@@ -2122,7 +2133,7 @@ function App() {
             "project",
           ],
           { actor: "human", days: 7 },
-          "L3 跟做只计练习。独立解释、排错或教学时，请在辅助程度填 none，并留下本人凭据。",
+          "L3 跟做只计练习。独立解释、排错或教学时，请在辅助情况填 none，并留下本人凭据。",
         ),
     ],
     [

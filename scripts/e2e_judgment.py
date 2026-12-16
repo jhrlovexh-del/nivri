@@ -113,6 +113,10 @@ def judgment(args, pw, home):
                 style.select_option("reason")
                 expect(style).to_have_value("reason")
             expect(submit).to_be_enabled()
+            if j in (3, 4, 5):
+                expect(dialog.locator(".localRule")).to_contain_text("无法确定 · 暂缓")
+                if not args.server:
+                    assert len(calls) == j + 1
             dialog.locator(".judgmentForm").evaluate("e=>e.scrollIntoView({block:'start'})")
             snap(str(j))
             wire.locator("summary").click()
@@ -132,6 +136,8 @@ def judgment(args, pw, home):
             expect(replies.last).not_to_have_attribute("data-status", "running", timeout=85000)
             expect(draft).to_have_value("未发送的项目草稿")
             expect(replies.last.locator(".revisitButton")).to_have_count(0)
+            if j in (3, 4, 5):
+                expect(replies.last.locator(".localRule")).to_contain_text("无法确定 · 暂缓")
             result = saved()[-1]
             assert result["status"] == "succeeded" or args.server and result["status"] == "incomplete"
             assert result["inquiry"] == "judgment" and result["exercise"] == ex

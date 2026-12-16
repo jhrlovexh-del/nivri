@@ -19,6 +19,10 @@ def execute(s, d):
     op = d["op"]
     require(op not in (*OWNER_OPS, "budget", "budget_stop"), "请在工作台核对个人记忆")
     k = d.get("key", "")
+    if op == "check_values":
+        from .judgment import check_values
+
+        return check_values(d["exercise"])
     if op == "member":
         return t.configure(s, d)
     if op == "state":

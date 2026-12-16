@@ -95,6 +95,101 @@
   line-height: 1.65;
   font-size: 14px;
 }
+.referencePicker,
+.localRule {
+  margin: 14px 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--edge);
+  font-size: 13px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.referencePicker > button {
+  color: var(--mint);
+  font-weight: 600;
+  margin-right: 12px;
+}
+.referencePicker > span,
+.referencePicker p,
+.memoryOption small,
+.localRule small {
+  color: var(--sub);
+}
+.referencePicker p {
+  margin: 7px 0;
+}
+.memoryOption {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 7px 0;
+  cursor: pointer;
+}
+.memoryOption input {
+  flex: 0 0 auto;
+  margin-top: 5px;
+}
+.memoryOption span,
+.memoryOption small,
+.localRule span,
+.localRule small {
+  display: block;
+}
+.localRule {
+  border-left: 3px solid var(--mint);
+  background: var(--highlight);
+}
+.localRule.hold {
+  border-left-color: #c96c3d;
+}
+.quickCompare {
+  margin: 10px 0 0;
+  line-height: 1.65;
+  color: var(--sub);
+  font-size: 13px;
+}
+.quickCompare summary {
+  cursor: pointer;
+  color: var(--text);
+}
+.quickCompare p {
+  margin: 9px 0;
+}
+.quickCompare fieldset {
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+.quickCompare fieldset div {
+  display: flex;
+  gap: 8px;
+}
+.quickCompare input:not([type="checkbox"]) {
+  flex: 1;
+  min-width: 0;
+  width: 45%;
+  border: 1px solid var(--edge);
+  background: var(--paper);
+  color: var(--text);
+  padding: 6px 8px;
+  border-radius: 7px;
+}
+.quickCompare fieldset label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 10px 0;
+  color: var(--text);
+  font-size: 13px;
+}
+.quickCompare fieldset button {
+  padding: 6px 10px;
+  background: var(--button);
+  border-radius: 7px;
+  color: var(--text);
+}
 .modelBody h3 {
   margin: 0 0 12px;
 }

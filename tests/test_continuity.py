@@ -1,15 +1,13 @@
 """Owner choices, current references and achievement must survive real workflow transitions."""
 
-import threading
 from datetime import datetime, timedelta, timezone
 
 import pytest
-from test_model import fixture, answer
-from test_revision import run
-from nivri.engine import Runtime, LocalModel, runs
+from test_model import fixture
+
 from nivri.owner import OwnerChanges
 from nivri.service import execute, state
-from nivri.store import database, encode, export_file, restore_file
+from nivri.store import database, encode
 
 
 def setting(db, d, minutes=43, old=0):

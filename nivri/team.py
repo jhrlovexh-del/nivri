@@ -60,7 +60,7 @@ def plan(s, d):
     prefs = ROLES[agent["lens"]].peers
     available.sort(key=lambda m: prefs.index(m["lens"]) if m["lens"] in prefs else len(prefs))
     count = 0 if level < 3 else 1 if level == 3 else 2
-    return {
+    result = {
         "tier": level,
         "guidance": brief(agent["lens"], level, mode),
         "candidates": [a["number"] for a in available[:count]],
@@ -68,6 +68,24 @@ def plan(s, d):
         "mode": MODES[mode],
         "launch": False,
     }
+    if d.get("op") == "plan" and d.get("project"):
+        project = s.last("project", d["project"])
+        if project and project["owner"] == agent["number"]:
+            from .owner import DAILY
+
+            times = [
+                r["minutes"]
+                for r in visible(s, agent["number"], d["project"])
+                if r["key"] == DAILY
+                and r["layer"] == "user"
+                and r.get("project") == d["project"]
+                and r.get("version") == project["version"]
+                and r["state"] == "active"
+                and "minutes" in r
+            ]
+            if len(times) == 1:
+                result["available_minutes"] = times[0]
+    return result
 
 
 def exploration(s, n):

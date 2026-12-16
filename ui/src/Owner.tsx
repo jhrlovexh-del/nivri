@@ -243,7 +243,7 @@ export function OwnerReview({
         <p className="ownerHelp">
           预览 {seconds / 60} 分钟内有效。
           {after ? "到期未复查的记忆将暂停使用。" : "停用后不再用于上下文。"}
-          不会发送给模型或调整排程。
+          保存不发送给模型，也不调整排程。提问时可另行选择引用。
         </p>
         <label className="ownerConsent">
           <input
