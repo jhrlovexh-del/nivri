@@ -6,6 +6,7 @@ from . import exams
 from . import learning as l
 from . import team as t
 from .inbox import inbox
+from .owner import OWNER_OPS
 from .roles import ROLES, STEPS
 from .store import clean, fields, integer, require
 from .workflow import STAGES, discussion, latest, project
@@ -15,6 +16,7 @@ def execute(s, d):
     require(type(d) is dict, "JSON object")
     clean(d)
     op = d["op"]
+    require(op not in (*OWNER_OPS, "budget", "budget_stop"), "请在工作台核对个人记忆")
     k = d.get("key", "")
     if op == "member":
         return t.configure(s, d)

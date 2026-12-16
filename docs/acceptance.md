@@ -5,7 +5,7 @@
 | 测试简称 | 可执行文件 |
 | --- | --- |
 | 契约 | [test_contract.py](../tests/test_contract.py) |
-| 本人确认 | [test_owner.py](../tests/test_owner.py) |
+| 本人确认 | [test_owner.py](../tests/test_owner.py) 和 [浏览器用例](../scripts/e2e_owner.py) |
 | 学习 | [test_learning.py](../tests/test_learning.py) |
 | 协作 | [test_flow.py](../tests/test_flow.py) |
 | 接续 | [test_connect.py](../tests/test_connect.py) |

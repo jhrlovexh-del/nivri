@@ -65,6 +65,7 @@ import {
 } from "lucide-react";
 import "./style.css";
 import { ModelPreview, ModelReply } from "./Model";
+import { BudgetHistory, OwnerReview, ownerRequest, type Review } from "./Owner";
 import "./folds.css";
 
 type Row = Record<string, any>;
@@ -75,7 +76,7 @@ type View = {
   base?: Row;
   body?: React.ReactNode;
   action?: string;
-  onSubmit?: (x: Row) => void;
+  onSubmit?: (x: Row, isOpen: () => boolean) => Promise<void>;
 };
 const pages = [
   ["工作区", LayoutDashboard, "汇总团队进展，处理需要你判断的事。"],
@@ -272,6 +273,7 @@ const status = (x: string) =>
       active: "有效",
       conflict: "有冲突",
       recheck: "待复查",
+      archived: "已停用",
       daily: "每日",
       weekly: "每周",
       monthly: "每月",
@@ -347,17 +349,49 @@ function FieldBook({ data }: { data: Row }) {
 function Modal({
   v,
   s,
+  session,
   close,
   send,
 }: {
   v: View;
   s: Row;
+  session: { space: string; token: string };
   close: () => void;
   send: (x: Row) => Promise<void>;
 }) {
   const [form, formSet] = useState<Row>({});
   const [wait, busy] = useState(false);
   const [err, error] = useState("");
+  const [review, setReview] = useState<Review>();
+  const mounted = useRef(true);
+  useEffect(
+    () => () => {
+      mounted.current = false;
+    },
+    [],
+  );
+  const daily = v.base?.op === "budget";
+  const personal =
+    daily ||
+    v.base?.op === "budget_stop" ||
+    (v.base?.op === "remember" && (form.layer ?? v.base.layer) === "user") ||
+    (v.base?.op === "retire" && v.base.intent === "confirmed");
+  const fieldName = (k: string) =>
+    daily && k === "source"
+      ? "本人原句"
+      : daily && k === "minutes"
+        ? "每天可用的分钟数"
+        : labels[k] || k;
+  if (review)
+    return (
+      <OwnerReview
+        review={review}
+        session={session}
+        send={send}
+        close={close}
+        edit={() => setReview(undefined)}
+      />
+    );
   const change = (k: string, y: any) => formSet({ ...form, [k]: y });
   const agents = Object.fromEntries(
     s.members.map((m: Row) => [m.number, m.number + " · " + m.name]),
@@ -381,7 +415,7 @@ function Modal({
     lane: { core: "核心", adjacent: "相邻", open: "未知" },
     shared: { false: "仅本成员", true: "共享给团队" },
     intent: {
-      confirmed: "已确认",
+      confirmed: personal ? "本人提出，下一步核对" : "已确认",
       example: "仅举例（不入库）",
       discuss: "仅讨论（不入库）",
     },
@@ -390,7 +424,10 @@ function Modal({
   if (form.layer === "knowledge") shown.push("version", "limitation");
   if (form.layer === "experience")
     shown.push("cause", "correction", "regression");
-  if (["user", "identity"].includes(form.layer) || form.shared === "true")
+  if (
+    ["user", "identity"].includes(form.layer ?? v.base?.layer) ||
+    form.shared === "true"
+  )
     shown.push("authority");
   if (form.level >= 4) shown.push("counterexample", "fix");
   if (form.level == 5) shown.push("improvement", "teaching");
@@ -414,7 +451,7 @@ function Modal({
       for (const k of shown) {
         const val = String(form[k] ?? v.base?.[k] ?? "").trim();
         if (k === "project" && !val) continue;
-        if (!val) throw Error("请填写" + (labels[k] || k));
+        if (!val) throw Error("请填写" + fieldName(k));
         obj[k] = numeric.includes(k)
           ? Number(val)
           : ["values", "panel"].includes(k)
@@ -427,7 +464,18 @@ function Modal({
                   ? JSON.parse(val)
                   : val;
       }
-      if (v.onSubmit) await v.onSubmit(obj);
+      if (personal) {
+        const preview = await ownerRequest(session, {
+          op: "owner_preview",
+          change: obj,
+        });
+        if (mounted.current) setReview({ ...preview, change: obj });
+        else
+          await ownerRequest(session, {
+            op: "owner_cancel",
+            permit: preview.permit,
+          });
+      } else if (v.onSubmit) await v.onSubmit(obj, () => mounted.current);
       else await send(obj);
     } catch (ex) {
       error((ex as Error).message);
@@ -462,9 +510,10 @@ function Modal({
               const val = form[k] ?? v.base?.[k] ?? "";
               return (
                 <label key={k}>
-                  {labels[k] || k}
+                  {fieldName(k)}
                   {opts[k] ? (
                     <select
+                      aria-label={fieldName(k)}
                       autoFocus={i === 0}
                       required
                       value={val}
@@ -477,7 +526,8 @@ function Modal({
                         </option>
                       ))}
                     </select>
-                  ) : [
+                  ) : (daily && k === "source") ||
+                    [
                       "goal",
                       "fact",
                       "proof",
@@ -488,17 +538,27 @@ function Modal({
                       "evidence",
                     ].includes(k) ? (
                     <textarea
+                      aria-label={fieldName(k)}
                       autoFocus={i === 0}
                       required
                       rows={2}
+                      maxLength={daily ? 1000 : undefined}
+                      placeholder={
+                        daily
+                          ? "用自己的话说明这个项目每天能投入多少时间"
+                          : undefined
+                      }
                       value={val}
                       onChange={(e) => change(k, e.target.value)}
                     />
                   ) : (
                     <input
+                      aria-label={fieldName(k)}
                       autoFocus={i === 0}
                       required={k !== "project"}
                       type={numeric.includes(k) ? "number" : "text"}
+                      min={daily ? 1 : undefined}
+                      max={daily ? (k === "minutes" ? 1440 : 730) : undefined}
                       value={val}
                       onChange={(e) => change(k, e.target.value)}
                     />
@@ -518,7 +578,11 @@ function Modal({
                 取消
               </button>
               <button className="primary" disabled={wait}>
-                {wait ? "保存中" : v.action || "保存记录"}
+                {wait
+                  ? "处理中"
+                  : personal
+                    ? "预览变更"
+                    : v.action || "保存记录"}
               </button>
             </footer>
           )}
@@ -536,6 +600,7 @@ type ThreadProps = {
   space: string;
   send: (o: Row) => Promise<void>;
   openProject: (p: Row) => void;
+  openBudget: (p: Row) => void;
   openMember: (x: Row) => void;
   openTask: (x: Row) => void;
   fold: boolean;
@@ -550,6 +615,7 @@ function Thread({
   space,
   send,
   openProject,
+  openBudget,
   openMember,
   openTask,
   fold,
@@ -979,6 +1045,15 @@ function Thread({
                   <div className="infoRow">
                     版本<b>{p.version}</b>
                   </div>
+                  <div className="infoRow">
+                    每日可用时间
+                    <button
+                      aria-label="设置每日可用时间"
+                      onClick={() => openBudget(p)}
+                    >
+                      查看与设置 <ChevronRight size={14} />
+                    </button>
+                  </div>
                 </div>
                 <div className="info">
                   <label>
@@ -1105,7 +1180,12 @@ function App() {
   const [data, update] = useState<Row>();
   const [page, nav] = useState(0);
   const [archived, showArchive] = useState(false);
-  const [v, modal] = useState<View>();
+  const [v, setView] = useState<View>();
+  const viewId = useRef(0);
+  const modal = (next?: View) => {
+    viewId.current++;
+    setView(next);
+  };
   const [toast, say] = useState("");
   const [err, fail] = useState("");
   const [mobile, toggle] = useState(false);
@@ -1234,6 +1314,40 @@ function App() {
       (a, b) => Number(b.urgent) - Number(a.urgent),
     );
   const m = (n: number) => ms.find((x) => x.number === n)!;
+  const openBudget = async (p: Row) => {
+    const target = { key: p.key, expected: p.id };
+    const requestId = ++viewId.current;
+    try {
+      const snapshot = await ownerRequest(
+        { space, token: data.token },
+        { op: "budget_view", ...target },
+      );
+      if (requestId !== viewId.current) return;
+      const current = snapshot.current;
+      const base = { ...target, previous: current?.id || 0 };
+      const intro =
+        p.title +
+        " · 仅限负责人 " +
+        m(p.owner).name +
+        " 在本项目中参考。不会更改日程或发送给模型。";
+      const stop = () =>
+        modal({
+          title: "停用每日可用时间",
+          base: { ...base, op: "budget_stop" },
+          fields: ["why"],
+          intro,
+        });
+      modal({
+        title: "每日可用时间",
+        intro,
+        base: { op: "budget", ...base, days: 7, minutes: current?.minutes },
+        fields: ["source", "minutes", "days"],
+        body: <BudgetHistory snapshot={snapshot} project={p} stop={stop} />,
+      });
+    } catch (e) {
+      say((e as Error).message);
+    }
+  };
   const send = async (o: Row) => {
     const result = await load(o);
     close();
@@ -1286,6 +1400,90 @@ function App() {
       {},
       "创建本地角色档案，不会启动模型。可重复使用同一专业视角。",
     );
+  const retireMemory = (row: Row) =>
+    form("保留历史并停用", "retire", ["why"], {
+      role: row.role,
+      key: row.key,
+      replaces: row.id,
+      ...(row.layer === "user" ? { intent: "confirmed" } : {}),
+    });
+  const ownerMemories = () =>
+    modal({
+      title: "管理个人记忆",
+      fields: ["role"],
+      action: "查看记录",
+      intro:
+        "按成员查看个人记忆，包括未共享的内容。每日可用时间在对应项目的概览中管理。",
+      onSubmit: async ({ role }, isOpen) => {
+        const rows: Row[] = await ownerRequest(
+          { space, token: data.token },
+          { op: "owner_list", role },
+        );
+        if (!isOpen()) return;
+        modal({
+          title: m(role).name + " · 个人记忆",
+          body: rows.length ? (
+            rows.reverse().map((row) => (
+              <section className="budgetInfo" key={row.id}>
+                <strong>
+                  #{row.id} · {row.key} · {status(row.state)}
+                </strong>
+                <p>
+                  {row.scope} · {row.shared ? "共享给团队" : "仅本成员"}
+                </p>
+                <p>{row.fact}</p>
+                <p>来源 · {row.source}</p>
+                {row.state === "archived" ? (
+                  <p>停用原因 · {row.inactive}</p>
+                ) : (
+                  <div className="actions">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        form(
+                          "更正个人记忆",
+                          "remember",
+                          [
+                            "fact",
+                            "source",
+                            "confidence",
+                            "recheck",
+                            "days",
+                            "shared",
+                            "why",
+                          ],
+                          {
+                            role,
+                            key: row.key,
+                            replaces: row.id,
+                            layer: "user",
+                            intent: "confirmed",
+                            scope: row.scope,
+                            confidence: row.confidence,
+                            fact: row.fact,
+                            recheck: row.recheck,
+                            shared: row.shared,
+                            days: 30,
+                          },
+                          row.key + " · " + row.scope,
+                        )
+                      }
+                    >
+                      更正
+                    </button>
+                    <button type="button" onClick={() => retireMemory(row)}>
+                      停用
+                    </button>
+                  </div>
+                )}
+              </section>
+            ))
+          ) : (
+            <p>此成员暂无个人记忆。</p>
+          ),
+        });
+      },
+    });
   const newProject = () =>
     ms.length
       ? form(
@@ -2007,35 +2205,35 @@ function App() {
       case 3:
         return meetings();
       case 4:
-        return cards(
-          s.memories,
-          (x) => (
-            <>
-              <h3>
-                {x.key} <em>{status(x.state)}</em>
-              </h3>
-              <p>
-                {m(x.role).name} · {layerNames[layers.indexOf(x.layer)]} ·{" "}
-                {x.source}
-              </p>
-              <p>{x.fact}</p>
-              <div className="actions">
-                {read(x.key, x)}
-                <button
-                  onClick={() =>
-                    form("保留历史并停用", "retire", ["why"], {
-                      role: x.role,
-                      key: x.key,
-                      replaces: x.id,
-                    })
-                  }
-                >
-                  停用
-                </button>
-              </div>
-            </>
-          ),
-          "暂无共享记忆。成员私有记录只在对应 context 中展示。",
+        return (
+          <>
+            {ms.length > 0 && (
+              <button className="small ownerOpen" onClick={ownerMemories}>
+                <LockKeyhole size={14} />
+                管理个人记忆
+              </button>
+            )}
+            {cards(
+              s.memories,
+              (x) => (
+                <>
+                  <h3>
+                    {x.key} <em>{status(x.state)}</em>
+                  </h3>
+                  <p>
+                    {m(x.role).name} · {layerNames[layers.indexOf(x.layer)]} ·{" "}
+                    {x.source}
+                  </p>
+                  <p>{x.fact}</p>
+                  <div className="actions">
+                    {read(x.key, x)}
+                    <button onClick={() => retireMemory(x)}>停用</button>
+                  </div>
+                </>
+              ),
+              "暂无共享记忆。未共享的记录不会列在这里。",
+            )}
+          </>
         );
       case 5:
         return cards(s.skills, (x) => (
@@ -2486,6 +2684,7 @@ function App() {
             space={space}
             say={say}
             openProject={openProject}
+            openBudget={openBudget}
             openMember={openMember}
             openTask={openTask}
             m={m}
@@ -2541,8 +2740,17 @@ function App() {
           </article>
         )}
       </main>
-      {v && <Modal key={v.title} v={v} s={s} close={close} send={send} />}
-      {toast && (
+      {v && (
+        <Modal
+          key={v.title}
+          v={v}
+          s={s}
+          session={{ space, token: data.token }}
+          close={close}
+          send={send}
+        />
+      )}
+      {toast && !v && (
         <div role="status" className="toast">
           <Check size={16} />
           {toast}

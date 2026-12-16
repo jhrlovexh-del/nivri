@@ -58,7 +58,7 @@ def test_old_personal_records_cannot_be_retired_by_import():
             layer="user",
             scope="term",
             fact="30 minutes",
-            until="2030-01-01T00:00:00+00:00",
+            until=(s.now + timedelta(days=7)).isoformat(),
         )
         with pytest.raises(ValueError):
             execute(s, dict(op="retire", key="time", role=1, replaces=old["id"], why="model"))
@@ -121,7 +121,7 @@ def test_no_authority_from_text_members_or_imports(tmp_path):
             dict(op="owner_cancel", permit=confirm["permit"]),
             dict(op="budget_view", key="x", expected=change["expected"]),
         ]:
-            with pytest.raises((ValueError, KeyError)):
+            with pytest.raises(ValueError):
                 execute(s, d)
             with pytest.raises(ValueError):
                 agent(s, 1, d)
@@ -205,6 +205,23 @@ def test_recheck_project_and_member_revisions():
         with pytest.raises(ValueError):
             owner.action(s, "demo", confirm)
         assert not list(s.get("remember"))
+
+
+def test_old_preview_cannot_revive_a_withdrawn_setting():
+    owner = OwnerChanges()
+    with database() as s:
+        change = projects(s)
+        abandoned, _ = preview(owner, s, change)
+        permit, _ = preview(owner, s, change)
+        owner.action(s, "personal", dict(op="owner_cancel", permit=permit["permit"]))
+        record = owner.action(s, "demo", permit)
+        stop = dict(
+            op="budget_stop", key="x", expected=change["expected"], previous=record["id"], why="暂停"
+        )
+        owner.action(s, "demo", preview(owner, s, stop)[0])
+        with pytest.raises(ValueError):
+            owner.action(s, "demo", abandoned)
+        assert not execute(s, dict(op="context", role=1, project="x"))["active"]
 
 
 def test_correct_stop_and_expire_in_one_project(tmp_path):
@@ -301,6 +318,38 @@ def test_concurrent_corrections_across_two_servers(tmp_path):
     with database(path) as s:
         assert len(list(s.get("retire"))) == 1
         assert len(list(s.get("remember"))) == 2
+
+
+def test_private_legacy_record_with_the_new_key_remains_manageable():
+    owner = OwnerChanges()
+    with database() as s:
+        change = projects(s)
+        old = s.put(
+            "remember",
+            "daily-minutes",
+            layer="user",
+            scope="项目 x",
+            role=1,
+            fact="legacy",
+            source="sample",
+            shared=False,
+            until=(s.now + timedelta(days=7)).isoformat(),
+        )
+        budget = owner.action(s, "demo", preview(owner, s, change)[0])
+        scoped = agent(s, 1, dict(op="context", project="x"))["active"]
+        assert [row["id"] for row in scoped] == [old["id"], budget["id"]]
+        query = dict(op="owner_list", role=1)
+        assert [r["id"] for r in owner.action(s, "demo", query)] == [old["id"]]
+        assert not owner.action(s, "demo", dict(query, role=2))
+        with pytest.raises(ValueError):
+            agent(s, 1, query)
+        stop = dict(
+            op="retire", role=1, key=old["key"], replaces=old["id"], intent="confirmed", why="outdated"
+        )
+        owner.action(s, "demo", preview(owner, s, stop)[0])
+        assert owner.action(s, "demo", query)[0]["state"] == "archived"
+        with pytest.raises(ValueError):
+            preview(owner, s, dict(stop, replaces=budget["id"]))
 
 
 def test_only_local_ui_may_confirm_personal_changes(tmp_path):

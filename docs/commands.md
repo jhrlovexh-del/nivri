@@ -45,7 +45,10 @@ run 接收一个 UTF-8 JSON 文件或标准输入，返回一份 JSON。成功�
 
 以下均需要 role 和 key，recall 可省 key。
 
-- remember 使用 layer、scope、fact、source、confidence（low / medium / high）、recheck、days（1 至 730）。layer 取 identity / user / project / knowledge / experience / skill。用户与身份需 intent 为 confirmed，并说明 authority。讨论与举例不写。默认私有，shared 为 true 要注明 authority。知识另加 version、limitation。经验另加 cause、correction、regression。纠正同一条时传 replaces 旧编号和 why。retire 同样提供 replaces、why。recall 的 history 为 true 可查旧记录。reuse 带 entry、target、proof，知识记录的 version 必须一致。
+- remember 使用 layer、scope、fact、source、confidence（low / medium / high）、recheck、days（1 至 730）。通用命令的 layer 取 identity / project / knowledge / experience / skill。身份需 intent 为 confirmed，并说明 authority。讨论与举例不写。默认私有，shared 为 true 要注明 authority。知识另加 version、limitation。经验另加 cause、correction、regression。纠正同一条时传 replaces 旧编号和 why。retire 同样提供 replaces、why。recall 的 history 为 true 可查旧记录。reuse 带 entry、target、proof，知识记录的 version 必须一致。
+- 第六种记忆层 user 从 0.4 起仅接受工作台内的本人确认。用「记忆 → 添加记忆」选择「用户」，核对来源、范围、共享对象和复查条件。相同成员、名称与范围已有一条记录时会预览替换。通过「管理个人记忆」可指定原记录更正或停用。导入 JSON、成员命令、项目证据和模型输出中的 confirmed 都不能授权。
+- 项目「每日可用时间」单独填写原句、分钟数（1 至 1440）与复查间隔，默认 7 天。按预览时刻计算复查时间。仅负责人查询对应项目的 context 或 recall 时可见，例如 `python -I -B -X utf8 nivri.py context 1 --project p1`。JSON 查询传 `project` 项目标识。到期后转为待复查。旧值可通过带 project 和 history 的 recall 查询。这项设置跨该项目的阶段保留，不能通过 reuse 转到其他项目。
+- 工作台的 owner_preview 返回五分钟内有效的单次凭据。owner_confirm 需原变更和凭据，owner_cancel 会使凭据失效。服务只暂存校验摘要和时间，重启即失效。收到确认时重新检查工作区、字段、成员版本、原记录和关联项目版本。未收到保存结果时先查当前记录，避免重复更正。网页只适合可信的本机单用户环境，同一账号下能直接访问应用或数据库的程序仍有操作能力。
 - case 由本人给出错误经验编号 entry、prompt、expected、basis。check_case 省略答案可取题，另带 answer、version、proof 可重复判定并留存每次失败。只比较去掉首尾空格的文本，不运行任意脚本。
 - practice 带 actor 为 human、level（0 至 5）、exercise、proof、help、bottleneck、method，可选复习间隔 days 和关联项目 project。独立解释 L2 和 L4 以上要求 help 为 none。L4 另带 counterexample、fix。L5 再加 improvement、teaching。只存实际练习，不拿代理的产物代替个人成绩。
 - skill 的每一版都从 stage 0 开始，带 version、proof。1 增加 method，2 增加 procedure、limits，3 增加 tool、tests、rollback、passed 为 true。4 带 receipts 数组，至少两项，每项 task 与 evidence 需分别不同，real 与 passed 均为 true。降级带 reason。工具仅存定位，脚本执行与核查在工作目录另行完成。

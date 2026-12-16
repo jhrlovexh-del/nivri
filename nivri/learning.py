@@ -35,7 +35,7 @@ def current(s, role):
             else ("recheck" if datetime.fromisoformat(v["until"]) <= s.now else "active")
         )
         if v["state"] == "active":
-            groups.setdefault((v["layer"], v["key"], v["scope"]), []).append(v)
+            groups.setdefault((v["layer"], v["key"], v["scope"], v.get("project")), []).append(v)
     for group in groups.values():
         if len({v["fact"] for v in group}) > 1:
             for v in group:

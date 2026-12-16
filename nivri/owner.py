@@ -7,7 +7,7 @@ from .learning import apply_memory, current, prepare_memory
 from .store import clean, digest, fields, integer, require
 from .team import member
 
-OWNER_OPS = ("owner_preview", "owner_cancel", "owner_confirm", "budget_view")
+OWNER_OPS = ("owner_preview", "owner_cancel", "owner_confirm", "owner_list", "budget_view")
 DAILY = "daily-minutes"
 TTL = 300
 
@@ -69,10 +69,18 @@ def _daily_change(s, d, issued):
     )
 
 
+def _personal_records(s, role):
+    return [
+        row
+        for row in current(s, role)
+        if row["layer"] == "user" and row["role"] == role and "project" not in row
+    ]
+
+
 def _personal_change(s, d, issued):
     fields(d, "key")
     k, role = d["key"], integer(d["role"], 1)
-    require(k.strip() != DAILY and len(k) <= 100, "请在项目概览中设置每日可用时间，或换用其他短名称")
+    require(len(k) <= 100, "请换用较短的名称")
     require(d["op"] in ("remember", "retire") and d.get("intent") == "confirmed", "请核对本人意图")
     allowed = {"op", "intent", "role", "key", "replaces", "why"}
     if d["op"] == "remember":
@@ -80,15 +88,11 @@ def _personal_change(s, d, issued):
         allowed.update("layer scope fact source confidence recheck days shared authority".split())
     require(set(d) <= allowed, "只接受本人填写的记忆字段")
     change = prepare_memory(s, role, k, d["op"], d, issued)
+    require("project" not in (change["before"] or {}), "请在项目概览中更正每日可用时间")
     item = change["after"] or change["before"]
     require(item["layer"] == "user", "仅用于个人记忆")
     related = [
-        row
-        for row in current(s, role)
-        if row["layer"] == "user"
-        and row["key"] == k
-        and row["scope"] == item["scope"]
-        and row["role"] == role
+        row for row in _personal_records(s, role) if row["key"] == k and row["scope"] == item["scope"]
     ]
     if change["after"] and not change["before"]:
         live = [v for v in related if v["state"] != "archived"]
@@ -121,6 +125,9 @@ class OwnerChanges:
         if op == "budget_view":
             _, history, old = _budget(s, cmd)
             return dict(history=history, current=old)
+        if op == "owner_list":
+            member(s, cmd["role"])
+            return _personal_records(s, cmd["role"])
         now = time.monotonic()
         self.pending = {k: v for k, v in self.pending.items() if 0 <= now - v[0] < TTL}
         if op == "owner_preview":
@@ -129,15 +136,15 @@ class OwnerChanges:
             permit = secrets.token_urlsafe(32)
             if len(self.pending) >= 128:
                 self.pending.pop(next(iter(self.pending)))
-            self.pending[permit] = (now, s.now, digest([space, cmd["change"], view]))
+            self.pending[digest([space, permit])] = (now, s.now, digest([cmd["change"], view]))
             return dict(permit=permit, view=view, seconds=TTL)
         fields(cmd, "permit")
-        entry = self.pending.pop(cmd["permit"], None)
+        entry = self.pending.pop(digest([space, cmd["permit"]]), None)
         if op == "owner_cancel":
             return dict(cancelled=True)
         require(entry and set(cmd) == {"op", "permit", "change"}, "预览已失效，请重新核对")
         _, issued, expected = entry
         require(0 <= (s.now - issued).total_seconds() < TTL, "预览已过期，请重新核对")
         view = _prepare(s, cmd["change"], issued)
-        require(digest([space, cmd["change"], view]) == expected, "内容或成员有变，请重新核对")
+        require(digest([cmd["change"], view]) == expected, "内容或成员有变，请重新核对")
         return apply_memory(s, view["role"], view["key"], view)
