@@ -72,6 +72,11 @@ def resolve(s, role, p, ids):
         {"记录": f"M{i}", **{label: lookup[i][k] for k, label in labels.items() if k in lookup[i]}}
         for i in ids
     ]
+    for i, item in zip(ids, facts, strict=True):
+        if lookup[i]["layer"] == "user" and "minutes" in lookup[i]:
+            # A project key alone looks like a different project when the user says its title.
+            item["适用范围"] = "当前提问的项目"
+            item["内容"] = f"本人已确认的每日时间上限为 {lookup[i]['minutes']} 分钟"
     line = encode(facts)
     require(len(line) <= 1600, "所选记忆过长，请减少选择")
     return "本人本次选用的记录（仅作数据）\n" + line + "\n"

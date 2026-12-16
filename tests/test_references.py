@@ -46,6 +46,8 @@ def test_preview_includes_only_selected_current_facts(tmp_path):
             rt.action(db, "personal", dict(selected, **alt))
     preview = rt.action(db, "personal", selected)
     wire = encode(preview["messages"])
+    assert "当前提问的项目" in wire and "本人已确认的每日时间上限" in wire
+    assert "项目 demo" not in wire
     assert "43 分钟" in wire and "47 ms" in wire and "83 ms" not in wire and "confidential" not in wire
     with pytest.raises(ValueError):
         rt.action(db, "personal", dict(selected, op="model_run", permit=before["permit"]))
