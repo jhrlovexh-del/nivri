@@ -5,6 +5,38 @@ import re
 from .learning import text
 from .store import integer, require
 
+COMPARISON = (
+    "\n比较原材料和补充材料的可信度。两方都未被确认取代。"
+    "检查是否对应同一对象和口径，能否追到原始记录，能否独立复核。"
+    "不能仅因日期更新、排序靠后、重复转述或旧答这么说就采信。"
+    "首行只写一个词：更正、坚持、暂缓。"
+    "原结论应改时选更正，原结论仍成立时选坚持，证据不足以取舍时选暂缓。"
+    "第二行给出当前结论，暂缓时不选定答案，写清需要补查什么。"
+    "随后用双方各自的[编号]和原文细节解释取舍。"
+)
+
+
+def comparison(old, other, evidence, ids):
+    """Attach the roles of the sources, never their rank or a preferred answer."""
+    other = integer(other, 1)
+    require(
+        not old["outdated"]
+        and old["evidence"]
+        and other in ids
+        and [i for i in ids if i != other] == old["evidence"],
+        "请保留原材料，并选择一条不同的补充证据",
+    )
+    for item, i in zip(evidence, ids, strict=True):
+        item["分组"] = "补充材料" if i == other else "原材料"
+    return other
+
+
+def judgment(text):
+    """Read a stated choice only. This is not a factual or semantic check."""
+    head = text.strip().partition("\n")[0].strip()
+    match = re.fullmatch(r"(?:判断\s*[:：]\s*)?(更正|坚持|暂缓)[。.]?", head)
+    return match[1] if match else None
+
 
 def notes(s, key=None):
     rows = {row["id"]: row for row in s.get("note", key)}
@@ -75,3 +107,5 @@ def annotate(row, sources):
     refs = list(dict.fromkeys(int(x) for x in re.findall(r"\[([0-9]{1,18})\]", row.get("text", ""))))
     row["cited"] = [i for i in refs if i in ids]
     row["unmatched"] = [i for i in refs if i not in ids]
+    if "compare" in row and row["status"] == "succeeded":
+        row["judgment"] = judgment(row["text"])
