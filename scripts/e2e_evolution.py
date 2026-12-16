@@ -154,6 +154,39 @@ def exercise(page, url, db):
     page.locator(".resumeTask").click()
     expect(page.locator(".handoff").first).to_be_in_viewport()
     expect(page.locator(".handoff").last).to_contain_text("本人已验收")
+    draft.fill("从样本中提取总数。")
+    click("安排任务")
+    actor = int(dialog.get_by_label("任务成员").input_value())
+    contract = dialog.get_by_role("checkbox", name="要求单行 JSON 对象")
+    expect(contract).not_to_be_checked()
+    contract.check()
+    click("预览派工")
+    expect(dialog.locator(".jobText")).to_contain_text("单行 JSON 对象")
+    click("确认开放领取")
+    box = page.locator(".handoff").last
+    expect(box).to_contain_text("待领取")
+    with database(db) as s:
+        [row] = agent(s, actor, dict(op="handoff_list"))
+        packet = agent(s, actor, dict(op="handoff_claim", job=row["job"]))
+        assert "单行 JSON 对象" in packet["message"]
+        agent(
+            s,
+            actor,
+            dict(
+                op="handoff_reply",
+                job=row["job"],
+                claim=packet["claim"],
+                text="{total:32}",
+                result="done",
+            ),
+        )
+    click("刷新进度")
+    expect(box).to_contain_text("回信格式未通过")
+    expect(box).to_contain_text("{total:32}")
+    box.get_by_role("button", name="重新派工").click()
+    expect(contract).to_be_checked()
+    expect(dialog.locator(".jobSuggestions")).to_contain_text("双引号")
+    click("关闭派工")
 
 
 def main():

@@ -158,7 +158,7 @@ class OwnerChanges:
         if op == "owner_preview":
             require(set(cmd) == {"op", "change"}, "请重新预览")
             view = _prepare(s, cmd["change"], s.now)
-            permit = secrets.token_urlsafe(32)
+            permit = secrets.token_hex(32)
             if len(self.pending) >= 128:
                 self.pending.pop(next(iter(self.pending)))
             self.pending[digest([space, permit])] = (now, s.now, digest([cmd["change"], view]))

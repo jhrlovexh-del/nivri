@@ -18,6 +18,11 @@ class Recipe:
 
 # The engine chooses a bounded change, never copies an untrusted reply into instructions.
 RECIPES = {
+    "format_error": Recipe(
+        "json",
+        "回信未满足 JSON 要求",
+        "提交前逐个检查键名和字符串的双引号。确认没有重复键、额外文字或换行。",
+    ),
     "over_budget": Recipe(
         "sum",
         "同日分段漏算或超时",
@@ -62,6 +67,8 @@ RECIPES = {
 
 
 def _failure(row):
+    if row["status"] == "format_error" and not row["parent"]:
+        return RECIPES["format_error"]
     if not row["parent"] or not row["reply"] or row["status"] in ("stale", "cancelled"):
         return None
     if row["budget_check"] in RECIPES:
@@ -105,7 +112,11 @@ def lessons(s, rows):
         for trial in trials[source]:
             if trial["lesson"]["version"] != method.version or trial["lesson"]["text"] != method.text:
                 continue
-            outcomes = [trial] if trial["parent"] else reviews[trial["id"]]
+            outcomes = (
+                [trial]
+                if trial["parent"] or trial["status"] == "format_error"
+                else reviews[trial["id"]]
+            )
             used.add(trial["id"])
             sample = _sample(s, trial)
             for check in outcomes:
@@ -164,12 +175,13 @@ def _find(s, source):
     return row
 
 
-def attach_lesson(s, item, source, review, ids, budget):
+def attach_lesson(s, item, source, review, ids, budget, json_object=None):
     v = _find(s, source)
     require(
         v["enabled"] and v["project_id"] == item["project_id"] and v["review"] == review,
         "提示已暂停或不适合当前任务",
     )
+    require(v["code"] != "json" or json_object, "请先选择单行 JSON 对象格式")
     if v["budget"]:
         require(
             (budget == v["budget"] if review else v["budget"] in ids), "请单独选择同一份有效时间依据"

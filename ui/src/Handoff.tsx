@@ -22,6 +22,7 @@ type Props = {
 const labels: Record<string, string> = {
   ready: "待领取",
   claimed: "已领取，待答复",
+  format_error: "回信格式未通过",
   expired: "已超时",
   cancelled: "已撤回",
   failed: "执行失败",
@@ -65,9 +66,15 @@ export function Handoff(props: Props) {
     pending &&
     project.id === note.project_id &&
     (!job ||
-      ["expired", "cancelled", "failed", "stale", "fail", "unknown"].includes(
-        status,
-      ));
+      [
+        "format_error",
+        "expired",
+        "cancelled",
+        "failed",
+        "stale",
+        "fail",
+        "unknown",
+      ].includes(status));
   const [open, show] = useState<"assign" | "review">();
   const [busy, lock] = useState(false);
   const [error, warn] = useState("");
@@ -98,6 +105,11 @@ export function Handoff(props: Props) {
               截止
             </span>
           )}
+        </div>
+      )}
+      {showReply && job?.format_error && (
+        <div className="parseIssue">
+          {job.format_error} 原回信已保留。可重新派工，没有自动重发。
         </div>
       )}
       {showReply && <Verdict job={job} author={author!} />}
@@ -253,6 +265,7 @@ export function Handoff(props: Props) {
         <Prepare
           {...props}
           close={() => show(undefined)}
+          previousJSON={job?.json_object}
           source={open === "review" ? job : undefined}
         />
       )}
@@ -270,12 +283,14 @@ export function Prepare({
   source,
   close,
   lessons,
+  previousJSON,
   compose,
 }: Pick<
   Props,
   "space" | "token" | "project" | "people" | "note" | "send" | "lessons"
 > & {
   source?: Row;
+  previousJSON?: boolean;
   close: () => void;
   compose?: { edit: (val: string) => void; created: () => void };
 }) {
@@ -283,6 +298,7 @@ export function Prepare({
   const [recipient, setRecipient] = useState<number>(note.role);
   const [lesson, selectLesson] = useState<number>();
   const [reviewer, choose] = useState(0);
+  const [jsonObject, setJSON] = useState(!!previousJSON && !source);
   const [share, setShare] = useState(false);
   const [selected, select] = useState<number[]>([]);
   const [preview, setPreview] = useState<Review>();
@@ -291,6 +307,7 @@ export function Prepare({
   const eligible = lessons.filter(
     (h) =>
       h.enabled &&
+      (h.code !== "json" || jsonObject) &&
       h.review === !!source &&
       (!h.budget ||
         (source
@@ -344,6 +361,7 @@ export function Prepare({
             }
           : {
               ...chosen,
+              ...(jsonObject ? { json_object: true } : {}),
               ...(compose
                 ? {
                     op: "handoff_draft",
@@ -515,6 +533,20 @@ export function Prepare({
             />
           )}
         </>
+      )}
+      {!preview && !source && (
+        <label className="answerFormat">
+          <input
+            type="checkbox"
+            checked={jsonObject}
+            disabled={busy}
+            onChange={(e) => {
+              setJSON(e.target.checked);
+              selectLesson(undefined);
+            }}
+          />
+          要求单行 JSON 对象 <span>用于程序读取</span>
+        </label>
       )}
       {!preview && (
         <Suggestions

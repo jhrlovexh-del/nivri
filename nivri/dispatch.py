@@ -1,6 +1,6 @@
 """Preview a draft without writing a note. Commit exactly one request and envelope."""
 
-from . import handoff
+from . import handoff, output
 from .learning import text
 from .store import digest, fields, integer, require
 from .team import member
@@ -8,7 +8,8 @@ from .team import member
 
 def preview(s, d, issued):
     require(
-        set(d) - {"lesson"} == {"op", "role", "key", "expected", "message", "memory_ids"},
+        set(d) - {"lesson", "json_object"}
+        == {"op", "role", "key", "expected", "message", "memory_ids"},
         "请重新核对派工",
     )
     fields(d, "key")
@@ -33,10 +34,11 @@ def preview(s, d, issued):
         memory_ids=ids,
         deadline=(issued + handoff.WINDOW).isoformat(),
     )
+    output.contract(d, job)
     if "lesson" in d:
         from .evolution import attach_lesson
 
-        job["lesson"] = attach_lesson(s, item, d["lesson"], False, ids, None)
+        job["lesson"] = attach_lesson(s, item, d["lesson"], False, ids, None, job.get("json_object"))
     message = handoff._message(s, item, job)
     return dict(name=person["name"], message=message, job=job, previous=previous)
 

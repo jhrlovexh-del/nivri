@@ -3,7 +3,7 @@
 import secrets
 from datetime import datetime, timedelta
 
-from . import references
+from . import output, references
 from .budget_review import review_budget
 from .store import clean, digest, fields, integer, require
 from .team import member, resolve
@@ -11,7 +11,7 @@ from .team import member, resolve
 CHANGES = ("handoff", "handoff_review")
 ACTIONS = ("handoff_stop", "handoff_accept", "handoff_reuse")
 AGENT = ("handoff_list", "handoff_claim", "handoff_reply")
-RETRY = {"expired", "stale", "cancelled", "failed", "fail", "unknown"}
+RETRY = {"format_error", "expired", "stale", "cancelled", "failed", "fail", "unknown"}
 WINDOW = timedelta(minutes=30)
 
 
@@ -31,6 +31,8 @@ def _ticket(s, item):
 
 def _message(s, item, job):
     hint = "\n\n本次核对提示\n" + job["lesson"]["text"] if job.get("lesson") else ""
+    if job.get("json_object"):
+        hint += "\n\n答复格式\n" + output.INSTRUCTION
     if job.get("parent"):
         reply = s.last("handoff_reply", str(job["parent"]))
         evidence = ""
@@ -91,6 +93,7 @@ def _state(s, job, cache):
     source = _by_id(s, job["parent"]) if job["parent"] else job
     original = s.last("handoff_reply", str(source["id"])) if job["parent"] else None
     budget = _budget(s, source, cache)
+    error = output.check(source, original if job["parent"] else reply)
     report = _review(job, original, reply, budget)
     check = report and report["check"]
     if s.last("handoff_stop", key):
@@ -102,6 +105,8 @@ def _state(s, job, cache):
     ):
         status = "stale"
     # Older approvals remain visible, but cannot bypass the current review on reuse.
+    elif error:
+        status = "format_error"
     elif check and check != "consistent":
         status = "fail" if check in ("wrong_limit", "over_budget") else "unknown"
     elif accepted:
@@ -133,6 +138,7 @@ def _state(s, job, cache):
         reply=reply,
         accepted=accepted and accepted["id"],
         matched=matched,
+        format_error=error,
         budget_check=check,
         budget_review=report,
         source_budget=budget and budget["id"],
@@ -165,7 +171,7 @@ def revoke_on_restore(s):
 def prepare(s, d, issued):
     if d["op"] == "handoff":
         require(
-            set(d) - {"lesson"} == {"op", "key", "expected", "note", "memory_ids"},
+            set(d) - {"lesson", "json_object"} == {"op", "key", "expected", "note", "memory_ids"},
             "请重新选择任务和资料",
         )
         fields(d, "key")
@@ -205,11 +211,18 @@ def prepare(s, d, issued):
     if parent and "budget_id" in d:
         require(integer(d["budget_id"], 1) == previous["source_budget"], "只能另选本任务的有效时间依据")
         job["review_budget"] = d["budget_id"]
+    output.contract(d, job)
     if "lesson" in d:
         from .evolution import attach_lesson
 
         job["lesson"] = attach_lesson(
-            s, item, integer(d["lesson"], 1), bool(parent), ids, job.get("review_budget")
+            s,
+            item,
+            integer(d["lesson"], 1),
+            bool(parent),
+            ids,
+            job.get("review_budget"),
+            job.get("json_object"),
         )
     message = _message(s, item, job)
     job["request_hash"] = digest(message)
@@ -260,7 +273,7 @@ def agent_action(s, role, cmd):
         item = _request(s, row["project"], row["note"])
         message = _message(s, item, row)
         require(digest(message) == row["request_hash"], "内容已变化，请本人重新预览")
-        claim = secrets.token_urlsafe(32)
+        claim = secrets.token_hex(32)
         s.put("handoff_claim", key, fingerprint=digest(claim))
         return dict(job=row["id"], claim=claim, message=message, deadline=row["deadline"])
 

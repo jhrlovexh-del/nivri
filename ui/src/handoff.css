@@ -532,3 +532,27 @@
 .jobDialog .memoryOption {
   padding: 6px;
 }
+
+.answerFormat {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  cursor: pointer;
+  margin-top: 12px;
+}
+.answerFormat input {
+  accent-color: var(--green);
+}
+.answerFormat span {
+  color: var(--sub);
+  font-size: 12px;
+}
+.parseIssue,
+.handoff[data-status="format_error"] .jobState {
+  color: var(--mint);
+}
+.parseIssue {
+  margin: 6px 0;
+}

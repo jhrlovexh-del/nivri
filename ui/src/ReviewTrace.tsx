@@ -283,7 +283,8 @@ export function Lesson({
       </summary>
       <div>{hint.text}</div>
       <div className="metaLine">
-        源自复核 #{hint.source} · 方法 v{hint.version} · 仅用于本项目
+        源自{hint.code === "json" ? "执行" : "复核"} #{hint.source} · 方法 v
+        {hint.version} · 仅用于本项目
         {hint.budget ? "的同一时间依据" : ""}
       </div>
       <div className="lessonScore">
@@ -337,7 +338,10 @@ export function Suggestions({
             onChange={(e) => select(e.target.checked ? h.source : undefined)}
           />
           <span>
-            <b>{h.title}</b>　<small>复核 #{h.source}</small>
+            <b>{h.title}</b>　
+            <small>
+              {h.code === "json" ? "执行" : "复核"} #{h.source}
+            </small>
             <br />
             {h.text}
           </span>
