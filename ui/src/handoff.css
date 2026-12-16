@@ -1,0 +1,129 @@
+.handoff {
+  font-size: 13px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+  margin-top: 8px;
+}
+.handoff small,
+.handoff summary,
+.jobSummary span {
+  display: block;
+  font-size: 12px;
+  color: var(--sub);
+}
+.handoff summary {
+  display: list-item;
+  cursor: pointer;
+  padding: 5px 0;
+}
+.jobSummary,
+.jobActions,
+.jobFooter,
+.jobTitle {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 12px;
+  align-items: center;
+}
+.jobSummary strong {
+  color: var(--green);
+  font-weight: 600;
+}
+.jobReply {
+  border-left: 2px solid var(--edge);
+  padding: 2px 12px;
+  margin: 6px 0;
+  white-space: pre-wrap;
+}
+.jobActions button,
+.jobFooter button {
+  min-height: 34px;
+  padding: 6px 10px;
+  border-radius: 9px;
+  background: var(--button);
+}
+.jobActions button:first-child {
+  color: var(--mint);
+  background: var(--highlight);
+  font-weight: 600;
+}
+.jobActions {
+  margin-bottom: 5px;
+  gap: 6px;
+}
+.handoff [role="alert"] {
+  color: var(--mint);
+  margin-top: 8px;
+}
+.jobDialog {
+  width: min(530px, calc(100vw - 24px));
+  max-height: calc(100dvh - 32px);
+  padding: clamp(15px, 4vw, 24px);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  border: 1px solid var(--edge);
+  border-radius: 18px;
+  box-shadow: 0 20px 65px #21180927;
+  overscroll-behavior: contain;
+}
+.jobDialog::backdrop {
+  background: #1b191755;
+}
+.jobTitle {
+  justify-content: space-between;
+  flex-wrap: nowrap;
+  margin-bottom: 4px;
+}
+.jobTitle button {
+  min-width: 32px;
+  height: 32px;
+}
+.jobDialog h3 {
+  margin: 18px 0 8px;
+}
+.jobDialog select {
+  background: var(--paper);
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  width: 100%;
+  margin: 5px 0 12px;
+  padding: 9px;
+}
+.jobDialog .referencePicker p {
+  font-size: 13px;
+  line-height: 1.7;
+}
+.jobText {
+  white-space: pre-wrap;
+  background: var(--rail);
+  border-radius: 11px;
+  padding: 12px 14px;
+  margin: 12px 0 16px;
+  max-height: 34dvh;
+  overflow: auto;
+}
+.jobNotice {
+  margin: 12px 0;
+  color: var(--sub);
+  font-size: 13px;
+}
+.jobFooter {
+  justify-content: flex-end;
+  margin-top: 18px;
+}
+.jobFooter button {
+  min-height: 40px;
+  padding: 9px 16px;
+}
+.jobFooter button:last-child,
+.jobFooter button:last-child:hover {
+  background: var(--text);
+  color: var(--bg);
+}
+@media (max-width: 600px) {
+  .jobActions button {
+    min-height: 40px;
+  }
+}

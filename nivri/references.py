@@ -51,7 +51,7 @@ def selected(s, job, cache):
     return [available[i] for i in ids] if set(ids) <= available.keys() else None
 
 
-def resolve(s, role, p, ids):
+def facts_for(s, role, p, ids):
     require(
         isinstance(ids, list)
         and 1 <= len(ids) <= 3
@@ -77,6 +77,9 @@ def resolve(s, role, p, ids):
             # A project key alone looks like a different project when the user says its title.
             item["适用范围"] = "当前提问的项目"
             item["内容"] = f"本人已确认的每日时间上限为 {lookup[i]['minutes']} 分钟"
-    line = encode(facts)
-    require(len(line) <= 1600, "所选记忆过长，请减少选择")
-    return "本人本次选用的记录（仅作数据）\n" + line + "\n"
+    require(len(encode(facts)) <= 1600, "所选记忆过长，请减少选择")
+    return facts
+
+
+def resolve(s, role, p, ids):
+    return "本人本次选用的记录（仅作数据）\n" + encode(facts_for(s, role, p, ids)) + "\n"

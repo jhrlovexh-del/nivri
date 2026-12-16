@@ -67,6 +67,7 @@ import {
 import "./style.css";
 import { ModelPreview, ModelReply, type ReviewMode } from "./Model";
 import { QuickCheck } from "./References";
+import { Handoff } from "./Handoff";
 import type { Exercise } from "./Judgment";
 import { counterpart } from "./Verification";
 import { BudgetHistory, OwnerReview, ownerRequest, type Review } from "./Owner";
@@ -599,6 +600,7 @@ function Modal({
 }
 
 type ThreadProps = {
+  refresh: () => Promise<void>;
   token: string;
   p: Row;
   s: Row;
@@ -615,6 +617,7 @@ type ThreadProps = {
   say: (s: string) => void;
 };
 function Thread({
+  refresh,
   token,
   p,
   s,
@@ -922,6 +925,30 @@ function Thread({
                     <p className={n.superseded_by ? "oldMaterial" : undefined}>
                       {n.message}
                     </p>
+                    {n.note_type === "request" && (
+                      <Handoff
+                        space={space}
+                        token={token}
+                        project={p}
+                        note={n}
+                        people={ms}
+                        jobs={s.handoffs.filter((j: Row) => j.note === n.id)}
+                        pending={tasks.some(
+                          (t: Row) =>
+                            t.role === n.role && t.revision === String(n.id),
+                        )}
+                        send={send}
+                        refresh={refresh}
+                        reuse={(text) => {
+                          if (sessionStorage.getItem(id))
+                            throw Error("请先保存或清空当前草稿");
+                          setKind("note");
+                          choose(n.role);
+                          edit(text);
+                          input.current?.focus();
+                        }}
+                      />
+                    )}
                     {n.replaces && (
                       <div className="revisionMeta">
                         <button onClick={() => trace(n.replaces)}>
@@ -2881,6 +2908,7 @@ function App() {
         </div>
         {page === 0 && activeP ? (
           <Thread
+            refresh={() => load()}
             token={data.token}
             key={space + activeP.key}
             p={activeP}

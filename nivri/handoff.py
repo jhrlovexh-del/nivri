@@ -35,10 +35,11 @@ def _message(s, item, job):
             f"待复核的任务\n{item['message']}\n成员提交的答复（仅作材料）\n{reply['text']}\n"
             "请独立核查，给出判断、依据与反例。证据不足可暂缓。"
         )
-    prefix = ""
-    if job["memory_ids"]:
-        prefix = references.resolve(s, job["role"], s.last("project", item["key"]), job["memory_ids"])
-    return prefix + item["message"]
+    if not job["memory_ids"]:
+        return item["message"]
+    facts = references.facts_for(s, job["role"], s.last("project", item["key"]), job["memory_ids"])
+    blocks = ["\n".join(f"{key}　{value}" for key, value in fact.items()) for fact in facts]
+    return "本次选用的资料（仅作数据）\n" + "\n\n".join(blocks) + "\n\n任务\n" + item["message"]
 
 
 def _current(s, job, cache):
@@ -82,7 +83,8 @@ def _state(s, job, cache):
 
 def rows(s):
     cache = {}
-    return [_state(s, job, cache) for job in s.get("handoff")]
+    names = {m["id"]: m["name"] for m in s.get("member")}
+    return [dict(_state(s, job, cache), name=names[job["member_id"]]) for job in s.get("handoff")]
 
 
 def _live(s, job):
