@@ -33,7 +33,8 @@ run 接收一个 UTF-8 JSON 文件或标准输入，返回一份 JSON。成功�
 | member | name、lens（1 至 6 为视角模板，可重复）。改已有成员时加 role、expected、authority、why，并传完整 mission、question、test 以保留自定义内容。 |
 | goal / weights | goal 与 authority。比例用 values 数组如 [60,25,15] 与 evidence，每项是 5 的倍数，和为 100。 |
 | context / soul | role。查看有效记录、待查编号、到期项、建议探索方向与本人练习，或导出该角色的通用职责。 |
-| plan | role、kind 取 routine / explain / project / critical / strategy。dispute、consequential 可提高级别，contributors 排除实施者。mode 取 core / collab / routine。返回建议，不派发。 |
+| plan | role、kind 取 routine / explain / project / critical / strategy。dispute、consequential 可提高级别，contributors 排除实施者。mode 取 core / collab / routine。返回建议，不派发。附 project（项目键）时仅为本版项目主责返回唯一有效的本人时间预算 available_minutes。 |
+| check_values | 例如 `{"op":"check_values","exercise":{"stage":"both","old":"37","new":"37","mismatch":true}}` 返回无法确定、暂缓。缺值填 null。两值都齐全时，用 mismatch 为 true 标记不可比，只有已确认可比时才省略该标记。按原文逐字核对，不调用模型，不改项目。 |
 | signal / resolve | 通知用 role、key、revision、message，可选 urgent 布尔值。结清用 role、ticket、proof。重复版本不再提醒。 |
 | reflect | role、period 取 daily / weekly / monthly / term，observation、evidence、next_check。非 daily 补 gap、change、test。 |
 | explore | role、key、lane 取 core / adjacent / open，source、version、observation、impact、check。urgent 只在本机提醒。同来源同版本去重。 |
@@ -49,7 +50,7 @@ run 接收一个 UTF-8 JSON 文件或标准输入，返回一份 JSON。成功�
 - 第六种记忆层 user 从 0.4 起仅接受工作台内的本人确认。用「记忆 → 添加记忆」选择「用户」，核对来源、范围、共享对象和复查条件。相同成员、名称与范围已有一条记录时会预览替换。通过「管理个人记忆」可指定原记录更正或停用。导入 JSON、成员命令、项目证据和模型输出中的 confirmed 都不能授权。
 - 项目「每日可用时间」单独填写原句、分钟数（1 至 1440）与复查间隔，默认 7 天。按预览时刻计算复查时间。仅负责人查询对应项目的 context 或 recall 时可见，例如 `python -I -B -X utf8 nivri.py context 1 --project p1`。JSON 查询传 `project` 项目标识。到期后转为待复查。旧值可通过带 project 和 history 的 recall 查询。这项设置跨该项目的阶段保留，不能通过 reuse 转到其他项目。
 - 工作台的 owner_preview 返回五分钟内有效的单次凭据。owner_confirm 需原变更和凭据，owner_cancel 会使凭据失效。服务只暂存校验摘要和时间，重启即失效。收到确认时重新检查工作区、字段、成员版本、原记录和关联项目版本。未收到保存结果时先查当前记录，避免重复更正。网页只适合可信的本机单用户环境，同一账号下能直接访问应用或数据库的程序仍有操作能力。
-- case 由本人给出错误经验编号 entry、prompt、expected、basis。check_case 省略答案可取题，另带 answer、version、proof 可重复判定并留存每次失败。只比较去掉首尾空格的文本，不运行任意脚本。
+- case 由本人给出错误经验编号 entry、prompt、expected、basis。check_case 省略答案可取题，另带 answer、version、proof 可重复判定并留存每次失败。只比较去掉首尾空格的文本，不运行任意脚本。取题与交卷均会重新检查原经验。更正、过期或冲突后，原成绩标为 historical，新依据需要用另一个 key 建题。
 - practice 带 actor 为 human、level（0 至 5）、exercise、proof、help、bottleneck、method，可选复习间隔 days 和关联项目 project。独立解释 L2 和 L4 以上要求 help 为 none。L4 另带 counterexample、fix。L5 再加 improvement、teaching。只存实际练习，不拿代理的产物代替个人成绩。
 - skill 的每一版都从 stage 0 开始，带 version、proof。1 增加 method，2 增加 procedure、limits，3 增加 tool、tests、rollback、passed 为 true。4 带 receipts 数组，至少两项，每项 task 与 evidence 需分别不同，real 与 passed 均为 true。降级带 reason。工具仅存定位，脚本执行与核查在工作目录另行完成。
 - experiment 带 candidate、baseline、sample、metric、source、risk、rollback、old_ms、new_ms、old_errors、new_errors、cases、safe。只有相同样本下至少 3 例、安全确认、无退步且至少一项改善才建议试点。adoption 必须带最新 experiment 编号、choice（adopt / decline / revert）、authority、evidence、followup。复用后再测同 key 新一轮，不自动安装。
@@ -84,7 +85,7 @@ run 接收一个 UTF-8 JSON 文件或标准输入，返回一份 JSON。成功�
 | 2 学习 / 3 最小验证 / 4 实现 | 留下证据，改版返回实现或更早阶段 |
 | 5 独立复核 | selfcheck、failure_case、assumption、unknowns、artifact。其他非实施者用 review，带 expected、version、claim、counterexample、proof、result（pass / fail / unknown）。 |
 | 6 交付 | 仅接受本轮同版本的最新通过记录 |
-| 7 能力沉淀 | ability 为交付之后本人为本项目完成的 practice 编号，至少 L2。跟做与独立完成分开记。 |
+| 7 能力沉淀 | ability 为交付之后本人为本项目完成的 practice 编号，仅接受 help 为 none 的 L2、L4、L5。L3 跟做保留在练习中。旧记录缺少合格依据时标为 unverified。 |
 
 ## 复核提醒的去向
 
