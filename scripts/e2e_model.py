@@ -54,8 +54,11 @@ def backend(args):
                     model="fixture",
                     choices=[
                         dict(
-                            message=dict(role="assistant", content="合成答复 71 次"),
-                            finish_reason="stop",
+                            message=dict(
+                                role="assistant",
+                                content=getattr(args, "fixture_reply", "合成答复 71 次"),
+                            ),
+                            finish_reason=getattr(args, "fixture_finish", "stop"),
                         )
                     ],
                     usage=dict(prompt_tokens=10, completion_tokens=5),

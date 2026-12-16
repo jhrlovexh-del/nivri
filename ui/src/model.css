@@ -387,7 +387,8 @@
 .priorChoice {
   margin: 0 0 16px;
 }
-.priorChoice label {
+.priorChoice label,
+.responseOrder {
   display: flex;
   gap: 8px;
   align-items: center;
@@ -395,7 +396,8 @@
   cursor: pointer;
   font-weight: 500;
 }
-.priorChoice input {
+.priorChoice input,
+.responseOrder input {
   accent-color: var(--green);
   width: 16px;
   height: 16px;
@@ -457,4 +459,33 @@
   border: 1px solid var(--edge);
   border-radius: 7px;
   background: var(--paper);
+}
+.comparisonSources p,
+.comparisonResult {
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--sub);
+  margin: 8px 0;
+}
+.comparisonResult {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 12px;
+  align-items: center;
+}
+.comparisonResult strong {
+  color: var(--text);
+  font-weight: 600;
+}
+.comparisonBasis {
+  border-color: var(--edge);
+}
+.comparisonBasis > div + div {
+  margin-top: 8px;
+  border-top: 1px solid var(--edge);
+  padding-top: 8px;
+}
+.comparisonBasis strong {
+  display: block;
+  color: var(--text);
 }

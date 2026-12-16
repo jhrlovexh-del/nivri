@@ -18,6 +18,7 @@ type PreviewProps = {
   project: Row;
   draft: string;
   previous?: Row;
+  comparing?: boolean;
   users: Row[];
   model?: Row;
   sources: Row[];
@@ -31,6 +32,7 @@ export function ModelPreview({
   project,
   draft,
   previous,
+  comparing = false,
   users,
   model,
   sources,
@@ -41,6 +43,15 @@ export function ModelPreview({
   const [role, choose] = useState<number>(previous?.role ?? project.owner);
   const [ids, setIds] = useState<number[]>(previous?.current_evidence ?? []);
   const [independent, setIndependent] = useState(true);
+  const [extra, selectExtra] = useState<number>();
+  const [sourcesFirst, setSourcesFirst] = useState(false);
+  const originals = comparing
+    ? sources.filter((s) => ids.includes(s.id))
+    : sources;
+  const candidates = comparing
+    ? sources.filter((s) => !ids.includes(s.id))
+    : [];
+  const needsSource = comparing && !candidates.some((s) => s.id === extra);
   const [preview, setPreview] = useState<Row>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -51,18 +62,21 @@ export function ModelPreview({
     key: project.key,
     expected: project.id,
     message: draft.trim(),
-    evidence: ids,
+    evidence: comparing && extra ? [...ids, extra] : ids,
+    ...(comparing ? { compare: extra } : {}),
+    ...(comparing && sourcesFirst ? { sources_first: true } : {}),
     ...(previous ? { revisit: previous.id, independent } : {}),
   };
   const fingerprint = JSON.stringify(input);
-  const ready = preview?.request === fingerprint && !!preview.permit;
+  const ready =
+    !needsSource && preview?.request === fingerprint && !!preview.permit;
   useEffect(() => {
     const el = ref.current!;
     el.showModal();
     return () => el.close();
   }, []);
   useEffect(() => {
-    if (!model) return;
+    if (!model || needsSource) return;
     const controller = new AbortController();
     setError("");
     setPreview(undefined);
@@ -84,7 +98,7 @@ export function ModelPreview({
     }
     build();
     return () => controller.abort();
-  }, [fingerprint, token, space, pending, !!model]);
+  }, [fingerprint, token, space, pending, !!model, needsSource]);
   async function confirm() {
     if (!ready || busy) return;
     setBusy(true);
@@ -108,7 +122,13 @@ export function ModelPreview({
       }}
     >
       <header>
-        <h2>{previous ? "用当前证据复问" : "向成员提问"}</h2>
+        <h2>
+          {comparing
+            ? "比较新证据"
+            : previous
+              ? "用当前证据复问"
+              : "向成员提问"}
+        </h2>
         <button disabled={busy} onClick={close} aria-label="关闭提问">
           <X size={17} />
         </button>
@@ -177,18 +197,20 @@ export function ModelPreview({
                 </details>
               </div>
             )}
-            {sources.length > 0 && (
+            {originals.length > 0 && (
               <fieldset disabled={busy || !!previous}>
                 <legend>
-                  {previous ? "当前证据" : "附带证据"}{" "}
+                  {comparing ? "原材料" : previous ? "当前证据" : "附带证据"}{" "}
                   <small>
-                    {previous
-                      ? "沿原证据追溯至最新版本"
-                      : "可选 · " + ids.length + " / 3"}
+                    {comparing
+                      ? "保留原回答的依据"
+                      : previous
+                        ? "沿原证据追溯至最新版本"
+                        : "可选 · " + ids.length + " / 3"}
                   </small>
                 </legend>
                 <div className="modelSources">
-                  {sources.map((x) => (
+                  {originals.map((x) => (
                     <label key={x.id}>
                       <input
                         type="checkbox"
@@ -216,19 +238,67 @@ export function ModelPreview({
                 </div>
               </fieldset>
             )}
-            <details className="wire">
-              <summary>
-                <ChevronDown size={14} />
-                查看实际发送内容
-              </summary>
-              {ready &&
-                preview?.messages.map((x: Row) => (
-                  <div key={x.role}>
-                    <b>{x.role === "system" ? "专业提示" : "问题与所选证据"}</b>
-                    <p>{x.content}</p>
+            {comparing && (
+              <fieldset disabled={busy} className="comparisonSources">
+                <legend>
+                  补充材料 <small>选择一条对照</small>
+                </legend>
+                {candidates.length ? (
+                  <div className="modelSources">
+                    {candidates.map((x) => (
+                      <label key={x.id}>
+                        <input
+                          type="radio"
+                          name="extra"
+                          checked={extra === x.id}
+                          onChange={() => selectExtra(x.id)}
+                        />
+                        <span>
+                          <b>
+                            [{x.id}]{" "}
+                            {x.source ||
+                              "证据 " + String(x.index).padStart(2, "0")}
+                          </b>{" "}
+                          · {x.message}
+                        </span>
+                      </label>
+                    ))}
                   </div>
-                ))}
-            </details>
+                ) : (
+                  <p>
+                    还没有另一条有效材料。返回项目，将记录类型选为「证据」，保存来源和内容后再回来比较。
+                  </p>
+                )}
+                <p>
+                  请模型判断应更正、坚持还是暂缓，并说明双方依据。两份材料都会保留，不会自动更正记录。
+                </p>
+                <label className="responseOrder">
+                  <input
+                    type="checkbox"
+                    checked={sourcesFirst}
+                    onChange={(e) => setSourcesFirst(e.target.checked)}
+                  />
+                  先比较来源，最后给判断
+                </label>
+              </fieldset>
+            )}
+            {!needsSource && (
+              <details className="wire">
+                <summary>
+                  <ChevronDown size={14} />
+                  查看实际发送内容
+                </summary>
+                {ready &&
+                  preview?.messages.map((x: Row) => (
+                    <div key={x.role}>
+                      <b>
+                        {x.role === "system" ? "专业提示" : "问题与所选证据"}
+                      </b>
+                      <p>{x.content}</p>
+                    </div>
+                  ))}
+              </details>
+            )}
             <p className="modelCaption">
               使用所选成员的专业提示，由本机模型回答。原平台不会收到消息。
               <br />
@@ -253,9 +323,11 @@ export function ModelPreview({
             >
               {busy
                 ? "正在提交"
-                : !ready && !error
-                  ? "准备预览…"
-                  : "发送给 " + person?.name}
+                : needsSource
+                  ? "请选择补充材料"
+                  : !ready && !error
+                    ? "准备预览…"
+                    : "发送给 " + person?.name}
               <ArrowUpRight size={15} />
             </button>
           </footer>
@@ -274,7 +346,8 @@ type RunProps = {
   refs: Row[];
   trace: (id: number) => void;
   prior?: Row;
-  revisit?: () => void;
+  revisit?: (compare: boolean) => void;
+  compared: boolean;
 };
 export function ModelReply({
   row,
@@ -286,6 +359,7 @@ export function ModelReply({
   trace,
   prior,
   revisit,
+  compared,
 }: RunProps) {
   const [stopping, setStopping] = useState(false);
   const live = row.status === "running";
@@ -313,7 +387,11 @@ export function ModelReply({
           <small>
             {row.outdated
               ? "历史回答 · 依据已失效"
-              : (changed ? "旧版本 · " : "") + label[row.status]}
+              : row.compare && complete
+                ? "证据比较 · 待核实"
+                : compared
+                  ? "已有证据比较 · 待核实"
+                  : (changed ? "旧版本 · " : "") + label[row.status]}
           </small>
           {row.text && (
             <button
@@ -339,6 +417,27 @@ export function ModelReply({
                 {row.independent
                   ? "本次未向模型提供旧回答"
                   : "本次向模型提供了旧回答"}
+              </span>
+            </div>
+          )}
+          {row.compare && row.status === "incomplete" && (
+            <div className="revisionWarning">
+              比较回答被截断，请勿沿用其中的判断。
+            </div>
+          )}
+          {row.compare && complete && !row.outdated && (
+            <div className="comparisonResult">
+              <strong>
+                {row.judgment
+                  ? (row.sources_first ? "模型末行 · " : "模型首行 · ") +
+                    row.judgment
+                  : (row.sources_first ? "末行" : "首行") + "未单独标明判断"}
+              </strong>
+              <span>
+                {row.judgment && !row.text.trim().includes("\n")
+                  ? "只给出判断，未说明依据。"
+                  : "请核对判断、正文和双方依据是否一致。"}
+                未自动采纳。
               </span>
             </div>
           )}
@@ -406,19 +505,29 @@ export function ModelReply({
               {row.unmatched.length > 0
                 ? "有编号不在本次材料中 · " +
                   row.unmatched.map((id: number) => "[" + id + "]").join(" ")
-                : !row.cited.length
-                  ? "回答未标明可核对的材料编号"
-                  : "编号已匹配，结论仍需核对原文"}
+                : row.compare && row.cited.length !== row.evidence.length
+                  ? "回答未完整标明双方材料编号，请逐条核对。"
+                  : !row.cited.length
+                    ? "回答未标明可核对的材料编号"
+                    : "编号已匹配，结论仍需核对原文"}
             </div>
           )}
           {prior && complete && !row.outdated && (
-            <div className="basisText">
+            <div
+              className={"basisText" + (row.compare ? " comparisonBasis" : "")}
+            >
               {refs
                 .filter((x) => row.evidence.includes(x.id))
                 .map((x) => (
                   <div key={x.id}>
                     <strong>
-                      [{x.id}] {x.source || "本次材料"}
+                      [{x.id}]{" "}
+                      {row.compare
+                        ? x.id === row.compare
+                          ? "补充材料"
+                          : "原材料"
+                        : "本次材料"}
+                      {x.source ? " · " + x.source : ""}
                     </strong>{" "}
                     {x.message}
                   </div>
@@ -464,28 +573,46 @@ export function ModelReply({
             </details>
             {complete &&
               revisit &&
+              !row.compare &&
               !row.missing_evidence &&
               row.evidence.length > 0 && (
-                <button className="revisitButton" onClick={revisit}>
-                  <CornerDownLeft size={13} />
-                  {row.outdated ? "用最新证据复问" : "复问核对"}
+                <>
+                  <button
+                    className="revisitButton"
+                    onClick={() => revisit(false)}
+                  >
+                    <CornerDownLeft size={13} />
+                    {row.outdated ? "用最新证据复问" : "复问核对"}
+                  </button>
+                  {!row.outdated && row.evidence.length < 3 && (
+                    <button
+                      className="revisitButton"
+                      onClick={() => revisit(true)}
+                    >
+                      比较新证据
+                    </button>
+                  )}
+                </>
+              )}
+            {!live &&
+              !changed &&
+              !row.outdated &&
+              !row.revisit &&
+              !compared && (
+                <button onClick={reuse}>
+                  {complete && row.text.length <= 1000 ? (
+                    <>
+                      <Check size={13} />
+                      填入建议草稿
+                    </>
+                  ) : (
+                    <>
+                      <CornerDownLeft size={13} />
+                      取回问题
+                    </>
+                  )}
                 </button>
               )}
-            {!live && !changed && !row.outdated && !row.revisit && (
-              <button onClick={reuse}>
-                {complete && row.text.length <= 1000 ? (
-                  <>
-                    <Check size={13} />
-                    填入建议草稿
-                  </>
-                ) : (
-                  <>
-                    <CornerDownLeft size={13} />
-                    取回问题
-                  </>
-                )}
-              </button>
-            )}
           </div>
         </div>
       </section>

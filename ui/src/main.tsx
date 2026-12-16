@@ -632,7 +632,8 @@ function Thread({
   const [draft, write] = useState(() => sessionStorage.getItem(id) || "");
   const [kind, setKind] = useState("note");
   const [asking, ask] = useState(false);
-  const [previous, setPrevious] = useState<Row>();
+  const [reviewing, setReviewing] = useState<{ row: Row; compare: boolean }>();
+  const previous = reviewing?.row;
   const [follow, followRun] = useState(false);
   const [role, choose] = useState(p.owner);
   const [panel, show] = useState(0);
@@ -642,6 +643,11 @@ function Thread({
   const notes = s.notes.filter((x: Row) => x.key === p.key);
   const runs: Row[] = s.runs.filter((x: Row) => x.key === p.key);
   const recent = [...runs].reverse().find((r) => r.status === "succeeded");
+  const compared = new Set(
+    runs
+      .filter((r) => r.compare && r.status === "succeeded")
+      .map((r) => r.revisit),
+  );
   const generating = s.runs.some((x: Row) => x.status === "running");
   const transcript: Row[] = [...notes, ...runs].sort((a, b) => a.id - b.id);
   const history = s.timeline.filter((x: Row) => x.key === p.key);
@@ -785,11 +791,12 @@ function Thread({
                   refs={evidence}
                   trace={trace}
                   prior={runs.find((r) => r.id === n.revisit)}
+                  compared={compared.has(n.id)}
                   revisit={
                     n.version === p.version &&
                     m(n.role)?.id === n.member_id &&
                     !generating
-                      ? () => setPrevious(n)
+                      ? (compare) => setReviewing({ row: n, compare })
                       : undefined
                   }
                   changed={
@@ -937,7 +944,9 @@ function Thread({
                   ? "添加到成员的本地待办…"
                   : kind === "note" && s.local_model
                     ? "写下问题或笔记…"
-                    : "记录想法、证据或下一步…"
+                    : kind === "evidence"
+                      ? "写明观察结果、来源、时间和统计范围…"
+                      : "记录想法、证据或下一步…"
               }
               onChange={(e) => edit(e.target.value)}
               onKeyDown={(e) => {
@@ -1032,6 +1041,7 @@ function Thread({
           project={p}
           draft={previous?.message ?? draft}
           previous={previous}
+          comparing={reviewing?.compare}
           users={ms}
           model={s.local_model}
           sources={evidence
@@ -1041,11 +1051,13 @@ function Thread({
                 n.note_type === "evidence" &&
                 n.version === p.version &&
                 !n.superseded_by &&
-                (!previous || previous.current_evidence.includes(n.id)),
+                (!previous ||
+                  reviewing?.compare ||
+                  previous.current_evidence.includes(n.id)),
             )}
           close={() => {
             ask(false);
-            setPrevious(undefined);
+            setReviewing(undefined);
           }}
           run={async (cmd) => {
             await send(cmd);
