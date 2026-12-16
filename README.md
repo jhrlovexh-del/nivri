@@ -1,0 +1,55 @@
+<p align="center"><img src="ui/public/app-icon.svg" alt="Nivri" width="92"></p>
+
+# Nivri
+
+一个让人带着 AI 团队持续工作的本地工作台。项目换了版本，能查到哪条证据还有效。成员意见相左，能先独立回答，再面对同一个反例。助手交付了作品，还能单独检验使用者自己掌握了多少。
+
+**0.1 · 本地预览版**。Python 负责验收、记录和复查，React 提供工作区。内置六种专业视角，人数可调。核心不依赖特定助手、模型或 API 密钥。界面中的输入保存到本机。当前没有直接调用模型的聊天功能。
+
+![由合成数据生成的项目工作区，正文和证据可相互定位](docs/preview.png)
+
+## 先用三分钟试一个项目
+
+安装 Python 3.11 及以上、uv、Node.js 22.12 及以上和 npm。在项目根目录执行下列命令。首次安装需要访问依赖仓库。
+
+```powershell
+uv sync --frozen
+npm.cmd --prefix ui ci --ignore-scripts --no-audit --no-fund
+npm.cmd --prefix ui run build
+.venv\Scripts\python.exe -I -B -X utf8 scripts/open.py
+```
+
+Windows 再次使用可双击 `Nivri.cmd`。macOS 或 Linux 把 npm.cmd 换成 npm，最后一行用 `.venv/bin/python -I -B -X utf8 scripts/open.py`。开发验证环境为 Windows。启动后打开 [本地工作台](http://127.0.0.1:7316/)。在服务所在终端按 Ctrl+C 停止。手动启动可用虚拟环境的 Python 运行 `nivri.py start --port 7316`。
+
+1. 在演示工作区打开「无线感知 · 跨场景验证」。两个场景相差 23 个百分点，漏采会怎样影响结论？从正文点「质疑」，再从右侧返回原文。
+2. 查看项目的验收依据。尝试让实施者签署独立复核，观察阻止原因。切到「圆桌讨论」查看各人的提交状态。
+3. 点击左下角切换到个人区。添加一位成员并建立自己的项目。要完成独立复核，还需另一位未参与实现的成员。也可在**首次打开个人区之前**按 [命令手册](docs/commands.md) 的 init 示例预置团队。
+
+只体验无依赖的合成数据可运行 `python -I -B -X utf8 nivri.py demo`，不会创建个人数据库。
+
+## 怎样接自己的团队
+
+| 部分 | 入口 | 边界 |
+| --- | --- | --- |
+| 项目、证据、圆桌 | [workflow.py](nivri/workflow.py) | 以版本和轮次验收。独立提案揭示后保留异议。 |
+| 跨任务学习 | [learning.py](nivri/learning.py) · [regression.py](nivri/regression.py) | 证据支持更正、到期复查和失败回放。模型权重不变。 |
+| 成员与分工 | [roles.py](nivri/roles.py) · [skills](skills) | 角色是主责模板，成员可以跨领域，允许多位成员使用相同视角。 |
+| 使用者与模型的表现 | [exams.py](nivri/exams.py) · [team.py](nivri/team.py) | 个人实做、模型测评与程序测试分别记录。 |
+| 本地接续 | [接入与回退](docs/operations.md) · [协议](docs/commands.md) | 可选 Orca 文件适配器，默认预览。其他平台可传递 JSON。无需读取聊天或凭据。 |
+
+## 验证与继续开发
+
+```powershell
+.venv\Scripts\python.exe -m pytest -q
+.venv\Scripts\ruff.exe check nivri.py nivri scripts tests
+.venv\Scripts\ruff.exe format --check nivri.py nivri scripts tests
+python -X utf8 scripts/e2e.py
+```
+
+最后一步需当前 Python 环境安装 playwright 包及本机 Chrome。浏览器测试自动建立临时区并在退出时停止测试服务。通过 [25 项验收表](docs/acceptance.md) 追踪每项目标、反例及仍需真人和模型验证的部分。后续建设先读 [愿景](VISION.md)、[续建记录](STATUS.md) 和 [协作约定](AGENTS.md)。
+
+## 个人数据
+
+个人、演示数据默认分别存放在 local 目录下的两个 SQLite 文件中。可设置 NIVRI_HOME 指定专用本地目录。私有目录、导出文件、考题、原始身份、真实任务资料与凭据均不应提交。数据库与备份未加密。仅在可信单用户环境使用，勿将本地端口映射到公网。个人资料需备份时遵循[迁移步骤](docs/operations.md)。
+
+[MIT 许可证](LICENSE) · Nivri contributors

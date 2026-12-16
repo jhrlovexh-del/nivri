@@ -1,0 +1,58 @@
+# Nivri 的 25 项验收表
+
+适用版本 0.1。运行方法见 [README](../README.md)。下列测试在隔离的合成数据上执行。表内最后一列是开放的验收条件，不能因程序测试通过而勾销。个人安装记录和身份回执留在本地。
+
+| 测试简称 | 可执行文件 |
+| --- | --- |
+| 契约 | [test_contract.py](../tests/test_contract.py) |
+| 学习 | [test_learning.py](../tests/test_learning.py) |
+| 协作 | [test_flow.py](../tests/test_flow.py) |
+| 接续 | [test_connect.py](../tests/test_connect.py) |
+| 身份 | [test_adapter.py](../tests/test_adapter.py) |
+| 网页 | [test_web.py](../tests/test_web.py) 和 [浏览器测试](../scripts/e2e.py) |
+
+## 一、七种学习机制
+
+| 编号与目标 | 实现位置 | 已验程序行为 | 仍需验证 |
+| --- | --- | --- | --- |
+| A1 理解使用者 | [service.execute](../nivri/service.py) · [learning.memory](../nivri/learning.py) | 契约 test_owner_intent_and_replacement 通过。个人时间预算经确认才写入，举例、讨论、缺意图均被拒绝，后续纠正保留旧值。 | 目标、节奏、偏好与能力由人或宿主先标注。自由语言歧义识别准确率未测。 |
+| A2 从错误学习 | [regression](../nivri/regression.py) | 接续 test_replay 通过。经验要有原因、纠正与回归方法。相同题面先失败再通过，记录两个版本，答题端看不到标准答案。 | 开放题需独立评判。真实错误复发率待跟踪。 |
+| A3 专业知识更新 | [service](../nivri/service.py) 的 explore、reuse · [learning.current](../nivri/learning.py) | 协作 test_knowledge_and_reuse 与学习 test_memory 通过。同一来源同版去重，旧版或过期事实不直接复用。 | 获取一手资料和判断哪些旧说法需要修正仍依赖实际成员，核心没有自动抓取器。 |
+| A4 沉淀技能 | [skills](../skills) · [learning.skill](../nivri/learning.py) | 学习 test_skill 通过。提供六份按任务选用的指南，支持方法、流程、工具及降级。 | 真实工具需要另行编写、运行、复验。尚无真实 S4 认定。 |
+| A5 相互学习 | [team.context](../nivri/team.py) · [service](../nivri/service.py) | 学习 test_memory、协作 test_knowledge_and_reuse 通过。成员私有记录隔离，复用检查版本、目标和凭据。 | 需在真实交接中抽验是否节省工作且没有过度共享。同账号不能提供强隔离。 |
+| A6 发现不足 | [team.metrics](../nivri/team.py) · [learning.reflect](../nivri/learning.py) | 契约 test_role_review_and_diagnostics 通过。非日常复盘缺能力差距、拟改动或测试会被拒绝。汇总复核失败与重复反例。 | 仅精确匹配重复描述。真实漏项、工具过时与误判率要靠人工抽查。 |
+| A7 重审定位 | [team.configure](../nivri/team.py) · [connect.agent](../nivri/connect.py) | 契约 test_role_review_and_diagnostics 和接续 test_agent_scope 通过。角色更新记录本人授权、原因和原版本。成员入口不能改身份。 | 每月由本人决定是否调整。角色改变后还要重新预览宿主文件，权限不自动变化。 |
+
+## 二、十二项增强能力
+
+| 编号与目标 | 实现位置 | 已验程序行为 | 仍需验证 |
+| --- | --- | --- | --- |
+| B1 元认知 | [workflow.project](../nivri/workflow.py) · [roles.POLICY](../nivri/roles.py) | 协作 test_demo_and_gates 通过。进入复核需产物、假设、未知、失败例和自检。 | 人工检查反例能否推翻判断、依据是否真实。 |
+| B2 分层记忆与遗忘 | [learning](../nivri/learning.py) 的 LAYERS、current、memory | 学习 test_memory、契约 test_owner_intent_and_replacement 通过。身份、用户、项目、知识、经验、技能均有来源、日期、范围、可信度与复查条件，冲突隔离，旧项可追。 | 过期停止使用，仍保留历史。实际遗忘策略和保留期限需本人复查。 |
+| B3 主动探索 | [roles.wheel](../nivri/roles.py) · [learning.balance](../nivri/learning.py) | 学习 test_explore、接续 test_exploration_feedback 通过。20 个自然日分 12 / 5 / 3 个机会。对已核实结果按投入与使用情况提出调整，重复结果只取最新。 | 时间分配为建议。中断的天数和实际完成比例会有差异，采纳量也不能替代长期价值。 |
+| B4 不同思维方式 | [roles.ROLES](../nivri/roles.py) · [skills](../skills) | 学习 test_dynamic_roles 与协作 test_grade 通过。竞赛策略、开源、工程、科研、成长、外部变化各有问题、跨域入口和主责。八成员样例可用。 | 真实成员是否能独立提出用户没想到的替代选择待评。 |
+| B5 独立判断与交叉质疑 | [workflow.discussion](../nivri/workflow.py) | 协作 test_meeting 通过。未提交完不能揭示，公开前仅可核对摘要，之后留质疑、异议和重启条件。决定需主持人操作。 | 承诺摘要不提供强保密。严格盲评要分开运行环境，检查成员是否提前看到意见。 |
+| B6 技能 S0–S4 | [learning.skill](../nivri/learning.py) | 学习 test_skill 通过。新版本从零开始，拒绝跳级与重复凭据，工具需测试和回退，两份不同真实任务回执才允许报 S4。 | 回执中的真实、通过是申报值，需要查原件。 |
+| B7 资源 T0–T4 | [roles.tier](../nivri/roles.py) · [team.plan](../nivri/team.py) | 契约 test_lenses_and_budget、学习 test_dynamic_roles 通过。本地、直接、主责、复核、多视角按风险推荐，排除参与实施者，不启动模型。 | 实际预算、执行许可、模型选择和限额由宿主管理。 |
+| B8 机会成本 | [workflow.project](../nivri/workflow.py) | 契约 test_lenses_and_budget 通过。必须写明收益、成本、时间、替代、挤占、时机、停止与失败后保留的成果。缺停止条件无法推进。 | 需回看实际投入和被挤掉的工作，检验估计偏差。 |
+| B9 本人画像 L0–L5 | [learning.practice / profile](../nivri/learning.py) | 学习 test_practice 与接续 test_explanation_is_independent 通过。区分辅助程度、瓶颈、错误修正、方法、复习风险。独立解释不能使用提示。 | 需延迟测验与未见变式。暂未证实个人能力提升。 |
+| B10 保护独立能力 | [roles.MODES](../nivri/roles.py) · [workflow](../nivri/workflow.py) | 协作 test_demo_and_gates 通过。本人练习、共同完成、自动处理分别提示。交付后另凭本人练习才能记录能力沉淀。 | 真人抽查明确要交付时是否按时交付，有无过度代做或强制教学。 |
+| B11 成员考试 | [exams](../nivri/exams.py) | 协作 test_grade 覆盖六类。每次生成一对短答，参考答案在交卷前从接口隐藏。正确率、遗漏、错答、用时、费用、重复、理解分开，跨版本报告退化。 | 短答错项仅是事实错误的近似指标。后四项手填。题型代码公开，需补充隔离的真实盲测和多次测量。 |
+| B12 团队研发 | [learning.experiment](../nivri/learning.py) · [service](../nivri/service.py) 的 adoption | 学习 test_experiment 与契约 test_adoption_and_followup 通过。更快却漏项会拒绝。可以试点、采用、再测和撤回。 | 试验输入、工具安全和节省时间需实测。登记决定不会自动安装工具。 |
+
+## 三、六项整体要求
+
+| 编号与目标 | 实现位置 | 已验程序行为 | 仍需验证 |
+| --- | --- | --- | --- |
+| C1 身份重构 | [team.soul](../nivri/team.py) · [scripts/orca.py](../scripts/orca.py) | 身份 test_orca 通过。目录映射、预览指纹、保留原文、备份与回退，拦截错误指纹和过期回退。 | 宿主重新载入后的实际行为需在新会话验证。 |
+| C2 两年路线 | [VISION](../VISION.md) · [长期发展指南](../skills/nivri-learning/SKILL.md) · [team.context](../nivri/team.py) | 契约 test_owner_intent_and_replacement 通过。个人目标可随上下文读取，成长视角统筹课程发展、升学、职业、实验室和资源。 | 私人路线仅在本人安装中配置。每学期核查同一成果支撑多项目标的效果。 |
+| C3 接通既有工作 | [connect.sync](../nivri/connect.py) · [workflow](../nivri/workflow.py) | 接续 test_mirror、协作 test_demo_and_gates 通过。数字事件去重、显式结清、八阶段、自检、非作者复核、失败回退和旧凭据失效。 | 每种宿主都要独立映射事件和负责人。原始材料、消息和整个项目库不自动复制。 |
+| C4 持续运行 | [team.tick](../nivri/team.py) · [运行手册](operations.md) | 接续 test_repeat_tick_and_reviews 与契约 test_signals_do_not_multiply 通过。模拟 181 天检查四个周期，连续相同 100 次输入只留一个待办。 | 需已有定时器或启动工作台触发。未完成跨学期运行观测。 |
+| C5 可迁移与回退 | [store](../nivri/store.py) · [operations](operations.md) | 学习 test_migration 和网页测试通过。篡改导出被拒绝，干净副本构建及恢复后可读取同一记录。 | 仍需异机、不同操作系统和将来新版本的兼容测试。 |
+| C6 按结果评价 | [exams](../nivri/exams.py) · [team.metrics](../nivri/team.py) · [STATUS](../STATUS.md) | 协作 test_grade 与契约 test_adoption_and_followup 通过。失败、退化、拒绝与不同版本分别留痕。 | 尚无可支持整体提速倍数的真实配对实验。 |
+
+## 如何检验是否真的更好
+
+在本人同意的模型、时间与费用范围内，预先固定同难度任务、成功标准、停止条件和未公开变式。新旧流程分开运行，轮换顺序。先统计通过验收的数量、事实错漏、失败和复做，再看人投入的分钟数、端到端耗时中位数和高分位、调用成本。不同专业分列。失败与超时都保留，质量下降时不能以提速判优。
+
+人的进步另测。本人先独立解释与排错，隔一周、一个月再换输入重测。记录求助次数、发现助手错误的能力与迁移表现。所有成绩仅凭真实作答计入。
