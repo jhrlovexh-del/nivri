@@ -1,0 +1,195 @@
+"""All mutating entry points accept the same JSON commands."""
+
+from datetime import datetime, timedelta
+
+from . import exams
+from . import learning as l
+from . import team as t
+from .roles import ROLES, STEPS
+from .store import clean, fields, integer, require
+from .workflow import STAGES, discussion, latest, project
+
+
+def execute(s, d):
+    require(type(d) is dict, "JSON object")
+    clean(d)
+    op = d["op"]
+    k = d.get("key", "")
+    if op == "member":
+        return t.configure(s, d)
+    if op == "state":
+        return state(s)
+    if op == "tick":
+        return t.tick(s)
+    if op == "goal":
+        return s.put("goal", "team", **l.text(d, "goal authority"))
+    if op == "weights":
+        w = d["values"]
+        require(
+            type(w) is list
+            and len(w) == 3
+            and all(type(n) is int and n >= 0 and n % 5 == 0 for n in w)
+            and sum(w) == 100,
+            "比例必须为5的倍数且合计100",
+        )
+        return s.put("weights", "team", values=w, **l.text(d, "evidence"))
+    if op in ("meeting", "reveal", "decide"):
+        return discussion(s, None, k, op, d)
+    n = d["role"]
+    t.member(s, n)
+    if op == "context":
+        return t.context(s, n)
+    if op == "plan":
+        return t.plan(s, d)
+    if op == "soul":
+        return t.soul(s, n)
+    if op == "recall":
+        return l.memory(s, n, k, op, d)
+    if op == "reflect":
+        rec = l.reflect(s, n, d)
+        for y in t.pending(s):
+            if y["role"] == n and y["subject"] == "review." + d["period"]:
+                t.resolve(s, n, y["id"], d["evidence"])
+        return rec
+    if op == "resolve":
+        return t.resolve(s, n, integer(d["ticket"], 1), d["proof"])
+    if op == "exam":
+        return exams.issue(s, n, d)
+    if op == "council":
+        require(n in d["panel"], "发起席位必须参会")
+    fields(d, "key")
+    if op in ("remember", "retire"):
+        require(d.get("intent", "confirmed") == "confirmed", "举例和讨论不能直接变成事实")
+        if op == "remember" and d["layer"] in ("identity", "user"):
+            require(d.get("intent") == "confirmed", "请核对本人意图")
+        return l.memory(s, n, k, op, d)
+    if op == "reuse":
+        entry = next(
+            (v for v in l.current(s, n) if v["id"] == d["entry"] and v["state"] == "active"), None
+        )
+        require(
+            entry and entry["key"] == k and entry.get("version") == d.get("version"),
+            "仅复用可见、有效、同版的证据",
+        )
+        return s.put("reuse", k, role=n, entry=entry["id"], **l.text(d, "target proof"))
+    if op == "signal":
+        return t.notify(s, n, k, d["revision"], d["message"], d.get("urgent") is True)
+    if op == "explore":
+        data = l.text(d, "source version observation impact check")
+        require(d["lane"] in ("core", "adjacent", "open"), "lane")
+        hit = next(
+            (
+                v
+                for v in s.get("explore", k)
+                if (v["source"], v["version"]) == (data["source"], data["version"])
+            ),
+            None,
+        )
+        if hit:
+            return dict(id=hit["id"], duplicate=True)
+        result = s.put("explore", k, role=n, lane=d["lane"], **data)
+        if d.get("urgent") is True:
+            t.notify(s, n, k, d["version"], data["impact"], True)
+        return result
+    if op == "grade":
+        return exams.grade(s, n, k, d)
+    if op in ("project", "advance", "review"):
+        return project(s, n, k, op, d)
+    if op in ("council", "opinion", "challenge"):
+        return discussion(s, n, k, op, d)
+    if op == "practice":
+        if d.get("project"):
+            require(s.last("project", d["project"]), "项目不存在")
+        return l.practice(s, n, k, d)
+    if op == "skill":
+        return l.skill(s, n, k, d)
+    if op == "experiment":
+        return l.experiment(s, n, k, d)
+    if op == "adoption":
+        exp = s.last("experiment", k)
+        require(exp and exp["id"] == d["experiment"], "需要同轮实验")
+        require(
+            d["choice"] in ("adopt", "decline", "revert")
+            and (d["choice"] != "adopt" or exp["decision"] == "pilot"),
+            "对照未通过",
+        )
+        return s.put(
+            "adoption",
+            k,
+            role=n,
+            experiment=exp["id"],
+            **l.text(d, "choice authority evidence followup"),
+        )
+    if op == "history":
+        out = {}
+        for kind in (
+            "project",
+            "review",
+            "skill",
+            "experiment",
+            "adoption",
+            "reuse",
+            "reflect",
+            "practice",
+            "grade",
+            "explore",
+        ):
+            out[kind] = [
+                v
+                for v in s.get(kind, k)
+                if v.get("role", v.get("owner")) == n or (kind == "review" and v["owner"] == n)
+            ]
+        return out
+    raise ValueError("unknown operation")
+
+
+def state(s):
+    """Owner dashboard. Sealed opinions, exam keys and role-private facts stay out."""
+    by_id = t.members(s)
+    team = []
+    gaps = t.metrics(s)
+    for n, m in by_id.items():
+        lane, hint = t.exploration(s, n)
+        team.append(
+            dict(
+                **m,
+                lens_name=ROLES[m["lens"]].title,
+                explore=lane,
+                hint=hint,
+                due=t.due(s, n),
+                gaps=gaps[n],
+                latest_grade=next((r for r in reversed(list(s.get("grade"))) if r["role"] == n), None),
+            )
+        )
+    projects = latest(s, "project")
+    for p in projects:
+        rev = s.last("review", p["key"])
+        p["review"] = rev if rev and rev["round"] == p["id"] else None
+        p["stalled"] = p["stage"] != 7 and s.now - datetime.fromisoformat(p["at"]) >= timedelta(days=14)
+    facts = {
+        e["id"]: e
+        for n in by_id
+        for e in l.current(s, n)
+        if e["shared"] and e["state"] != "archived" and e["role"] == n
+    }
+    return dict(
+        members=team,
+        projects=projects,
+        pending=t.pending(s),
+        stages=STAGES,
+        tiers=STEPS,
+        labels=exams.LABELS,
+        goal=(s.last("goal", "team") or s.last("start", "team") or {}).get("goal", ""),
+        meetings=[discussion(s, None, v["key"], "meeting", {}) for v in s.get("council")],
+        memories=list(facts.values()),
+        practice=list(s.get("practice")),
+        skills=list(s.get("skill")),
+        experiments=list(s.get("experiment")),
+        adoptions=list(s.get("adoption")),
+        weights=(s.last("weights", "team") or {}).get("values", [60, 25, 15]),
+        signals=list(s.get("explore")),
+        lenses=[r.title for r in ROLES.values()],
+        grades=list(s.get("grade")),
+        reviews=list(s.get("review")),
+        reflections=list(s.get("reflect")),
+    )

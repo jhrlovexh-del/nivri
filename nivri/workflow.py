@@ -1,0 +1,152 @@
+"""Versioned gates and two-phase discussions. Humans remain responsible for evidence."""
+
+from secrets import token_hex
+
+from .learning import text
+from .store import digest, integer, require
+from .team import member, notify, plan
+
+STAGES = ["发现", "评估", "学习", "最小验证", "实现", "独立复核", "交付", "能力沉淀"]
+
+
+def latest(s, kind):
+    return list({x["key"]: x for x in s.get(kind)}.values())
+
+
+def project(s, role, key, op, d):
+    old = s.last("project", key)
+    if op == "project":
+        require(not old, "项目键已存在")
+        contributors = d.get("contributors", [])
+        require(type(contributors) is list, "contributors")
+        for n in contributors:
+            member(s, n)
+        data = text(d, "title version goal")
+        return s.put(
+            "project",
+            key,
+            owner=role,
+            stage=0,
+            contributors=contributors,
+            mode=d.get("mode", "collab"),
+            route=plan(s, {**d, "kind": "project", "role": role}),
+            **data,
+        )
+    require(old and old["id"] == d.get("expected"), "项目版本已变化，请重新查看")
+    i = old["stage"]
+    if op == "review":
+        require(i == 5 and d.get("version") == old["version"], "必须复核当前轮次和版本")
+        require(role not in [old["owner"], *old["contributors"]], "作者或实施人不能签署独立复核")
+        require(d["result"] in ("pass", "fail", "unknown"), "result")
+        data = text(d, "claim counterexample proof result version")
+        receipt = s.put("review", key, role=role, owner=old["owner"], round=old["id"], **data)
+        notify(
+            s,
+            old["owner"],
+            key,
+            str(receipt["id"]),
+            f"{old['title']} · 复核结果 {d['result']}",
+            d["result"] == "fail",
+        )
+        return receipt
+    require(role == old["owner"], "只有主责可以推进阶段")
+    j = integer(d.get("stage", i + 1), 0, len(STAGES) - 1)
+    require(j == i + 1 or j <= min(i, 4), "不可跳过阶段")
+    version = text(d, "version")["version"]
+    new = {
+        k: v
+        for k, v in old.items()
+        if k not in ("id", "at", "key", "stage", "proof", "version", "previous", "review_id", "ability")
+    }
+    data = text(d, "proof")
+    if j <= i:
+        data.update(text(d, "reason"))
+        for field in ("failure_case", "selfcheck", "unknowns", "assumption", "artifact"):
+            new.pop(field, None)
+    if j == 1:
+        data.update(text(d, "value alternative displaced why_now stop salvage cost test"))
+        data["minutes"] = integer(d["minutes"], 1)
+    if j == 5:
+        require(version == old["version"], "版本改变先返回实现")
+        data.update(text(d, "selfcheck failure_case assumption unknowns artifact"))
+    if j >= 6:
+        require(version == old["version"], "改版后须退回实现并复核")
+        if j == 6:
+            rev = s.last("review", key)
+            require(
+                rev
+                and rev["round"] == old["id"]
+                and rev["version"] == version
+                and rev["result"] == "pass",
+                "本轮尚无通过凭据",
+            )
+            data["review_id"] = rev["id"]
+        else:
+            exam = next(
+                (x for x in s.get("practice") if x["id"] == d.get("ability") and x["id"] > old["id"]),
+                None,
+            )
+            require(
+                exam and exam.get("project") == key and exam["level"] >= 2,
+                "需要交付后关联本项目的本人练习",
+            )
+            data.update(ability=exam["id"], review_id=old["review_id"])
+    new.update(data)
+    result = s.put("project", key, stage=j, version=version, previous=old["id"], **new)
+    if j == 5:
+        route = plan(s, dict(role=role, kind="critical", contributors=old["contributors"]))
+        if route["candidates"]:
+            notify(s, route["candidates"][0], key, str(result["id"]), old["title"] + " · 待独立复核")
+        result.update(route=route)
+    return result
+
+
+def discussion(s, n, k, op, d):
+    meeting = s.last("council", k)
+    if op == "council":
+        require(not meeting, "议题已存在，请换轮次")
+        panel = d["panel"]
+        require(
+            type(panel) is list and len(panel) >= 2 and len(panel) == len(set(panel)),
+            "至少需要两位不同成员",
+        )
+        for r in panel:
+            member(s, r)
+        return s.put("council", k, panel=panel, **text(d, "question material"))
+    require(meeting, "议题不存在")
+    panel = meeting["panel"]
+    answers = list(s.get("opinion", k))
+    answered = {x["role"] for x in answers}
+    if op == "opinion":
+        require(n in panel and n not in answered, "不在名单内或已经提交")
+        entry = dict(role=n, salt=token_hex(16), **text(d, "position evidence falsifier unknowns"))
+        commitment = digest(entry)
+        return s.put("opinion", k, **entry, commitment=commitment) | {"commitment": commitment}
+    revealed = s.last("reveal", k)
+    if op == "reveal":
+        require(d.get("chair") is True and answered == set(panel), "由本人在所有人提交后揭示")
+        if not revealed:
+            revealed = s.put("reveal", k, count=len(panel))
+    if op in ("challenge", "decide"):
+        require(revealed and not s.last("decide", k), "尚未公开或已收束")
+        if op == "challenge":
+            require(n in panel and d["target"] in panel and n != d["target"], "请核对发言席位")
+            return s.put("challenge", k, role=n, target=d["target"], **text(d, "reason evidence"))
+        require(d.get("chair") is True, "仅本人决定")
+        return s.put("decide", k, **text(d, "decision dissent reopen"))
+    result = dict(
+        meeting=meeting, submitted=sorted(answered), commitments=[v["commitment"] for v in answers]
+    )
+    if revealed:
+        for v in answers:
+            require(
+                digest(
+                    {k: v[k] for k in ("role", "salt", "position", "evidence", "falsifier", "unknowns")}
+                )
+                == v["commitment"],
+                "提交摘要不符",
+            )
+        result.update(
+            opinions=answers, challenges=list(s.get("challenge", k)), decision=s.last("decide", k)
+        )
+    return result

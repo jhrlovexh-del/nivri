@@ -1,0 +1,100 @@
+"""Command-line entry points. All writes run in one transaction per command."""
+
+import argparse
+import json
+import os
+import sqlite3
+import sys
+from pathlib import Path
+
+from . import __version__
+from .demo import NAMES, seed
+from .service import execute, state
+from .store import database, encode, export_file, require, restore_file
+from .team import setup, tick
+
+
+def home():
+    return Path(os.environ.get("NIVRI_HOME", Path.home() / ".nivri")).expanduser().resolve()
+
+
+def run(argv=None):
+    p = argparse.ArgumentParser(prog="nivri")
+    p.add_argument("--version", action="version", version=__version__)
+    sub = p.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("demo")
+    sub.add_parser("status")
+    sub.add_parser("tick")
+    sub.add_parser("doctor")
+    init = sub.add_parser("init")
+    init.add_argument("--names", nargs="*", default=NAMES)
+    init.add_argument("--goal", default="")
+    sub.add_parser("run").add_argument("file", nargs="?")
+    sub.add_parser("context").add_argument("role", type=int)
+    for what in ("export", "restore"):
+        sub.add_parser(what).add_argument("file")
+    serve = sub.add_parser("start")
+    serve.add_argument("--port", type=int, default=7316)
+    serve.add_argument("--open", action="store_true")
+    args = p.parse_args(argv)
+    if args.cmd == "demo":
+        with database() as s:
+            seed(s)
+            d = state(s)
+            return {
+                "synthetic": True,
+                "members": len(d["members"]),
+                "projects": len(d["projects"]),
+                "sealed": d["meetings"][0]["submitted"],
+                "pending": len(d["pending"]),
+            }
+    if args.cmd == "start":
+        from .web import serve_local
+
+        serve_local(home(), args.port, args.open)
+        return
+    if args.cmd == "doctor":
+        return dict(
+            version=__version__,
+            python=sys.version.split()[0],
+            sqlite=sqlite3.sqlite_version,
+            ui=(Path(__file__).parent.parent / "ui/dist/index.html").is_file(),
+            initialized=(home() / "personal.sqlite3").is_file(),
+        )
+    path = home() / "personal.sqlite3"
+    with database(path) as s:
+        if args.cmd == "restore":
+            return restore_file(s, args.file)
+        if args.cmd == "export":
+            return export_file(s, args.file)
+        if args.cmd == "init":
+            require(not s.last("start", "team"), "已初始化，未覆盖")
+            setup(s, args.names, args.goal)
+            return dict(initialized=True, members=len(args.names))
+        require(s.last("start", "team"), "请先运行 init")
+        if args.cmd == "status":
+            return state(s)
+        if args.cmd == "tick":
+            return tick(s)
+        if args.cmd == "context":
+            return execute(s, dict(op="context", role=args.role))
+        content = Path(args.file).read_bytes() if args.file else sys.stdin.buffer.read(65536)
+        return execute(s, json.loads(content.decode("utf-8-sig")))
+
+
+def main():
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+    try:
+        result = run()
+        if result is not None:
+            print(encode(result))
+    except (ValueError, TypeError, KeyError, AttributeError, OSError, sqlite3.Error) as e:
+        sys.exit(
+            "Nivri: "
+            + (
+                str(e)
+                if isinstance(e, ValueError)
+                else type(e).__name__ + "，请核对输入字段、路径和数据权限"
+            )
+        )

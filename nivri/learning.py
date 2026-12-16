@@ -102,7 +102,13 @@ def practice(s, role, k, d):
         data.update(text(d, "improvement teaching"))
     days = integer(d.get("days", 7), 1, 365)
     return s.put(
-        "practice", k, role=role, level=level, again=(s.now + timedelta(days=days)).isoformat(), **data
+        "practice",
+        k,
+        role=role,
+        project=d.get("project"),
+        level=level,
+        again=(s.now + timedelta(days=days)).isoformat(),
+        **data,
     )
 
 
