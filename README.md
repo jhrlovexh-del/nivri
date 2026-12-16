@@ -4,7 +4,7 @@
 
 一个让人带着 AI 团队持续工作的本地工作台。项目换了版本，能查到哪条证据还有效。成员意见相左，能先独立回答，再面对同一个反例。助手交付了作品，还能单独检验使用者自己掌握了多少。
 
-**0.2.0 · 本地预览版**。Python 负责验收、记录和复查，React 提供工作区。内置六种专业视角，人数可调。核心不依赖特定助手、模型或 API 密钥。界面中的输入保存到本机。当前没有直接调用模型的聊天功能。
+**0.3.0 · 本地预览版**。Python 负责验收、记录和复查，React 提供工作区。内置六种专业视角，人数可调。核心不依赖特定助手、模型或 API 密钥。普通笔记保存在本机。可选的[本机模型](docs/model.md)支持在项目内向指定成员提问，预览后再发送。回答会留下来源与回执。
 
 ![由合成数据生成的项目工作区，正文和证据可相互定位](docs/preview.png)
 
@@ -27,6 +27,10 @@ Windows 再次使用可双击 `Nivri.cmd`。macOS 或 Linux 把 npm.cmd 换成 n
 
 只体验无依赖的合成数据可运行 `python -I -B -X utf8 nivri.py demo`，不会创建个人数据库。
 
+## 向成员提问
+
+按[本地模型指南](docs/model.md)准备独立服务，或用已有的本机推理端口。打开项目后写下问题，点「问成员」选择专业视角和证据，核对请求后确认。回复旁的证据编号能定位到原文。模型回答只作为待核验的参考。原平台无需接收消息。
+
 ## 怎样接自己的团队
 
 | 部分 | 入口 | 边界 |
@@ -44,9 +48,10 @@ Windows 再次使用可双击 `Nivri.cmd`。macOS 或 Linux 把 npm.cmd 换成 n
 .venv\Scripts\ruff.exe check nivri.py nivri scripts tests
 .venv\Scripts\ruff.exe format --check nivri.py nivri scripts tests
 python -X utf8 scripts/e2e.py
+python -X utf8 scripts/e2e_model.py
 ```
 
-最后一步需当前 Python 环境安装 playwright 包及本机 Chrome。浏览器测试自动建立临时区并在退出时停止测试服务。通过 [25 项验收表](docs/acceptance.md) 追踪每项目标、反例及仍需真人和模型验证的部分。后续建设先读 [愿景](VISION.md)、[续建记录](STATUS.md) 和 [协作约定](AGENTS.md)。
+最后两步需当前 Python 环境安装 playwright 包及本机 Chrome。浏览器测试自动建立临时区并在退出时停止测试服务。通过 [25 项验收表](docs/acceptance.md) 追踪每项目标、反例及仍需真人和模型验证的部分。后续建设先读 [愿景](VISION.md)、[续建记录](STATUS.md) 和 [协作约定](AGENTS.md)。
 
 ## 个人数据
 

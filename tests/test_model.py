@@ -143,3 +143,54 @@ def test_cancel_and_changed_project(tmp_path, cancel):
     assert "text" not in row
     with database(db) as s:
         assert len(list(s.get("run_end"))) == 1
+
+
+@pytest.mark.parametrize(
+    "mode,status", [("exception", "failed"), ("truncated", "incomplete"), ("timeout", "failed")]
+)
+def test_record_failed_and_incomplete_without_leaking(tmp_path, mode, status):
+    db, d = fixture(tmp_path)
+
+    def ask(b, c):
+        if mode == "exception":
+            raise RuntimeError("provider detail stays private")
+        if mode == "timeout":
+            c.stop()
+        return dict(answer(b, c), finish="length")
+
+    rt = Runtime(LocalModel("unit", 8001), infer=ask)
+    rt.action(db, "personal", dict(d, op="model_run", permit=rt.action(db, "personal", d)["permit"]))
+    receipt = wait(db)
+    assert receipt["status"] == status and "provider detail" not in encode(receipt)
+    assert ("text" in receipt) == (mode == "truncated")
+
+
+def test_expired_confirmation_and_changed_role(tmp_path, monkeypatch):
+    from nivri import engine
+
+    db, d = fixture(tmp_path)
+    rt = Runtime(LocalModel("unit", 8001), infer=answer)
+    preview = rt.action(db, "personal", d)
+    now = engine.time.monotonic()
+    with monkeypatch.context() as mp:
+        mp.setattr(engine.time, "monotonic", lambda: now + 302)
+        with pytest.raises(ValueError):
+            rt.action(db, "personal", dict(d, op="model_run", permit=preview["permit"]))
+    with database(db) as s:
+        m = s.last("member", "2")
+        execute(
+            s,
+            dict(
+                op="member",
+                role=2,
+                name="Other",
+                lens=2,
+                expected=m["id"],
+                authority="owner",
+                why="changed",
+            ),
+        )
+    with pytest.raises(ValueError):
+        rt.action(db, "personal", dict(d, op="model_run", permit=preview["permit"]))
+    with database(db) as s:
+        assert not runs(s)
