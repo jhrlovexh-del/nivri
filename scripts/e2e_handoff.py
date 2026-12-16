@@ -12,21 +12,23 @@ from nivri.connect import agent
 from nivri.store import database
 
 
-def reply(db, role, review=False):
+def reply(db, role, review=False, with_budget=False):
     with database(db) as s:
         [job] = agent(s, role, {"op": "handoff_list"})
         assert job["review"] == review
         packet = agent(s, role, dict(op="handoff_claim", job=job["job"]))
-        assert ("43 分钟" in packet["message"]) != review
+        assert ("43 分钟" in packet["message"]) == (not review or with_budget)
         cmd = dict(
             op="handoff_reply",
             job=job["job"],
             claim=packet["claim"],
-            text="已核对原题" if review else "合成答复，先检查实验条件",
+            text="已核对原题" if review else "计划用 17 分钟，先检查实验条件",
             result="pass" if review else "done",
         )
         if review:
             cmd.update(counterexample="缺少场地对照时暂缓")
+            if with_budget:
+                cmd.update(planned_minutes=17)
         once = agent(s, role, cmd)
         assert agent(s, role, cmd) == {"id": once["id"], "duplicate": True}
 
@@ -107,6 +109,19 @@ def exercise(page, url, db):
     expect(box).to_contain_text("待领取")
     reply(db, n, True)
     click("刷新进度")
+    expect(box).to_contain_text("预算待核实")
+    expect(page.get_by_role("button", name="本人验收并完成待办")).to_have_count(0)
+    click("补充复核")
+    reviewer.select_option(str(n))
+    dialog.get_by_role("checkbox", name="本次另选项目时间上限").check()
+    click("预览派工")
+    expect(dialog.locator(".jobText")).to_contain_text("43 分钟")
+    snap("independent")
+    click("确认开放领取")
+    expect(box).to_contain_text("待领取")
+    reply(db, n, True, True)
+    click("刷新进度")
+    expect(box).to_contain_text("复核人标注的数值符合预算")
     click("本人验收并完成待办")
     expect(box).to_contain_text("本人已验收")
     page.reload()
@@ -117,7 +132,7 @@ def exercise(page, url, db):
     expect(draft).to_have_value("需要保留的内容")
     draft.fill("")
     click("带入新草稿")
-    expect(draft).to_have_value("合成答复，先检查实验条件")
+    expect(draft).to_have_value("计划用 17 分钟，先检查实验条件")
     size(1440)
     box.scroll_into_view_if_needed()
     snap("accepted")

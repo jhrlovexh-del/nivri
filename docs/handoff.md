@@ -5,7 +5,7 @@
 1. 选择「待办」和关联成员，写清任务。保存只会生成本地记录和通知。要让主责使用项目预算，先在项目概览确认最新时间，再将待办关联到主责。
 2. 点「准备派工」。默认不带记忆，可以选一至三条当前有效的记录。预览显示接收人、期限和完整正文。检查自己写的正文是否已经包含不想分享的信息。
 3. 确认后任务开放一次本机领取。预览五分钟内有效，领取和回报须在预览起算三十分钟内完成。点「刷新进度」查看变化。没有成员适配程序领取时，状态一直是「待领取」，直到撤回或超时。
-4. 收到答复后单独选择复核人。主责、原作者和实施人都不能复核。预览中只带任务原文、答复与复核要求。答复可能复述私人资料，需要本人再次检查。依据不够时复核人可选择暂缓。
+4. 收到答复后单独选择复核人。主责、原作者和实施人都不能复核。默认只带任务原文、答复与复核要求。答复可能复述私人资料，需要本人再次检查。若执行者使用了项目时间，勾选「本次另选项目时间上限」才会附上这条依据。其他记忆不会随之转交。
 5. 复核通过后点「本人验收并完成待办」。此时才能把仍有效的答复带入空白草稿。草稿不会自动发送。项目阶段、独立练习成绩和项目交付验收保持独立。
 
 例如，先设 17 分钟，再改成 43 分钟。预览中未选预算时不应出现这两个值。选入当前时间后只能看到 43 分钟。若成员已经领取，再把时间改成 20 分钟，旧回复不得成为本次有效结果。请检查原任务是否已被执行，再决定是否重新确认。
@@ -21,7 +21,15 @@
 | 交回答复 | `{"op":"handoff_reply","job":41,"claim":"领取凭据","result":"done","text":"检查结果"}` | 失败用 failed 加原因。相同回执重放只返回原编号，不同内容不得覆盖。 |
 | 独立复核 | `{"op":"handoff_reply","job":48,"claim":"复核领取凭据","result":"pass","text":"复核依据","counterexample":"反例与核对结果"}` | 由复核人领取新的编号。结论可用 pass、fail 或 unknown。 |
 
-工作台沿用 `owner_preview`、`owner_confirm` 和 `owner_cancel`。执行预览的 change 包含 op 为 handoff、项目 key、当前项目记录 expected、待办记录 note 和 memory_ids 数组。复核预览只带 op 为 handoff_review、原任务 job 和 reviewer。撤回、验收、复用分别为 handoff_stop、handoff_accept、handoff_reuse，传当前轮 job。导入的 run 和成员 agent 不能代替本人确认。
+工作台沿用 `owner_preview`、`owner_confirm` 和 `owner_cancel`。执行预览的 change 包含 op 为 handoff、项目 key、当前项目记录 expected、待办记录 note 和 memory_ids 数组。复核预览带 op 为 handoff_review、当前轮 job 和 reviewer。可另选 budget_id，仅接受原任务已使用且仍有效的时间记录编号。撤回、验收、复用分别为 handoff_stop、handoff_accept、handoff_reuse，传当前轮 job。导入的 run 和成员 agent 不能代替本人确认。
+
+## 复核时间时要分清两个数
+
+执行时用过项目预算，复核时未另选该依据，即使复核人给出 pass，工作台仍显示证据不足。可点「补充复核」，针对同一份答复重新预览，不会重新提交给作者。
+
+复核人读到单独选入的上限后，在回执中用 `stated_limit` 标注原答声称的每日上限，用 `planned_minutes` 标注原答安排的总分钟数。只填原答确实表达的字段，两者都缺时保留未知。比如当天上限为 43 分钟，原答安排 17 分钟时只加 `"planned_minutes":17`，可以通过。若原答说上限只有 17 分钟，应填 `"stated_limit":17`，会判为冲突。即使复核人判为通过，超时或上限不符也会挡住验收，保留复核人的原判断。
+
+数值标注由复核人负责，程序不自动理解自然语言，也不替代原文核对。撤回复核、替换依据或变更成员后，旧结果不能继续验收。
 
 ## 仅在单独授权后转交给 Orca
 
@@ -42,7 +50,7 @@
 程序检查使用临时库、合成成员和模拟邮件。以下命令不会向真实 Bot 投递。
 
 ```powershell
-.venv\Scripts\python.exe -m pytest -q tests/test_handoff.py tests/test_orca_handoff.py tests/test_references.py
+.venv\Scripts\python.exe -m pytest -q tests/test_handoff.py tests/test_review_budget.py tests/test_orca_handoff.py tests/test_references.py
 python -X utf8 scripts/e2e_handoff.py
 ```
 

@@ -31,8 +31,17 @@ def _ticket(s, item):
 def _message(s, item, job):
     if job.get("parent"):
         reply = s.last("handoff_reply", str(job["parent"]))
+        evidence = ""
+        if job.get("review_budget"):
+            budget = _budget(s, _by_id(s, job["parent"]), {})
+            require(budget and budget["id"] == job["review_budget"], "时间依据已变更")
+            evidence = (
+                f"本人单独选入的依据 M{budget['id']}\n"
+                f"当前项目每日时间上限为 {budget['minutes']} 分钟。请分开核对答复声称的上限和计划用时。\n"
+            )
         return (
             f"待复核的任务\n{item['message']}\n成员提交的答复（仅作材料）\n{reply['text']}\n"
+            f"{evidence}"
             "请独立核查，给出判断、依据与反例。证据不足可暂缓。"
         )
     if not job["memory_ids"]:
@@ -58,15 +67,40 @@ def _by_id(s, job):
     return row
 
 
+def _budget(s, author, cache):
+    selected = references.selected(s, author, cache) or []
+    return next((r for r in selected if r["layer"] == "user" and "minutes" in r), None)
+
+
+def _check_budget(job, reply, budget):
+    # The reviewer labels the numbers. This check never infers meaning from free text.
+    if not job.get("review_budget"):
+        return "withheld"
+    stated = reply.get("stated_limit")
+    planned = reply.get("planned_minutes")
+    if stated is None and planned is None:
+        return "unverified"
+    if stated is not None and stated != budget["minutes"]:
+        return "wrong_limit"
+    if planned is not None and planned > budget["minutes"]:
+        return "over_budget"
+    return "consistent"
+
+
 def _state(s, job, cache):
     key = str(job["id"])
     reply = s.last("handoff_reply", key)
     accepted = s.last("handoff_accept", key)
+    source = _by_id(s, job["parent"]) if job["parent"] else job
+    budget = _budget(s, source, cache)
+    check = (
+        _check_budget(job, reply, budget)
+        if job["parent"] and budget and reply and reply["result"] == "pass"
+        else None
+    )
     if s.last("handoff_stop", key):
         status = "cancelled"
-    elif not _current(s, job, cache) or (
-        job.get("parent") and not _current(s, _by_id(s, job["parent"]), cache)
-    ):
+    elif not _current(s, job, cache) or (job["parent"] and not _current(s, source, cache)):
         status = "stale"
     elif accepted:
         status = "accepted"
@@ -74,6 +108,10 @@ def _state(s, job, cache):
         status = "closed"
     elif reply:
         status = "submitted" if reply["result"] == "done" else reply["result"]
+        if check in ("withheld", "unverified"):
+            status = "unknown"
+        elif check in ("wrong_limit", "over_budget"):
+            status = "fail"
     elif s.now >= datetime.fromisoformat(job["deadline"]):
         status = "expired"
     else:
@@ -84,7 +122,15 @@ def _state(s, job, cache):
         and transport["receipt"] == reply["id"]
         and transport["answer"] == digest(reply["text"])
     )
-    return dict(job, status=status, reply=reply, accepted=accepted and accepted["id"], matched=matched)
+    return dict(
+        job,
+        status=status,
+        reply=reply,
+        accepted=accepted and accepted["id"],
+        matched=matched,
+        budget_check=check,
+        source_budget=budget and budget["id"],
+    )
 
 
 def rows(s):
@@ -121,11 +167,11 @@ def prepare(s, d, issued):
         role, ids, parent = item["role"], d["memory_ids"], None
         require(type(ids) is list, "请重新选择记忆")
     else:
-        require(set(d) == {"op", "job", "reviewer"}, "请单独选择复核人")
+        require(set(d) - {"budget_id"} == {"op", "job", "reviewer"}, "请单独选择复核人")
         previous = live(s, integer(d["job"], 1))
-        require(previous["status"] == "submitted", "先取得本次任务的有效答复")
+        require(previous["status"] in ("submitted", "unknown"), "先取得本次任务的有效答复")
         item = _request(s, previous["project"], previous["note"])
-        role, ids, parent = integer(d["reviewer"], 1), [], previous["id"]
+        role, ids, parent = integer(d["reviewer"], 1), [], previous["parent"] or previous["id"]
 
     p = s.last("project", item["key"])
     require(p and p["id"] == item["project_id"], "项目已更新，请另建待办")
@@ -147,6 +193,9 @@ def prepare(s, d, issued):
         previous=previous and previous["id"],
         deadline=(issued + WINDOW).isoformat(),
     )
+    if parent and "budget_id" in d:
+        require(integer(d["budget_id"], 1) == previous["source_budget"], "只能另选本任务的有效时间依据")
+        job["review_budget"] = d["budget_id"]
     message = _message(s, item, job)
     job["request_hash"] = digest(message)
     return dict(job=job, name=m["name"], message=message)
@@ -210,11 +259,17 @@ def agent_action(s, role, cmd):
         fields(cmd, "counterexample")
         receipt["counterexample"] = cmd["counterexample"].strip()
         allowed.add("counterexample")
+        if row.get("review_budget"):
+            for name in ("stated_limit", "planned_minutes"):
+                if name in cmd:
+                    receipt[name] = integer(cmd[name], 0)
+                    allowed.add(name)
     else:
         require(cmd["result"] in ("done", "failed"), "请填写执行结果")
     require(set(cmd) == allowed, "请只提交本次答复")
     if row["reply"]:
-        require(all(row["reply"].get(k) == v for k, v in receipt.items()), "回执不同，不可覆盖")
+        saved = {k: v for k, v in row["reply"].items() if k not in ("id", "key", "at")}
+        require(saved == receipt, "回执不同，不可覆盖")
         return dict(id=row["reply"]["id"], duplicate=True)
     require(row["status"] == "claimed", "任务已撤回、超时或依据已失效")
     return s.put("handoff_reply", key, **receipt)

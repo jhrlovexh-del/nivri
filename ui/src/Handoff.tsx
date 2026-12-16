@@ -56,7 +56,7 @@ export function Handoff(props: Props) {
       ["expired", "cancelled", "failed", "stale", "fail", "unknown"].includes(
         status,
       ));
-  const [open, show] = useState(false);
+  const [open, show] = useState<"assign" | "review">();
   const [busy, lock] = useState(false);
   const [error, warn] = useState("");
   async function perform(f: () => Promise<void>) {
@@ -93,7 +93,13 @@ export function Handoff(props: Props) {
       {jobs.length > 0 && (
         <details
           key={job?.id + status}
-          open={review || status === "pass" || status === "accepted"}
+          open={
+            review ||
+            status === "pass" ||
+            status === "accepted" ||
+            status === "unknown" ||
+            status === "fail"
+          }
         >
           <summary>查看派工与回执</summary>
           {jobs.map((j) => (
@@ -116,10 +122,34 @@ export function Handoff(props: Props) {
                     {j.reply.result === "done"
                       ? "已答复"
                       : j.reply.result === "pass"
-                        ? "通过"
+                        ? "成员判为通过"
                         : labels[j.reply.result]}
                   </small>
                   <div>{j.reply.text}</div>
+                  {j.review_budget && (
+                    <small>本人另选依据 M{j.review_budget}</small>
+                  )}
+                  {j.reply.stated_limit != null && (
+                    <small>答复声称的上限　{j.reply.stated_limit} 分钟</small>
+                  )}
+                  {j.reply.planned_minutes != null && (
+                    <small>计划用时　{j.reply.planned_minutes} 分钟</small>
+                  )}
+                  {j.budget_check && (
+                    <div className="budgetVerdict">
+                      {
+                        (
+                          {
+                            withheld: "未另选时间依据，预算待核实",
+                            unverified: "缺少复核人标注的上限或用时，暂缓验收",
+                            wrong_limit: "答复中的上限与已确认预算不符",
+                            over_budget: "计划用时超过已确认上限",
+                            consistent: "复核人标注的数值符合预算",
+                          } as Row
+                        )[j.budget_check]
+                      }
+                    </div>
+                  )}
                   {j.reply.counterexample && (
                     <div>反例 · {j.reply.counterexample}</div>
                   )}
@@ -134,9 +164,17 @@ export function Handoff(props: Props) {
       )}
       <div className="jobActions">
         {(assignable || review) && (
-          <button disabled={busy} onClick={() => show(true)}>
+          <button
+            disabled={busy}
+            onClick={() => show(review ? "review" : "assign")}
+          >
             {review ? "选择复核人" : job ? "重新派工" : "准备派工"}{" "}
             <ArrowRight size={14} />
+          </button>
+        )}
+        {status === "unknown" && (
+          <button disabled={busy} onClick={() => show("review")}>
+            补充复核
           </button>
         )}
         {active && (
@@ -191,8 +229,8 @@ export function Handoff(props: Props) {
       {open && (
         <Prepare
           {...props}
-          close={() => show(false)}
-          source={review ? job : undefined}
+          close={() => show(undefined)}
+          source={open === "review" ? job : undefined}
         />
       )}
     </div>
@@ -211,6 +249,7 @@ function Prepare({
 }: Props & { source?: Row; close: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [reviewer, choose] = useState(0);
+  const [share, setShare] = useState(false);
   const [selected, select] = useState<number[]>([]);
   const [preview, setPreview] = useState<Review>();
   const [busy, lock] = useState(false);
@@ -251,7 +290,12 @@ function Prepare({
         close();
       } else {
         const change = source
-          ? { op: "handoff_review", job: source.id, reviewer }
+          ? {
+              op: "handoff_review",
+              job: source.id,
+              reviewer,
+              ...(share ? { budget_id: source.source_budget } : {}),
+            }
           : {
               op: "handoff",
               key: project.key,
@@ -325,7 +369,10 @@ function Prepare({
                   aria-label="复核人"
                   value={reviewer}
                   disabled={busy}
-                  onChange={(e) => choose(Number(e.target.value))}
+                  onChange={(e) => {
+                    choose(Number(e.target.value));
+                    setShare(false);
+                  }}
                 >
                   <option value={0}>请选择其他成员</option>
                   {available.map((m) => (
@@ -337,9 +384,25 @@ function Prepare({
               </label>
               <div>
                 {available.length
-                  ? "只提供任务和成员答复。请检查答复中是否包含不宜共享的内容。"
+                  ? "默认只提供任务和成员答复。请检查答复中是否包含不宜共享的内容。"
                   : "暂无合适成员。主责、作者和实施人不能复核本任务。"}
               </div>
+              {source.source_budget && (
+                <section className="referencePicker">
+                  <label className="memoryOption">
+                    <input
+                      type="checkbox"
+                      checked={share}
+                      disabled={!reviewer || busy}
+                      onChange={(e) => setShare(e.target.checked)}
+                    />
+                    <span>本次另选项目时间上限 M{source.source_budget}</span>
+                  </label>
+                  <small>
+                    未选时，复核人无法单凭作者答复确认预算。其他记忆不会随任务转交。
+                  </small>
+                </section>
+              )}
             </>
           ) : (
             <MemoryPicker

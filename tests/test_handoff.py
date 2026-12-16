@@ -108,14 +108,14 @@ def test_restore_does_not_reopen_a_grant_revoked_after_backup(tmp_path, claimed)
         assert agent(s, 1, dict(op="handoff_list"))[0]["job"] == new
 
 
-def complete(s, job, n=1, result="done", **extra):
+def complete(s, job, n=1, result="done", text="explicit response", **extra):
     parcel = agent(s, n, dict(op="handoff_claim", job=job))
     cmd = dict(
         op="handoff_reply",
         job=job,
         claim=parcel["claim"],
         result=result,
-        text="explicit response",
+        text=text,
         **extra,
     )
     return agent(s, n, cmd), cmd
@@ -128,7 +128,7 @@ def test_review_and_reuse_after_restart_require_current_authority(tmp_path):
     owner = OwnerChanges()
     with database(db) as s:
         job = confirm(s, change)["id"]
-        saved, original = complete(s, job)
+        saved, original = complete(s, job, text="explicit response: plan 17 minutes")
         with pytest.raises(ValueError):
             owner.action(s, "personal", dict(op="handoff_accept", job=job))
         review = dict(op="handoff_review", job=job, reviewer=2)
@@ -150,6 +150,12 @@ def test_review_and_reuse_after_restart_require_current_authority(tmp_path):
             owner.action(s, "personal", approval)
         complete(s, r, 2, "pass", counterexample="check units")
         with pytest.raises(ValueError):
+            owner.action(s, "personal", approval)
+        r = confirm(s, dict(review, job=r, budget_id=budget))["id"]
+        complete(s, r, 2, "pass", counterexample="check units", planned_minutes=17)
+        approval = dict(op="handoff_accept", job=r)
+        reuse = dict(op="handoff_reuse", job=r)
+        with pytest.raises(ValueError):
             owner.action(s, "personal", reuse)
         for forbidden in [approval, reuse, review, change]:
             with pytest.raises(ValueError):
@@ -165,7 +171,9 @@ def test_review_and_reuse_after_restart_require_current_authority(tmp_path):
         export_file(s, tmp_path / "copy")
     with database(tmp_path / "restored") as s:
         restore_file(s, tmp_path / "copy")
-        assert OwnerChanges().action(s, "personal", reuse) == {"text": "explicit response"}
+        assert OwnerChanges().action(s, "personal", reuse) == {
+            "text": "explicit response: plan 17 minutes"
+        }
     setting(db, d, 19, budget)
     with database(db) as s:
         assert state(s)["handoffs"][-1]["status"] == "stale"
