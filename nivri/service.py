@@ -2,9 +2,12 @@
 
 from datetime import datetime, timedelta
 
-from . import exams
+from . import evolution, exams, handoff
 from . import learning as l
 from . import team as t
+from .evidence import notes, revise
+from .inbox import inbox
+from .owner import OWNER_OPS
 from .roles import ROLES, STEPS
 from .store import clean, fields, integer, require
 from .workflow import STAGES, discussion, latest, project
@@ -14,7 +17,15 @@ def execute(s, d):
     require(type(d) is dict, "JSON object")
     clean(d)
     op = d["op"]
+    require(
+        op not in (*OWNER_OPS, *handoff.CHANGES, "handoff_draft", "budget", "budget_stop"),
+        "请在工作台核对本人授权",
+    )
     k = d.get("key", "")
+    if op == "check_values":
+        from .judgment import check_values
+
+        return check_values(d["exercise"])
     if op == "member":
         return t.configure(s, d)
     if op == "state":
@@ -38,7 +49,7 @@ def execute(s, d):
     n = d["role"]
     t.member(s, n)
     if op == "context":
-        return t.context(s, n)
+        return t.context(s, n, d.get("project"))
     if op == "plan":
         return t.plan(s, d)
     if op == "soul":
@@ -55,8 +66,10 @@ def execute(s, d):
         ticket = integer(d["ticket"], 1)
         row = next((x for x in t.pending(s) if x["id"] == ticket), None)
         require(
-            row and not row["subject"].startswith(("review.", "external.")),
-            "请提交复盘或返回原收件箱处理",
+            row
+            and row.get("origin") not in ("review_request", "review_result")
+            and not row["subject"].startswith(("review.", "external.")),
+            "请按来源完成复核、复盘或协作事项",
         )
         return t.resolve(s, n, ticket, d["proof"])
     if op == "exam":
@@ -66,12 +79,14 @@ def execute(s, d):
     fields(d, "key")
     if op in ("remember", "retire"):
         require(d.get("intent", "confirmed") == "confirmed", "举例和讨论不能直接变成事实")
+        if op == "remember":
+            require(d["layer"] in l.LAYERS, "无效记忆层")
         if op == "remember" and d["layer"] in ("identity", "user"):
             require(d.get("intent") == "confirmed", "请核对本人意图")
         return l.memory(s, n, k, op, d)
     if op == "reuse":
         entry = next(
-            (v for v in l.current(s, n) if v["id"] == d["entry"] and v["state"] == "active"), None
+            (v for v in l.visible(s, n) if v["id"] == d["entry"] and v["state"] == "active"), None
         )
         require(
             entry and entry["key"] == k and entry.get("version") == d.get("version"),
@@ -100,7 +115,11 @@ def execute(s, d):
         if d.get("urgent") is True:
             t.notify(s, n, k, d["version"], data["impact"], True)
         return result
+    if op == "revise_evidence":
+        return revise(s, n, k, d)
     if op == "note":
+        require("memory_ids" not in d, "记录不发送记忆，请先保存待办，再单独预览派工")
+        require(not {"replaces", "superseded_by", "latest"} & d.keys(), "请本人使用证据更正入口")
         current = s.last("project", k)
         require(current and current["id"] == d["expected"], "项目已更新，请先刷新")
         require(
@@ -172,12 +191,20 @@ def execute(s, d):
                 for v in s.get(kind, k)
                 if v.get("role", v.get("owner")) == n or (kind == "review" and v["owner"] == n)
             ]
+        if out["check_case"]:
+            from .regression import active_lessons
+
+            active_ids = active_lessons(s, n)
+            for check in out["check_case"]:
+                check["historical"] = check["entry"] not in active_ids
         return out
     raise ValueError("unknown operation")
 
 
 def state(s):
     """Owner dashboard. Sealed opinions, exam keys and role-private facts stay out."""
+    active, archive = inbox(s)
+    jobs = handoff.rows(s)
     by_id = t.members(s)
     team = []
     gaps = t.metrics(s)
@@ -195,7 +222,16 @@ def state(s):
             )
         )
     projects = latest(s, "project")
+    practice = {row["id"]: row for row in s.get("practice")}
     for p in projects:
+        if p["stage"] == 7:
+            row = practice.get(p.get("ability"))
+            verified = (
+                l.independent(row)
+                and row.get("project") == p["key"]
+                and p.get("previous", p["id"]) < row["id"] < p["id"]
+            )
+            p["achievement"] = "independent" if verified else "unverified"
         rev = s.last("review", p["key"])
         p["review"] = rev if rev and rev["round"] == p["id"] else None
         p["stalled"] = p["stage"] != 7 and s.now - datetime.fromisoformat(p["at"]) >= timedelta(days=14)
@@ -208,14 +244,15 @@ def state(s):
     return dict(
         members=team,
         projects=projects,
-        pending=t.pending(s),
+        pending=active,
+        archive=archive,
         stages=STAGES,
         tiers=STEPS,
         labels=exams.LABELS,
         goal=(s.last("goal", "team") or s.last("start", "team") or {}).get("goal", ""),
         meetings=[discussion(s, None, v["key"], "meeting", {}) for v in s.get("council")],
         memories=list(facts.values()),
-        practice=list(s.get("practice")),
+        practice=list(practice.values()),
         skills=list(s.get("skill")),
         experiments=list(s.get("experiment")),
         adoptions=list(s.get("adoption")),
@@ -231,7 +268,9 @@ def state(s):
             if not s.last("grade", x["key"])
         ],
         reviews=list(s.get("review")),
-        notes=list(s.get("note")),
+        notes=list(notes(s).values()),
+        handoffs=jobs,
+        lessons=evolution.lessons(s, jobs),
         timeline=list(s.get("project")),
         reflections=list(s.get("reflect")),
     )
