@@ -99,7 +99,7 @@ const pages = [
     "生成未公开的变式题。程序核对答案，人工记录时间、费用与理解程度。",
   ],
   ["团队设置", Settings2, "路线、探索比例和复盘周期。所有记录保存在当前电脑。"],
-  ["收件箱", Bell, "相同版本的重复提醒只保留一次。"],
+  ["收件箱", Bell, "复核和交付后自动归档，保留每一轮的依据。"],
 ] as const;
 const colors = [
   "#be782c",
@@ -1015,6 +1015,7 @@ function App() {
   );
   const [data, update] = useState<Row>();
   const [page, nav] = useState(0);
+  const [archived, showArchive] = useState(false);
   const [v, modal] = useState<View>();
   const [toast, say] = useState("");
   const [err, fail] = useState("");
@@ -1024,6 +1025,7 @@ function App() {
   const close = () => modal(undefined);
   const go = (i: number) => {
     if (innerWidth <= 880) toggle(false);
+    if (i === 10) showArchive(false);
     nav(i);
     document.querySelector("article")?.scrollTo(0, 0);
     toggle(false);
@@ -1271,6 +1273,42 @@ function App() {
       ),
     });
   const openTask = (x: Row) => {
+    const linked = ps.find((p) => p.key === x.subject);
+    if (x.closed_at) {
+      const reviewer = s.reviews.find((r: Row) => r.id === x.closed_by);
+      modal({
+        title: x.reason,
+        intro: x.message,
+        body: (
+          <>
+            <FieldBook
+              data={{
+                原负责人: m(x.role).name,
+                原版本: x.version,
+                复核人: reviewer ? m(reviewer.role).name : undefined,
+                结果: reviewer ? status(reviewer.result) : undefined,
+                归档时间: new Date(x.closed_at).toLocaleString("zh-CN"),
+                关联凭证: "#" + x.closed_by,
+                proof: x.proof,
+              }}
+            />
+            {linked && (
+              <button className="small" onClick={() => openProject(linked)}>
+                查看项目现状 <ChevronRight />
+              </button>
+            )}
+          </>
+        ),
+      });
+      return;
+    }
+    if (
+      linked &&
+      (x.origin === "review_request" || x.origin === "review_result")
+    ) {
+      openProject(linked);
+      return;
+    }
     if (x.subject.startsWith("review.")) {
       const period = x.subject.split(".")[1];
       form(
@@ -1381,7 +1419,12 @@ function App() {
                 独立复核
               </button>
             )}
-            {p.stage < 7 && (
+            {p.stage === 5 && p.review?.result !== "pass" && (
+              <p className="reviewHint">
+                本轮还没有通过复核。可登记独立复核，或退回修改。
+              </p>
+            )}
+            {p.stage < 7 && (p.stage !== 5 || p.review?.result === "pass") && (
               <button
                 className="primary"
                 onClick={() =>
@@ -1415,31 +1458,55 @@ function App() {
     });
   }
   const taskRows = (rows: Row[]) =>
-    rows.map((x) => (
-      <button className="todo" key={x.id} onClick={() => openTask(x)}>
-        <div>
-          <span
-            className={
-              "tag " +
-              (x.urgent
-                ? "urgent"
-                : ps.some((p) => p.key === x.subject)
-                  ? "purple"
-                  : "blue")
-            }
-          >
-            {x.urgent
-              ? "优先处理"
-              : ps.some((p) => p.key === x.subject)
-                ? "复核"
-                : "待决定"}
-          </span>
-          <span>{m(x.role).name}</span>
-        </div>
-        <strong>{x.message}</strong>
-        <ChevronRight size={17} />
-      </button>
-    ));
+    rows.map((x) => {
+      const archived = Boolean(x.closed_at);
+      const label = archived
+        ? x.reason
+        : x.origin === "review_request"
+          ? "待复核"
+          : x.origin === "review_result"
+            ? x.urgent
+              ? "需修改"
+              : "看结果"
+            : x.subject.startsWith("review.")
+              ? "复盘"
+              : x.subject.startsWith("external.")
+                ? "协作"
+                : x.urgent
+                  ? "优先处理"
+                  : "待决定";
+      return (
+        <button className="todo" key={x.id} onClick={() => openTask(x)}>
+          <div>
+            <span
+              className={
+                "tag " +
+                (archived
+                  ? "filed"
+                  : x.urgent
+                    ? "urgent"
+                    : x.round
+                      ? "purple"
+                      : "blue")
+              }
+            >
+              {label}
+            </span>
+            <span>
+              {m(x.role).name}
+              {x.version ? " · " + x.version : ""}
+            </span>
+            {archived && (
+              <time dateTime={x.closed_at}>
+                {new Date(x.closed_at).toLocaleDateString("zh-CN")}
+              </time>
+            )}
+          </div>
+          <strong>{x.message}</strong>
+          <ChevronRight size={17} />
+        </button>
+      );
+    });
   const projects = (rows: Row[]) =>
     rows.map((p, i) => {
       const Icon = [Radio, Terminal, Trophy, Scan][i % 4];
@@ -2018,9 +2085,31 @@ function App() {
         );
       case 10:
         return (
-          <section className="panel stack">
-            {tasks.length ? taskRows(tasks) : empty("全部处理完毕")}
-          </section>
+          <>
+            <div className="mailViews" role="group" aria-label="收件箱视图">
+              <button
+                aria-pressed={!archived}
+                onClick={() => showArchive(false)}
+              >
+                待处理 <em>{tasks.length}</em>
+              </button>
+              <button aria-pressed={archived} onClick={() => showArchive(true)}>
+                已归档 <em>{s.archive.length}</em>
+              </button>
+            </div>
+            <section
+              className="panel stack"
+              aria-label={archived ? "已归档记录" : "待处理记录"}
+            >
+              {archived
+                ? s.archive.length
+                  ? taskRows(s.archive)
+                  : empty("还没有归档记录")
+                : tasks.length
+                  ? taskRows(tasks)
+                  : empty("全部处理完毕")}
+            </section>
+          </>
         );
     }
   };
