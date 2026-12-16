@@ -1,0 +1,713 @@
+.controls .askLocal {
+  color: var(--text);
+  padding: 7px 11px;
+  gap: 7px;
+  background: var(--button);
+  border-radius: 16px;
+  white-space: nowrap;
+  font-size: 12px;
+  margin-right: 4px;
+  flex-shrink: 0;
+}
+.askLocal img {
+  width: 21px;
+}
+.ink .askLocal img {
+  filter: brightness(0) invert(1);
+}
+.controls .askLocal:hover:not(:disabled) {
+  background: var(--highlight);
+  color: var(--mint);
+}
+.controls .askLocal:disabled {
+  opacity: 0.7;
+}
+.modelDialog {
+  position: fixed;
+  background: var(--paper);
+  color: var(--text);
+  padding: 0;
+  width: min(532px, calc(100vw - 28px));
+  border: 1px solid var(--edge);
+  max-height: min(84dvh, 800px);
+  overflow: hidden;
+  border-radius: 20px;
+  box-shadow: 0 12px 55px #16100726;
+  margin: auto;
+}
+.modelDialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+.modelDialog::backdrop {
+  background: rgb(27 25 19 / 28%);
+  backdrop-filter: blur(2px);
+}
+.modelDialog > header,
+.modelDialog > footer {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-shrink: 0;
+  padding: 15px 22px;
+}
+.modelDialog > header {
+  justify-content: space-between;
+  border-bottom: 1px solid var(--edge);
+}
+.modelDialog > header h2 {
+  font-size: 17px;
+  margin: 0;
+}
+.modelDialog > header button {
+  padding: 5px;
+  color: var(--sub);
+}
+.modelDialog > footer {
+  border-top: 1px solid var(--edge);
+  justify-content: flex-end;
+}
+.modelDialog > footer button {
+  padding: 9px 14px;
+  border-radius: 10px;
+  gap: 7px;
+  font-size: 13px;
+}
+.modelDialog > footer button:first-child {
+  color: var(--sub);
+}
+.modelDialog > footer .primary {
+  color: var(--paper);
+  background: var(--text);
+  overflow-wrap: anywhere;
+}
+.modelDialog .primary:disabled {
+  opacity: 0.55;
+}
+.modelDialog button:focus-visible {
+  outline: 2px solid var(--mint);
+  outline-offset: 2px;
+}
+.modelBody {
+  padding: 20px 22px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  line-height: 1.65;
+  font-size: 14px;
+}
+.modelBody h3 {
+  margin: 0 0 12px;
+}
+.modelBody > p + p {
+  margin-top: 12px;
+}
+.modelWho {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  font-size: 12px;
+  color: var(--sub);
+}
+.modelWho > *,
+.modelWho select {
+  min-width: 0;
+}
+.modelWho select,
+.modelWho b {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  color: var(--text);
+  height: 35px;
+  margin-top: 4px;
+  font-size: 13px;
+  background: none;
+}
+.modelWho select {
+  background: var(--paper);
+  border: 1px solid var(--edge);
+  border-radius: 9px;
+  padding: 0 9px;
+}
+.modelWho b {
+  gap: 6px;
+  font-weight: 500;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.modelWho svg {
+  flex-shrink: 0;
+  color: var(--green);
+}
+.modelQuestion {
+  border-radius: 12px;
+  padding: 12px 15px;
+  margin: 18px 0;
+  background: var(--button);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.modelDialog fieldset {
+  padding: 0;
+  border: 0;
+  margin: 0 0 16px;
+  min-width: 0;
+}
+.modelDialog legend {
+  padding: 0;
+  font-weight: 500;
+}
+.modelDialog small {
+  font-size: 12px;
+  color: var(--sub);
+  margin-left: 6px;
+  font-weight: 400;
+}
+.modelSources {
+  max-height: 19vh;
+  overflow: auto;
+  margin-top: 6px;
+}
+.modelSources label {
+  cursor: pointer;
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  background: var(--paper);
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  padding: 10px;
+  font-size: 13px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.modelSources label + label {
+  margin-top: 6px;
+}
+.modelSources label:has(input:checked) {
+  border-color: var(--green);
+  background: color-mix(in srgb, var(--green) 5%, var(--paper));
+}
+.modelSources input {
+  margin: 4px 0 0 1px;
+  accent-color: var(--green);
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+.modelSources b {
+  color: var(--green);
+  font-weight: 600;
+}
+.wire summary,
+.receiptLine summary {
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.wire summary {
+  font-size: 13px;
+  color: var(--text);
+}
+.wire > div {
+  background: var(--bg);
+  color: var(--sub);
+  margin-top: 9px;
+  border-radius: 10px;
+  padding: 12px;
+  font-size: 13px;
+}
+.wire p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.modelCaption {
+  font-size: 12px;
+  color: var(--sub);
+  margin-top: 14px;
+}
+.modelError,
+.modelError button {
+  color: var(--mint);
+  font-size: 13px;
+}
+.modelError button {
+  display: inline-flex;
+  text-decoration: underline;
+}
+.entry.generated {
+  margin-bottom: 26px;
+}
+.entry.generated header b {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.entry.generated .entrybody > p {
+  overflow-wrap: anywhere;
+}
+.entry.generated header small {
+  font-size: 11px;
+  background: var(--button);
+  color: var(--sub);
+}
+.entry.generated[data-status="failed"] header small,
+.entry.generated[data-status="incomplete"] header small {
+  color: var(--mint);
+}
+.runWait,
+.runWait button,
+.receiptLine,
+.receiptLine button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--sub);
+}
+.runWait {
+  padding: 10px 0;
+}
+.runWait button {
+  margin-left: 10px;
+  border: 1px solid var(--edge);
+  padding: 4px 8px;
+  border-radius: 8px;
+}
+.receiptLine {
+  flex-wrap: wrap;
+  margin-top: 8px;
+  gap: 6px 18px;
+  line-height: 1.7;
+}
+.receiptLine details {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.entry.generated .receiptLine p {
+  font-size: 12px;
+  color: var(--sub);
+  line-height: 1.6;
+}
+.receiptLine button:hover,
+.receiptLine summary:hover,
+.runWait button:hover {
+  color: var(--mint);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .runWait > svg {
+    animation: roll 2s linear infinite;
+  }
+  @keyframes roll {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+}
+@media (max-width: 720px) {
+  .controls .askLocal {
+    margin-left: auto;
+    margin-right: 4px;
+  }
+  .modelWho {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .modelWho > div {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .modelWho b {
+    flex: 1;
+    height: 23px;
+  }
+  .modelBody,
+  .modelDialog > footer,
+  .modelDialog > header {
+    padding: 14px 16px;
+  }
+  .modelDialog {
+    max-height: 94dvh;
+  }
+  .controls:has(.askLocal) .hint {
+    display: none;
+  }
+  .entry.generated .receiptLine summary {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
+.runCites {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+.runCites button {
+  color: var(--green);
+  background: color-mix(in srgb, var(--green) 9%, var(--paper));
+  font-size: 12px;
+  gap: 4px;
+  border-radius: 5px;
+  padding: 4px 7px;
+}
+.runCites button:hover {
+  background: color-mix(in srgb, var(--green) 16%, var(--paper));
+}
+.receiptLine details[open] {
+  flex-basis: 100%;
+  padding-bottom: 10px;
+}
+.receiptLine:has(details[open]) {
+  padding-bottom: 18px;
+}
+.revisionMeta,
+.priorText,
+.basisText,
+.revisionWarning,
+.referenceHelp,
+.priorChoice {
+  margin: 10px 0;
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--sub);
+  overflow-wrap: anywhere;
+}
+.priorText,
+.priorChoice,
+.basisText {
+  border-left: 3px solid var(--edge);
+  padding: 8px 12px;
+  background: var(--rail);
+  border-radius: 0 8px 8px 0;
+}
+.priorChoice {
+  margin: 0 0 16px;
+}
+.priorChoice label,
+.responseOrder {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  color: var(--text);
+  cursor: pointer;
+  font-weight: 500;
+}
+.priorChoice input,
+.responseOrder input {
+  accent-color: var(--green);
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
+.priorChoice p,
+.priorText details p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  margin: 6px 0;
+}
+.priorText summary,
+.priorChoice summary {
+  cursor: pointer;
+  color: var(--text);
+}
+.priorText span,
+.referenceHelp,
+.sourceKey {
+  font-size: 12px;
+  color: var(--sub);
+}
+.basisText {
+  color: var(--text);
+  white-space: pre-wrap;
+  border-color: var(--green);
+}
+.basisText strong,
+.receiptLine button.revisitButton,
+.revisionMeta button {
+  color: var(--green);
+}
+.revisionMeta span {
+  display: block;
+}
+.revisionWarning,
+.revisionWarning button,
+.entrybody .superseded,
+.evi .superseded {
+  color: var(--mint);
+}
+.entrybody .oldMaterial {
+  color: var(--sub);
+}
+.revisionWarning button {
+  margin-left: 6px;
+}
+.entrybody .superseded,
+.revisionMeta button {
+  font-size: 13px;
+  padding: 3px 0;
+}
+.evi .reviseButton {
+  margin-left: 14px;
+}
+.receiptLine button.revisitButton {
+  padding: 6px 10px;
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+  background: var(--paper);
+}
+.comparisonSources p,
+.comparisonResult {
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--sub);
+  margin: 8px 0;
+}
+.comparisonResult {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 12px;
+  align-items: center;
+}
+.comparisonResult strong {
+  color: var(--text);
+  font-weight: 600;
+}
+.comparisonBasis {
+  border-color: var(--edge);
+}
+.comparisonBasis > div + div {
+  margin-top: 8px;
+  border-top: 1px solid var(--edge);
+  padding-top: 8px;
+}
+.comparisonBasis strong {
+  display: block;
+  color: var(--text);
+}
+
+.inquiryDialog .modelSources {
+  max-height: none;
+}
+.inquiryHistory strong {
+  color: var(--text);
+  font-weight: 600;
+}
+.inquiryHistory details,
+.priorChoice details + details {
+  margin-top: 4px;
+}
+.inquiryHistory span {
+  display: block;
+  margin-top: 5px;
+}
+
+/* A plan is editable before sending and read-only on the resulting receipt. */
+.inquiryDialog:has(.verification) {
+  width: min(620px, calc(100vw - 26px));
+  max-height: min(92dvh, 925px);
+}
+.methodSwitch {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  margin-top: 9px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--button);
+}
+.methodSwitch button {
+  padding: 7px 2px;
+  color: var(--sub);
+  border-radius: 9px;
+  font-size: 14px;
+}
+.methodSwitch button[aria-pressed="true"] {
+  color: var(--text);
+  background: var(--paper);
+  box-shadow: 0 1px 3px var(--shadow);
+  font-weight: 550;
+}
+.verification p,
+.verification .limit {
+  font-size: 13px;
+  color: var(--sub);
+}
+.verification label {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+  margin-top: 12px;
+}
+.verification textarea {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  line-height: 1.65;
+  resize: vertical;
+  background: var(--bg);
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--edge);
+  font-size: 14px;
+  font-weight: 400;
+}
+.verification textarea::placeholder,
+.composer textarea::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+.verification textarea:focus {
+  border-color: var(--sub);
+  outline: none;
+}
+.verification .limit {
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  margin-top: 9px;
+  font-size: 12px;
+}
+.limit span {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.verificationHistory .paired {
+  padding: 8px 0 2px;
+  border-top: 1px solid var(--edge);
+  margin: 10px 0 5px;
+}
+.planText {
+  display: grid;
+  gap: 10px;
+  margin: 10px 0 14px;
+}
+.planText > div {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: 6px;
+}
+.planText b {
+  font-weight: 500;
+  color: var(--sub);
+}
+.inquiryHistory .planText p {
+  margin: 0;
+}
+.priorText,
+.priorChoice,
+.basisText {
+  border: 0;
+  background: var(--rail);
+  border-radius: 13px;
+  padding: 13px 16px;
+}
+.priorChoice summary,
+.inquiryHistory summary,
+.wire summary {
+  padding: 4px 0;
+}
+.entry.generated .entrybody .referenceHelp {
+  line-height: 1.7;
+}
+.inquiryHistory span {
+  color: var(--sub);
+}
+.receiptLine button.revisitButton {
+  color: var(--text);
+  border-radius: 9px;
+}
+.receiptLine .revisitButton:hover {
+  background: var(--button);
+}
+.modelSources span {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 620px) {
+  .methodSwitch button {
+    font-size: 13px;
+  }
+  .modelDialog > footer button {
+    padding: 9px 10px;
+  }
+  .receiptLine {
+    gap: 6px 9px;
+  }
+  .receiptLine details {
+    flex-basis: 100%;
+  }
+}
+
+.probeForm .methodSwitch {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.probeForm .historySelect {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.historySelect select {
+  font: inherit;
+  color: var(--text);
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  padding: 7px 11px;
+  background: var(--bg);
+}
+.probeSource {
+  font-size: 14px;
+  line-height: 1.7;
+  padding: 12px 15px;
+  border-radius: 10px;
+  background: var(--rail);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.probeSource b {
+  display: block;
+  font-weight: 550;
+  margin-bottom: 3px;
+}
+.probeHistory > span {
+  display: block;
+  margin: 4px 0;
+}
+.probeList > div {
+  border-top: 1px solid var(--edge);
+  padding: 10px 0;
+}
+.probeList > div b,
+.probeList > div span {
+  display: block;
+  font-size: 13px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.receiptLine button.probeButton {
+  color: var(--text);
+  font-weight: 500;
+  border: 1px solid var(--edge);
+  padding: 5px 10px;
+  border-radius: 9px;
+}
+.receiptLine button.probeButton:hover {
+  background: var(--button);
+}
+@media (max-width: 450px) {
+  .probeForm .methodSwitch {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.probeForm label.onlyChoice {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
