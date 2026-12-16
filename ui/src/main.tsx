@@ -635,7 +635,7 @@ function Thread({
   const [asking, ask] = useState(false);
   const [reviewing, setReviewing] = useState<{
     row: Row;
-    mode: "repeat" | "compare" | "inquiry";
+    mode: "repeat" | "compare" | "inquiry" | "diagnose";
   }>();
   const previous = reviewing?.row;
   const [follow, followRun] = useState(false);
@@ -794,6 +794,18 @@ function Thread({
                   key={n.id}
                   row={n}
                   peer={counterpart(n, runs)}
+                  pre={
+                    n.inquiry === "diagnose"
+                      ? runs.find((r) => r.receipt === n.pre_receipt)
+                      : undefined
+                  }
+                  probes={
+                    n.protocol
+                      ? runs.filter(
+                          (r) => r.inquiry === "diagnose" && r.revisit === n.id,
+                        )
+                      : []
+                  }
                   refs={evidence}
                   trace={trace}
                   prior={runs.find((r) => r.id === n.revisit)}
@@ -804,7 +816,13 @@ function Thread({
                     n.version === p.version &&
                     m(n.role)?.id === n.member_id &&
                     !generating
-                      ? (mode) => setReviewing({ row: n, mode })
+                      ? (mode) => {
+                          const row =
+                            mode === "diagnose" && n.inquiry === "diagnose"
+                              ? runs.find((r) => r.id === n.revisit)
+                              : n;
+                          if (row) setReviewing({ row, mode });
+                        }
                       : undefined
                   }
                   changed={

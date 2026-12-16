@@ -60,11 +60,13 @@ run 接收一个 UTF-8 JSON 文件或标准输入，返回一份 JSON。成功�
 
 工作台 `model_preview` 与 `model_run` 的证据比较使用 revisit 关联原任务编号，compare 指定补充证据编号。evidence 恰好包含原材料与该补充证据，原有编号的相对顺序保持不变。independent 默认为 true，sources_first 默认为 false。请求仍需原成员、原问题、同一项目版本及当前项目记录编号，任何一方材料被替代都会让旧预览失效。judgment 仅从完成的原答文字中读取，缺少明确标签时为空。此入口不向成员命令开放。
 
-补证同样使用工作台的预览和单次确认。沿用 key、expected、role、message，以 revisit 指向上一条任务。必须显式指定 inquiry 和 addition，不能混用 compare、independent 或 sources_first。
+补证同样使用工作台的预览和单次确认。沿用 key、expected、role、message，以 revisit 指向上一条任务。除分步核查外，必须显式指定 inquiry 和 addition，不能混用 compare、independent 或 sources_first。
 
 - `inquiry: "open"` 只问原题。`inquiry: "plan"` 要求给出补证方法和改变结论的条件。两者都不传旧答。原任务可为普通回答、复问或比较。原材料加上本次选入的证据最多两条。
 - `inquiry: "check"` 从前述任一完成的任务继续。发送首次回答与该次补证前答复。若从比较进入，首次回答取比较所引用的原答。后续复核不能继续嵌套。
 - `inquiry: "audit"` 与 check 使用相同的起点。省略 protocol 表示自行核验。指定方案时，protocol 仅含 steps、correct、keep、defer 四项，均为非空文字，每项最多 600 字，总共最多 1200 字。不能给其他请求附带方案。方案附在用户消息中，受确认凭据约束，随回执保存。预览不生成回答。两次核验互不引用。见[核验试验](audit.md)。
+- `inquiry: "diagnose"` 使用另一种请求结构。revisit 直接指定带 protocol 与新增材料的 audit 任务。允许成功或截断的核验输入，不传该次回复。不能携带 addition、protocol、independent 或 compare。probe 可为 fields、rule、first、history、hidden、direct、compare。fields 的 evidence 只含新增编号，其余为空。fields、rule、direct、compare 必须提供 detail，分别填写行号和字段、已核对字段或核定结果，最多 1200 字。其他步骤不允许 detail。仅 direct 与 compare 可额外指定 choice_only 为 true。
+- 分步的 prior_receipt 指向核验，anchor_receipt 和 pre_receipt 分别指向首次和补证前回执。dependencies 用来追踪原材料更正，evidence 只列实际发送的材料。分步记录不能再被指定为下一次的起点。界面「再查一步」重新引用原核验。详见[对照设计](diagnostics.md)。
 - addition 为本轮一条证据的正整数编号，0 表示不增加。evidence 是上一轮完整有序编号列表，若 addition 非零再将其追加到末尾。复核时新增编号必须晚于补证前的回执。发送前仍会检查成员修订、模型标识、项目、版本、问题和材料是否有效。
 - 结果里的 anchor 和 anchor_receipt 指向首次回答及回执，revisit 和 prior_receipt 指向上一步。judgment 只读取完成复核的首行。prompt_fragment 提示命中追问模板中的原句或材料标题，可能是合理引用。不会据此自动判分。见[验证办法](inquiry.md)。
 

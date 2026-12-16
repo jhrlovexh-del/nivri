@@ -12,6 +12,14 @@ import {
 } from "lucide-react";
 import "./model.css";
 import {
+  DiagnosticForm,
+  DiagnosticHistory,
+  DiagnosticList,
+  needsDetail,
+  labels,
+  type Probe,
+} from "./Diagnostics";
+import {
   Verification,
   VerificationHistory,
   blankPlan,
@@ -19,7 +27,7 @@ import {
   type Method,
 } from "./Verification";
 type Row = Record<string, any>;
-type Review = "repeat" | "compare" | "inquiry";
+type Review = "repeat" | "compare" | "inquiry" | "diagnose";
 function AnswerHistory({ answer, title }: { answer?: Row; title: string }) {
   if (!answer) return null;
   return (
@@ -70,7 +78,23 @@ export function ModelPreview({
   const [method, setMethod] = useState<Method>("check");
   const [plan, editPlan] = useState(blankPlan);
   const usingPlan = checking && method === "given";
-  const warning = usingPlan ? planError(plan) : "";
+  const diagnosing = mode === "diagnose";
+  const [choiceOnly, setChoice] = useState(false);
+  const [probe, pick] = useState<Probe>("fields");
+  const [detail, setDetail] = useState("");
+  function selectProbe(p: Probe) {
+    if (labels[p] !== labels[probe]) {
+      setDetail("");
+      setChoice(false);
+    }
+    pick(p);
+  }
+  const warning =
+    diagnosing && needsDetail(probe) && !detail.trim()
+      ? "请填写本步输入"
+      : usingPlan
+        ? planError(plan)
+        : "";
   const [prompted, setPrompted] = useState(false);
   const [extra, selectExtra] = useState<number | undefined>(
     inquiry && !checking ? 0 : undefined,
@@ -98,25 +122,38 @@ export function ModelPreview({
     key: project.key,
     expected: project.id,
     message: draft.trim(),
-    evidence: extra ? [...ids, extra] : ids,
+    evidence: diagnosing
+      ? probe === "fields"
+        ? [previous!.addition]
+        : []
+      : extra
+        ? [...ids, extra]
+        : ids,
     ...(comparing ? { compare: extra } : {}),
     ...(comparing && sourcesFirst ? { sources_first: true } : {}),
     ...(previous ? { revisit: previous.id } : {}),
-    ...(inquiry
+    ...(diagnosing
       ? {
-          inquiry: checking
-            ? method === "check"
-              ? "check"
-              : "audit"
-            : prompted
-              ? "plan"
-              : "open",
-          ...(usingPlan ? { protocol: plan } : {}),
-          addition: extra,
+          inquiry: "diagnose",
+          probe,
+          ...(needsDetail(probe) ? { detail } : {}),
+          ...(choiceOnly ? { choice_only: true } : {}),
         }
-      : previous
-        ? { independent }
-        : {}),
+      : inquiry
+        ? {
+            inquiry: checking
+              ? method === "check"
+                ? "check"
+                : "audit"
+              : prompted
+                ? "plan"
+                : "open",
+            ...(usingPlan ? { protocol: plan } : {}),
+            addition: extra,
+          }
+        : previous
+          ? { independent }
+          : {}),
   };
   const fingerprint = JSON.stringify(input);
   const ready =
@@ -150,7 +187,7 @@ export function ModelPreview({
         if (!controller.signal.aborted) setError((e as Error).message);
       }
     }
-    const timer = window.setTimeout(build, usingPlan ? 200 : 0);
+    const timer = window.setTimeout(build, usingPlan || diagnosing ? 200 : 0);
     return () => {
       window.clearTimeout(timer);
       controller.abort();
@@ -164,6 +201,7 @@ export function ModelPreview({
     needsSource,
     warning,
     usingPlan,
+    diagnosing,
   ]);
   async function confirm() {
     if (!ready || busy) return;
@@ -179,7 +217,9 @@ export function ModelPreview({
   }
   return (
     <dialog
-      className={inquiry ? "modelDialog inquiryDialog" : "modelDialog"}
+      className={
+        inquiry || diagnosing ? "modelDialog inquiryDialog" : "modelDialog"
+      }
       ref={ref}
       aria-label="本机提问"
       onCancel={(e) => {
@@ -189,15 +229,17 @@ export function ModelPreview({
     >
       <header>
         <h2>
-          {inquiry
-            ? checking
-              ? "补证后复核"
-              : "检查证据缺口"
-            : comparing
-              ? "比较新证据"
-              : previous
-                ? "用当前证据复问"
-                : "向成员提问"}
+          {diagnosing
+            ? "分步核查"
+            : inquiry
+              ? checking
+                ? "补证后复核"
+                : "检查证据缺口"
+              : comparing
+                ? "比较新证据"
+                : previous
+                  ? "用当前证据复问"
+                  : "向成员提问"}
         </h2>
         <button disabled={busy} onClick={close} aria-label="关闭提问">
           <X size={17} />
@@ -283,7 +325,20 @@ export function ModelPreview({
                 )}
               </div>
             )}
-            {previous && !inquiry && (
+            {diagnosing && previous && (
+              <DiagnosticForm
+                probe={probe}
+                choose={selectProbe}
+                choiceOnly={choiceOnly}
+                setChoice={setChoice}
+                detail={detail}
+                edit={setDetail}
+                busy={busy}
+                audit={previous}
+                source={sources.find((s) => s.id === previous.addition)}
+              />
+            )}
+            {previous && !inquiry && !diagnosing && (
               <div className="priorChoice">
                 <label>
                   <input
@@ -307,7 +362,7 @@ export function ModelPreview({
                 </details>
               </div>
             )}
-            {originals.length > 0 && (
+            {!diagnosing && originals.length > 0 && (
               <fieldset disabled={busy || !!previous}>
                 <legend>
                   {comparing || inquiry
@@ -499,6 +554,8 @@ type RunProps = {
   compared: boolean;
   queried: boolean;
   peer?: Row;
+  pre?: Row;
+  probes: Row[];
 };
 export function ModelReply({
   row,
@@ -514,10 +571,13 @@ export function ModelReply({
   compared,
   queried,
   peer,
+  pre,
+  probes,
 }: RunProps) {
   const [stopping, setStopping] = useState(false);
   const live = row.status === "running";
   const complete = row.status === "succeeded";
+  const diagnostic = row.inquiry === "diagnose";
   const checking = row.inquiry === "check" || row.inquiry === "audit";
   const preparing = row.inquiry === "open" || row.inquiry === "plan";
   const label: Row = {
@@ -562,7 +622,15 @@ export function ModelReply({
           )}
         </header>
         <div className="entrybody" aria-live="polite">
-          {row.inquiry && (
+          {diagnostic && (
+            <DiagnosticHistory
+              row={row}
+              anchor={anchor}
+              pre={pre}
+              audit={prior}
+            />
+          )}
+          {row.inquiry && !diagnostic && (
             <div className="priorText inquiryHistory">
               <strong>
                 {checking
@@ -575,7 +643,10 @@ export function ModelReply({
               </strong>
               {checking && <AnswerHistory answer={anchor} title="首次回答" />}
               {row.inquiry === "audit" && (
-                <VerificationHistory row={row} peer={peer} />
+                <>
+                  <VerificationHistory row={row} peer={peer} />
+                  <DiagnosticList rows={probes} />
+                </>
               )}
               <AnswerHistory
                 answer={prior}
@@ -671,7 +742,7 @@ export function ModelReply({
             </div>
           ) : (
             <p className={row.outdated ? "oldMaterial" : undefined}>
-              {row.text || row.detail}
+              {row.text || (diagnostic ? row.failure : row.detail)}
             </p>
           )}
           {row.evidence.length > 0 && (
@@ -714,21 +785,26 @@ export function ModelReply({
               )}
             </div>
           )}
-          {complete && !row.outdated && row.evidence.length > 0 && (
-            <div className="referenceHelp">
-              {row.unmatched.length > 0
-                ? "有编号不在本次材料中 · " +
-                  row.unmatched.map((id: number) => "[" + id + "]").join(" ")
-                : checking && row.addition && !row.cited.includes(row.addition)
-                  ? "回答未标明新增材料编号。"
-                  : row.compare && row.cited.length !== row.evidence.length
-                    ? "回答未完整标明双方材料编号，请逐条核对。"
-                    : !row.cited.length
-                      ? "回答未标明可核对的材料编号"
-                      : "编号已匹配，结论仍需核对原文"}
-            </div>
-          )}
-          {prior && complete && !row.outdated && (
+          {complete &&
+            !row.outdated &&
+            !diagnostic &&
+            row.evidence.length > 0 && (
+              <div className="referenceHelp">
+                {row.unmatched.length > 0
+                  ? "有编号不在本次材料中 · " +
+                    row.unmatched.map((id: number) => "[" + id + "]").join(" ")
+                  : checking &&
+                      row.addition &&
+                      !row.cited.includes(row.addition)
+                    ? "回答未标明新增材料编号。"
+                    : row.compare && row.cited.length !== row.evidence.length
+                      ? "回答未完整标明双方材料编号，请逐条核对。"
+                      : !row.cited.length
+                        ? "回答未标明可核对的材料编号"
+                        : "编号已匹配，结论仍需核对原文"}
+              </div>
+            )}
+          {prior && complete && !row.outdated && row.evidence.length > 0 && (
             <div
               className={
                 "basisText" +
@@ -741,17 +817,19 @@ export function ModelReply({
                   <div key={x.id}>
                     <strong>
                       [{x.id}]{" "}
-                      {row.inquiry
-                        ? x.id === row.addition
-                          ? checking
-                            ? "新增材料"
-                            : "补充材料"
-                          : "原材料"
-                        : row.compare
-                          ? x.id === row.compare
-                            ? "补充材料"
+                      {diagnostic
+                        ? "新增材料"
+                        : row.inquiry
+                          ? x.id === row.addition
+                            ? checking
+                              ? "新增材料"
+                              : "补充材料"
                             : "原材料"
-                          : "本次材料"}
+                          : row.compare
+                            ? x.id === row.compare
+                              ? "补充材料"
+                              : "原材料"
+                            : "本次材料"}
                       {x.source ? " · " + x.source : ""}
                     </strong>{" "}
                     {x.message}
@@ -820,8 +898,24 @@ export function ModelReply({
                   )}
                 </>
               )}
+            {revisit &&
+              !row.outdated &&
+              !row.missing_evidence &&
+              ((diagnostic && !live) ||
+                (row.inquiry === "audit" &&
+                  !!row.protocol &&
+                  !!row.addition &&
+                  (complete || row.status === "incomplete"))) && (
+                <button
+                  className="probeButton"
+                  onClick={() => revisit("diagnose")}
+                >
+                  {diagnostic ? "再查一步" : "分步核查"}
+                </button>
+              )}
             {complete &&
               revisit &&
+              !diagnostic &&
               !checking &&
               !row.outdated &&
               !row.missing_evidence &&
