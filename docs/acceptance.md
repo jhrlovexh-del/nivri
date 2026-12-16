@@ -1,11 +1,12 @@
 # Nivri 的 25 项验收表
 
-适用版本 0.6。运行方法见 [README](../README.md)。下列测试在隔离的合成数据上执行。表内最后一列是开放的验收条件，不能因程序测试通过而勾销。个人安装记录和身份回执留在本地。
+适用版本 0.7。运行方法见 [README](../README.md)。下列测试在隔离的合成数据上执行。表内最后一列是开放的验收条件，不能因程序测试通过而勾销。个人安装记录和身份回执留在本地。
 
 | 测试简称 | 可执行文件 |
 | --- | --- |
 | 契约 | [test_contract.py](../tests/test_contract.py) |
 | 本人确认 | [test_owner.py](../tests/test_owner.py) 和 [浏览器用例](../scripts/e2e_owner.py) |
+| 补证 | [回执与时序](../tests/test_inquiry.py) |
 | 证据比较 | [比较、隔离与回执](../tests/test_comparison.py) · [判分](../tests/test_conflict_pilot.py) · [浏览器](../scripts/e2e_conflict.py) · [实测](conflicts.md) |
 | 复问 | [程序](../tests/test_revision.py) · [判分](../tests/test_revision_pilot.py) · [浏览器](../scripts/e2e_revision.py) · [模型试验](revision.md) |
 | 学习 | [test_learning.py](../tests/test_learning.py) |
@@ -22,7 +23,7 @@
 | --- | --- | --- | --- |
 | A1 理解使用者 | [owner](../nivri/owner.py) · [service.execute](../nivri/service.py) · [learning.memory](../nivri/learning.py) | 契约 test_owner_intent_and_replacement 与本人确认测试通过。举例、讨论、缺意图或导入的确认标签均不能授权写入。项目时间经预览、本人确认才生效。取消、过期、重放、跨项目与并发改写旧值受阻，纠正保留旧值。 | 目标、节奏、偏好与能力仍由人或宿主标注。[合成小样本](../STATUS.md)发现误判断，开放表达、未见变式和真实使用中的误写率待测。 |
 | A2 从错误学习 | [regression](../nivri/regression.py) | 接续 test_replay 通过。经验要有原因、纠正与回归方法。相同题面先失败再通过，记录两个版本，答题端看不到标准答案。 | 开放题需独立评判。真实错误复发率待跟踪。 |
-| A3 专业知识更新 | [service](../nivri/service.py) 的 explore、reuse · [learning.current](../nivri/learning.py) · [项目证据](../nivri/evidence.py) | 协作 test_knowledge_and_reuse 与学习 test_memory 通过。同一来源同版去重，旧版或过期事实不直接复用。复问覆盖连续修订、跨会话恢复、失效预览、迟到答复及无效引文。实测 1.5B 独立重答的 4 道变化题有 2 道同时给对数值、编号和原句或算式。 | 获取一手资料和判断哪些旧说法需要修正仍依赖实际成员，核心没有自动抓取器。引用编号匹配不能保证结论有依据。并列材料的可信度交由模型建议，原材料和旧回答可追溯，是否采信仍由人决定。 |
+| A3 专业知识更新 | [service](../nivri/service.py) 的 explore、reuse · [learning.current](../nivri/learning.py) · [项目证据](../nivri/evidence.py) | 协作 test_knowledge_and_reuse 与学习 test_memory 通过。同一来源同版去重，旧版或过期事实不直接复用。复问覆盖连续修订、跨会话恢复、失效预览、迟到答复及无效引文。实测 1.5B 独立重答的 4 道变化题有 2 道同时给对数值、编号和原句或算式。 | 获取一手资料和判断哪些旧说法需要修正仍依赖实际成员，核心没有自动抓取器。引用编号匹配不能保证结论有依据。并列材料的可信度交由模型建议，原材料和旧回答可追溯，是否采信仍由人决定。补证保留模型在新增材料出现前的原答，分开核对主动提出与明确追问。 |
 | A4 沉淀技能 | [skills](../skills) · [learning.skill](../nivri/learning.py) | 学习 test_skill 通过。提供六份按任务选用的指南，支持方法、流程、工具及降级。 | 真实工具需要另行编写、运行、复验。尚无真实 S4 认定。 |
 | A5 相互学习 | [team.context](../nivri/team.py) · [service](../nivri/service.py) | 学习 test_memory、协作 test_knowledge_and_reuse 通过。成员私有记录隔离，复用检查版本、目标和凭据。 | 需在真实交接中抽验是否节省工作且没有过度共享。同账号不能提供强隔离。 |
 | A6 发现不足 | [team.metrics](../nivri/team.py) · [learning.reflect](../nivri/learning.py) | 契约 test_role_review_and_diagnostics 通过。非日常复盘缺能力差距、拟改动或测试会被拒绝。汇总复核失败与重复反例。 | 仅精确匹配重复描述。真实漏项、工具过时与误判率要靠人工抽查。 |

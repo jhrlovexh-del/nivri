@@ -116,5 +116,5 @@ def annotate(row, sources):
     refs = list(dict.fromkeys(int(x) for x in re.findall(r"\[([0-9]{1,18})\]", row.get("text", ""))))
     row["cited"] = [i for i in refs if i in ids]
     row["unmatched"] = [i for i in refs if i not in ids]
-    if "compare" in row and row["status"] == "succeeded":
+    if ("compare" in row or row.get("inquiry") == "check") and row["status"] == "succeeded":
         row["judgment"] = judgment(row["text"], row.get("sources_first", False))
