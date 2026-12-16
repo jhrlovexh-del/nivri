@@ -49,12 +49,18 @@ def inbox(s):
             following[previous[stage]["id"]] = r
         previous[stage] = r
     resolved = {r["ticket"]: r for r in s.get("resolved")}
+    retired = {(r["role"], f"memory.{r['target']}"): r for r in s.get("retire")}
     active = []
     archive = []
     for row in s.get("signal"):
         p, r = _source(row, projects, reviews)
         reason = "已处理"
         receipt = resolved.get(row["id"])
+        if not receipt and row["revision"] in ("recheck", "conflict"):
+            match = retired.get((row["role"], row["subject"]))
+            if match and match["id"] > row["id"]:
+                reason = "原记忆已停用"
+                receipt = dict(match, proof="对应记录已停用，需复查的旧值不再生效")
         if p:
             row.update(
                 origin="review_result" if r else "review_request", version=p["version"], round=p["id"]

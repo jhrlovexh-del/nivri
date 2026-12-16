@@ -1,10 +1,11 @@
 # Nivri 的 25 项验收表
 
-适用版本 0.3。运行方法见 [README](../README.md)。下列测试在隔离的合成数据上执行。表内最后一列是开放的验收条件，不能因程序测试通过而勾销。个人安装记录和身份回执留在本地。
+适用版本 0.4。运行方法见 [README](../README.md)。下列测试在隔离的合成数据上执行。表内最后一列是开放的验收条件，不能因程序测试通过而勾销。个人安装记录和身份回执留在本地。
 
 | 测试简称 | 可执行文件 |
 | --- | --- |
 | 契约 | [test_contract.py](../tests/test_contract.py) |
+| 本人确认 | [test_owner.py](../tests/test_owner.py) |
 | 学习 | [test_learning.py](../tests/test_learning.py) |
 | 协作 | [test_flow.py](../tests/test_flow.py) |
 | 接续 | [test_connect.py](../tests/test_connect.py) |
@@ -17,7 +18,7 @@
 
 | 编号与目标 | 实现位置 | 已验程序行为 | 仍需验证 |
 | --- | --- | --- | --- |
-| A1 理解使用者 | [service.execute](../nivri/service.py) · [learning.memory](../nivri/learning.py) | 契约 test_owner_intent_and_replacement 通过。个人时间预算经确认才写入，举例、讨论、缺意图均被拒绝，后续纠正保留旧值。 | 目标、节奏、偏好与能力由人或宿主先标注。自由语言歧义识别准确率未测。 |
+| A1 理解使用者 | [owner](../nivri/owner.py) · [service.execute](../nivri/service.py) · [learning.memory](../nivri/learning.py) | 契约 test_owner_intent_and_replacement 与本人确认测试通过。举例、讨论、缺意图或导入的确认标签均不能授权写入。项目时间经预览、本人确认才生效。取消、过期、重放、跨项目与并发改写旧值受阻，纠正保留旧值。 | 目标、节奏、偏好与能力仍由人或宿主标注。[合成小样本](../STATUS.md)发现误判断，开放表达、未见变式和真实使用中的误写率待测。 |
 | A2 从错误学习 | [regression](../nivri/regression.py) | 接续 test_replay 通过。经验要有原因、纠正与回归方法。相同题面先失败再通过，记录两个版本，答题端看不到标准答案。 | 开放题需独立评判。真实错误复发率待跟踪。 |
 | A3 专业知识更新 | [service](../nivri/service.py) 的 explore、reuse · [learning.current](../nivri/learning.py) | 协作 test_knowledge_and_reuse 与学习 test_memory 通过。同一来源同版去重，旧版或过期事实不直接复用。 | 获取一手资料和判断哪些旧说法需要修正仍依赖实际成员，核心没有自动抓取器。 |
 | A4 沉淀技能 | [skills](../skills) · [learning.skill](../nivri/learning.py) | 学习 test_skill 通过。提供六份按任务选用的指南，支持方法、流程、工具及降级。 | 真实工具需要另行编写、运行、复验。尚无真实 S4 认定。 |

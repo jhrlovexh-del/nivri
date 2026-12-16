@@ -39,7 +39,7 @@ def execute(s, d):
     n = d["role"]
     t.member(s, n)
     if op == "context":
-        return t.context(s, n)
+        return t.context(s, n, d.get("project"))
     if op == "plan":
         return t.plan(s, d)
     if op == "soul":
@@ -69,12 +69,14 @@ def execute(s, d):
     fields(d, "key")
     if op in ("remember", "retire"):
         require(d.get("intent", "confirmed") == "confirmed", "举例和讨论不能直接变成事实")
+        if op == "remember":
+            require(d["layer"] in l.LAYERS, "无效记忆层")
         if op == "remember" and d["layer"] in ("identity", "user"):
             require(d.get("intent") == "confirmed", "请核对本人意图")
         return l.memory(s, n, k, op, d)
     if op == "reuse":
         entry = next(
-            (v for v in l.current(s, n) if v["id"] == d["entry"] and v["state"] == "active"), None
+            (v for v in l.visible(s, n) if v["id"] == d["entry"] and v["state"] == "active"), None
         )
         require(
             entry and entry["key"] == k and entry.get("version") == d.get("version"),

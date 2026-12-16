@@ -13,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 
 from .demo import seed
 from .engine import MODEL_OPS, Runtime, runs
+from .owner import OWNER_OPS, OwnerChanges
 from .provider import LocalModel
 from .service import execute, state
 from .store import database
@@ -27,6 +28,7 @@ def app_for(root, port=7316, dist=DIST, runtime=None):
     nonce = secrets.token_urlsafe(32)
     allowed = {f"127.0.0.1:{port}", f"localhost:{port}"}
     lock = threading.Lock()
+    owner = OwnerChanges()
 
     @app.get("/api/health")
     def health():
@@ -70,7 +72,7 @@ def app_for(root, port=7316, dist=DIST, runtime=None):
                 if cmd is not None and not model_action:
                     if not isinstance(cmd, dict):
                         raise ValueError("请输入 JSON 对象")
-                    out = execute(s, cmd)
+                    out = owner.action(s, space, cmd) if cmd.get("op") in OWNER_OPS else execute(s, cmd)
                 elif cmd is None:
                     tick(s)
                     out = None
