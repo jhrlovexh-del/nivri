@@ -1502,7 +1502,12 @@ function App() {
               </time>
             )}
           </div>
-          <strong>{x.message}</strong>
+          <strong>
+            {archived && x.origin === "review_request"
+              ? (ps.find((p) => p.key === x.subject)?.title ?? x.message) +
+                " · 复核申请"
+              : x.message}
+          </strong>
           <ChevronRight size={17} />
         </button>
       );

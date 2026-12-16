@@ -60,6 +60,12 @@ run 接收一个 UTF-8 JSON 文件或标准输入，返回一份 JSON。成功�
 | 6 交付 | 仅接受本轮同版本的最新通过记录 |
 | 7 能力沉淀 | ability 为交付之后本人为本项目完成的 practice 编号，至少 L2。跟做与独立完成分开记。 |
 
+## 复核提醒的去向
+
+交付后原来的待复核消息曾一直留在队列中。从 0.2 起，state 的 pending 包含仍需处理的事项，archive 按处理凭证倒序展示历史。原通知保留。复核申请在第一份有效回执后归档。最新结果在下一份复核、退回或交付后归档。失败和证据不足仍会拦截交付。提交复核及退回修改要从相应项目入口操作，普通的 resolve 不能替代复核。
+
+归档的 closed_by、closed_at、reason、proof 分别指向对应的凭据编号、时间、原因和依据。归档记录表示提醒已处理，不代表通过验收。对旧版项目，只识别紧邻项目或复核事件、对象和原始消息都匹配的通知。无法确定来源的历史通知保留在队列。不迁移、不重写既有 SQLite 数据。
+
 ## 圆桌与评测
 
 - council 带 role、key、question、material、panel 成员编号数组。opinion 带 role、key、position、evidence、falsifier、unknowns。收齐前 meeting 加 key 只显示题面、已提交者与摘要。本人用 reveal 带 key、chair 为 true 揭示。challenge 带 role、key、target、reason、evidence。本人 decide 带 key、chair 为 true、decision、dissent、reopen 即可保留分歧或暂缓。开会不会执行方案。

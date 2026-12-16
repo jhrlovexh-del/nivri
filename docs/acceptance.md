@@ -1,6 +1,6 @@
 # Nivri 的 25 项验收表
 
-适用版本 0.1。运行方法见 [README](../README.md)。下列测试在隔离的合成数据上执行。表内最后一列是开放的验收条件，不能因程序测试通过而勾销。个人安装记录和身份回执留在本地。
+适用版本 0.2。运行方法见 [README](../README.md)。下列测试在隔离的合成数据上执行。表内最后一列是开放的验收条件，不能因程序测试通过而勾销。个人安装记录和身份回执留在本地。
 
 | 测试简称 | 可执行文件 |
 | --- | --- |
@@ -8,6 +8,7 @@
 | 学习 | [test_learning.py](../tests/test_learning.py) |
 | 协作 | [test_flow.py](../tests/test_flow.py) |
 | 接续 | [test_connect.py](../tests/test_connect.py) |
+| 收件箱 | [test_inbox.py](../tests/test_inbox.py) |
 | 身份 | [test_adapter.py](../tests/test_adapter.py) |
 | 网页 | [test_web.py](../tests/test_web.py) 和 [浏览器测试](../scripts/e2e.py) |
 
@@ -46,7 +47,7 @@
 | --- | --- | --- | --- |
 | C1 身份重构 | [team.soul](../nivri/team.py) · [scripts/orca.py](../scripts/orca.py) | 身份 test_orca 通过。目录映射、预览指纹、保留原文、备份与回退，拦截错误指纹和过期回退。 | 宿主重新载入后的实际行为需在新会话验证。 |
 | C2 两年路线 | [VISION](../VISION.md) · [长期发展指南](../skills/nivri-learning/SKILL.md) · [team.context](../nivri/team.py) | 契约 test_owner_intent_and_replacement 通过。个人目标可随上下文读取，成长视角统筹课程发展、升学、职业、实验室和资源。 | 私人路线仅在本人安装中配置。每学期核查同一成果支撑多项目标的效果。 |
-| C3 接通既有工作 | [connect.sync](../nivri/connect.py) · [workflow](../nivri/workflow.py) | 接续 test_mirror、协作 test_demo_and_gates 通过。数字事件去重、显式结清、八阶段、自检、非作者复核、失败回退和旧凭据失效。 | 每种宿主都要独立映射事件和负责人。原始材料、消息和整个项目库不自动复制。 |
+| C3 接通既有工作 | [connect.sync](../nivri/connect.py) · [workflow](../nivri/workflow.py) | 接续 test_mirror、协作 test_demo_and_gates 通过。数字事件去重、显式结清、八阶段、自检、非作者复核、失败回退和旧凭据失效。[收件箱](../nivri/inbox.py) 另通过四个复核与归档反例，包括只读兼容旧记录。 | 每种宿主都要独立映射事件和负责人。原始材料、消息和整个项目库不自动复制。 |
 | C4 持续运行 | [team.tick](../nivri/team.py) · [运行手册](operations.md) | 接续 test_repeat_tick_and_reviews 与契约 test_signals_do_not_multiply 通过。模拟 181 天检查四个周期，连续相同 100 次输入只留一个待办。 | 需已有定时器或启动工作台触发。未完成跨学期运行观测。 |
 | C5 可迁移与回退 | [store](../nivri/store.py) · [operations](operations.md) | 学习 test_migration 和网页测试通过。篡改导出被拒绝，干净副本构建及恢复后可读取同一记录。 | 仍需异机、不同操作系统和将来新版本的兼容测试。 |
 | C6 按结果评价 | [exams](../nivri/exams.py) · [team.metrics](../nivri/team.py) · [STATUS](../STATUS.md) | 协作 test_grade 与契约 test_adoption_and_followup 通过。失败、退化、拒绝与不同版本分别留痕。 | 尚无可支持整体提速倍数的真实配对实验。 |
