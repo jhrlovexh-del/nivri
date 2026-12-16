@@ -126,6 +126,11 @@ def practice(s, role, k, d):
     )
 
 
+def independent(item):
+    # L3 is a walkthrough, not a stronger form of L2.
+    return bool(item and item.get("level") in (2, 4, 5) and item.get("help") == "none")
+
+
 def profile(s, role):
     latest = {r["key"]: r for r in s.get("practice") if r["role"] == role}
     for item in latest.values():

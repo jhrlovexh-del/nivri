@@ -174,7 +174,7 @@ const labels: Row = {
   claim: "复核的主张",
   counterexample: "反例",
   result: "复核结果",
-  ability: "本人练习凭证编号",
+  ability: "交付后的无提示练习编号（L2、L4 或 L5）",
   panel: "参会成员编号（逗号分隔，含发起人）",
   material: "共同材料",
   position: "独立结论",
@@ -1877,6 +1877,8 @@ function App() {
               </span>
             ))}
           </div>
+          {p.achievement==="unverified" && <p role="status">历史项目保留原来的阶段。这份练习不能证明独立掌握，请另做无提示复测。</p>}
+          {p.stage===6 && <p>已交付。L3 跟做保留在练习记录中，独立解释、排错或教学需要无提示的本人凭据。</p>}
           <FieldBook
             data={{
               key: p.key,
@@ -2120,7 +2122,7 @@ function App() {
             "project",
           ],
           { actor: "human", days: 7 },
-          "以本人实际作答为准。L4 以上必须无助手代做并有独立排错证据。",
+          "L3 跟做只计练习。独立解释、排错或教学时，请在辅助程度填 none，并留下本人凭据。",
         ),
     ],
     [

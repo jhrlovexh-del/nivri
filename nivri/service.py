@@ -183,6 +183,12 @@ def execute(s, d):
                 for v in s.get(kind, k)
                 if v.get("role", v.get("owner")) == n or (kind == "review" and v["owner"] == n)
             ]
+        if out["check_case"]:
+            from .regression import active_lessons
+
+            active_ids = active_lessons(s, n)
+            for check in out["check_case"]:
+                check["historical"] = check["entry"] not in active_ids
         return out
     raise ValueError("unknown operation")
 
@@ -207,7 +213,16 @@ def state(s):
             )
         )
     projects = latest(s, "project")
+    practice = {row["id"]: row for row in s.get("practice")}
     for p in projects:
+        if p["stage"] == 7:
+            row = practice.get(p.get("ability"))
+            verified = (
+                l.independent(row)
+                and row.get("project") == p["key"]
+                and p.get("previous", p["id"]) < row["id"] < p["id"]
+            )
+            p["achievement"] = "independent" if verified else "unverified"
         rev = s.last("review", p["key"])
         p["review"] = rev if rev and rev["round"] == p["id"] else None
         p["stalled"] = p["stage"] != 7 and s.now - datetime.fromisoformat(p["at"]) >= timedelta(days=14)
@@ -228,7 +243,7 @@ def state(s):
         goal=(s.last("goal", "team") or s.last("start", "team") or {}).get("goal", ""),
         meetings=[discussion(s, None, v["key"], "meeting", {}) for v in s.get("council")],
         memories=list(facts.values()),
-        practice=list(s.get("practice")),
+        practice=list(practice.values()),
         skills=list(s.get("skill")),
         experiments=list(s.get("experiment")),
         adoptions=list(s.get("adoption")),

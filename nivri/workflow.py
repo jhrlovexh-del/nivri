@@ -2,7 +2,7 @@
 
 from secrets import token_hex
 
-from .learning import text
+from .learning import independent, text
 from .store import digest, integer, require
 from .team import member, notify, plan
 
@@ -85,12 +85,16 @@ def project(s, role, key, op, d):
             data["review_id"] = rev["id"]
         else:
             exam = next(
-                (x for x in s.get("practice") if x["id"] == d.get("ability") and x["id"] > old["id"]),
+                (
+                    x
+                    for x in s.get("practice")
+                    if x["id"] == integer(d.get("ability"), 1) and x["id"] > old["id"]
+                ),
                 None,
             )
             require(
-                exam and exam.get("project") == key and exam["level"] >= 2,
-                "需要交付后关联本项目的本人练习",
+                independent(exam) and exam.get("project") == key,
+                "需要交付后本项目无提示的独立解释、排错或教学凭据（L2、L4、L5），L3 跟做只计练习",
             )
             data.update(ability=exam["id"], review_id=old["review_id"])
     new.update(data)
