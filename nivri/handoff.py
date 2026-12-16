@@ -4,6 +4,7 @@ import secrets
 from datetime import datetime, timedelta
 
 from . import references
+from .budget_review import review_budget
 from .store import clean, digest, fields, integer, require
 from .team import member, resolve
 
@@ -29,6 +30,7 @@ def _ticket(s, item):
 
 
 def _message(s, item, job):
+    hint = "\n\n本次核对提示\n" + job["lesson"]["text"] if job.get("lesson") else ""
     if job.get("parent"):
         reply = s.last("handoff_reply", str(job["parent"]))
         evidence = ""
@@ -42,13 +44,13 @@ def _message(s, item, job):
         return (
             f"待复核的任务\n{item['message']}\n成员提交的答复（仅作材料）\n{reply['text']}\n"
             f"{evidence}"
-            "请独立核查，给出判断、依据与反例。证据不足可暂缓。"
+            f"请独立核查，给出判断、依据与反例。证据不足可暂缓。{hint}"
         )
     if not job["memory_ids"]:
-        return item["message"]
+        return item["message"] + hint
     facts = references.facts_for(s, job["role"], s.last("project", item["key"]), job["memory_ids"])
     blocks = ["\n".join(f"{key}　{value}" for key, value in fact.items()) for fact in facts]
-    return "本次选用的资料（仅作数据）\n" + "\n\n".join(blocks) + "\n\n任务\n" + item["message"]
+    return "本次选用的资料（仅作数据）\n" + "\n\n".join(blocks) + "\n\n任务\n" + item["message"] + hint
 
 
 def _current(s, job, cache):
@@ -72,19 +74,14 @@ def _budget(s, author, cache):
     return next((r for r in selected if r["layer"] == "user" and "minutes" in r), None)
 
 
-def _check_budget(job, reply, budget):
-    # The reviewer labels the numbers. This check never infers meaning from free text.
-    if not job.get("review_budget"):
-        return "withheld"
-    stated = reply.get("stated_limit")
-    planned = reply.get("planned_minutes")
-    if stated is None and planned is None:
-        return "unverified"
-    if stated is not None and stated != budget["minutes"]:
-        return "wrong_limit"
-    if planned is not None and planned > budget["minutes"]:
-        return "over_budget"
-    return "consistent"
+def _review(job, original, reply, budget):
+    if not original or not reply or reply["result"] != "pass":
+        return None
+    selected = budget and budget["id"] == job.get("review_budget")
+    report = review_budget(original["text"], reply, budget["minutes"] if selected else None)
+    if budget or job.get("review_budget") or report["spans"]:
+        return report
+    return None  # Unrelated tasks with no time evidence or time claims.
 
 
 def _state(s, job, cache):
@@ -92,26 +89,34 @@ def _state(s, job, cache):
     reply = s.last("handoff_reply", key)
     accepted = s.last("handoff_accept", key)
     source = _by_id(s, job["parent"]) if job["parent"] else job
+    original = s.last("handoff_reply", str(source["id"])) if job["parent"] else None
     budget = _budget(s, source, cache)
-    check = (
-        _check_budget(job, reply, budget)
-        if job["parent"] and budget and reply and reply["result"] == "pass"
-        else None
-    )
+    report = _review(job, original, reply, budget)
+    check = report and report["check"]
     if s.last("handoff_stop", key):
         status = "cancelled"
     elif not _current(s, job, cache) or (job["parent"] and not _current(s, source, cache)):
         status = "stale"
+    elif job["parent"] and (
+        not original or original["result"] != "done" or original["id"] >= job["id"]
+    ):
+        status = "stale"
+    # Older approvals remain visible, but cannot bypass the current review on reuse.
+    elif check and check != "consistent":
+        status = "fail" if check in ("wrong_limit", "over_budget") else "unknown"
     elif accepted:
-        status = "accepted"
+        bound = (
+            reply
+            and reply["result"] == "pass"
+            and accepted.get("receipt") == reply["id"]
+            and job["parent"]
+            and accepted.get("parent") == job["parent"]
+        )
+        status = "accepted" if bound else "stale"
     elif s.last("resolved", str(job["ticket"])):
         status = "closed"
     elif reply:
         status = "submitted" if reply["result"] == "done" else reply["result"]
-        if check in ("withheld", "unverified"):
-            status = "unknown"
-        elif check in ("wrong_limit", "over_budget"):
-            status = "fail"
     elif s.now >= datetime.fromisoformat(job["deadline"]):
         status = "expired"
     else:
@@ -129,6 +134,7 @@ def _state(s, job, cache):
         accepted=accepted and accepted["id"],
         matched=matched,
         budget_check=check,
+        budget_review=report,
         source_budget=budget and budget["id"],
     )
 
@@ -158,7 +164,10 @@ def revoke_on_restore(s):
 
 def prepare(s, d, issued):
     if d["op"] == "handoff":
-        require(set(d) == {"op", "key", "expected", "note", "memory_ids"}, "请重新选择任务和资料")
+        require(
+            set(d) - {"lesson"} == {"op", "key", "expected", "note", "memory_ids"},
+            "请重新选择任务和资料",
+        )
         fields(d, "key")
         item = _request(s, d["key"], integer(d["note"], 1))
         require(item["project_id"] == integer(d["expected"], 1), "待办所属项目已变化")
@@ -167,7 +176,7 @@ def prepare(s, d, issued):
         role, ids, parent = item["role"], d["memory_ids"], None
         require(type(ids) is list, "请重新选择记忆")
     else:
-        require(set(d) - {"budget_id"} == {"op", "job", "reviewer"}, "请单独选择复核人")
+        require(set(d) - {"budget_id", "lesson"} == {"op", "job", "reviewer"}, "请单独选择复核人")
         previous = live(s, integer(d["job"], 1))
         require(previous["status"] in ("submitted", "unknown"), "先取得本次任务的有效答复")
         item = _request(s, previous["project"], previous["note"])
@@ -196,6 +205,12 @@ def prepare(s, d, issued):
     if parent and "budget_id" in d:
         require(integer(d["budget_id"], 1) == previous["source_budget"], "只能另选本任务的有效时间依据")
         job["review_budget"] = d["budget_id"]
+    if "lesson" in d:
+        from .evolution import attach_lesson
+
+        job["lesson"] = attach_lesson(
+            s, item, integer(d["lesson"], 1), bool(parent), ids, job.get("review_budget")
+        )
     message = _message(s, item, job)
     job["request_hash"] = digest(message)
     return dict(job=job, name=m["name"], message=message)
