@@ -576,7 +576,7 @@ function Thread({
     });
   }
   const evidence = notes.filter((x: Row) =>
-    ["evidence", "question","proposal","decision"].includes(x.note_type),
+    ["evidence", "question", "proposal", "decision"].includes(x.note_type),
   );
   const tasks = s.pending.filter((x: Row) => x.subject === p.key);
   function edit(val: string) {
@@ -623,7 +623,9 @@ function Thread({
     note: "笔记",
     request: "待办",
     evidence: "证据",
-    question: "质疑",proposal:"建议",decision:"决定",
+    question: "质疑",
+    proposal: "建议",
+    decision: "决定",
   } as Row;
   const copy = async (t: string) => {
     try {
@@ -1997,8 +1999,12 @@ function App() {
       <aside>
         <div className="wordmark">
           <button className="brand" onClick={() => go(0)}>
-            <img src="/nivri.svg" alt="" />
-            Nivri
+            <img
+              className="symbol"
+              src={dark ? "/compact.svg#night" : "/compact.svg"}
+              alt=""
+            />
+            <img className="letters" src="/lettering.svg" alt="Nivri" />
           </button>
           <button
             className="icon"
@@ -2217,7 +2223,11 @@ function App() {
           <article>
             {page === 0 ? (
               <div className="blank">
-                <img src="/nivri.svg" />
+                <img
+                  className="symbol"
+                  src={dark ? "/nivri.svg#night" : "/nivri.svg"}
+                  alt="Nivri"
+                />
                 <h1>想从哪件事开始？</h1>
                 <p>
                   {ms.length

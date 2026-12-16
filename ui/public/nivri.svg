@@ -1,14 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Nivri">
-<defs>
-<linearGradient id="paper" x1=".2" x2=".6" y2="1"><stop stop-color="#353335"/><stop offset=".9" stop-color="#1a191b"/></linearGradient>
-<linearGradient id="first" x1="0" y1="1" x2=".8" y2=".18"><stop stop-color="#ff9561"/><stop offset=".58" stop-color="#ef5c36"/><stop offset="1" stop-color="#9f342d"/></linearGradient>
-<linearGradient id="last" x1=".3" y1=".95" x2=".8" y2="0"><stop stop-color="#962f25"/><stop offset=".6" stop-color="#ed6845"/><stop offset="1" stop-color="#ffba7f"/></linearGradient>
-<linearGradient id="fold" x1="0" y1="0" x2="1" y2=".85"><stop stop-color="#fff4d4"/><stop offset=".51" stop-color="#ffca93"/><stop offset="1" stop-color="#ff8154"/></linearGradient>
-</defs>
-<rect fill="url(#paper)" x="2" y="2" width="124" height="124" rx="31"/>
-<path d="M22 106V48Q22 43 27 40L51 24V83Q51 88 46 91L25 107Q22 109 22 106Z" fill="url(#first)"/>
-<path d="M77 104V45Q77 40 82 37L103 21Q106 19 106 22V80Q106 85 101 88Z" fill="url(#last)"/>
-<path d="M25 42L48 23Q52 20 56 24L100 80Q103 84 106 80Q105 85 101 88L81 104Q76 108 72 103L28 47Q25 43 22 48Q22 45 25 42Z" fill="url(#fold)"/>
-<path d="M25 42L48 23Q52 20 56 24L82 57L62 66Z" fill="#fff6d3" opacity=".26"/>
-<path d="M77 51L100 80Q103 84 106 80L81 104Q77 107 75 105Z" fill="#ff7141" opacity=".28"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-2 -2 427 251">
+  <title>Nivri</title>
+  <style>#night:target {fill:#fffaf1}</style>
+  <path id="night" fill="#1d1c19" fill-rule="evenodd" d="M157 131C174 87 213 0 150 0C89 0 26 90 7 146C-12 201 9 245 48 245C94 245 120 200 152 161C176 132 202 102 231 102C260 102 228 136 235 184C241 225 263 247 298 247C349 247 392 208 411 168C376 207 347 215 328 213C289 209 299 169 316 128L349 55C358 35 376 24 399 20L376 15C350 -3 315 -4 285 31L257 65C221 69 188 97 157 131Z
+    M57 205C37 205 28 169 37 134C48 89 81 33 114 33C157 33 130 104 113 144C99 178 82 205 57 205Z
+    M336 23A8 7.5 0 1 0 352 23A8 7.5 0 1 0 336 23Z"/>
+  <path fill="#ee5c1b" d="M394 27C396 12 408 0 423 0C423 14 408 28 394 27Z"/>
 </svg>

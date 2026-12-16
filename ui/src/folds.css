@@ -18,22 +18,25 @@
   --green: #8fcaba;
 }
 .brand {
-  letter-spacing: -1.4px;
-  font-size: 25px;
-  gap: 9px;
+  gap: 10px;
+  align-items: center;
 }
-.brand img {
-  width: 31px;
-  height: 31px;
+.brand .symbol {
+  width: 44px;
+  height: auto;
 }
-.brand:after {
-  content: "";
-  height: 5px;
-  width: 5px;
-  background: #e16e42;
-  border-radius: 50%;
-  align-self: end;
-  margin: 0 0 6px -7px;
+.brand .letters {
+  width: 69px;
+  height: auto;
+  margin-top: 2px;
+}
+.ink .brand .letters {
+  filter: brightness(0) invert(0.965);
+}
+.blank .symbol {
+  width: 112px;
+  display: block;
+  margin: 0 auto 18px;
 }
 .wordmark {
   height: 61px;
@@ -131,6 +134,16 @@
 .evi.question {
   color: var(--mint);
   background: var(--highlight);
+}
+.evi.proposal,
+.proposal header .ticket {
+  color: #55599f;
+  background: #efeff9;
+}
+.ink .evi.proposal,
+.ink .proposal header .ticket {
+  color: #c1c3fa;
+  background: #303041;
 }
 .evi:before {
   border-width: 8px;
@@ -238,8 +251,10 @@
   .toast {
     font-size: 12px;
   }
-  .brand img {
-    width: 27px;
-    height: 27px;
+  .brand .symbol {
+    width: 38px;
+  }
+  .brand .letters {
+    width: 61px;
   }
 }
