@@ -377,11 +377,13 @@ function Modal({
     (v.base?.op === "remember" && (form.layer ?? v.base.layer) === "user") ||
     (v.base?.op === "retire" && v.base.intent === "confirmed");
   const fieldName = (k: string) =>
-    daily && k === "source"
-      ? "本人原句"
-      : daily && k === "minutes"
-        ? "每天可用的分钟数"
-        : labels[k] || k;
+    v.base?.op === "revise_evidence" && k === "message"
+      ? "新证据全文"
+      : daily && k === "source"
+        ? "本人原句"
+        : daily && k === "minutes"
+          ? "每天可用的分钟数"
+          : labels[k] || k;
   if (review)
     return (
       <OwnerReview
@@ -527,6 +529,7 @@ function Modal({
                       ))}
                     </select>
                   ) : (daily && k === "source") ||
+                    (v.base?.op === "revise_evidence" && k === "message") ||
                     [
                       "goal",
                       "fact",
@@ -542,7 +545,7 @@ function Modal({
                       autoFocus={i === 0}
                       required
                       rows={2}
-                      maxLength={daily ? 1000 : undefined}
+                      maxLength={daily || k === "message" ? 1000 : undefined}
                       placeholder={
                         daily
                           ? "用自己的话说明这个项目每天能投入多少时间"
@@ -601,6 +604,7 @@ type ThreadProps = {
   send: (o: Row) => Promise<void>;
   openProject: (p: Row) => void;
   openBudget: (p: Row) => void;
+  revise: (p: Row, evidence: Row) => void;
   openMember: (x: Row) => void;
   openTask: (x: Row) => void;
   fold: boolean;
@@ -616,6 +620,7 @@ function Thread({
   send,
   openProject,
   openBudget,
+  revise,
   openMember,
   openTask,
   fold,
@@ -627,6 +632,7 @@ function Thread({
   const [draft, write] = useState(() => sessionStorage.getItem(id) || "");
   const [kind, setKind] = useState("note");
   const [asking, ask] = useState(false);
+  const [previous, setPrevious] = useState<Row>();
   const [follow, followRun] = useState(false);
   const [role, choose] = useState(p.owner);
   const [panel, show] = useState(0);
@@ -635,6 +641,7 @@ function Thread({
   const input = useRef<HTMLTextAreaElement>(null);
   const notes = s.notes.filter((x: Row) => x.key === p.key);
   const runs: Row[] = s.runs.filter((x: Row) => x.key === p.key);
+  const recent = [...runs].reverse().find((r) => r.status === "succeeded");
   const generating = s.runs.some((x: Row) => x.status === "running");
   const transcript: Row[] = [...notes, ...runs].sort((a, b) => a.id - b.id);
   const history = s.timeline.filter((x: Row) => x.key === p.key);
@@ -777,6 +784,14 @@ function Thread({
                   row={n}
                   refs={evidence}
                   trace={trace}
+                  prior={runs.find((r) => r.id === n.revisit)}
+                  revisit={
+                    n.version === p.version &&
+                    m(n.role)?.id === n.member_id &&
+                    !generating
+                      ? () => setPrevious(n)
+                      : undefined
+                  }
                   changed={
                     p.id !== n.project_id || m(n.role)?.id !== n.member_id
                   }
@@ -794,7 +809,10 @@ function Thread({
                       return;
                     }
                     const propose =
-                      n.status === "succeeded" && n.text.length <= 1000;
+                      n.status === "succeeded" &&
+                      !n.outdated &&
+                      !n.revisit &&
+                      n.text.length <= 1000;
                     edit(propose ? n.text : n.message);
                     setKind(propose ? "proposal" : "note");
                     choose(n.role);
@@ -842,8 +860,29 @@ function Thread({
                     </button>
                   </header>
                   <div className="entrybody">
-                    <p>{n.message}</p>
+                    {n.superseded_by && (
+                      <button
+                        className="superseded"
+                        onClick={() => trace(n.latest)}
+                      >
+                        历史证据 · 查看最新材料 [{n.latest}]{" "}
+                        <ArrowUpRight size={13} />
+                      </button>
+                    )}
+                    <p className={n.superseded_by ? "oldMaterial" : undefined}>
+                      {n.message}
+                    </p>
+                    {n.replaces && (
+                      <div className="revisionMeta">
+                        <button onClick={() => trace(n.replaces)}>
+                          替代 [{n.replaces}]
+                        </button>
+                        <span>来源 · {n.source}</span>
+                        <span>原因 · {n.why}</span>
+                      </div>
+                    )}
                     {mode &&
+                      !n.superseded_by &&
                       p.key === "field" &&
                       i === 1 &&
                       n.message.startsWith("固定同一设备") && (
@@ -986,23 +1025,31 @@ function Thread({
           </div>
         </div>
       </div>
-      {asking && (
+      {(asking || previous) && (
         <ModelPreview
           space={space}
           token={token}
           project={p}
-          draft={draft}
+          draft={previous?.message ?? draft}
+          previous={previous}
           users={ms}
           model={s.local_model}
           sources={evidence
             .map((e: Row, i: number) => ({ ...e, index: i + 1 }))
             .filter(
-              (n: Row) => n.note_type === "evidence" && n.version === p.version,
+              (n: Row) =>
+                n.note_type === "evidence" &&
+                n.version === p.version &&
+                !n.superseded_by &&
+                (!previous || previous.current_evidence.includes(n.id)),
             )}
-          close={() => ask(false)}
+          close={() => {
+            ask(false);
+            setPrevious(undefined);
+          }}
           run={async (cmd) => {
             await send(cmd);
-            edit("");
+            if (!previous) edit("");
             followRun(true);
           }}
         />
@@ -1045,6 +1092,23 @@ function Thread({
                   <div className="infoRow">
                     版本<b>{p.version}</b>
                   </div>
+                  {recent && (
+                    <div className="infoRow">
+                      最近答复
+                      <button
+                        aria-label="定位最近答复"
+                        onClick={() => {
+                          if (innerWidth <= 1040) setFold(true);
+                          document
+                            .getElementById("reply-" + recent.id)
+                            ?.scrollIntoView({ block: "center" });
+                        }}
+                      >
+                        {recent.outdated ? "依据已更新" : "查看原文"}{" "}
+                        <ChevronRight size={14} />
+                      </button>
+                    </div>
+                  )}
                   <div className="infoRow">
                     每日可用时间
                     <button
@@ -1129,10 +1193,43 @@ function Thread({
                       {label[x.note_type]} {String(i + 1).padStart(2, "0")} ·{" "}
                       {m(x.role).name} · {x.version}
                     </label>
+                    {x.note_type === "evidence" && (
+                      <span className="sourceKey">
+                        记录 [{x.id}] {x.superseded_by ? "· 已被替代" : ""}
+                      </span>
+                    )}
                     <p>{x.message}</p>
+                    {x.replaces && (
+                      <div className="revisionMeta">
+                        来源 · {x.source}
+                        <br />
+                        原因 · {x.why}
+                        <button onClick={() => trace(x.replaces)}>
+                          查看原证据 [{x.replaces}]
+                        </button>
+                      </div>
+                    )}
+                    {x.superseded_by && (
+                      <button
+                        className="superseded"
+                        onClick={() => trace(x.superseded_by)}
+                      >
+                        查看下一版 [{x.superseded_by}]
+                      </button>
+                    )}
                     <button onClick={() => trace(x.id, true)}>
                       回到原文 <ArrowUpRight size={13} />
                     </button>
+                    {x.note_type === "evidence" &&
+                      !x.superseded_by &&
+                      x.version === p.version && (
+                        <button
+                          className="reviseButton"
+                          onClick={() => revise(p, x)}
+                        >
+                          <Pencil size={13} /> 更正证据
+                        </button>
+                      )}
                   </div>
                 ))}
                 <div className="info">
@@ -2685,6 +2782,28 @@ function App() {
             say={say}
             openProject={openProject}
             openBudget={openBudget}
+            revise={(project, entry) =>
+              modal({
+                title: "更正证据",
+                intro:
+                  "更正后原文和旧回答仍可追溯。引用原证据的回答会标为历史，重新提问需要另行确认。",
+                body: (
+                  <div className="budgetInfo">
+                    原证据 [{entry.id}] · {project.title} · {project.version}
+                    <p>{entry.message}</p>
+                  </div>
+                ),
+                fields: ["message", "source", "why"],
+                base: {
+                  op: "revise_evidence",
+                  key: project.key,
+                  expected: project.id,
+                  role: entry.role,
+                  replaces: entry.id,
+                },
+                action: "确认更正",
+              })
+            }
             openMember={openMember}
             openTask={openTask}
             m={m}

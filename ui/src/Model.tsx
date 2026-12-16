@@ -17,6 +17,7 @@ type PreviewProps = {
   token: string;
   project: Row;
   draft: string;
+  previous?: Row;
   users: Row[];
   model?: Row;
   sources: Row[];
@@ -29,6 +30,7 @@ export function ModelPreview({
   token,
   project,
   draft,
+  previous,
   users,
   model,
   sources,
@@ -36,8 +38,9 @@ export function ModelPreview({
   run,
 }: PreviewProps) {
   const ref = useRef<HTMLDialogElement>(null);
-  const [role, choose] = useState<number>(project.owner);
-  const [ids, setIds] = useState<number[]>([]);
+  const [role, choose] = useState<number>(previous?.role ?? project.owner);
+  const [ids, setIds] = useState<number[]>(previous?.current_evidence ?? []);
+  const [independent, setIndependent] = useState(true);
   const [preview, setPreview] = useState<Row>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -49,6 +52,7 @@ export function ModelPreview({
     expected: project.id,
     message: draft.trim(),
     evidence: ids,
+    ...(previous ? { revisit: previous.id, independent } : {}),
   };
   const fingerprint = JSON.stringify(input);
   const ready = preview?.request === fingerprint && !!preview.permit;
@@ -104,7 +108,7 @@ export function ModelPreview({
       }}
     >
       <header>
-        <h2>向成员提问</h2>
+        <h2>{previous ? "用当前证据复问" : "向成员提问"}</h2>
         <button disabled={busy} onClick={close} aria-label="关闭提问">
           <X size={17} />
         </button>
@@ -129,7 +133,7 @@ export function ModelPreview({
                 回答成员
                 <select
                   aria-label="回答成员"
-                  disabled={busy}
+                  disabled={busy || !!previous}
                   value={role}
                   onChange={(e) => choose(Number(e.target.value))}
                 >
@@ -149,10 +153,39 @@ export function ModelPreview({
               </div>
             </div>
             <div className="modelQuestion">{draft.trim()}</div>
+            {previous && (
+              <div className="priorChoice">
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={!independent}
+                    disabled={busy || previous.text.length > 1400}
+                    onChange={(e) => setIndependent(!e.target.checked)}
+                  />{" "}
+                  把旧回答发给模型对照
+                </label>
+                <p>
+                  {independent
+                    ? "独立重答只发送原问题与当前证据。旧回答留在本机，方便事后对比。"
+                    : "模型将同时看到旧回答，可能沿用其中的错误。"}
+                  {previous.text.length > 1400 &&
+                    "旧回答过长，仅支持独立重答。"}
+                </p>
+                <details open={!independent}>
+                  <summary>旧回答 · 回执 #{previous.receipt}</summary>
+                  <p>{previous.text}</p>
+                </details>
+              </div>
+            )}
             {sources.length > 0 && (
-              <fieldset disabled={busy}>
+              <fieldset disabled={busy || !!previous}>
                 <legend>
-                  附带证据 <small>可选 · {ids.length} / 3</small>
+                  {previous ? "当前证据" : "附带证据"}{" "}
+                  <small>
+                    {previous
+                      ? "沿原证据追溯至最新版本"
+                      : "可选 · " + ids.length + " / 3"}
+                  </small>
                 </legend>
                 <div className="modelSources">
                   {sources.map((x) => (
@@ -170,7 +203,12 @@ export function ModelPreview({
                         }
                       />
                       <span>
-                        <b>证据 {String(x.index).padStart(2, "0")}</b>　
+                        <b>
+                          [{x.id}]{" "}
+                          {x.source ||
+                            "证据 " + String(x.index).padStart(2, "0")}
+                        </b>
+                        {" · "}
                         {x.message}
                       </span>
                     </label>
@@ -206,7 +244,7 @@ export function ModelPreview({
           </div>
           <footer>
             <button onClick={close} disabled={busy}>
-              返回编辑
+              {previous ? "取消复问" : "返回编辑"}
             </button>
             <button
               className="primary"
@@ -235,6 +273,8 @@ type RunProps = {
   reuse: () => void;
   refs: Row[];
   trace: (id: number) => void;
+  prior?: Row;
+  revisit?: () => void;
 };
 export function ModelReply({
   row,
@@ -244,6 +284,8 @@ export function ModelReply({
   reuse,
   refs,
   trace,
+  prior,
+  revisit,
 }: RunProps) {
   const [stopping, setStopping] = useState(false);
   const live = row.status === "running";
@@ -260,13 +302,18 @@ export function ModelReply({
   return (
     <>
       <div className="bubble">{row.message}</div>
-      <section className="entry generated" data-status={row.status}>
+      <section
+        id={"reply-" + row.id}
+        className="entry generated"
+        data-status={row.status}
+      >
         <header>
           <img src="/app-icon.svg" alt="" width={26} height={26} />
           <b>{row.name}</b>
           <small>
-            {changed ? "旧版本 · " : ""}
-            {label[row.status]}
+            {row.outdated
+              ? "历史回答 · 依据已失效"
+              : (changed ? "旧版本 · " : "") + label[row.status]}
           </small>
           {row.text && (
             <button
@@ -279,6 +326,22 @@ export function ModelReply({
           )}
         </header>
         <div className="entrybody" aria-live="polite">
+          {prior && (
+            <div className="priorText">
+              <details>
+                <summary>
+                  {row.independent ? "独立重答" : "对照复问"} · 查看旧回答 #
+                  {row.prior_receipt}
+                </summary>
+                <p>{prior.text}</p>
+              </details>
+              <span>
+                {row.independent
+                  ? "本次未向模型提供旧回答"
+                  : "本次向模型提供了旧回答"}
+              </span>
+            </div>
+          )}
           {live ? (
             <div className="runWait">
               <LoaderCircle size={16} />
@@ -299,7 +362,9 @@ export function ModelReply({
               </button>
             </div>
           ) : (
-            <p>{row.text || row.detail}</p>
+            <p className={row.outdated ? "oldMaterial" : undefined}>
+              {row.text || row.detail}
+            </p>
           )}
           {row.evidence.length > 0 && (
             <div className="runCites">
@@ -311,11 +376,53 @@ export function ModelReply({
                     onClick={() => trace(id)}
                     title={"原始记录 #" + id}
                   >
-                    证据 {String(i + 1).padStart(2, "0")}{" "}
+                    {row.cited.includes(id) ? "回答引用" : "已附材料"} [{id}]
                     <ArrowUpRight size={12} />
                   </button>
                 ) : null;
               })}
+            </div>
+          )}
+          {complete && row.outdated && (
+            <div className="revisionWarning">
+              {row.missing_evidence ? (
+                "原证据缺失，请核对历史记录。"
+              ) : (
+                <>
+                  依据已更正，请勿直接沿用上面的旧答。
+                  {row.current_evidence
+                    .filter((id: number) => !row.evidence.includes(id))
+                    .map((id: number) => (
+                      <button key={id} onClick={() => trace(id)}>
+                        新证据 [{id}] <ArrowUpRight size={12} />
+                      </button>
+                    ))}
+                </>
+              )}
+            </div>
+          )}
+          {complete && !row.outdated && row.evidence.length > 0 && (
+            <div className="referenceHelp">
+              {row.unmatched.length > 0
+                ? "有编号不在本次材料中 · " +
+                  row.unmatched.map((id: number) => "[" + id + "]").join(" ")
+                : !row.cited.length
+                  ? "回答未标明可核对的材料编号"
+                  : "编号已匹配，结论仍需核对原文"}
+            </div>
+          )}
+          {prior && complete && !row.outdated && (
+            <div className="basisText">
+              {refs
+                .filter((x) => row.evidence.includes(x.id))
+                .map((x) => (
+                  <div key={x.id}>
+                    <strong>
+                      [{x.id}] {x.source || "本次材料"}
+                    </strong>{" "}
+                    {x.message}
+                  </div>
+                ))}
             </div>
           )}
           <div className="receiptLine">
@@ -355,7 +462,16 @@ export function ModelReply({
                 请求摘要 {row.request_hash.slice(0, 12)}…
               </p>
             </details>
-            {!live && !changed && (
+            {complete &&
+              revisit &&
+              !row.missing_evidence &&
+              row.evidence.length > 0 && (
+                <button className="revisitButton" onClick={revisit}>
+                  <CornerDownLeft size={13} />
+                  {row.outdated ? "用最新证据复问" : "复问核对"}
+                </button>
+              )}
+            {!live && !changed && !row.outdated && !row.revisit && (
               <button onClick={reuse}>
                 {complete && row.text.length <= 1000 ? (
                   <>

@@ -86,7 +86,7 @@ with tempfile.TemporaryDirectory() as tmp:
             p.locator(".ticket").first.click()
             p.locator(".evi.chosen").wait_for()
             snap("trace")
-            p.locator(".evi.chosen button").click()
+            p.locator(".evi.chosen").get_by_role("button", name="回到原文", exact=True).click()
             p.locator(".switch button").first.click()
             btn("查看验收依据")
             p.locator(".modal").get_by_role("button", name="独立复核", exact=True).click()

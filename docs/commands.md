@@ -58,6 +58,8 @@ run 接收一个 UTF-8 JSON 文件或标准输入，返回一份 JSON。成功�
 
 所有写入带 role、key。project 带 title、version、goal、contributors 成员编号数组。note 带 expected 当前项目记录编号、kind（note / request / evidence / question / proposal / decision）和 message。advance 带 expected、目标 stage、version、proof。只能逐步前进，回到早期阶段需 reason，不能跳回复核或交付。
 
+更正已采用的项目证据使用 `revise_evidence`。携带原证据的关联成员 role、项目 key、当前项目记录编号 expected、待替代的证据编号 replaces、新正文 message、来源 source 和原因 why。只接受同一项目当前版本内仍有效的证据。新记录用 replaces 指回原文，查询时原记录给出 superseded_by 和 latest。单独写入一条 note 不改变任何旧材料的效力。另见[复问](revision.md)。
+
 | 目标阶段 | 额外要求 |
 | --- | --- |
 | 0 发现 | project 创建 |

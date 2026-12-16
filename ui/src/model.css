@@ -364,3 +364,97 @@
 .receiptLine:has(details[open]) {
   padding-bottom: 18px;
 }
+.revisionMeta,
+.priorText,
+.basisText,
+.revisionWarning,
+.referenceHelp,
+.priorChoice {
+  margin: 10px 0;
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--sub);
+  overflow-wrap: anywhere;
+}
+.priorText,
+.priorChoice,
+.basisText {
+  border-left: 3px solid var(--edge);
+  padding: 8px 12px;
+  background: var(--rail);
+  border-radius: 0 8px 8px 0;
+}
+.priorChoice {
+  margin: 0 0 16px;
+}
+.priorChoice label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  color: var(--text);
+  cursor: pointer;
+  font-weight: 500;
+}
+.priorChoice input {
+  accent-color: var(--green);
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
+.priorChoice p,
+.priorText details p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  margin: 6px 0;
+}
+.priorText summary,
+.priorChoice summary {
+  cursor: pointer;
+  color: var(--text);
+}
+.priorText span,
+.referenceHelp,
+.sourceKey {
+  font-size: 12px;
+  color: var(--sub);
+}
+.basisText {
+  color: var(--text);
+  white-space: pre-wrap;
+  border-color: var(--green);
+}
+.basisText strong,
+.receiptLine button.revisitButton,
+.revisionMeta button {
+  color: var(--green);
+}
+.revisionMeta span {
+  display: block;
+}
+.revisionWarning,
+.revisionWarning button,
+.entrybody .superseded,
+.evi .superseded {
+  color: var(--mint);
+}
+.entrybody .oldMaterial {
+  color: var(--sub);
+}
+.revisionWarning button {
+  margin-left: 6px;
+}
+.entrybody .superseded,
+.revisionMeta button {
+  font-size: 13px;
+  padding: 3px 0;
+}
+.evi .reviseButton {
+  margin-left: 14px;
+}
+.receiptLine button.revisitButton {
+  padding: 6px 10px;
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+  background: var(--paper);
+}

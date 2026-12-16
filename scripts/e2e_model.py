@@ -10,7 +10,7 @@ import tempfile
 import threading
 import time
 import urllib.request
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -78,10 +78,10 @@ def backend(args):
 
 
 @contextmanager
-def workbench(args, port, model):
+def workbench(args, port, model, *, home=None):
     web = free_port()
     url = f"http://127.0.0.1:{web}/"
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory() if home is None else nullcontext(home) as tmp:
         exe = ROOT / (".venv/Scripts/python.exe" if os.name == "nt" else ".venv/bin/python")
         code = """import sys,uvicorn
 from pathlib import Path
