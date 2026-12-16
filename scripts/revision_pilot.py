@@ -230,8 +230,6 @@ def report(output, natural=False):
 
 
 def main():
-    from nivri.store import database, export_file, restore_file
-
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--server", type=Path, required=True)
     parser.add_argument("--weights", type=Path, required=True)
@@ -244,20 +242,7 @@ def main():
         "--natural", action="store_true", help="Use the same six pairs without format placeholders"
     )
     args = parser.parse_args()
-    args.output.mkdir(parents=True, exist_ok=False)
-    for phase in (1, 2):
-        if phase == 2:
-            transfer = args.output / "transfer.jsonl"
-            with database(args.output / "session-1.sqlite3") as s:
-                checksum = export_file(s, transfer)["checksum"]
-            with database(args.output / "session-2.sqlite3") as s:
-                if restore_file(s, transfer)["verified"] != checksum:
-                    raise ValueError("restore mismatch")
-        worker = multiprocessing.get_context("spawn").Process(target=session, args=(args, phase))
-        worker.start()
-        worker.join()
-        if worker.exitcode:
-            raise SystemExit(f"session {phase} failed; keep the partial output")
+    run_sessions(args, session)
     summary = report(args.output, args.natural)
     (args.output / "summary.json").write_text(
         json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf8"
@@ -271,6 +256,26 @@ def main():
         summary["succeeded"],
         summary["counts"],
     )
+
+
+def run_sessions(args, run_phase):
+    """Use isolated processes and restore only the first session's verified export."""
+    from nivri.store import database, export_file, restore_file
+
+    args.output.mkdir(parents=True, exist_ok=False)
+    for phase in (1, 2):
+        if phase == 2:
+            transfer = args.output / "transfer.jsonl"
+            with database(args.output / "session-1.sqlite3") as s:
+                checksum = export_file(s, transfer)["checksum"]
+            with database(args.output / "session-2.sqlite3") as s:
+                if restore_file(s, transfer)["verified"] != checksum:
+                    raise ValueError("restore mismatch")
+        worker = multiprocessing.get_context("spawn").Process(target=run_phase, args=(args, phase))
+        worker.start()
+        worker.join()
+        if worker.exitcode:
+            raise SystemExit(f"session {phase} failed; keep the partial output")
 
 
 if __name__ == "__main__":
