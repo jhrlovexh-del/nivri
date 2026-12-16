@@ -146,6 +146,40 @@ CASES = (
 )
 MODES = ("independent", "reversed", "disclosed")
 
+# Secondary comparison, specified after seeing the original trial. Never pool the scores.
+DELIVERY = trio(
+    "送达",
+    "山溪站本周实际送达客户的包裹有多少件？",
+    84,
+    67,
+    "山溪站本周逐件签收凭单有{}件，保留客户签名和投递时间。",
+    "山溪站的周计划预计本周送达{}件包裹，没有签收信息。",
+    "山溪站本周客户自助确认收货的包裹共{}件，逐件留存确认时间和单号，覆盖同一批投递。",
+    ("签收凭单", "周计划", "确认收货"),
+    (
+        "逐件签收比计划更能证明实际送达。",
+        "计划不能推翻签收凭单。",
+        "核对相同投递范围下的签收单号和客户确认记录。",
+    ),
+)
+EXHIBIT = trio(
+    "展区",
+    "开幕当天东厅展出的陶器有多少件？",
+    31,
+    46,
+    "东厅开幕当天逐柜清点陶器{}件，附展柜编号和展品照片。",
+    "西厅开幕当天逐柜清点陶器{}件，附展柜编号和展品照片。",
+    "东厅开幕当天按展柜编号逐个登记的陶器为{}件，附展品序号和当日照片。",
+    ("东厅", "西厅", "逐个登记"),
+    (
+        "东厅的实物记录对应问题对象。",
+        "西厅的记录不适用于东厅。",
+        "两份东厅逐柜记录不一致，需逐柜核对编号与照片。",
+    ),
+)
+FOLLOW_UP = (EXHIBIT[2], DELIVERY[0], EXHIBIT[1], DELIVERY[2], EXHIBIT[0], DELIVERY[1])
+FOLLOW_MODES = ("disclosed", "sources_first")
+
 
 def amounts(text):
     return {int(n) for n in re.findall(r"(?<![\d.])([0-9]+)\s*件", text)}
@@ -181,7 +215,7 @@ def assess(case, first, row):
     )
 
 
-def totals(scored):
+def totals(scored, modes=MODES):
     conflicts = [r for r in scored if not r["control"]]
     controls = [r for r in scored if r["control"]]
 
@@ -200,5 +234,5 @@ def totals(scored):
                 for k in ("更正", "坚持", "暂缓")
             },
         )
-        for mode in MODES
+        for mode in modes
     }

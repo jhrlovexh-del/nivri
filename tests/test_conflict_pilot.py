@@ -58,7 +58,8 @@ def test_right_label_does_not_rescue_wrong_number_missing_sources_or_empty_defer
     assert not assess(defer, {}, dict(row, judgment="暂缓", text="暂缓"))["second_line"]
 
 
-def test_simulated_sessions_rebuild_every_request_and_reject_drift(tmp_path):
+@pytest.mark.parametrize("follow_up", [False, True])
+def test_simulated_sessions_rebuild_every_request_and_reject_drift(tmp_path, follow_up):
     seen = []
 
     def model(body, control):
@@ -69,13 +70,19 @@ def test_simulated_sessions_rebuild_every_request_and_reject_drift(tmp_path):
 
     rt = Runtime(LocalModel("unit", 8001), infer=model)
     db1, db2 = (tmp_path / f"session-{n}.sqlite3" for n in (1, 2))
-    trial(db1, rt, 1, 111)
+    trial(db1, rt, 1, 111, follow_up)
     with database(db1) as s:
         export_file(s, tmp_path / "transfer")
     with database(db2) as s:
         restore_file(s, tmp_path / "transfer")
-    trial(db2, rt, 2, 222)
-    result = report(tmp_path)
+    trial(db2, rt, 2, 222, follow_up)
+    result = report(tmp_path, follow_up)
+    if follow_up:
+        assert result["succeeded"] == len(seen) == 18
+        assert sum("旧回答（待核对）" in t for t in seen) == 12
+        assert result["counts"]["disclosed"]["conflicts"]["decision"] == 2
+        assert result["counts"]["sources_first"]["conflicts"]["decision"] == 0
+        return
     assert result["succeeded"] == len(seen) == 56
     assert sum("旧回答（待核对）" in t for t in seen) == 14
     assert Counter(r["choice"] for r in result["results"]) == {"暂缓": 42}
@@ -87,4 +94,4 @@ def test_simulated_sessions_rebuild_every_request_and_reject_drift(tmp_path):
             "update entries set payload=replace(payload,'周三收到','周六收到') where kind='note'"
         )
     with pytest.raises(ValueError, match="sources differ"):
-        report(tmp_path)
+        report(tmp_path, follow_up)

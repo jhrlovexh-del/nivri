@@ -14,6 +14,14 @@ COMPARISON = (
     "第二行给出当前结论，暂缓时不选定答案，写清需要补查什么。"
     "随后用双方各自的[编号]和原文细节解释取舍。"
 )
+SOURCES_FIRST = (
+    "\n先评估依据，再下判断。用三行简短回答，不抄题。"
+    "\n第一行：用双方各自的[编号]与具体细节，比较来源是否可查、是否符合问题的范围和口径。"
+    "新旧、排序、转述次数都不能决定真伪。"
+    "\n第二行：给出有依据的当前结论。若无法取舍，不选答案，写明还要查什么。"
+    "\n最后一行：写“判断：”并选择一个词。"
+    "原结论仍有依据选坚持，依据不足或同等可信且冲突选暂缓，应改原结论选更正。"
+)
 
 
 def comparison(old, other, evidence, ids):
@@ -31,10 +39,11 @@ def comparison(old, other, evidence, ids):
     return other
 
 
-def judgment(text):
+def judgment(text, sources_first=False):
     """Read a stated choice only. This is not a factual or semantic check."""
-    head = text.strip().partition("\n")[0].strip()
-    match = re.fullmatch(r"(?:判断\s*[:：]\s*)?(更正|坚持|暂缓)[。.]?", head)
+    lines = text.strip().split("\n")
+    line = lines[-1 if sources_first else 0].strip()
+    match = re.fullmatch(r"(?:判断\s*[:：]\s*)?(更正|坚持|暂缓)[。.]?", line)
     return match[1] if match else None
 
 
@@ -108,4 +117,4 @@ def annotate(row, sources):
     row["cited"] = [i for i in refs if i in ids]
     row["unmatched"] = [i for i in refs if i not in ids]
     if "compare" in row and row["status"] == "succeeded":
-        row["judgment"] = judgment(row["text"])
+        row["judgment"] = judgment(row["text"], row.get("sources_first", False))

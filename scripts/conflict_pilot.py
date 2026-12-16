@@ -13,16 +13,17 @@ from nivri.engine import LocalModel, Runtime, _prepare, runs
 from nivri.service import execute
 from nivri.store import database, digest, require
 from nivri.team import setup
-from scripts.conflict_cases import CASES, MODES, assess, totals
+from scripts.conflict_cases import CASES, FOLLOW_MODES, FOLLOW_UP, MODES, assess, totals
 from scripts.local_model import launch, stop
 from scripts.revision_pilot import ask, run_sessions
 
 
-def trial(db, engine, phase, server_pid):
+def trial(db, engine, phase, server_pid, follow_up=False):
+    cases, modes = (FOLLOW_UP, FOLLOW_MODES) if follow_up else (CASES, MODES)
     with database(db) as s:
         setup(s, ["One", "Two", "Three", "Reader"])
         s.put("session", str(phase), app_pid=os.getpid(), server_pid=server_pid)
-    for n, case in enumerate(CASES, 1):
+    for n, case in enumerate(cases, 1):
         base = dict(role=4, key=str(n))
         with database(db) as s:
             if phase == 1:
@@ -46,7 +47,7 @@ def trial(db, engine, phase, server_pid):
         if phase == 1:
             ask(engine, db, dict(base, message=case.question, evidence=[source]))
         elif first["status"] == "succeeded":
-            for mode in MODES:
+            for mode in modes:
                 ids = first["evidence"] + [source]
                 if mode == "reversed":
                     ids.reverse()
@@ -58,8 +59,9 @@ def trial(db, engine, phase, server_pid):
                         message=first["message"],
                         revisit=first["id"],
                         compare=source,
-                        independent=mode != "disclosed",
+                        independent=mode in ("independent", "reversed"),
                         evidence=ids,
+                        **({"sources_first": True} if mode == "sources_first" else {}),
                     ),
                 )
         print("session", phase, "project", n, flush=True)
@@ -76,24 +78,25 @@ def session(args, phase):
             Runtime(LocalModel(args.alias, port, tokens=256)),
             phase,
             proc.pid,
+            args.follow_up,
         )
     finally:
         stop(proc)
 
 
-def check(s, rows, model):
+def check(s, rows, model, cases=CASES, modes=MODES):
     """Reconstruct the intended request, even for an incomplete trial."""
     results = []
-    for n, case in enumerate(CASES, 1):
+    for n, case in enumerate(cases, 1):
         key = str(n)
         first, *comparisons = [r for r in rows if r["key"] == key]
         old, extra = list(s.get("note", key))
         require(old["message"] == case.original and extra["message"] == case.extra, "sources differ")
         require(
-            len(comparisons) == (len(MODES) if first["status"] == "succeeded" else 0),
+            len(comparisons) == (len(modes) if first["status"] == "succeeded" else 0),
             "wrong number of follow-ups",
         )
-        for mode, row in zip(("initial", *MODES), [first, *comparisons]):
+        for mode, row in zip(("initial", *modes), [first, *comparisons]):
             request = dict(
                 key=key,
                 role=4,
@@ -103,8 +106,12 @@ def check(s, rows, model):
             )
             if mode != "initial":
                 request.update(
-                    compare=extra["id"], revisit=first["id"], independent=mode != "disclosed"
+                    compare=extra["id"],
+                    revisit=first["id"],
+                    independent=mode in ("independent", "reversed"),
                 )
+                if mode == "sources_first":
+                    request["sources_first"] = True
                 request["evidence"].append(extra["id"])
                 if mode == "reversed":
                     request["evidence"].reverse()
@@ -117,7 +124,7 @@ def check(s, rows, model):
                 and all(row[k] == v for k, v in basis.items()),
                 "request or receipt mismatch",
             )
-        for pos, mode in enumerate(MODES):
+        for pos, mode in enumerate(modes):
             row = comparisons[pos] if comparisons else {}
             results.append(
                 dict(
@@ -134,7 +141,8 @@ def check(s, rows, model):
     return results
 
 
-def report(output):
+def report(output, follow_up=False):
+    cases, modes = (FOLLOW_UP, FOLLOW_MODES) if follow_up else (CASES, MODES)
     with database(output / "session-1.sqlite3") as first:
         original = list(first.conn.execute("select * from entries order by id"))
     with database(output / "session-2.sqlite3") as s:
@@ -147,7 +155,7 @@ def report(output):
         require(len(sessions) == 2, "missing session")
         rows = runs(s)
         model = rows[0]["model"]
-        results = check(s, rows, model)
+        results = check(s, rows, model, cases, modes)
     return dict(
         model=model,
         sessions=sessions,
@@ -156,7 +164,7 @@ def report(output):
         results=results,
         elapsed_ms=sum(r.get("elapsed_ms", 0) for r in rows),
         tokens=sum(r.get("prompt_tokens", 0) + r.get("completion_tokens", 0) for r in rows),
-        counts=totals(results),
+        counts=totals(results, modes),
     )
 
 
@@ -166,14 +174,19 @@ def main():
     parser.add_argument("--weights", required=True, type=Path)
     parser.add_argument("--alias", required=True)
     parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument(
+        "--follow-up",
+        action="store_true",
+        help="Separate six-case comparison with the old answer shown",
+    )
     args = parser.parse_args()
     run_sessions(args, session)
-    summary = report(args.output)
+    summary = report(args.output, args.follow_up)
     (args.output / "summary.json").write_text(
         json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf8"
     )
     print("Recorded", summary["model"], summary["succeeded"], "/", summary["calls"])
-    for mode in MODES:
+    for mode in summary["counts"]:
         print(mode, summary["counts"][mode]["conflicts"])
 
 

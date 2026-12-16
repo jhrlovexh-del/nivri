@@ -109,6 +109,25 @@ def test_comparison_requires_an_intact_original_and_a_distinct_valid_source(tmp_
         assert len(runs(s)) == 1
 
 
+def test_sources_first_is_a_different_preview_and_only_reads_the_last_line(tmp_path):
+    db, _, d = context(tmp_path)
+    rt = Runtime(
+        LocalModel("unit", 8001),
+        infer=lambda b, c: dict(answer(b, c), text="坚持\n核验原始记录\n判断：暂缓"),
+    )
+    start = rt.action(db, "personal", d)
+    other = dict(d, sources_first=True)
+    view = rt.action(db, "personal", other)
+    assert start["messages"][0] != view["messages"][0]
+    assert start["messages"][1] == view["messages"][1]
+    with pytest.raises(ValueError):
+        rt.action(db, "personal", dict(other, op="model_run", permit=start["permit"]))
+    with pytest.raises(ValueError):
+        rt.action(db, "personal", dict(d, sources_first=1))
+    row = run(rt, db, other)
+    assert row["sources_first"] and row["judgment"] == "暂缓"
+
+
 def test_changed_challenger_invalidates_late_reply(tmp_path):
     db, _, d = context(tmp_path)
     start, stop = threading.Event(), threading.Event()

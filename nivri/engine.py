@@ -6,7 +6,7 @@ import threading
 import time
 from datetime import datetime, timedelta
 
-from .evidence import COMPARISON, annotate, comparison, notes
+from .evidence import COMPARISON, SOURCES_FIRST, annotate, comparison, notes
 from .provider import Control, LocalModel, ProviderError
 from .provider import infer as request_model
 from .roles import ROLES
@@ -59,9 +59,14 @@ def _prepare(s, d, config):
         "revisit",
         "independent",
         "compare",
+        "sources_first",
     }
     require(not set(d) - allowed, "请求只能指定问题、成员与项目证据")
     require("compare" not in d or "revisit" in d, "比较证据需要携带原回答")
+    require(
+        "sources_first" not in d or ("compare" in d and type(d["sources_first"]) is bool),
+        "只在比较证据时指定判断顺序",
+    )
     require(
         "independent" not in d or ("revisit" in d and type(d["independent"]) is bool),
         "请明确选择复问方式",
@@ -130,7 +135,11 @@ def _prepare(s, d, config):
         history = dict(revisit=previous, prior_receipt=old["receipt"], independent=independent)
         if "compare" in d:
             history["compare"] = comparison(old, d["compare"], evidence, ids)
-            system += COMPARISON
+            if d.get("sources_first"):
+                history["sources_first"] = True
+                system += SOURCES_FIRST
+            else:
+                system += COMPARISON
             system += "请对照旧回答判断。" if not independent else "以原材料给出的说法为原结论。"
         else:
             require(ids == old["current_evidence"], "复问请使用原问题对应的最新材料")
