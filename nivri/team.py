@@ -1,6 +1,7 @@
 """A member has an ID. A lens is a preset and can be reused by several members."""
 
-from .learning import current, due, profile, text
+from .inbox import inbox
+from .learning import current, due, profile, text, visible
 from .roles import MODES, POLICY, ROLES, brief, template_id, tier, wheel
 from .store import digest, fields, integer, require
 
@@ -101,9 +102,9 @@ def soul(s, n):
 本成员编号 {n}。在获准范围内只使用 agent {n} 入口，字段见 docs/commands.md。"""
 
 
-def context(s, n):
+def context(s, n, project=None):
     m = member(s, n)
-    mem = current(s, n)
+    mem = visible(s, n, project)
     return {
         "member": m,
         "goal": (s.last("goal", "team") or s.last("start", "team") or {}).get("goal", ""),
@@ -118,18 +119,26 @@ def context(s, n):
 
 
 def pending(s):
-    done = {e["ticket"] for e in s.get("resolved")}
-    return [e for e in s.get("signal") if e["id"] not in done]
+    return inbox(s)[0]
 
 
-def notify(s, n, k, revision, message, urgent=False):
+def notify(s, n, k, revision, message, urgent=False, *, origin="notice"):
     member(s, n)
-    key = digest([n, k, revision])
+    key = digest([n, k, revision] if origin == "notice" else [n, k, revision, origin])
     hit = s.last("signal", key)
     if hit:
         return {"duplicate": True, "id": hit["id"]}
     fields(dict(subject=k, revision=revision, message=message), "subject revision message")
-    return s.put("signal", key, role=n, subject=k, revision=revision, message=message, urgent=urgent)
+    return s.put(
+        "signal",
+        key,
+        origin=origin,
+        role=n,
+        subject=k,
+        revision=revision,
+        message=message,
+        urgent=urgent,
+    )
 
 
 def tick(s):
