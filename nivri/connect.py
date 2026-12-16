@@ -57,4 +57,4 @@ def sync(s, incoming, closed=()):
             if i in closed and row["subject"] == f"external.{i}":
                 resolve(s, row["role"], row["id"], f"原收件箱已登记处理 #{i}")
                 cleared += 1
-    return {"new": added, "closed": cleared, "reviews": len(notifications)}
+    return {"new": added, "closed": cleared, "reviews": notifications["created"]}

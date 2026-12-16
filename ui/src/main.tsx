@@ -152,6 +152,8 @@ const labels: Row = {
   question: "要回答的问题",
   test: "验收标准",
   minutes: "预计本人投入（分钟）",
+  spent: "实际投入（分钟）",
+  used: "是否改变实际行动",
   value: "收益",
   alternative: "低成本替代方案",
   displaced: "会挤掉哪项任务",
@@ -240,6 +242,7 @@ const numeric = [
   "role",
   "lens",
   "minutes",
+  "spent",
   "level",
   "stage",
   "days",
@@ -368,6 +371,7 @@ function Modal({
     confidence: { low: "低", medium: "中", high: "高" },
     result: { unknown: "证据不足", fail: "未通过", pass: "通过" },
     layer: Object.fromEntries(layers.map((v, i) => [v, layerNames[i]])),
+    used: { false: "未采用", true: "已改变行动" },
     safe: { false: "尚不确定 / 有风险", true: "已检查且通过" },
     passed: { false: "未通过", true: "已通过" },
     level: arrOpts(levels),
@@ -416,7 +420,7 @@ function Modal({
             ? val.split(/[,，]/).map(Number)
             : k === "answers"
               ? val.split(/[,，]/)
-              : ["shared", "passed", "safe"].includes(k)
+              : ["shared", "passed", "safe", "used"].includes(k)
                 ? val === "true"
                 : k === "receipts"
                   ? JSON.parse(val)
@@ -1003,8 +1007,11 @@ function Thread({
   );
 }
 function App() {
-  const [space, workspace] = useState(
-    localStorage.getItem("nivri-space") === "personal" ? "personal" : "demo",
+  const [space, workspace] = useState(() =>
+    (new URLSearchParams(location.search).get("space") ??
+      localStorage.getItem("nivri-space")) === "personal"
+      ? "personal"
+      : "demo",
   );
   const [data, update] = useState<Row>();
   const [page, nav] = useState(0);
@@ -1264,6 +1271,27 @@ function App() {
       ),
     });
   const openTask = (x: Row) => {
+    if (x.subject.startsWith("review.")) {
+      const period = x.subject.split(".")[1];
+      form(
+        m(x.role).name + " · 到期复盘",
+        "reflect",
+        period === "daily"
+          ? ["observation", "evidence", "next_check"]
+          : ["observation", "evidence", "gap", "change", "test", "next_check"],
+        { role: x.role, period },
+        x.message,
+      );
+      return;
+    }
+    if (x.subject.startsWith("external.")) {
+      modal({
+        title: "协作记录",
+        intro: m(x.role).name,
+        body: <p>{x.message} 下一次同步会更新此处的状态。</p>,
+      });
+      return;
+    }
     const p = ps.find((y) => x.subject === y.key);
     modal({
       title: x.message,
@@ -1912,6 +1940,18 @@ function App() {
                 <p>{s.goal || "暂无目标"}</p>
                 <h3>探索比例</h3>
                 <p>核心 / 相邻 / 未知　{s.weights.join(" · ")}</p>
+                <p>
+                  已采用 / 已核对　
+                  {s.balance.counts
+                    .map((c: Row) => c.used + "/" + c.total)
+                    .join(" · ")}
+                </p>
+                {s.balance.changed && (
+                  <p>
+                    按每小时采用数，建议调整至{" "}
+                    {s.balance.suggestion.join(" · ")}。确认后生效。
+                  </p>
+                )}
                 <button
                   className="small"
                   onClick={() =>
@@ -1919,8 +1959,8 @@ function App() {
                       "修改探索比例",
                       "weights",
                       ["values", "evidence"],
-                      { values: s.weights.join(",") },
-                      "每 20 天一轮，以 5 为单位，合计 100。",
+                      { values: s.balance.suggestion.join(",") },
+                      "每 20 天一轮，以 5 为单位，合计 100。三类各有至少 3 条结果才给建议，取最近一次调整后 180 天内的记录。",
                     )
                   }
                 >
@@ -1954,6 +1994,22 @@ function App() {
                   <h3>{x.key}</h3>
                   <p>{x.observation}</p>
                   {read(x.key, x)}
+                  <button
+                    className="small"
+                    onClick={() =>
+                      form(
+                        "核对探索结果",
+                        "outcome",
+                        ["used", "spent", "proof"],
+                        { role: x.role, key: x.key, entry: x.id },
+                        "只记录实际使用情况，重复核对时按最后一条结果计算。",
+                      )
+                    }
+                  >
+                    {s.outcomes.some((y: Row) => y.entry === x.id)
+                      ? "更新结果"
+                      : "核对结果"}
+                  </button>
                 </>
               ),
               "还没有探索记录。可从智能体详情登记。",
@@ -1975,6 +2031,7 @@ function App() {
     active("");
     workspace(next);
     localStorage.setItem("nivri-space", next);
+    history.replaceState(null, "", location.pathname);
     go(0);
   };
   const results = [

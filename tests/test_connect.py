@@ -97,3 +97,62 @@ def test_explanation_is_independent():
         with pytest.raises(ValueError):
             execute(s, practice)
         execute(s, dict(practice, help="none"))
+
+
+def test_repeat_tick_and_reviews():
+    from datetime import timedelta
+
+    with database() as s:
+        setup(s, ["A"])
+        assert sync(s, [])["reviews"] == 0
+        s.now += timedelta(days=181)
+        assert sync(s, [])["reviews"] == 4
+        assert sync(s, [])["reviews"] == 0
+        with pytest.raises(ValueError):
+            execute(s, dict(op="resolve", role=1, ticket=pending(s)[0]["id"], proof="unchecked"))
+        execute(
+            s, dict(op="reflect", role=1, period="daily", observation="x", evidence="y", next_check="z")
+        )
+        assert len(pending(s)) == 3
+        s.now += timedelta(days=1)
+        assert sync(s, [])["reviews"] == 1
+
+
+def test_exploration_feedback():
+    from nivri.learning import balance
+
+    with database() as s:
+        setup(s, ["A"])
+        for lane in ("core", "adjacent", "open"):
+            for i in range(3):
+                key = lane + str(i)
+                e = execute(
+                    s,
+                    dict(
+                        op="explore",
+                        role=1,
+                        key=key,
+                        lane=lane,
+                        source="a",
+                        version="b",
+                        observation="c",
+                        impact="d",
+                        check="e",
+                    ),
+                )
+                result = dict(
+                    op="outcome",
+                    role=1,
+                    entry=e["id"],
+                    key=key,
+                    used=lane != "core",
+                    spent=10 if lane == "open" else 20,
+                    proof="test",
+                )
+                execute(s, result)
+                execute(s, result)
+        assert balance(s)["suggestion"] == [55, 25, 20]
+        assert balance(s)["counts"][2]["total"] == 3
+        assert s.last("weights", "team") is None
+        execute(s, dict(op="weights", values=[55, 25, 20], evidence="review"))
+        assert not balance(s)["changed"]

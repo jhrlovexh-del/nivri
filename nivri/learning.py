@@ -205,3 +205,48 @@ def reflect(s, role, d):
     if period != "daily":
         data.update(text(d, "gap change test"))
     return s.put("reflect", f"{role}.{period}", role=role, **data)
+
+
+def outcome(s, role, k, d):
+    entry = integer(d["entry"], 1)
+    source = next((x for x in s.get("explore", k) if x["id"] == entry and x["role"] == role), None)
+    require(source, "探索与成员不符")
+    require(type(d["used"]) is bool, "used")
+    return s.put(
+        "outcome",
+        k,
+        entry=entry,
+        role=role,
+        lane=source["lane"],
+        minutes=integer(d["spent"], 1),
+        used=d["used"],
+        **text(d, "proof"),
+    )
+
+
+def balance(s):
+    """Latest field result per discovery in the current allocation window."""
+    previous = s.last("weights", "team") or {"id": 0, "values": [60, 25, 15]}
+    rows = {
+        e["entry"]: e
+        for e in s.get("outcome")
+        if e["id"] > previous["id"] and s.now - datetime.fromisoformat(e["at"]) <= timedelta(days=180)
+    }
+    counts = []
+    for lane in ("core", "adjacent", "open"):
+        group = [e for e in rows.values() if e["lane"] == lane]
+        counts.append(
+            {
+                "total": len(group),
+                "used": sum(e["used"] for e in group),
+                "minutes": sum(e["minutes"] for e in group),
+            }
+        )
+    proposed = previous["values"].copy()
+    if min(x["total"] for x in counts) >= 3:
+        scores = [x["used"] / x["minutes"] for x in counts]
+        low, high = scores.index(min(scores)), scores.index(max(scores))
+        if low != high and proposed[low] >= 10:
+            proposed[low] -= 5
+            proposed[high] += 5
+    return {"suggestion": proposed, "counts": counts, "changed": proposed != previous["values"]}

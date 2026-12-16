@@ -52,7 +52,13 @@ def execute(s, d):
                 t.resolve(s, n, y["id"], d["evidence"])
         return rec
     if op == "resolve":
-        return t.resolve(s, n, integer(d["ticket"], 1), d["proof"])
+        ticket = integer(d["ticket"], 1)
+        row = next((x for x in t.pending(s) if x["id"] == ticket), None)
+        require(
+            row and not row["subject"].startswith(("review.", "external.")),
+            "请提交复盘或返回原收件箱处理",
+        )
+        return t.resolve(s, n, ticket, d["proof"])
     if op == "exam":
         return exams.issue(s, n, d)
     if op == "council":
@@ -75,6 +81,8 @@ def execute(s, d):
     if op == "signal":
         require(not k.startswith(("external.", "review.", "memory.")), "保留的事件名")
         return t.notify(s, n, k, d["revision"], d["message"], d.get("urgent") is True)
+    if op == "outcome":
+        return l.outcome(s, n, k, d)
     if op == "explore":
         data = l.text(d, "source version observation impact check")
         require(d["lane"] in ("core", "adjacent", "open"), "lane")
@@ -213,6 +221,8 @@ def state(s):
         adoptions=list(s.get("adoption")),
         weights=(s.last("weights", "team") or {}).get("values", [60, 25, 15]),
         signals=list(s.get("explore")),
+        balance=l.balance(s),
+        outcomes=list(s.get("outcome")),
         lenses=[r.title for r in ROLES.values()],
         grades=list(s.get("grade")),
         exams=[
