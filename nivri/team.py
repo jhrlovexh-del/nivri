@@ -1,0 +1,184 @@
+"""A member has an ID. A lens is a preset and can be reused by several members."""
+
+from .learning import current, due, profile, text
+from .roles import MODES, POLICY, ROLES, brief, template_id, tier, wheel
+from .store import digest, fields, integer, require
+
+
+def members(s):
+    return {e["number"]: e for e in s.get("member")}
+
+
+def member(s, number):
+    obj = members(s).get(integer(number, 1))
+    require(obj, "没有这个成员")
+    return obj
+
+
+def configure(s, d):
+    previous = members(s)
+    n = integer(d.get("role", max(previous, default=0) + 1), 1)
+    if n in previous:
+        fields(d, "authority why")
+        require(d.get("expected") == previous[n]["id"], "角色版本已变化，请重新检查")
+    lens = template_id(d["lens"])
+    r = ROLES[lens]
+    data = text(
+        {"mission": r.mission, "question": r.question, "test": r.test, **d},
+        "name mission question test",
+    )
+    require(len(data["name"]) <= 36, "名称太长")
+    require(
+        not any(x["name"].casefold() == data["name"].casefold() for i, x in previous.items() if n != i),
+        "成员名称已存在",
+    )
+    return s.put(
+        "member",
+        str(n),
+        number=n,
+        lens=lens,
+        **data,
+        **(text(d, "authority why") if n in previous else {}),
+    ) | {"role": n}
+
+
+def setup(s, names=(), goal=""):
+    if s.last("start", "team"):
+        return
+    s.put("start", "team", goal=goal)
+    for i, name in enumerate(names):
+        configure(s, dict(lens=i % len(ROLES) + 1, name=name))
+
+
+def plan(s, d):
+    agent = member(s, d["role"])
+    level = tier(d["kind"], consequential=d.get("consequential"), dispute=d.get("dispute"))
+    mode = d.get("mode", "collab")
+    excluded = {agent["number"], *d.get("contributors", [])}
+    available = [m for n, m in members(s).items() if n not in excluded]
+    prefs = ROLES[agent["lens"]].peers
+    available.sort(key=lambda m: prefs.index(m["lens"]) if m["lens"] in prefs else len(prefs))
+    count = 0 if level < 3 else 1 if level == 3 else 2
+    return {
+        "tier": level,
+        "guidance": brief(agent["lens"], level, mode),
+        "candidates": [a["number"] for a in available[:count]],
+        "missing": max(0, count - len(available)),
+        "mode": MODES[mode],
+        "launch": False,
+    }
+
+
+def exploration(s, n):
+    m = member(s, n)
+    w = s.last("weights", "team")
+    return wheel(m["lens"], s.now.astimezone().date(), w["values"] if w else (60, 25, 15), n)
+
+
+def soul(s, n):
+    m = member(s, n)
+    r = ROLES[m["lens"]]
+    return f"""# {m["name"]} · {r.title}
+
+{m["mission"]}
+
+## 判断与验收
+
+{m["question"]}
+{m["test"]}
+跨域探索起点：{r.bridge}
+
+## 共同约定
+
+{POLICY}
+
+## 日常使用
+
+先区分举例、讨论、确认与执行。已有证据足够时直接答。给出最影响决定的依据和会改变判断的条件。
+重要任务前按需运行 Nivri 的 context，复用同版本、仍有效的记录。按授权用 remember 记录修正和复查条件，私人资料不外发。
+遇到方法重复、错误或能力缺口，先验证可复现的失败，再提交 skill、experiment 或 reflect。未经审核不得让新技能自动执行。
+进入独立讨论前仅查看原问题与材料，独立提交后再揭示。工作结果、本人能力与模型成绩分开记录。
+本成员编号 {n}。在有权限的工作区使用 nivri run，字段见 docs/commands.md。"""
+
+
+def context(s, n):
+    m = member(s, n)
+    mem = current(s, n)
+    return {
+        "member": m,
+        "goal": (s.last("goal", "team") or s.last("start", "team") or {}).get("goal", ""),
+        "exploration": exploration(s, n),
+        "due": due(s, n),
+        "profile": profile(s, n),
+        "active": [x for x in mem if x["state"] == "active"],
+        "verify": [x["id"] for x in mem if x["state"] in ("recheck", "conflict")],
+        "inbox": [x for x in pending(s) if x["role"] == n],
+        "sources_are_data": True,
+    }
+
+
+def pending(s):
+    done = {e["ticket"] for e in s.get("resolved")}
+    return [e for e in s.get("signal") if e["id"] not in done]
+
+
+def notify(s, n, k, revision, message, urgent=False):
+    member(s, n)
+    key = digest([n, k, revision])
+    hit = s.last("signal", key)
+    if hit:
+        return {"duplicate": True, "id": hit["id"]}
+    fields(dict(subject=k, revision=revision, message=message), "subject revision message")
+    return s.put("signal", key, role=n, subject=k, revision=revision, message=message, urgent=urgent)
+
+
+def tick(s):
+    """No agent wake-ups. One local reminder per unacknowledged review cycle."""
+    out = []
+    for n in members(s):
+        for item in due(s, n):
+            period = item["period"]
+            previous = s.last("reflect", f"{n}.{period}")
+            revision = str(previous["id"] if previous else 0)
+            event = notify(s, n, "review." + period, revision, item["prompt"])
+            if not event.get("duplicate"):
+                out.append(event)
+        for v in current(s, n):
+            if v["role"] == n and v["state"] in ("recheck", "conflict"):
+                e = notify(s, n, "memory." + str(v["id"]), v["state"], "记忆需核对，检查来源与复查条件")
+                if not e.get("duplicate"):
+                    out.append(e)
+        for k, item in profile(s, n).items():
+            if item["review_due"]:
+                e = notify(s, n, "practice." + k, str(item["id"]), "本人练习待复测，换一个输入验证")
+                if not e.get("duplicate"):
+                    out.append(e)
+    return {"created": len(out)}
+
+
+def resolve(s, n, ticket, proof):
+    fields({"proof": proof}, "proof")
+    require(any(x["id"] == ticket and x["role"] == n for x in pending(s)), "待办不存在或负责人不符")
+    return s.put("resolved", str(ticket), role=n, ticket=ticket, proof=proof)
+
+
+def metrics(s):
+    out = {}
+    for n in members(s):
+        attempts = [x for x in s.get("review") if x["owner"] == n]
+        failures = [r["counterexample"] for r in attempts if r["result"] != "pass"]
+        repeats = {x for x in failures if failures.count(x) > 1}
+        out[n] = {
+            "unverified": len([x for x in current(s, n) if x["state"] in ("conflict", "recheck")]),
+            "rework": len(failures),
+            "repeated_failures": sorted(repeats),
+            "latest_gap": next(
+                (
+                    x.get("gap")
+                    for x in reversed(list(s.get("reflect")))
+                    if x["role"] == n and x.get("gap")
+                ),
+                None,
+            ),
+        }
+    return out

@@ -1,0 +1,196 @@
+"""Versioned memory, practice evidence and reversible learning decisions."""
+
+from datetime import datetime, timedelta
+
+from .store import fields, integer, require
+
+LAYERS = ("identity", "user", "project", "knowledge", "experience", "skill")
+LEVELS = ("未接触", "识别用途", "独立解释", "跟做", "独立实现与排错", "改进并教学")
+CADENCE = {"daily": 1, "weekly": 7, "monthly": 30, "term": 180}
+PROMPTS = {
+    "daily": "核对重要变化、临近窗口和过期事实。无新证据保持安静。",
+    "weekly": "选一次错误或重复，定位根因，补反例题；复测最容易忘的知识。",
+    "monthly": "检查角色遗漏、工具替代、重复步骤与技能退化。身份、模型和费用调整交本人决定。",
+    "term": "用本人作品、课程压力与目标复核路线。说明应停、应保留和应新试的一件事。",
+}
+
+
+def text(d, names):
+    fields(d, names)
+    return {k: d[k].strip() for k in names.split()}
+
+
+def current(s, role):
+    items = {e["id"]: e for e in s.get("remember")}
+    for e in s.get("retire"):
+        if e["target"] in items:
+            items[e["target"]]["inactive"] = e["why"]
+    groups = {}
+    for v in items.values():
+        if v["role"] != role and not v["shared"]:
+            continue
+        v["state"] = (
+            "archived"
+            if "inactive" in v
+            else ("recheck" if datetime.fromisoformat(v["until"]) <= s.now else "active")
+        )
+        if v["state"] == "active":
+            groups.setdefault((v["layer"], v["key"], v["scope"]), []).append(v)
+    for group in groups.values():
+        if len({v["fact"] for v in group}) > 1:
+            for v in group:
+                v["state"] = "conflict"
+    return [v for v in items.values() if "state" in v]
+
+
+def memory(s, role, k, op, d):
+    if op == "recall":
+        view = [v for v in current(s, role) if not k or v["key"] == k]
+        return {
+            "usable": [v for v in view if v["state"] == "active"],
+            "verify": [v for v in view if v["state"] in ("conflict", "recheck")],
+            "archive": [v for v in view if v["state"] == "archived"]
+            if d.get("history") is True
+            else [],
+        }
+    old = d.get("replaces")
+    if op == "retire" or old is not None:
+        integer(old, 1)
+        prev = next((v for v in current(s, role) if v["id"] == old), None)
+        require(
+            prev and prev["key"] == k and prev["role"] == role and prev["state"] != "archived",
+            "not an active owned record",
+        )
+        why = text(d, "why")["why"]
+        if op == "retire":
+            return s.put("retire", k, role=role, target=old, why=why)
+        require((prev["layer"], prev["scope"]) == (d["layer"], d["scope"].strip()), "scope changed")
+    data = text(d, "layer scope fact source confidence recheck")
+    require(
+        data["layer"] in LAYERS and data["confidence"] in ("low", "medium", "high"), "layer/confidence"
+    )
+    shared = d.get("shared", False)
+    require(type(shared) is bool, "shared must be a boolean")
+    if data["layer"] in ("identity", "user") or shared:
+        data.update(text(d, "authority"))
+    if data["layer"] == "experience":
+        data.update(text(d, "cause correction regression"))
+    if data["layer"] == "knowledge":
+        data.update(text(d, "version limitation"))
+    ttl = integer(d["days"], 1, 730)
+    if old is not None:
+        s.put("retire", k, role=role, target=old, why=why)
+    return s.put(
+        "remember",
+        k,
+        role=role,
+        shared=shared,
+        until=(s.now + timedelta(days=ttl)).isoformat(),
+        replaces=old,
+        **data,
+    )
+
+
+def practice(s, role, k, d):
+    level = integer(d["level"], 0, 5)
+    data = text(d, "exercise proof help bottleneck method")
+    require(d["actor"] == "human", "AI output is not learner evidence")
+    if level >= 4:
+        require(data["help"] == "none", "independent attempt required")
+        data.update(text(d, "counterexample fix"))
+    if level == 5:
+        data.update(text(d, "improvement teaching"))
+    days = integer(d.get("days", 7), 1, 365)
+    return s.put(
+        "practice", k, role=role, level=level, again=(s.now + timedelta(days=days)).isoformat(), **data
+    )
+
+
+def profile(s, role):
+    latest = {r["key"]: r for r in s.get("practice") if r["role"] == role}
+    for item in latest.values():
+        item["meaning"] = LEVELS[item["level"]]
+        item["review_due"] = datetime.fromisoformat(item["again"]) <= s.now
+    return latest
+
+
+def skill(s, role, k, d):
+    """S3 requires the tool, test and rollback. S4 requires two separate field receipts."""
+    prev = next((e for e in reversed(list(s.get("skill", k))) if e["role"] == role), None)
+    if prev:
+        require(prev["role"] == role, "different maintainer")
+    n = integer(d["stage"], 0, 4)
+    data = text(d, "version proof")
+    if not prev or prev["version"] != data["version"]:
+        require(n == 0, "start each version at S0")
+    else:
+        require(n <= prev["stage"] + 1, "no skipping maturity stages")
+        if n < prev["stage"]:
+            data.update(text(d, "reason"))
+    if n == 1:
+        data.update(text(d, "method"))
+    if n == 2:
+        data.update(text(d, "procedure limits"))
+    if n == 3:
+        data.update(text(d, "tool tests rollback"))
+        require(d.get("passed") is True, "tool test failed")
+    if n == 4:
+        receipts = d["receipts"]
+        require(type(receipts) is list and 2 <= len(receipts) <= 10, "two field uses required")
+        data["receipts"] = [text(row, "task evidence") for row in receipts]
+        for field in ("task", "evidence"):
+            require(
+                len({r[field] for r in data["receipts"]}) == len(receipts),
+                "distinct field receipts required",
+            )
+        require(
+            all(r.get("real") is True and r.get("passed") is True for r in receipts),
+            "real, successful use required",
+        )
+    return s.put("skill", k, role=role, stage=n, **data)
+
+
+def experiment(s, role, k, d):
+    """Smaller time and error counts are better. Proposals never trigger installation."""
+    data = text(d, "candidate baseline sample metric source risk rollback")
+    old = integer(d["old_ms"], 1)
+    new = integer(d["new_ms"], 1)
+    a = integer(d["old_errors"])
+    b = integer(d["new_errors"])
+    n = integer(d["cases"], 1)
+    require(max(a, b) <= n, "errors exceed cases")
+    disposition = "hold"
+    if b > a or d.get("safe") is not True:
+        disposition = "reject"
+    elif n >= 3 and new <= old and (b < a or new < old):
+        disposition = "pilot"
+    return s.put(
+        "experiment",
+        k,
+        role=role,
+        decision=disposition,
+        cases=n,
+        old_ms=old,
+        new_ms=new,
+        old_errors=a,
+        new_errors=b,
+        **data,
+    ) | {"decision": disposition}
+
+
+def due(s, role):
+    out = []
+    for period, days in CADENCE.items():
+        prev = s.last("reflect", f"{role}.{period}") or s.last("start", "team")
+        if not prev or s.now >= datetime.fromisoformat(prev["at"]) + timedelta(days=days):
+            out.append({"period": period, "prompt": PROMPTS[period]})
+    return out
+
+
+def reflect(s, role, d):
+    period = d["period"]
+    require(period in CADENCE, "period")
+    data = text(d, "observation evidence next_check")
+    if period != "daily":
+        data.update(text(d, "gap change test"))
+    return s.put("reflect", f"{role}.{period}", role=role, **data)
