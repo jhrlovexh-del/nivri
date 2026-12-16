@@ -51,8 +51,24 @@ with tempfile.TemporaryDirectory() as tmp:
                 if out:
                     p.screenshot(path=str(Path(out) / (tag + ".png")), full_page=True)
 
+            def check_brand(dark):
+                p.wait_for_function(
+                    """dark => {
+                    const a = document.querySelector('.brand .symbol');
+                    const b = document.querySelector('.brand .letters');
+                    if(!a || !b || !a.naturalWidth || !b.naturalWidth) return false;
+                    return a.src.endsWith(dark?'/compact.svg#night':'/compact.svg') && b.alt==='Nivri'
+                }""",
+                    arg=dark,
+                )
+                assert p.locator('link[rel="icon"]').get_attribute("href") == "/seed.svg"
+                for file in ("nivri.svg", "seed.svg", "app-icon.svg", "nivri-touch.png"):
+                    assert p.request.get(url + file).ok
+
+            check_brand(False)
             snap("workspace")
             p.locator("[title=切换明暗主题]").click()
+            check_brand(True)
             snap("ink")
             p.locator("[title=切换明暗主题]").click()
             p.set_viewport_size(dict(width=390, height=844))
@@ -114,6 +130,12 @@ with tempfile.TemporaryDirectory() as tmp:
             p.locator(".switcher").click()
             p.locator(".member").nth(5).wait_for()
             assert "New project" not in p.locator(".desk").inner_text()
+            p.goto(url + "?space=personal")
+            p.wait_for_selector(".thread")
+            assert p.locator(".member").count() == 1
+            p.locator(".switcher").click()
+            p.locator(".member").nth(5).wait_for()
+            assert "?space=" not in p.url
             assert not errors, errors
             print(
                 "OK: browser, themes, mobile, navigation, draft isolation, tabs, assessment, persistence"

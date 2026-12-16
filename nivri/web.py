@@ -25,6 +25,10 @@ def app_for(root, port=7316, dist=DIST):
     allowed = {f"127.0.0.1:{port}", f"localhost:{port}"}
     lock = threading.Lock()
 
+    @app.get("/api/health")
+    def health():
+        return {"app": "nivri", "ready": (dist / "index.html").is_file()}
+
     @app.middleware("http")
     async def local(request: Request, call_next):
         host = request.headers.get("host", "")

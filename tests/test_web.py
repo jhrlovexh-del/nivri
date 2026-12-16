@@ -15,6 +15,7 @@ async def check_web(tmp_path):
     transport = httpx.ASGITransport(app=app_for(tmp_path))
     async with httpx.AsyncClient(transport=transport, base_url=URL) as c:
         assert (await c.get("/api/demo", headers={"Host": "bad.invalid"})).status_code == 403
+        assert (await c.get("/api/health")).json()["app"] == "nivri"
         doc = (await c.get("/api/demo")).json()
         assert (
             len(doc["state"]["members"]) == 6

@@ -98,7 +98,7 @@ def soul(s, n):
 重要任务前按需运行 Nivri 的 context，复用同版本、仍有效的记录。按授权用 remember 记录修正和复查条件，私人资料不外发。
 遇到方法重复、错误或能力缺口，先验证可复现的失败，再提交 skill、experiment 或 reflect。未经审核不得让新技能自动执行。
 进入独立讨论前仅查看原问题与材料，独立提交后再揭示。工作结果、本人能力与模型成绩分开记录。
-本成员编号 {n}。在有权限的工作区使用 nivri run，字段见 docs/commands.md。"""
+本成员编号 {n}。在获准范围内只使用 agent {n} 入口，字段见 docs/commands.md。"""
 
 
 def context(s, n):

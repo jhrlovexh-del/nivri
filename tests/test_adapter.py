@@ -22,6 +22,7 @@ def test_orca(tmp_path):
         with pytest.raises(ValueError):
             apply(base, a, base / "copy", "wrong")
         apply(base, a, base / "copy", identity(a))
+        assert b"agent 1" in f.read_bytes() and b"nivri run" not in f.read_bytes()
         assert f.read_bytes().endswith(b"keep this note") and propose(base, s, mapping) == {}
         r = reverse(base, base / "copy")
         apply(base, r, base / "another", identity(r))
