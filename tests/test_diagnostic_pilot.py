@@ -64,3 +64,22 @@ def test_frozen_replay_and_drift(tmp_path, monkeypatch):
         s.put("note", "1", message="unrelated")
     with pytest.raises(ValueError):
         verify(tmp_path)
+
+
+def test_contextual_comparison_is_a_separate_run(tmp_path, monkeypatch):
+    from test_revision import run
+
+    from scripts import diagnostic_pilot
+
+    monkeypatch.setattr(diagnostic_pilot, "ask", lambda e, p, d: run(e, p, dict(d, op="model_preview")))
+    rt = Runtime(LocalModel("unit", 8001, tokens=LIMIT), infer=answer)
+    before(tmp_path, rt, 11, True)
+    after(tmp_path, rt, 12, True)
+    result = verify(tmp_path, True)
+    assert result["completed"] == 60
+    assert sum(r["probe"] == "judge_history" for r in result["checks"]) == 9
+    with pytest.raises(ValueError, match="brief drift"):
+        verify(tmp_path)
+    for c in CASES:
+        assert c.scope in c.brief(contextual=True) and c.recent in c.brief(True, True)
+        assert measure(c, "change", "judge", dict(text="更正", status="succeeded"), c.old)["exact"]

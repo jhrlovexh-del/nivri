@@ -44,7 +44,7 @@ def runs(s):
         elif s.now >= datetime.fromisoformat(row["deadline"]):
             row.update(status="interrupted", error="interrupted")
         if row.get("error"):
-            row["detail"] = ERRORS[row["error"]]
+            row["failure" if row.get("inquiry") == "diagnose" else "detail"] = ERRORS[row["error"]]
         annotate(row, sources)
         if row.get("inquiry"):
             row["prompt_fragment"] = has_prompt_fragment(row.get("text", ""))
@@ -69,11 +69,12 @@ def _prepare(s, d, config):
         "addition",
         "protocol",
         "probe",
+        "choice_only",
         "detail",
     }
     require(not set(d) - allowed, "请求只能指定问题、成员与项目证据")
     diagnostic = d.get("inquiry") == "diagnose"
-    require(diagnostic or not {"probe", "detail"}.intersection(d), "仅在拆查时指定步骤")
+    require(diagnostic or not {"probe", "detail", "choice_only"}.intersection(d), "仅在拆查时指定步骤")
     require("addition" not in d or "inquiry" in d, "新增材料仅用于补证")
     require("protocol" not in d or d.get("inquiry") == "audit", "仅在指定核验时提供方案")
     require("compare" not in d or "revisit" in d, "比较证据需要携带原回答")

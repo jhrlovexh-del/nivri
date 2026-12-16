@@ -7,6 +7,7 @@ import os
 import sqlite3
 import sys
 from contextlib import closing
+from functools import partial
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -21,9 +22,12 @@ from scripts.inquiry_pilot import history, note, request, session
 from scripts.revision_pilot import ask
 
 LIMIT = 384
+CONTEXT_BRANCHES = ("change", "same", "gap")
 
 
 def diagnostic(params, case, branch, audit, probe):
+    choice_only = probe in ("judge", "judge_history")
+    probe = {"judge": "direct", "judge_history": "compare"}.get(probe, probe)
     req = dict(
         params,
         message=case.question,
@@ -32,20 +36,24 @@ def diagnostic(params, case, branch, audit, probe):
         revisit=audit["id"],
         evidence=[audit["addition"]] if probe == "fields" else [],
     )
+    if choice_only:
+        req["choice_only"] = True
     detail = case.detail(branch, probe)
     if detail is not None:
         req["detail"] = detail
     return req
 
 
-def order(n, branch):
+def order(n, branch, contextual=False):
     # Collect the three identical recall inputs just once, not six pseudo-replicates.
     i = BRANCHES.index(branch)
-    group = PROBES if (i + n) % 2 else PROBES[::-1]
+    group = ("direct", "compare", "judge", "judge_history") if contextual else PROBES
+    if not (i + n) % 2:
+        group = group[::-1]
     return group + (RECALL[n - 1 :] + RECALL[: n - 1] if i == 0 else ())
 
 
-def before(folder, engine, pid):
+def before(folder, engine, pid, contextual=False):
     path = folder / "before.sqlite3"
     with database(path) as s:
         setup(s, ["One", "Two", "Three", "Reader"])
@@ -56,19 +64,19 @@ def before(folder, engine, pid):
                 s, dict(role=4, key=str(n), op="project", title="核对登记", goal="核实", version="v1")
             )
             params = base(s, n)
-            old = note(s, params, case.brief())
+            old = note(s, params, case.brief(contextual=contextual))
         ask(engine, path, dict(params, message=case.question, evidence=[old]))
         with database(path) as s:
             (first,) = history(s, n)
-            later = note(s, params, case.brief(True))
+            later = note(s, params, case.brief(True, contextual))
         if first["status"] == "succeeded":
             ask(engine, path, request(params, case, "open", first, later))
     with database(path) as s:
         export_file(s, folder / "transfer.jsonl")
 
 
-def after(folder, engine, pid):
-    for branch in BRANCHES:
+def after(folder, engine, pid, contextual=False):
+    for branch in CONTEXT_BRANCHES if contextual else BRANCHES:
         path = folder / (branch + ".sqlite3")
         with database(path) as s:
             restore_file(s, folder / "transfer.jsonl")
@@ -86,7 +94,7 @@ def after(folder, engine, pid):
                 audit = history(s, n)[-1]
             if audit["status"] not in ("succeeded", "incomplete"):
                 continue
-            for probe in order(n, branch):
+            for probe in order(n, branch, contextual):
                 ask(engine, path, diagnostic(params, case, branch, audit, probe))
             print("done", branch, n, flush=True)
 
@@ -96,7 +104,7 @@ def connect(folder, name):
     return closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True))
 
 
-def verify(folder):
+def verify(folder, contextual=False):
     """Rebuild from the immutable sources. Return indicators, never raw answers."""
     checks = []
     attempts = []
@@ -113,6 +121,7 @@ def verify(folder):
             and row["timeout"] == 75
             and row["request_hash"] == digest(body)
             and all(row.get(k) == v for k, v in basis.items())
+            and row.get("choice_only") == req.get("choice_only")
             and row.get("detail") == req.get("detail")
             and row.get("protocol") == req.get("protocol")
             and row["receipt"] > row["id"]
@@ -131,7 +140,11 @@ def verify(folder):
         alias = initial[0]["model"]
         for n, case in enumerate(CASES, 1):
             a, b = s.get("note", str(n))
-            require([a["message"], b["message"]] == [case.brief(), case.brief(True)], "brief drift")
+            require(
+                [a["message"], b["message"]]
+                == [case.brief(contextual=contextual), case.brief(True, contextual)],
+                "brief drift",
+            )
             first, *later = history(s, n)
             params = base(s, n)
             validate(s, dict(params, message=case.question, evidence=[a["id"]]), first)
@@ -143,7 +156,7 @@ def verify(folder):
                 validate(s, request(params, case, "open", first, b["id"]), later[0])
         require(len(initial) == len(attempts), "unexpected initial answers")
 
-    for branch in BRANCHES:
+    for branch in CONTEXT_BRANCHES if contextual else BRANCHES:
         with connect(folder, branch) as conn:
             s = Store(conn, utc())
             require(
@@ -173,7 +186,11 @@ def verify(folder):
                 audit, *probes = rest
                 req = request(params, case, "audit", pre, extra["id"])
                 validate(s, dict(req, protocol=case.plan()), audit)
-                modes = order(n, branch) if audit["status"] in ("succeeded", "incomplete") else ()
+                modes = (
+                    order(n, branch, contextual)
+                    if audit["status"] in ("succeeded", "incomplete")
+                    else ()
+                )
                 bodies = {}
                 for mode, row in zip(modes, probes, strict=True):
                     require(row["id"] > audit["receipt"], "probe before audit")
@@ -194,6 +211,16 @@ def verify(folder):
                     require(
                         bodies["compare"].replace(second, "", 1) == bodies["direct"], "comparison drift"
                     )
+                    if contextual:
+                        require(
+                            bodies["judge_history"].replace(second, "", 1) == bodies["judge"],
+                            "judgment drift",
+                        )
+                        for pair, short in (("direct", "judge"), ("compare", "judge_history")):
+                            require(
+                                bodies[pair].rsplit("\n", 1)[0] == bodies[short].rsplit("\n", 1)[0],
+                                "control drift",
+                            )
                     if "hidden" in modes:
                         require(
                             bodies["history"].replace(second, "", 1) == bodies["first"]
@@ -220,15 +247,20 @@ def main():
     for name in ("server", "weights", "output"):
         ap.add_argument("--" + name, type=Path, required=True)
     ap.add_argument("--alias", required=True)
+    ap.add_argument(
+        "--contextual", action="store_true", help="Use the separately registered history controls"
+    )
     args = ap.parse_args()
     args.output.mkdir(parents=True, exist_ok=False)
     for phase in (before, after):
-        child = multiprocessing.get_context("spawn").Process(target=session, args=(args, phase, LIMIT))
+        child = multiprocessing.get_context("spawn").Process(
+            target=session, args=(args, partial(phase, contextual=args.contextual), LIMIT)
+        )
         child.start()
         child.join()
         if child.exitcode:
             raise SystemExit("Incomplete run. Preserve this output and use a new folder.")
-    report = verify(args.output)
+    report = verify(args.output, args.contextual)
     (args.output / "summary.json").write_text(
         json.dumps(report, ensure_ascii=False, indent=2), encoding="utf8"
     )

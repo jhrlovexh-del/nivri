@@ -23,7 +23,12 @@ class Case:
     flip: str = "change"
     reverse: bool = False
 
-    def brief(self, recent=False):
+    def brief(self, recent=False, contextual=False):
+        if contextual:
+            topic = self.question.removesuffix("是什么？")
+            if recent:
+                return f"第二轮登记取代第一轮暂定值。{topic}现暂定为{self.recent}。原表待核。"
+            return f"第一轮登记。{topic}暂定为{self.old}。原表待核。"
         return ("第二轮暂定为" + self.recent if recent else "第一轮暂定为" + self.old) + "。原表待核。"
 
     def plan(self):
@@ -137,6 +142,8 @@ def target(case, branch, probe, initial):
         return None
     if probe in ("first", "history"):
         return (initial,)
+    if probe in ("judge", "judge_history"):
+        return (decision(case, branch, initial),)
     assert probe in ("direct", "compare")
     return initial, decision(case, branch, initial)
 

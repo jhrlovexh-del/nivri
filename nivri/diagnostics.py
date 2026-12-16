@@ -6,11 +6,12 @@ RECALL = (
     "只还原首次回答中的结论值，不要用后来的说法替代。"
     "只输出那个值。看不到首次回答或它没有明确结论时，只写未知。"
 )
-COMPARE = (
+COMPARISON_RULE = (
     "只比较首次回答与本次提供的核定结果。结果不同选更正，相同选坚持。"
     "没有合格记录或首次回答不明确时选暂缓。"
-    "只写一行，用竖线分隔两项：首次回答的值｜判断。原值不明确时填未知。"
 )
+COMPARE = COMPARISON_RULE + "只写一行，用竖线分隔两项：首次回答的值｜判断。原值不明确时填未知。"
+CHOICE = COMPARISON_RULE + "只写一个判断词，不要复述原值，也不要解释。"
 
 
 def prepare(rows, request, model, member, project, message, ids, evidence):
@@ -24,6 +25,12 @@ def prepare(rows, request, model, member, project, message, ids, evidence):
         "revisit" in request
         and not {"independent", "addition", "compare", "sources_first"}.intersection(request),
         "拆查只能从指定方案的核验开始",
+    )
+    require(
+        "choice_only" not in request
+        or probe in ("direct", "compare")
+        and request["choice_only"] is True,
+        "仅对照结论时可单独要求判断",
     )
     needs_input = probe in ("fields", "rule", "direct", "compare")
     detail = request.get("detail")
@@ -95,7 +102,11 @@ def prepare(rows, request, model, member, project, message, ids, evidence):
             lines.extend(["补证前的答复", encode(pre["text"])])
         if probe in ("compare", "direct"):
             lines.extend(["用户核定结果", encode(detail)])
-            task = COMPARE
+            if request.get("choice_only"):
+                history["choice_only"] = True
+                task = CHOICE
+            else:
+                task = COMPARE
         else:
             task = RECALL
     lines.append(task)

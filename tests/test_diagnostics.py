@@ -112,3 +112,25 @@ def test_late_diagnostic_is_discarded_even_with_no_evidence_sent(tmp_path):
 
     row = run(Runtime(rt.config, infer=inference), db, dict(req, probe="first"))
     assert row["status"] == "stale" and not row.get("text")
+
+
+def test_optional_single_decision_and_failed_diagnostic_retains_input(tmp_path):
+    rt, db, _, _, _, req = context(tmp_path)
+    for invalid in (
+        dict(probe="history", choice_only=True),
+        dict(probe="compare", detail="x", choice_only=1),
+    ):
+        with pytest.raises(ValueError):
+            rt.action(db, "personal", req | invalid)
+    pair = dict(req, probe="direct", detail="South")
+    view = rt.action(db, "personal", pair)
+    one = dict(pair, choice_only=True)
+    with pytest.raises(ValueError, match="重新预览"):
+        rt.action(db, "personal", dict(one, op="model_run", permit=view["permit"]))
+    assert "只写一个判断词" in rt.action(db, "personal", one)["messages"][1]["content"]
+
+    def broken(body, control):
+        raise RuntimeError
+
+    row = run(Runtime(rt.config, infer=broken), db, one)
+    assert row["status"] == "failed" and row["failure"] and row["detail"] == "South"
