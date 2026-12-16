@@ -190,6 +190,11 @@ def state(s):
         signals=list(s.get("explore")),
         lenses=[r.title for r in ROLES.values()],
         grades=list(s.get("grade")),
+        exams=[
+            {k: v for k, v in x.items() if k != "expected"}
+            for x in s.get("exam")
+            if not s.last("grade", x["key"])
+        ],
         reviews=list(s.get("review")),
         reflections=list(s.get("reflect")),
     )
