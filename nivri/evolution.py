@@ -3,7 +3,7 @@
 from collections import defaultdict
 from dataclasses import dataclass
 
-from . import handoff
+from . import drills, handoff
 from .store import digest, integer, require
 
 
@@ -135,6 +135,7 @@ def lessons(s, rows):
         result.append(
             dict(
                 source=source,
+                drill=drills.public(s, source) if budget else None,
                 project_id=project,
                 note=first["note"],
                 budget=budget,

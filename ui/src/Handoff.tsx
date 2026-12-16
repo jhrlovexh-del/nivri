@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowRight, RefreshCw, X } from "lucide-react";
 import { ownerRequest, type Review } from "./Owner";
 import { MemoryPicker } from "./References";
+import { Verdict, Lesson, Suggestions } from "./ReviewTrace";
 import "./handoff.css";
 
 type Row = Record<string, any>;
@@ -12,6 +13,7 @@ type Props = {
   note: Row;
   people: Row[];
   jobs: Row[];
+  lessons: Row[];
   pending: boolean;
   send: (cmd: Row) => Promise<void>;
   refresh: () => Promise<void>;
@@ -48,6 +50,16 @@ export function Handoff(props: Props) {
   const job = jobs.at(-1);
   const status = job?.status;
   const review = status === "submitted";
+  const author = job?.parent ? jobs.find((j) => j.id === job.parent) : job;
+  const showReply =
+    job?.reply && !["stale", "cancelled", "closed"].includes(status);
+  const relevant = props.lessons.filter(
+    (h) =>
+      h.note === note.id ||
+      jobs.some(
+        (j) => j.lesson?.source === h.source || h.failures.includes(j.id),
+      ),
+  );
   const active = status === "ready" || status === "claimed";
   const assignable =
     pending &&
@@ -73,95 +85,22 @@ export function Handoff(props: Props) {
   if (!job && !assignable)
     return <small>{pending ? "项目已更新，请另建待办" : "已处理"}</small>;
   return (
-    <div className="handoff">
+    <div className="handoff" data-status={status || "draft"}>
       {job && (
         <div className="jobSummary" aria-live="polite">
-          <strong>
-            {job.parent ? "复核" : "执行"} #{job.id} · {job.name}
-          </strong>
-          <span>{labels[status]}</span>
+          <span className="jobState">{labels[status]}</span>
           {active && (
-            <small>
+            <span>
+              {job.name} ·{" "}
               {new Date(job.deadline).toLocaleTimeString("zh-CN", {
                 hour12: false,
               })}{" "}
               截止
-            </small>
+            </span>
           )}
         </div>
       )}
-      {jobs.length > 0 && (
-        <details
-          key={job?.id + status}
-          open={
-            review ||
-            status === "pass" ||
-            status === "accepted" ||
-            status === "unknown" ||
-            status === "fail"
-          }
-        >
-          <summary>查看派工与回执</summary>
-          {jobs.map((j) => (
-            <div className="jobReply" key={j.id}>
-              <small>
-                #{j.id} · {j.parent ? "复核 #" + j.parent : "执行"} · {j.name} ·{" "}
-                {j.version} · {new Date(j.at).toLocaleString("zh-CN")}
-              </small>
-              {j.memory_ids.length > 0 && (
-                <small>
-                  选入记录{" "}
-                  {j.memory_ids.map((id: number) => "M" + id).join("、")}
-                </small>
-              )}
-              {j.reply ? (
-                <>
-                  <small>
-                    {j.matched ? "Orca 会话已匹配" : "本地成员回报"} #
-                    {j.reply.id} ·{" "}
-                    {j.reply.result === "done"
-                      ? "已答复"
-                      : j.reply.result === "pass"
-                        ? "成员判为通过"
-                        : labels[j.reply.result]}
-                  </small>
-                  <div>{j.reply.text}</div>
-                  {j.review_budget && (
-                    <small>本人另选依据 M{j.review_budget}</small>
-                  )}
-                  {j.reply.stated_limit != null && (
-                    <small>答复声称的上限　{j.reply.stated_limit} 分钟</small>
-                  )}
-                  {j.reply.planned_minutes != null && (
-                    <small>计划用时　{j.reply.planned_minutes} 分钟</small>
-                  )}
-                  {j.budget_check && (
-                    <div className="budgetVerdict">
-                      {
-                        (
-                          {
-                            withheld: "未另选时间依据，预算待核实",
-                            unverified: "缺少复核人标注的上限或用时，暂缓验收",
-                            wrong_limit: "答复中的上限与已确认预算不符",
-                            over_budget: "计划用时超过已确认上限",
-                            consistent: "复核人标注的数值符合预算",
-                          } as Row
-                        )[j.budget_check]
-                      }
-                    </div>
-                  )}
-                  {j.reply.counterexample && (
-                    <div>反例 · {j.reply.counterexample}</div>
-                  )}
-                </>
-              ) : (
-                <small>{labels[j.status]} · 无答复</small>
-              )}
-              {j.accepted && <small>本人验收 #{j.accepted}</small>}
-            </div>
-          ))}
-        </details>
-      )}
+      {showReply && <Verdict job={job} author={author!} />}
       <div className="jobActions">
         {(assignable || review) && (
           <button
@@ -172,11 +111,13 @@ export function Handoff(props: Props) {
             <ArrowRight size={14} />
           </button>
         )}
-        {status === "unknown" && (
-          <button disabled={busy} onClick={() => show("review")}>
-            补充复核
-          </button>
-        )}
+        {status === "unknown" &&
+          pending &&
+          (!!job?.source_budget || !job?.budget_review) && (
+            <button disabled={busy} onClick={() => show("review")}>
+              补充复核
+            </button>
+          )}
         {active && (
           <button disabled={busy} onClick={() => perform(refresh)}>
             <RefreshCw size={13} />
@@ -222,8 +163,90 @@ export function Handoff(props: Props) {
       </div>
       {active && (
         <small>
-          仅在本机等候成员领取和回报。撤回会拒收后续答复，已读内容无法收回。
+          {status === "ready"
+            ? "仅开放本机领取，尚未收到领取回执。"
+            : "成员已领取，等待回报。"}
+          撤回会拒收后续答复，已读内容无法收回。
         </small>
+      )}
+      {relevant.map((h) => (
+        <Lesson
+          hint={h}
+          act={(d) => perform(() => send(d))}
+          key={h.source}
+          busy={busy}
+          change={() =>
+            perform(() =>
+              send({
+                op: "lesson_switch",
+                source: h.source,
+                expected: h.revision,
+                enabled: !h.enabled,
+              }),
+            )
+          }
+        />
+      ))}
+      {jobs.length > 0 && (
+        <details className="jobLog" key={job?.id + status}>
+          <summary>查看派工与回执 · {jobs.length}</summary>
+          {jobs.map((j) => (
+            <div key={j.id} className="jobReply">
+              <small>
+                #{j.id} · {j.parent ? "复核 #" + j.parent : "执行"} · {j.name} ·{" "}
+                {j.version} · {new Date(j.at).toLocaleString("zh-CN")}
+              </small>
+              {!!j.memory_ids.length && (
+                <small>
+                  选入记录{" "}
+                  {j.memory_ids.map((id: number) => "M" + id).join("、")}
+                </small>
+              )}
+              {j.lesson && (
+                <small>
+                  试用提示 #{j.lesson.source} · {j.lesson.text}
+                </small>
+              )}
+              {j.reply ? (
+                <>
+                  <small>
+                    {j.matched ? "Orca 会话已匹配" : "本地成员回报"} #
+                    {j.reply.id} ·{" "}
+                    {j.reply.result === "pass"
+                      ? "成员判为通过"
+                      : j.reply.result === "done"
+                        ? "已答复"
+                        : labels[j.reply.result]}
+                  </small>
+                  <div>{j.reply.text}</div>
+                  {j.reply.counterexample && (
+                    <div>反例 · {j.reply.counterexample}</div>
+                  )}
+                  {j.review_budget && (
+                    <small>本人另选依据 M{j.review_budget}</small>
+                  )}
+                  {j.reply.stated_limit != null && (
+                    <small>复核标注上限 {j.reply.stated_limit} 分钟</small>
+                  )}
+                  {j.reply.planned_minutes != null && (
+                    <small>复核标注用时 {j.reply.planned_minutes} 分钟</small>
+                  )}
+                  {j.budget_review?.reasons.map((r: string) => (
+                    <small key={r}>{r}</small>
+                  ))}
+                </>
+              ) : (
+                <small>{labels[j.status]} · 无答复</small>
+              )}
+              {j.accepted && (
+                <small>
+                  本人验收 #{j.accepted}
+                  {j.status !== "accepted" ? " · 已失效" : ""}
+                </small>
+              )}
+            </div>
+          ))}
+        </details>
       )}
       {error && <div role="alert">{error}</div>}
       {open && (
@@ -237,7 +260,7 @@ export function Handoff(props: Props) {
   );
 }
 
-function Prepare({
+export function Prepare({
   space,
   token,
   project,
@@ -246,14 +269,35 @@ function Prepare({
   send,
   source,
   close,
-}: Props & { source?: Row; close: () => void }) {
+  lessons,
+  compose,
+}: Pick<
+  Props,
+  "space" | "token" | "project" | "people" | "note" | "send" | "lessons"
+> & {
+  source?: Row;
+  close: () => void;
+  compose?: { edit: (val: string) => void; created: () => void };
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const [recipient, setRecipient] = useState<number>(note.role);
+  const [lesson, selectLesson] = useState<number>();
   const [reviewer, choose] = useState(0);
   const [share, setShare] = useState(false);
   const [selected, select] = useState<number[]>([]);
   const [preview, setPreview] = useState<Review>();
   const [busy, lock] = useState(false);
   const [error, warn] = useState("");
+  const eligible = lessons.filter(
+    (h) =>
+      h.enabled &&
+      h.review === !!source &&
+      (!h.budget ||
+        (source
+          ? share && source.source_budget === h.budget
+          : selected.includes(h.budget))),
+  );
+  const chosen = eligible.some((h) => h.source === lesson) ? { lesson } : {};
   const available = people.filter(
     (m) =>
       ![note.role, project.owner, ...project.contributors].includes(m.number),
@@ -287,6 +331,7 @@ function Prepare({
           change: preview.change,
         });
         permit.current = undefined;
+        compose?.created();
         close();
       } else {
         const change = source
@@ -294,13 +339,20 @@ function Prepare({
               op: "handoff_review",
               job: source.id,
               reviewer,
+              ...chosen,
               ...(share ? { budget_id: source.source_budget } : {}),
             }
           : {
-              op: "handoff",
+              ...chosen,
+              ...(compose
+                ? {
+                    op: "handoff_draft",
+                    role: recipient,
+                    message: note.message.trim(),
+                  }
+                : { op: "handoff", note: note.id }),
               key: project.key,
               expected: project.id,
-              note: note.id,
               memory_ids: selected,
             };
         const p = await ownerRequest(
@@ -339,14 +391,17 @@ function Prepare({
             ? "确认交给 " + preview.view.name
             : source
               ? "选择独立复核人"
-              : "交给 " + people.find((m) => m.number === note.role)?.name}
+              : compose
+                ? "安排任务"
+                : "交给 " + people.find((m) => m.number === note.role)?.name}
         </h2>
         <button disabled={busy} aria-label="关闭派工" onClick={close}>
           <X size={18} />
         </button>
       </div>
       <small>
-        {project.title} · {project.version} · 待办 #{note.id}
+        {project.title} · {project.version}
+        {compose ? " · 确认后才建立待办" : " · 待办 #" + note.id}
       </small>
       {preview ? (
         <>
@@ -360,7 +415,43 @@ function Prepare({
         </>
       ) : (
         <>
-          <div className="jobText">{note.message}</div>
+          {compose ? (
+            <div className="draftEditor">
+              <label>
+                交给谁
+                <select
+                  aria-label="任务成员"
+                  value={recipient}
+                  disabled={busy}
+                  onChange={(e) => {
+                    setRecipient(Number(e.target.value));
+                    select([]);
+                    selectLesson(undefined);
+                  }}
+                >
+                  {people.map((m) => (
+                    <option key={m.id} value={m.number}>
+                      {m.name} · {m.lens_name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                任务与验收要求
+                <textarea
+                  aria-label="任务与验收要求"
+                  autoFocus
+                  maxLength={1000}
+                  value={note.message}
+                  disabled={busy}
+                  onChange={(e) => compose.edit(e.target.value)}
+                  placeholder="希望交付什么？需要哪些证据？"
+                />
+              </label>
+            </div>
+          ) : (
+            <div className="jobText">{note.message}</div>
+          )}
           {source ? (
             <>
               <label>
@@ -372,6 +463,7 @@ function Prepare({
                   onChange={(e) => {
                     choose(Number(e.target.value));
                     setShare(false);
+                    selectLesson(undefined);
                   }}
                 >
                   <option value={0}>请选择其他成员</option>
@@ -394,7 +486,10 @@ function Prepare({
                       type="checkbox"
                       checked={share}
                       disabled={!reviewer || busy}
-                      onChange={(e) => setShare(e.target.checked)}
+                      onChange={(e) => {
+                        setShare(e.target.checked);
+                        selectLesson(undefined);
+                      }}
                     />
                     <span>本次另选项目时间上限 M{source.source_budget}</span>
                   </label>
@@ -409,13 +504,25 @@ function Prepare({
               space={space}
               token={token}
               project={project}
-              role={note.role}
+              key={recipient}
+              role={recipient}
               selected={selected}
-              change={select}
+              change={(ids) => {
+                select(ids);
+                selectLesson(undefined);
+              }}
               busy={busy}
             />
           )}
         </>
+      )}
+      {!preview && (
+        <Suggestions
+          hints={eligible}
+          picked={lesson}
+          select={selectLesson}
+          busy={busy}
+        />
       )}
       <div className="jobNotice">
         只开放一次本机领取。不会自动唤醒 Bot 或向外发送。
@@ -433,7 +540,14 @@ function Prepare({
         >
           {preview ? "返回修改" : "取消"}
         </button>
-        <button disabled={busy || (!!source && !reviewer)} onClick={submit}>
+        <button
+          disabled={
+            busy ||
+            (!!source && !reviewer) ||
+            (!!compose && !note.message.trim())
+          }
+          onClick={submit}
+        >
           {preview ? "确认开放领取" : "预览派工"}
         </button>
       </div>

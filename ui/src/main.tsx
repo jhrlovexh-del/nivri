@@ -67,7 +67,7 @@ import {
 import "./style.css";
 import { ModelPreview, ModelReply, type ReviewMode } from "./Model";
 import { QuickCheck } from "./References";
-import { Handoff } from "./Handoff";
+import { Handoff, Prepare } from "./Handoff";
 import type { Exercise } from "./Judgment";
 import { counterpart } from "./Verification";
 import { BudgetHistory, OwnerReview, ownerRequest, type Review } from "./Owner";
@@ -637,6 +637,8 @@ function Thread({
   const id = "nivri:" + space + ":" + p.key;
   const [draft, write] = useState(() => sessionStorage.getItem(id) || "");
   const [kind, setKind] = useState("note");
+  const [assigning, setAssigning] = useState(false);
+  const lessons: Row[] = s.lessons.filter((h: Row) => h.project_id === p.id);
   const [asking, ask] = useState(false);
   const [reviewing, setReviewing] = useState<{
     row: Row;
@@ -651,6 +653,24 @@ function Thread({
   const stream = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const notes = s.notes.filter((x: Row) => x.key === p.key);
+  const activeJob = [
+    ...new Map<number, Row>(
+      s.handoffs
+        .filter((j: Row) => j.project_id === p.id)
+        .map((j: Row) => [j.note, j]),
+    ).values(),
+  ]
+    .filter(
+      (j) =>
+        !j.accepted &&
+        !["closed", "cancelled", "stale"].includes(j.status) &&
+        s.pending.some(
+          (t: Row) =>
+            t.role === notes.find((n: Row) => n.id === j.note)?.role &&
+            t.revision === String(j.note),
+        ),
+    )
+    .sort((a, b) => b.id - a.id)[0];
   const runs: Row[] = s.runs.filter((x: Row) => x.key === p.key);
   const recent = [...runs].reverse().find((r) => r.status === "succeeded");
   const compared = new Set(
@@ -783,6 +803,22 @@ function Thread({
                 </button>
               </div>
               <h1>{p.title}</h1>
+              {activeJob && (
+                <button
+                  className="resumeTask"
+                  onClick={() =>
+                    document
+                      .getElementById("note-" + activeJob.note)
+                      ?.scrollIntoView({ block: "start" })
+                  }
+                >
+                  <ArrowDown size={14} />
+                  <span>
+                    继续任务 ·{" "}
+                    {notes.find((n: Row) => n.id === activeJob.note)?.message}
+                  </span>
+                </button>
+              )}
             </header>
 
             {!transcript.length && (
@@ -932,6 +968,7 @@ function Thread({
                         project={p}
                         note={n}
                         people={ms}
+                        lessons={lessons}
                         jobs={s.handoffs.filter((j: Row) => j.note === n.id)}
                         pending={tasks.some(
                           (t: Row) =>
@@ -998,7 +1035,7 @@ function Thread({
             {p.stage === 5 && !p.review && (
               <button className="reviewLine" onClick={() => openProject(p)}>
                 <FileCheck size={16} />
-                等待独立复核 <ChevronRight size={14} />
+                项目阶段 · 等待独立复核 <ChevronRight size={14} />
               </button>
             )}
           </div>
@@ -1083,6 +1120,18 @@ function Thread({
               ) : (
                 <span className="hint">Ctrl + Enter</span>
               )}
+              {(kind === "note" || kind === "request") && (
+                <button
+                  className="giveTask"
+                  aria-label="安排任务"
+                  disabled={busy}
+                  onClick={() => setAssigning(true)}
+                  title="选择成员并预览本次任务"
+                >
+                  <UsersRound size={15} />
+                  <span>安排任务</span>
+                </button>
+              )}
               {kind === "note" && (
                 <button
                   className="askLocal"
@@ -1121,6 +1170,26 @@ function Thread({
           </div>
         </div>
       </div>
+      {assigning && (
+        <Prepare
+          space={space}
+          token={token}
+          project={p}
+          people={ms}
+          lessons={lessons}
+          note={{ role, message: draft }}
+          send={send}
+          close={() => setAssigning(false)}
+          compose={{
+            edit,
+            created: () => {
+              edit("");
+              setKind("note");
+              followRun(true);
+            },
+          }}
+        />
+      )}
       {(asking || previous) && (
         <ModelPreview
           space={space}
@@ -1575,6 +1644,12 @@ function App() {
           ? "需复查 · " + result.worse.join("、")
           : "未检测到可比退化，单次成绩仅供参考",
       });
+    else if (
+      o.op.startsWith("lesson_") ||
+      o.op.startsWith("handoff_") ||
+      (o.op === "owner_confirm" && o.change?.op?.startsWith("handoff"))
+    )
+      say("");
     else
       say(
         o.op === "model_run"

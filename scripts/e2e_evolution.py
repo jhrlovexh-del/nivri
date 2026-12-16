@@ -1,0 +1,181 @@
+"""A real browser, synthetic receipts and a blank temporary workspace. No provider calls."""
+
+import os
+import tempfile
+from argparse import Namespace
+from pathlib import Path
+
+from e2e_model import ROOT, backend, workbench
+from playwright.sync_api import expect, sync_playwright
+
+from nivri.connect import agent
+from nivri.store import database
+
+
+def submit(db, role, *, example=False, review=False, trial=False):
+    with database(db) as s:
+        [row] = agent(s, role, dict(op="handoff_list"))
+        packet = agent(s, role, dict(op="handoff_claim", job=row["job"]))
+        assert ("本次核对提示" in packet["message"]) == trial
+        cmd = dict(op="handoff_reply", claim=packet["claim"], job=row["job"])
+        if review:
+            cmd.update(
+                result="pass",
+                text="按采样阶段估计，当天可以完成。" if example else "两段已按同一天合计，预算足够。",
+                planned_minutes=25 if example else 37,
+                counterexample="如果还要补录一轮，就需要重新计时。",
+            )
+        else:
+            cmd.update(
+                result="done",
+                text="今天采集 25 分钟，再分析 25 分钟。"
+                if example
+                else "今天核对 21 分钟，再记录 16 分钟。",
+            )
+        agent(s, role, cmd)
+
+
+def exercise(page, url, db):
+    page.goto(url + "?space=demo")
+    draft = page.get_by_label("项目记录", exact=True)
+    draft.wait_for()
+
+    def click(name):
+        page.get_by_role("button", name=name, exact=True).click()
+
+    def snap(name):
+        page.wait_for_timeout(250)
+        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+        for el in page.locator(
+            ".jobDialog[open],.handoff,.jobText,.receiptAnalysis,.composer,.controls,.jobSuggestions"
+        ).all():
+            assert el.evaluate("e=>e.scrollWidth<=e.clientWidth+1"), name
+        if out := os.getenv("NIVRI_SCREENSHOTS"):
+            page.screenshot(path=str(Path(out) / ("evolution-" + name + ".png")))
+
+    def bottom():
+        page.locator(".thread").evaluate("e=>e.scrollTop=e.scrollHeight")
+
+    click("切换详情")
+    click("设置每日可用时间")
+    page.get_by_label("本人原句").fill("仅用于合成试验")
+    page.get_by_label("每天可用的分钟数").fill("43")
+    click("预览变更")
+    page.get_by_role("dialog", name="核对个人记忆").get_by_role("checkbox").check()
+    click("确认保存")
+    expect(page.get_by_role("dialog")).to_have_count(0)
+    click("切换详情")
+    dialog = page.get_by_role("dialog", name="核对派工")
+    task = "把今天的采样和分析排进可用时间，写清每一段。"
+    draft.fill(task)
+    snap("workspace")
+    click("安排任务")
+    expect(dialog.get_by_label("任务与验收要求")).to_have_value(task)
+    click("预览派工")
+    click("关闭派工")
+    expect(draft).to_have_value(task)
+    with database(db) as s:
+        assert not list(s.get("handoff"))
+    for i in range(2):
+        if i:
+            draft.fill("另排一轮数据核对和记录。")
+        click("安排任务")
+        owner = int(dialog.get_by_label("任务成员").input_value())
+        click("选择本次参考记忆")
+        dialog.locator(".memoryOption").filter(has_text="43 分钟").get_by_role("checkbox").check()
+        if i:
+            option = dialog.locator(".jobSuggestions input")
+            expect(option).not_to_be_checked()
+            option.check()
+            snap("suggestion")
+        else:
+            snap("compose")
+        click("预览派工")
+        expect(dialog.locator(".jobText")).to_contain_text("43 分钟")
+        if i:
+            expect(dialog.locator(".jobText")).to_contain_text("本次核对提示")
+            expect(dialog.locator(".jobText")).not_to_contain_text("采样")
+        click("确认开放领取")
+        jobs = page.locator(".handoff")
+        expect(jobs).to_have_count(i + 1)
+        box = jobs.last
+        expect(box).to_contain_text("待领取")
+        expect(draft).to_have_value("")
+        submit(db, owner, example=not i, trial=bool(i))
+        click("刷新进度")
+        box.get_by_role("button", name="选择复核人").click()
+        reviewer = dialog.get_by_label("复核人", exact=True)
+        reviewer.select_option(index=1)
+        n = int(reviewer.input_value())
+        dialog.get_by_role("checkbox", name="本次另选项目时间上限").check()
+        click("预览派工")
+        click("确认开放领取")
+        expect(box).to_contain_text("待领取")
+        submit(db, n, example=not i, review=True)
+        click("刷新进度")
+        if not i:
+            expect(box).to_contain_text("超出 7 分钟")
+            expect(box.get_by_role("button", name="本人验收并完成待办")).to_have_count(0)
+            box.locator(".numberDetail summary").click()
+            expect(box.locator(".numberDetail")).to_contain_text("25 + 25")
+            box.locator(".numberDetail summary").click()
+            bottom()
+            snap("review")
+            box.locator(".keepLesson summary").click()
+            click("暂停提示")
+            expect(box).to_contain_text("提示已暂停")
+            click("恢复试用")
+            expect(box).to_contain_text("下次核对")
+            click("亲手练一道变式")
+            answer = box.get_by_label("我的答案（分钟）")
+            expect(answer).to_be_visible()
+            box.get_by_label("作答方式").select_option("help")
+            answer.fill("1")
+            bottom()
+            snap("drill")
+            click("核对答案")
+            expect(box.locator(".miniDrill")).to_contain_text("借助了提示")
+            expect(box.locator(".miniDrill")).to_contain_text("独立答对 0")
+            box.locator(".keepLesson summary").click()
+            for width in (390, 320):
+                page.set_viewport_size(dict(width=width, height=844))
+                box.locator(".receiptAnalysis").scroll_into_view_if_needed()
+                snap("mobile-" + str(width))
+            page.set_viewport_size(dict(width=1440, height=960))
+        else:
+            expect(box).to_contain_text("剩余 6 分钟")
+            click("本人验收并完成待办")
+            expect(box).to_contain_text("本人已验收")
+            box.locator(".keepLesson summary").click()
+            expect(box.locator(".lessonScore")).to_contain_text("异题验收 1")
+            bottom()
+            snap("transfer")
+    page.reload()
+    page.locator(".resumeTask").click()
+    expect(page.locator(".handoff").first).to_be_in_viewport()
+    expect(page.locator(".handoff").last).to_contain_text("本人已验收")
+
+
+def main():
+    args = Namespace(server=None, dist=ROOT / "ui/dist")
+    with (
+        tempfile.TemporaryDirectory() as tmp,
+        backend(args) as (port, model, calls),
+        workbench(args, port, model, home=tmp) as url,
+        sync_playwright() as pw,
+    ):
+        browser = pw.chromium.launch(channel="chrome", headless=True)
+        page = browser.new_page(viewport=dict(width=1440, height=960), reduced_motion="reduce")
+        page.set_default_timeout(8000)
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        try:
+            exercise(page, url, Path(tmp) / "demo.sqlite3")
+            assert not errors and not calls
+            print("Draft, split time, pause, transfer and reload OK at 1440 / 390 / 320")
+        finally:
+            browser.close()
+
+
+if __name__ == "__main__":
+    main()

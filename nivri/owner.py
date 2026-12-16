@@ -15,6 +15,8 @@ OWNER_OPS = (
     "owner_list",
     "budget_view",
     "lesson_switch",
+    "lesson_drill",
+    "lesson_answer",
     *handoff.ACTIONS,
 )
 DAILY = "daily-minutes"
@@ -135,6 +137,10 @@ class OwnerChanges:
         clean(cmd)
         op = cmd["op"]
         require(space in ("demo", "personal") and op in OWNER_OPS, "仅可在本人工作台操作")
+        if op in ("lesson_drill", "lesson_answer"):
+            from .drills import action
+
+            return action(s, cmd)
         if op == "lesson_switch":
             from .evolution import switch_lesson
 
