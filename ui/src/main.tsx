@@ -65,7 +65,8 @@ import {
   ClipboardCopy,
 } from "lucide-react";
 import "./style.css";
-import { ModelPreview, ModelReply } from "./Model";
+import { ModelPreview, ModelReply, type ReviewMode } from "./Model";
+import type { Exercise } from "./Judgment";
 import { counterpart } from "./Verification";
 import { BudgetHistory, OwnerReview, ownerRequest, type Review } from "./Owner";
 import "./folds.css";
@@ -635,7 +636,8 @@ function Thread({
   const [asking, ask] = useState(false);
   const [reviewing, setReviewing] = useState<{
     row: Row;
-    mode: "repeat" | "compare" | "inquiry" | "diagnose";
+    mode: ReviewMode;
+    exercise?: Exercise;
   }>();
   const previous = reviewing?.row;
   const [follow, followRun] = useState(false);
@@ -794,6 +796,16 @@ function Thread({
                   key={n.id}
                   row={n}
                   peer={counterpart(n, runs)}
+                  siblings={
+                    n.inquiry === "judgment"
+                      ? runs.filter(
+                          (r) =>
+                            r.inquiry === "judgment" &&
+                            r.id !== n.id &&
+                            r.revisit === n.revisit,
+                        )
+                      : []
+                  }
                   pre={
                     n.inquiry === "diagnose"
                       ? runs.find((r) => r.receipt === n.pre_receipt)
@@ -818,10 +830,12 @@ function Thread({
                     !generating
                       ? (mode) => {
                           const row =
-                            mode === "diagnose" && n.inquiry === "diagnose"
+                            (mode === "diagnose" || mode === "judgment") &&
+                            n.inquiry === mode
                               ? runs.find((r) => r.id === n.revisit)
                               : n;
-                          if (row) setReviewing({ row, mode });
+                          if (row)
+                            setReviewing({ row, mode, exercise: n.exercise });
                         }
                       : undefined
                   }
@@ -1087,6 +1101,7 @@ function Thread({
           draft={previous?.message ?? draft}
           previous={previous}
           mode={reviewing?.mode}
+          savedExercise={reviewing?.exercise}
           anchor={runs.find((r) => r.id === previous?.anchor)}
           users={ms}
           model={s.local_model}

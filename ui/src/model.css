@@ -711,3 +711,133 @@
   align-items: center;
   gap: 7px;
 }
+
+.modelDialog fieldset.judgmentForm {
+  margin-top: 18px;
+}
+.judgmentForm label.replyStyle {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 18px 0 0;
+  gap: 8px;
+}
+.judgmentForm .replyStyle select {
+  width: auto;
+  min-width: 0;
+  max-width: 75%;
+  font-size: 13px;
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  padding: 8px;
+}
+.judgmentHistory .judgmentRules b {
+  display: inline;
+}
+.valuePair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.valuePair input[type="text"] {
+  background: var(--bg);
+  border: 1px solid var(--edge);
+  padding: 10px 12px;
+  border-radius: 9px;
+  color: var(--text);
+  font-size: 15px;
+  width: 100%;
+  margin-top: 6px;
+}
+.valuePair input[type="text"]:disabled {
+  background: var(--rail);
+  color: var(--sub);
+}
+.judgmentForm label.judgeToggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0 0;
+}
+.judgmentForm input[type="checkbox"] {
+  margin: 0;
+  accent-color: var(--text);
+}
+.judgmentForm .givenRelation {
+  margin: 17px 0;
+  font-size: 14px;
+}
+.judgmentForm b {
+  font-weight: 550;
+}
+.judgmentRules,
+.ruleTitle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.ruleTitle button {
+  color: var(--sub);
+  font-size: 13px;
+}
+.ruleTitle button:hover {
+  text-decoration: underline;
+}
+.judgmentRules {
+  margin-top: 8px;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.judgmentRules span {
+  flex: 1;
+  text-align: center;
+  border: 1px solid var(--edge);
+  padding: 8px 5px;
+  border-radius: 8px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.judgmentRules b {
+  color: var(--sub);
+  font-weight: 400;
+}
+.judgmentForm .judgeNote {
+  margin-bottom: 0;
+}
+.judgmentHistory > span {
+  display: block;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+  margin-top: 5px;
+}
+.judgmentHistory details {
+  margin-top: 8px;
+}
+.judgmentHistory .judgmentRules {
+  max-width: 440px;
+}
+.receiptLine button.judgeButton {
+  padding: 5px 9px;
+  border-radius: 8px;
+  color: var(--text);
+  background: var(--rail);
+}
+.receiptLine button.judgeButton:hover {
+  background: var(--button);
+}
+@media (max-width: 430px) {
+  .judgmentRules {
+    justify-content: flex-start;
+  }
+  .judgmentRules span {
+    flex: initial;
+    font-size: 12px;
+    padding: 5px 7px;
+  }
+  .valuePair {
+    gap: 10px;
+  }
+}

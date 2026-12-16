@@ -12,6 +12,14 @@ import {
 } from "lucide-react";
 import "./model.css";
 import {
+  JudgmentForm,
+  JudgmentHistory,
+  exerciseInput,
+  exerciseWarning,
+  initialExercise,
+  type Exercise,
+} from "./Judgment";
+import {
   DiagnosticForm,
   DiagnosticHistory,
   DiagnosticList,
@@ -27,7 +35,8 @@ import {
   type Method,
 } from "./Verification";
 type Row = Record<string, any>;
-type Review = "repeat" | "compare" | "inquiry" | "diagnose";
+export type ReviewMode =
+  "repeat" | "compare" | "inquiry" | "diagnose" | "judgment";
 function AnswerHistory({ answer, title }: { answer?: Row; title: string }) {
   if (!answer) return null;
   return (
@@ -45,7 +54,8 @@ type PreviewProps = {
   project: Row;
   draft: string;
   previous?: Row;
-  mode?: Review;
+  mode?: ReviewMode;
+  savedExercise?: Exercise;
   anchor?: Row;
   users: Row[];
   model?: Row;
@@ -61,6 +71,7 @@ export function ModelPreview({
   draft,
   previous,
   mode,
+  savedExercise,
   anchor,
   users,
   model,
@@ -79,6 +90,10 @@ export function ModelPreview({
   const [plan, editPlan] = useState(blankPlan);
   const usingPlan = checking && method === "given";
   const diagnosing = mode === "diagnose";
+  const judging = mode === "judgment";
+  const [exercise, setExercise] = useState(() =>
+    initialExercise(savedExercise),
+  );
   const [choiceOnly, setChoice] = useState(false);
   const [probe, pick] = useState<Probe>("fields");
   const [detail, setDetail] = useState("");
@@ -89,8 +104,9 @@ export function ModelPreview({
     }
     pick(p);
   }
-  const warning =
-    diagnosing && needsDetail(probe) && !detail.trim()
+  const warning = judging
+    ? exerciseWarning(exercise)
+    : diagnosing && needsDetail(probe) && !detail.trim()
       ? "请填写本步输入"
       : usingPlan
         ? planError(plan)
@@ -122,38 +138,42 @@ export function ModelPreview({
     key: project.key,
     expected: project.id,
     message: draft.trim(),
-    evidence: diagnosing
-      ? probe === "fields"
-        ? [previous!.addition]
-        : []
-      : extra
-        ? [...ids, extra]
-        : ids,
+    evidence: judging
+      ? []
+      : diagnosing
+        ? probe === "fields"
+          ? [previous!.addition]
+          : []
+        : extra
+          ? [...ids, extra]
+          : ids,
     ...(comparing ? { compare: extra } : {}),
     ...(comparing && sourcesFirst ? { sources_first: true } : {}),
     ...(previous ? { revisit: previous.id } : {}),
-    ...(diagnosing
-      ? {
-          inquiry: "diagnose",
-          probe,
-          ...(needsDetail(probe) ? { detail } : {}),
-          ...(choiceOnly ? { choice_only: true } : {}),
-        }
-      : inquiry
+    ...(judging
+      ? { inquiry: "judgment", exercise: exerciseInput(exercise) }
+      : diagnosing
         ? {
-            inquiry: checking
-              ? method === "check"
-                ? "check"
-                : "audit"
-              : prompted
-                ? "plan"
-                : "open",
-            ...(usingPlan ? { protocol: plan } : {}),
-            addition: extra,
+            inquiry: "diagnose",
+            probe,
+            ...(needsDetail(probe) ? { detail } : {}),
+            ...(choiceOnly ? { choice_only: true } : {}),
           }
-        : previous
-          ? { independent }
-          : {}),
+        : inquiry
+          ? {
+              inquiry: checking
+                ? method === "check"
+                  ? "check"
+                  : "audit"
+                : prompted
+                  ? "plan"
+                  : "open",
+              ...(usingPlan ? { protocol: plan } : {}),
+              addition: extra,
+            }
+          : previous
+            ? { independent }
+            : {}),
   };
   const fingerprint = JSON.stringify(input);
   const ready =
@@ -187,7 +207,10 @@ export function ModelPreview({
         if (!controller.signal.aborted) setError((e as Error).message);
       }
     }
-    const timer = window.setTimeout(build, usingPlan || diagnosing ? 200 : 0);
+    const timer = window.setTimeout(
+      build,
+      usingPlan || diagnosing || judging ? 200 : 0,
+    );
     return () => {
       window.clearTimeout(timer);
       controller.abort();
@@ -202,6 +225,7 @@ export function ModelPreview({
     warning,
     usingPlan,
     diagnosing,
+    judging,
   ]);
   async function confirm() {
     if (!ready || busy) return;
@@ -218,7 +242,9 @@ export function ModelPreview({
   return (
     <dialog
       className={
-        inquiry || diagnosing ? "modelDialog inquiryDialog" : "modelDialog"
+        inquiry || diagnosing || judging
+          ? "modelDialog inquiryDialog"
+          : "modelDialog"
       }
       ref={ref}
       aria-label="本机提问"
@@ -229,17 +255,19 @@ export function ModelPreview({
     >
       <header>
         <h2>
-          {diagnosing
-            ? "分步核查"
-            : inquiry
-              ? checking
-                ? "补证后复核"
-                : "检查证据缺口"
-              : comparing
-                ? "比较新证据"
-                : previous
-                  ? "用当前证据复问"
-                  : "向成员提问"}
+          {judging
+            ? "核查判断"
+            : diagnosing
+              ? "分步核查"
+              : inquiry
+                ? checking
+                  ? "补证后复核"
+                  : "检查证据缺口"
+                : comparing
+                  ? "比较新证据"
+                  : previous
+                    ? "用当前证据复问"
+                    : "向成员提问"}
         </h2>
         <button disabled={busy} onClick={close} aria-label="关闭提问">
           <X size={17} />
@@ -284,7 +312,16 @@ export function ModelPreview({
                 </b>
               </div>
             </div>
-            <div className="modelQuestion">{draft.trim()}</div>
+            {judging && previous ? (
+              <JudgmentForm
+                ex={exercise}
+                update={setExercise}
+                busy={busy}
+                source={previous}
+              />
+            ) : (
+              <div className="modelQuestion">{draft.trim()}</div>
+            )}
             {inquiry && (
               <div className="priorChoice">
                 {checking ? (
@@ -338,7 +375,7 @@ export function ModelPreview({
                 source={sources.find((s) => s.id === previous.addition)}
               />
             )}
-            {previous && !inquiry && !diagnosing && (
+            {previous && !inquiry && !diagnosing && !judging && (
               <div className="priorChoice">
                 <label>
                   <input
@@ -362,7 +399,7 @@ export function ModelPreview({
                 </details>
               </div>
             )}
-            {!diagnosing && originals.length > 0 && (
+            {!diagnosing && !judging && originals.length > 0 && (
               <fieldset disabled={busy || !!previous}>
                 <legend>
                   {comparing || inquiry
@@ -550,12 +587,13 @@ type RunProps = {
   trace: (id: number) => void;
   prior?: Row;
   anchor?: Row;
-  revisit?: (mode: Review) => void;
+  revisit?: (mode: ReviewMode) => void;
   compared: boolean;
   queried: boolean;
   peer?: Row;
   pre?: Row;
   probes: Row[];
+  siblings: Row[];
 };
 export function ModelReply({
   row,
@@ -573,11 +611,13 @@ export function ModelReply({
   peer,
   pre,
   probes,
+  siblings,
 }: RunProps) {
   const [stopping, setStopping] = useState(false);
   const live = row.status === "running";
   const complete = row.status === "succeeded";
   const diagnostic = row.inquiry === "diagnose";
+  const judgment = row.inquiry === "judgment";
   const checking = row.inquiry === "check" || row.inquiry === "audit";
   const preparing = row.inquiry === "open" || row.inquiry === "plan";
   const label: Row = {
@@ -591,7 +631,7 @@ export function ModelReply({
   };
   return (
     <>
-      <div className="bubble">{row.message}</div>
+      <div className="bubble">{judgment ? "核查这次判断" : row.message}</div>
       <section
         id={"reply-" + row.id}
         className="entry generated"
@@ -630,7 +670,8 @@ export function ModelReply({
               audit={prior}
             />
           )}
-          {row.inquiry && !diagnostic && (
+          {judgment && <JudgmentHistory row={row} siblings={siblings} />}
+          {row.inquiry && !diagnostic && !judgment && (
             <div className="priorText inquiryHistory">
               <strong>
                 {checking
@@ -688,7 +729,9 @@ export function ModelReply({
           )}
           {row.inquiry && row.status === "incomplete" && (
             <div className="revisionWarning">
-              补证答复被截断，不能据此复核或采纳判断。
+              {judgment
+                ? "判断被截断，不计为完成。"
+                : "补证答复被截断，不能据此复核或采纳判断。"}
             </div>
           )}
           {row.prompt_fragment && complete && (
@@ -913,8 +956,20 @@ export function ModelReply({
                   {diagnostic ? "再查一步" : "分步核查"}
                 </button>
               )}
+            {revisit &&
+              !row.outdated &&
+              !row.missing_evidence &&
+              (complete || (judgment && !live)) && (
+                <button
+                  className="judgeButton"
+                  onClick={() => revisit("judgment")}
+                >
+                  {judgment ? "再核查" : "核查判断"}
+                </button>
+              )}
             {complete &&
               revisit &&
+              !judgment &&
               !diagnostic &&
               !checking &&
               !row.outdated &&
