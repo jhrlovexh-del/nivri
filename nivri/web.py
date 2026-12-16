@@ -12,6 +12,8 @@ from fastapi.responses import JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
 from .demo import seed
+from .engine import MODEL_OPS, Runtime, runs
+from .provider import LocalModel
 from .service import execute, state
 from .store import database
 from .team import setup, tick
@@ -19,7 +21,8 @@ from .team import setup, tick
 DIST = Path(__file__).resolve().parents[1] / "ui" / "dist"
 
 
-def app_for(root, port=7316, dist=DIST):
+def app_for(root, port=7316, dist=DIST, runtime=None):
+    runtime = runtime if runtime is not None else Runtime(LocalModel.configured())
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     nonce = secrets.token_urlsafe(32)
     allowed = {f"127.0.0.1:{port}", f"localhost:{port}"}
@@ -55,19 +58,25 @@ def app_for(root, port=7316, dist=DIST):
         if space not in ("personal", "demo"):
             return JSONResponse({"error": "无此工作区"}, 404)
         try:
-            with lock, database(Path(root) / (space + ".sqlite3")) as s:
+            path = Path(root) / (space + ".sqlite3")
+            model_action = isinstance(cmd, dict) and cmd.get("op") in MODEL_OPS
+            if model_action:
+                out = runtime.action(path, space, cmd)
+            with lock, database(path) as s:
                 if space == "demo":
                     seed(s)
                 else:
                     setup(s)
-                if cmd is not None:
+                if cmd is not None and not model_action:
                     if not isinstance(cmd, dict):
                         raise ValueError("请输入 JSON 对象")
                     out = execute(s, cmd)
-                else:
+                elif cmd is None:
                     tick(s)
                     out = None
-                return {"space": space, "token": nonce, "state": state(s), "result": out}
+                data = state(s)
+                data.update(runs=runs(s), local_model=runtime.config.info() if runtime.config else None)
+                return {"space": space, "token": nonce, "state": data, "result": out}
         except (ValueError, KeyError, TypeError, AttributeError, sqlite3.Error) as e:
             msg = str(e) if isinstance(e, ValueError) else "请检查字段或本地数据库"
             if isinstance(e, KeyError):

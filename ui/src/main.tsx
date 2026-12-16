@@ -64,6 +64,7 @@ import {
   ClipboardCopy,
 } from "lucide-react";
 import "./style.css";
+import { ModelPreview, ModelReply } from "./Model";
 import "./folds.css";
 
 type Row = Record<string, any>;
@@ -99,7 +100,7 @@ const pages = [
     "生成未公开的变式题。程序核对答案，人工记录时间、费用与理解程度。",
   ],
   ["团队设置", Settings2, "路线、探索比例和复盘周期。所有记录保存在当前电脑。"],
-  ["收件箱", Bell, "相同版本的重复提醒只保留一次。"],
+  ["收件箱", Bell, "复核和交付后自动归档，保留每一轮的依据。"],
 ] as const;
 const colors = [
   "#be782c",
@@ -528,6 +529,7 @@ function Modal({
 }
 
 type ThreadProps = {
+  token: string;
   p: Row;
   s: Row;
   m: (i: number) => Row;
@@ -541,6 +543,7 @@ type ThreadProps = {
   say: (s: string) => void;
 };
 function Thread({
+  token,
   p,
   s,
   m,
@@ -557,14 +560,26 @@ function Thread({
   const id = "nivri:" + space + ":" + p.key;
   const [draft, write] = useState(() => sessionStorage.getItem(id) || "");
   const [kind, setKind] = useState("note");
+  const [asking, ask] = useState(false);
+  const [follow, followRun] = useState(false);
   const [role, choose] = useState(p.owner);
   const [panel, show] = useState(0);
   const [busy, save] = useState(false);
   const stream = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const notes = s.notes.filter((x: Row) => x.key === p.key);
+  const runs: Row[] = s.runs.filter((x: Row) => x.key === p.key);
+  const generating = s.runs.some((x: Row) => x.status === "running");
+  const transcript: Row[] = [...notes, ...runs].sort((a, b) => a.id - b.id);
   const history = s.timeline.filter((x: Row) => x.key === p.key);
   const [mark, focusNote] = useState<number>();
+  useEffect(() => {
+    const box = stream.current;
+    if (follow && box) {
+      box.scrollTop = box.scrollHeight;
+      if (!generating) followRun(false);
+    }
+  }, [follow, generating, runs.length]);
   function trace(mark: number, reverse = false) {
     focusNote(mark);
     if (!reverse) {
@@ -679,7 +694,7 @@ function Thread({
                 {mode ? "演示记录" : "项目记录"} · {p.version}
               </span>
             </div>
-            {!notes.length && (
+            {!transcript.length && (
               <div className="startnote">
                 <FolderOpen size={27} />
                 <h2>{p.title}</h2>
@@ -689,8 +704,38 @@ function Thread({
                 </button>
               </div>
             )}
-            {notes.map((n: Row, i: number) =>
-              n.note_type === "note" ? (
+            {transcript.map((n: Row, i: number) =>
+              n.request_hash ? (
+                <ModelReply
+                  key={n.id}
+                  row={n}
+                  refs={evidence}
+                  trace={trace}
+                  changed={
+                    p.id !== n.project_id || m(n.role)?.id !== n.member_id
+                  }
+                  copy={copy}
+                  cancel={async () => {
+                    try {
+                      await send({ op: "model_cancel", run: n.id });
+                    } catch (e) {
+                      say((e as Error).message);
+                    }
+                  }}
+                  reuse={() => {
+                    if (draft.trim()) {
+                      say("请先保存或清空当前草稿");
+                      return;
+                    }
+                    const propose =
+                      n.status === "succeeded" && n.text.length <= 1000;
+                    edit(propose ? n.text : n.message);
+                    setKind(propose ? "proposal" : "note");
+                    choose(n.role);
+                    input.current?.focus();
+                  }}
+                />
+              ) : n.note_type === "note" ? (
                 <div className="bubble" key={n.id}>
                   {n.message}
                 </div>
@@ -785,7 +830,9 @@ function Thread({
               placeholder={
                 kind === "request"
                   ? "添加到成员的本地待办…"
-                  : "记录想法、证据或下一步…"
+                  : kind === "note" && s.local_model
+                    ? "写下问题或笔记…"
+                    : "记录想法、证据或下一步…"
               }
               onChange={(e) => edit(e.target.value)}
               onKeyDown={(e) => {
@@ -835,6 +882,24 @@ function Thread({
                 </label>
               )}
               <span className="hint">Ctrl + Enter</span>
+              {kind === "note" && (
+                <button
+                  className="askLocal"
+                  disabled={busy || generating}
+                  title="预览后交给本机模型"
+                  onClick={() => {
+                    if (!draft.trim() && s.local_model) {
+                      say("先写下想问的问题");
+                      input.current?.focus();
+                      return;
+                    }
+                    ask(true);
+                  }}
+                >
+                  <img src="/compact.svg" alt="" />
+                  {generating ? "生成中" : "问成员"}
+                </button>
+              )}
               <button
                 className="record"
                 onClick={record}
@@ -848,10 +913,34 @@ function Thread({
           </div>
           <div className="localnote">
             <HardDrive size={12} />
-            仅存本地，不发送给模型 {draft.length > 0 && " · 已暂存草稿"}
+            {kind === "note" && s.local_model
+              ? "箭头保存笔记 · 问成员需预览确认"
+              : "仅存本地，不发送给模型"}{" "}
+            {draft.length > 0 && " · 已暂存草稿"}
           </div>
         </div>
       </div>
+      {asking && (
+        <ModelPreview
+          space={space}
+          token={token}
+          project={p}
+          draft={draft}
+          users={ms}
+          model={s.local_model}
+          sources={evidence
+            .map((e: Row, i: number) => ({ ...e, index: i + 1 }))
+            .filter(
+              (n: Row) => n.note_type === "evidence" && n.version === p.version,
+            )}
+          close={() => ask(false)}
+          run={async (cmd) => {
+            await send(cmd);
+            edit("");
+            followRun(true);
+          }}
+        />
+      )}
       {!fold && (
         <>
           <button
@@ -1015,6 +1104,7 @@ function App() {
   );
   const [data, update] = useState<Row>();
   const [page, nav] = useState(0);
+  const [archived, showArchive] = useState(false);
   const [v, modal] = useState<View>();
   const [toast, say] = useState("");
   const [err, fail] = useState("");
@@ -1024,6 +1114,7 @@ function App() {
   const close = () => modal(undefined);
   const go = (i: number) => {
     if (innerWidth <= 880) toggle(false);
+    if (i === 10) showArchive(false);
     nav(i);
     document.querySelector("article")?.scrollTo(0, 0);
     toggle(false);
@@ -1106,6 +1197,29 @@ function App() {
     window.addEventListener("keydown", keydown);
     return () => window.removeEventListener("keydown", keydown);
   }, []);
+  useEffect(() => {
+    if (
+      data?.space !== space ||
+      !data.state.runs.some((v: Row) => v.status === "running")
+    )
+      return;
+    let stop = false;
+    let timer = window.setTimeout(poll, 800);
+    async function poll() {
+      try {
+        await load();
+      } catch {
+        if (!stop) {
+          say("正在重新读取本机执行状态");
+          timer = window.setTimeout(poll, 2000);
+        }
+      }
+    }
+    return () => {
+      stop = true;
+      window.clearTimeout(timer);
+    };
+  }, [space, data]);
   if (!data || data.space !== space)
     return (
       <div className="splash">
@@ -1146,9 +1260,15 @@ function App() {
       });
     else
       say(
-        result?.duplicate
-          ? "重复事件，未新增"
-          : "已保存至" + (space === "demo" ? "演示" : "个人") + "工作区",
+        o.op === "model_run"
+          ? result?.duplicate
+            ? "这次请求已提交"
+            : "已提交给本机模型"
+          : o.op === "model_cancel"
+            ? "已停止接收"
+            : result?.duplicate
+              ? "重复事件，未新增"
+              : "已保存至" + (space === "demo" ? "演示" : "个人") + "工作区",
       );
   };
   const form = (
@@ -1271,6 +1391,42 @@ function App() {
       ),
     });
   const openTask = (x: Row) => {
+    const linked = ps.find((p) => p.key === x.subject);
+    if (x.closed_at) {
+      const reviewer = s.reviews.find((r: Row) => r.id === x.closed_by);
+      modal({
+        title: x.reason,
+        intro: x.message,
+        body: (
+          <>
+            <FieldBook
+              data={{
+                原负责人: m(x.role).name,
+                原版本: x.version,
+                复核人: reviewer ? m(reviewer.role).name : undefined,
+                结果: reviewer ? status(reviewer.result) : undefined,
+                归档时间: new Date(x.closed_at).toLocaleString("zh-CN"),
+                关联凭证: "#" + x.closed_by,
+                proof: x.proof,
+              }}
+            />
+            {linked && (
+              <button className="small" onClick={() => openProject(linked)}>
+                查看项目现状 <ChevronRight />
+              </button>
+            )}
+          </>
+        ),
+      });
+      return;
+    }
+    if (
+      linked &&
+      (x.origin === "review_request" || x.origin === "review_result")
+    ) {
+      openProject(linked);
+      return;
+    }
     if (x.subject.startsWith("review.")) {
       const period = x.subject.split(".")[1];
       form(
@@ -1381,7 +1537,12 @@ function App() {
                 独立复核
               </button>
             )}
-            {p.stage < 7 && (
+            {p.stage === 5 && p.review?.result !== "pass" && (
+              <p className="reviewHint">
+                本轮还没有通过复核。可登记独立复核，或退回修改。
+              </p>
+            )}
+            {p.stage < 7 && (p.stage !== 5 || p.review?.result === "pass") && (
               <button
                 className="primary"
                 onClick={() =>
@@ -1415,31 +1576,60 @@ function App() {
     });
   }
   const taskRows = (rows: Row[]) =>
-    rows.map((x) => (
-      <button className="todo" key={x.id} onClick={() => openTask(x)}>
-        <div>
-          <span
-            className={
-              "tag " +
-              (x.urgent
-                ? "urgent"
-                : ps.some((p) => p.key === x.subject)
-                  ? "purple"
-                  : "blue")
-            }
-          >
-            {x.urgent
-              ? "优先处理"
-              : ps.some((p) => p.key === x.subject)
-                ? "复核"
-                : "待决定"}
-          </span>
-          <span>{m(x.role).name}</span>
-        </div>
-        <strong>{x.message}</strong>
-        <ChevronRight size={17} />
-      </button>
-    ));
+    rows.map((x) => {
+      const archived = Boolean(x.closed_at);
+      const label = archived
+        ? x.reason
+        : x.origin === "review_request"
+          ? "待复核"
+          : x.origin === "review_result"
+            ? x.urgent
+              ? "需修改"
+              : "看结果"
+            : x.subject.startsWith("review.")
+              ? "复盘"
+              : x.subject.startsWith("external.")
+                ? "协作"
+                : x.urgent
+                  ? "优先处理"
+                  : "待决定";
+      return (
+        <button className="todo" key={x.id} onClick={() => openTask(x)}>
+          <div>
+            <span
+              className={
+                "tag " +
+                (archived
+                  ? "filed"
+                  : x.urgent
+                    ? "urgent"
+                    : x.round
+                      ? "purple"
+                      : "blue")
+              }
+            >
+              {label}
+            </span>
+            <span>
+              {m(x.role).name}
+              {x.version ? " · " + x.version : ""}
+            </span>
+            {archived && (
+              <time dateTime={x.closed_at}>
+                {new Date(x.closed_at).toLocaleDateString("zh-CN")}
+              </time>
+            )}
+          </div>
+          <strong>
+            {archived && x.origin === "review_request"
+              ? (ps.find((p) => p.key === x.subject)?.title ?? x.message) +
+                " · 复核申请"
+              : x.message}
+          </strong>
+          <ChevronRight size={17} />
+        </button>
+      );
+    });
   const projects = (rows: Row[]) =>
     rows.map((p, i) => {
       const Icon = [Radio, Terminal, Trophy, Scan][i % 4];
@@ -1970,7 +2160,16 @@ function App() {
               <section className="panel card">
                 <h2>本地工作区</h2>
                 <p>
-                  演示与个人数据分开存储。仅在本机运行，不向任何模型发送内容。切换工作区请点击左下方按钮。
+                  演示与个人数据分开存储。普通笔记不发送给模型。切换工作区请点击左下方按钮。
+                </p>
+                <h3>本机模型</h3>
+                <p>
+                  {s.local_model
+                    ? s.local_model.model +
+                      " · 本机端口 " +
+                      s.local_model.port +
+                      "。只在你确认预览后发送。"
+                    : "未配置。可在项目内按 docs/model.md 接入本机服务。"}
                 </p>
                 <h3>复盘时间</h3>
                 <p>
@@ -2018,9 +2217,31 @@ function App() {
         );
       case 10:
         return (
-          <section className="panel stack">
-            {tasks.length ? taskRows(tasks) : empty("全部处理完毕")}
-          </section>
+          <>
+            <div className="mailViews" role="group" aria-label="收件箱视图">
+              <button
+                aria-pressed={!archived}
+                onClick={() => showArchive(false)}
+              >
+                待处理 <em>{tasks.length}</em>
+              </button>
+              <button aria-pressed={archived} onClick={() => showArchive(true)}>
+                已归档 <em>{s.archive.length}</em>
+              </button>
+            </div>
+            <section
+              className="panel stack"
+              aria-label={archived ? "已归档记录" : "待处理记录"}
+            >
+              {archived
+                ? s.archive.length
+                  ? taskRows(s.archive)
+                  : empty("还没有归档记录")
+                : tasks.length
+                  ? taskRows(tasks)
+                  : empty("全部处理完毕")}
+            </section>
+          </>
         );
     }
   };
@@ -2259,6 +2480,7 @@ function App() {
         </div>
         {page === 0 && activeP ? (
           <Thread
+            token={data.token}
             key={space + activeP.key}
             p={activeP}
             space={space}
