@@ -136,9 +136,38 @@ with tempfile.TemporaryDirectory() as tmp:
             p.locator(".switcher").click()
             p.locator(".member").nth(5).wait_for()
             assert "?space=" not in p.url
+            p.locator(".rail").get_by_text("收件箱", exact=False).first.click()
+            p.locator(".todo").filter(has_text="待独立复核").click()
+            assert not p.get_by_role("button", name="进入交付").count()
+            p.locator(".modal").get_by_role("button", name="独立复核", exact=True).click()
+            p.locator(".modal select").first.select_option("2")
+            p.locator(".modal input").nth(0).fill("已核对两组分母")
+            p.locator(".modal input").nth(1).fill("漏采与场景同时变化，不能确定因果")
+            p.locator(".modal textarea").fill("合成样本复核记录")
+            p.locator(".modal select").last.select_option("pass")
+            save()
+            p.locator(".todo").filter(has_text="复核通过").click()
+            btn("进入交付")
+            p.locator(".modal textarea").fill("合成项目本轮交付")
+            save()
+            assert p.locator(".todo").count() == 2
+            p.locator(".mailViews button").last.click()
+            assert p.locator(".todo").count() == 2
+            snap("archive")
+            p.locator(".todo").filter(has_text="已登记复核").click()
+            p.locator(".modal").get_by_text("合成样本复核记录").wait_for()
+            btn("关闭")
+            p.set_viewport_size(dict(width=390, height=844))
+            assert p.evaluate("document.documentElement.scrollWidth") == 390
+            snap("archive-mobile")
+            p.reload()
+            btn("展开侧栏")
+            p.locator(".rail").get_by_text("收件箱", exact=False).first.click()
+            p.locator(".mailViews button").last.click()
+            assert p.locator(".todo").count() == 2
             assert not errors, errors
             print(
-                "OK: browser, themes, mobile, navigation, draft isolation, tabs, assessment, persistence"
+                "OK: browser, themes, mobile, navigation, draft isolation, tabs, assessment, persistence, review archive"
             )
             browser.close()
     finally:

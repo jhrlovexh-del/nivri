@@ -5,6 +5,8 @@ from datetime import datetime, timedelta
 from . import exams
 from . import learning as l
 from . import team as t
+from .inbox import inbox
+from .owner import OWNER_OPS
 from .roles import ROLES, STEPS
 from .store import clean, fields, integer, require
 from .workflow import STAGES, discussion, latest, project
@@ -14,6 +16,7 @@ def execute(s, d):
     require(type(d) is dict, "JSON object")
     clean(d)
     op = d["op"]
+    require(op not in (*OWNER_OPS, "budget", "budget_stop"), "请在工作台核对个人记忆")
     k = d.get("key", "")
     if op == "member":
         return t.configure(s, d)
@@ -38,7 +41,7 @@ def execute(s, d):
     n = d["role"]
     t.member(s, n)
     if op == "context":
-        return t.context(s, n)
+        return t.context(s, n, d.get("project"))
     if op == "plan":
         return t.plan(s, d)
     if op == "soul":
@@ -55,8 +58,10 @@ def execute(s, d):
         ticket = integer(d["ticket"], 1)
         row = next((x for x in t.pending(s) if x["id"] == ticket), None)
         require(
-            row and not row["subject"].startswith(("review.", "external.")),
-            "请提交复盘或返回原收件箱处理",
+            row
+            and row.get("origin") not in ("review_request", "review_result")
+            and not row["subject"].startswith(("review.", "external.")),
+            "请按来源完成复核、复盘或协作事项",
         )
         return t.resolve(s, n, ticket, d["proof"])
     if op == "exam":
@@ -66,12 +71,14 @@ def execute(s, d):
     fields(d, "key")
     if op in ("remember", "retire"):
         require(d.get("intent", "confirmed") == "confirmed", "举例和讨论不能直接变成事实")
+        if op == "remember":
+            require(d["layer"] in l.LAYERS, "无效记忆层")
         if op == "remember" and d["layer"] in ("identity", "user"):
             require(d.get("intent") == "confirmed", "请核对本人意图")
         return l.memory(s, n, k, op, d)
     if op == "reuse":
         entry = next(
-            (v for v in l.current(s, n) if v["id"] == d["entry"] and v["state"] == "active"), None
+            (v for v in l.visible(s, n) if v["id"] == d["entry"] and v["state"] == "active"), None
         )
         require(
             entry and entry["key"] == k and entry.get("version") == d.get("version"),
@@ -178,6 +185,7 @@ def execute(s, d):
 
 def state(s):
     """Owner dashboard. Sealed opinions, exam keys and role-private facts stay out."""
+    active, archive = inbox(s)
     by_id = t.members(s)
     team = []
     gaps = t.metrics(s)
@@ -208,7 +216,8 @@ def state(s):
     return dict(
         members=team,
         projects=projects,
-        pending=t.pending(s),
+        pending=active,
+        archive=archive,
         stages=STAGES,
         tiers=STEPS,
         labels=exams.LABELS,

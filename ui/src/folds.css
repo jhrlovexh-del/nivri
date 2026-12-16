@@ -258,3 +258,46 @@
     width: 61px;
   }
 }
+
+.mailViews {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  margin-bottom: 12px;
+}
+.mailViews button {
+  gap: 7px;
+  padding: 6px 0 9px;
+  border-bottom: 2px solid transparent;
+  color: var(--sub);
+  border-radius: 0;
+}
+.mailViews button[aria-pressed="true"] {
+  color: var(--text);
+  border-color: var(--mint);
+}
+.mailViews em {
+  font-size: 12px;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+.todo .filed {
+  color: var(--green);
+  background: color-mix(in srgb, var(--green) 9%, transparent);
+}
+.todo time {
+  font-variant-numeric: tabular-nums;
+}
+.todo strong {
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.todo div {
+  flex-wrap: wrap;
+  align-items: center;
+}
+.reviewHint {
+  flex-basis: 100%;
+  font-size: 13px;
+  color: var(--sub);
+}

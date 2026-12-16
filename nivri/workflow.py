@@ -40,13 +40,15 @@ def project(s, role, key, op, d):
         require(d["result"] in ("pass", "fail", "unknown"), "result")
         data = text(d, "claim counterexample proof result version")
         receipt = s.put("review", key, role=role, owner=old["owner"], round=old["id"], **data)
+        verdict = {"pass": "通过", "fail": "未通过", "unknown": "证据不足"}[d["result"]]
         notify(
             s,
             old["owner"],
             key,
             str(receipt["id"]),
-            f"{old['title']} · 复核结果 {d['result']}",
+            f"{old['title']} · 复核{verdict}",
             d["result"] == "fail",
+            origin="review_result",
         )
         return receipt
     require(role == old["owner"], "只有主责可以推进阶段")
@@ -96,7 +98,14 @@ def project(s, role, key, op, d):
     if j == 5:
         route = plan(s, dict(role=role, kind="critical", contributors=old["contributors"]))
         if route["candidates"]:
-            notify(s, route["candidates"][0], key, str(result["id"]), old["title"] + " · 待独立复核")
+            notify(
+                s,
+                route["candidates"][0],
+                key,
+                str(result["id"]),
+                old["title"] + " · 待独立复核",
+                origin="review_request",
+            )
         result.update(route=route)
     return result
 
