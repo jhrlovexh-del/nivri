@@ -60,3 +60,26 @@ def test_same_history_for_both_modes_and_no_leaks(tmp_path):
         s.put("note", "1", role=4, note_type="evidence", message="leak", version="v1")
     with pytest.raises(ValueError, match="contamination"):
         verify(tmp_path)
+
+
+def test_repeat_changes_only_the_cap_and_is_never_pooled(tmp_path):
+    original = tmp_path / "initial"
+    repeat = tmp_path / "long"
+    original.mkdir()
+    repeat.mkdir()
+    seen = []
+
+    def infer(body, c):
+        seen.append(body)
+        return dict(answer(body, c), text="暂缓")
+
+    rt = Runtime(LocalModel("unit", 8001), infer=infer)
+    before(original, rt, 11)
+    after(original, rt, 12)
+    initial = verify(original)
+    after(repeat, Runtime(LocalModel("unit", 8001, tokens=512), infer=infer), 13, reference=original)
+    assert verify(repeat, original)["calls"] == 18
+    assert verify(original) == initial
+    assert len(seen) == 63
+    for first, second in zip(seen[9:27], seen[45:], strict=True):
+        assert first["max_tokens"] == 256 and second == dict(first, max_tokens=512)

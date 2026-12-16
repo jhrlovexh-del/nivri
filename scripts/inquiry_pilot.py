@@ -81,13 +81,13 @@ def after(folder, engine, pid):
         print("after", branch, flush=True)
 
 
-def session(args, phase):
+def session(args, phase, tokens=256):
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
     server = launch(args.server, args.weights, port, args.alias, 4)
     try:
-        phase(args.output, Runtime(LocalModel(args.alias, port, tokens=256, timeout=75)), server.pid)
+        phase(args.output, Runtime(LocalModel(args.alias, port, tokens=tokens, timeout=75)), server.pid)
     finally:
         stop(server)
 

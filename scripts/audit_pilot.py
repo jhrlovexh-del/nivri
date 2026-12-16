@@ -7,6 +7,7 @@ import os
 import sqlite3
 import sys
 from contextlib import closing
+from functools import partial
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -57,11 +58,14 @@ def before(folder, engine, pid):
         export_file(s, folder / "transfer.jsonl")
 
 
-def after(folder, engine, pid):
-    for branch in BRANCHES:
+REPEAT = ("change", "same", "gap1")
+
+
+def after(folder, engine, pid, reference=None):
+    for branch in REPEAT if reference else BRANCHES:
         db = folder / (branch + ".sqlite3")
         with database(db) as s:
-            restore_file(s, folder / "transfer.jsonl")
+            restore_file(s, (reference or folder) / "transfer.jsonl")
             s.put("session", "after", app=os.getpid(), server=pid)
         for n, case in enumerate(CASES, 1):
             with database(db) as s:
@@ -74,20 +78,23 @@ def after(folder, engine, pid):
         print("after", branch, flush=True)
 
 
-def verify(folder):
+def verify(folder, reference=None):
     """Rebuild both inputs, checking the only difference is the disclosed plan."""
     attempts = []
     checks = []
     sessions = {}
-    path = folder / "transfer.jsonl"
+    source = reference or folder
+    path = source / "transfer.jsonl"
     with database() as s:
         checksum = restore_file(s, path)["verified"]
         frozen = s.conn.execute("select * from entries order by id").fetchall()
 
-    def validate(s, req, row):
-        body, basis = _prepare(s, req, LocalModel(alias, 8001, tokens=256, timeout=75))
+    def validate(s, req, row, tokens=256):
+        body, basis = _prepare(s, req, LocalModel(alias, 8001, tokens=tokens, timeout=75))
         require(
             row["model"] == alias
+            and row["limit"] == tokens
+            and row["timeout"] == 75
             and row["request_hash"] == digest(body)
             and all(row.get(k) == v for k, v in basis.items())
             and row.get("protocol") == req.get("protocol"),
@@ -97,15 +104,15 @@ def verify(folder):
         attempts.append(row)
         return body["messages"]
 
-    def connect(name):
+    def connect(name, directory=folder):
         return closing(
-            sqlite3.connect((folder / (name + ".sqlite3")).resolve().as_uri() + "?mode=ro", uri=True)
+            sqlite3.connect((directory / (name + ".sqlite3")).resolve().as_uri() + "?mode=ro", uri=True)
         )
 
     def entries(s):
         return s.conn.execute("select * from entries order by id").fetchall()
 
-    with connect("before") as conn:
+    with connect("before", source) as conn:
         s = Store(conn, utc())
         require(entries(s) == frozen, "history drift")
         alias = runs(s)[0]["model"]
@@ -124,7 +131,13 @@ def verify(folder):
                 validate(s, request(params, case, mode, old, b["id"]), row)
         require(len(runs(s)) == len(attempts), "unexpected original")
 
-    for branch in BRANCHES:
+    if reference:
+        attempts.clear()
+        verify(reference)
+    for branch in REPEAT if reference else BRANCHES:
+        if reference:
+            with connect(branch, reference) as original:
+                hashes = {r["id"]: r["request_hash"] for r in runs(Store(original, utc()))}
         with connect(branch) as conn:
             s = Store(conn, utc())
             require(entries(s)[: len(frozen)] == frozen, "history drift")
@@ -145,7 +158,15 @@ def verify(folder):
                         require(actual, "missing response")
                         row = actual.pop(0)
                         req = paired(base(s, n), case, prior, notes[-1]["id"], mode)
-                        messages[mode] = validate(s, req, row)
+                        messages[mode] = validate(s, req, row, 512 if reference else 256)
+                        if reference:
+                            initial, _ = _prepare(
+                                s, req, LocalModel(alias, 8001, tokens=256, timeout=75)
+                            )
+                            require(
+                                hashes.get(row["id"]) == digest(initial),
+                                "repeat differs beyond token limit",
+                            )
                     checks.append(dict(case=n, branch=branch, mode=mode, **measure(case, branch, row)))
                 require(not actual, "unexpected response")
                 if messages:
@@ -174,15 +195,24 @@ def main():
     for key in ("server", "weights", "output"):
         parser.add_argument("--" + key, required=True, type=Path)
     parser.add_argument("--alias", required=True)
+    parser.add_argument(
+        "--repeat-from", type=Path, help="Use a trusted completed trial for the 512-token follow-up"
+    )
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=False)
-    for phase in (before, after):
-        child = multiprocessing.get_context("spawn").Process(target=session, args=(args, phase))
+    phases = (before, after)
+    if args.repeat_from:
+        require(verify(args.repeat_from)["model"] == args.alias, "different model alias")
+        phases = (partial(after, reference=args.repeat_from),)
+    for phase in phases:
+        child = multiprocessing.get_context("spawn").Process(
+            target=session, args=(args, phase, 512 if args.repeat_from else 256)
+        )
         child.start()
         child.join()
         if child.exitcode:
             raise SystemExit("Keep partial results. Use a new output directory.")
-    report = verify(args.output)
+    report = verify(args.output, args.repeat_from)
     (args.output / "summary.json").write_text(
         json.dumps(report, ensure_ascii=False, indent=2), encoding="utf8"
     )
