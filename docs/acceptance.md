@@ -6,7 +6,7 @@
 | --- | --- |
 | 契约 | [test_contract.py](../tests/test_contract.py) |
 | 本人确认 | [test_owner.py](../tests/test_owner.py) 和 [浏览器用例](../scripts/e2e_owner.py) |
-| 补证 | [回执与时序](../tests/test_inquiry.py) |
+| 补证 | [回执与时序](../tests/test_inquiry.py) · [判分与隔离](../tests/test_inquiry_pilot.py) · [试验约定](inquiry.md) |
 | 证据比较 | [比较、隔离与回执](../tests/test_comparison.py) · [判分](../tests/test_conflict_pilot.py) · [浏览器](../scripts/e2e_conflict.py) · [实测](conflicts.md) |
 | 复问 | [程序](../tests/test_revision.py) · [判分](../tests/test_revision_pilot.py) · [浏览器](../scripts/e2e_revision.py) · [模型试验](revision.md) |
 | 学习 | [test_learning.py](../tests/test_learning.py) |
