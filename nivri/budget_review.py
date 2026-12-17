@@ -10,16 +10,20 @@ from fractions import Fraction
 
 _NUM = r"\d+(?:[.．]\d+)?|半|[零〇一二两三四五六七八九十百千]+"
 _AMOUNT = re.compile(
-    rf"(?P<num>{_NUM})\s*(?P<unit>个?半?小时半?|钟头|时(?!间)|刻钟|分(?!析)钟?|秒钟?|"
+    rf"(?P<num>{_NUM})\s*(?P<unit>个?半?小时半?|钟头|时(?!间)|刻钟|分(?!析|贝|之|频|辨率)钟?|秒钟?|"
     r"hours?|hrs?|h|minutes?|mins?|seconds?|secs?|s)(?![a-z])",
     re.I,
 )
 _BREAK = re.compile(r"[，,。！？!?；;、\n\r]|(?<!\d)\.(?!\d)")
+_SCORE = re.compile(
+    r"(?:满分|总分|得分|每题|扣了?|得了|考了|成绩(?:提升|提高|增加|下降)了?)\s*(?:是|为)?\s*$"
+)
 _DAY = re.compile(
-    r"今天|今日|当天|明天|明日|次日|后天|第(?:[一二三四五六七八九十]+|\d+)天|(?:周|星期)[一二三四五六日天]"
+    r"今[天日儿早晚]|当天|明[天日早晚]|次日|后天|第(?:[一二三四五六七八九十]+|\d+)天|(?:周|星期)[一二三四五六日天]"
 )
 _LIMIT = re.compile(
-    r"上限|限额|预算|可用|可支配|(?:每天|每日|一天)(?:时间)?(?:最多|只有|仅有|有|限时)|daily (?:limit|budget)",
+    r"上限|限额|预算|可用|可支配|(?:每天|每日|一天)(?:时间)?(?:最多|只有|仅有|有|限时)|"
+    r"(?:今天|今日|今儿|明天|明日)我?(?:只有|仅有)|daily (?:limit|budget)",
     re.I,
 )
 _TOTAL = re.compile(r"合计|总计|累计|共|总时长|总用时|总耗时|总时间|总量|total", re.I)
@@ -28,7 +32,7 @@ _OLD = re.compile(
     r"不采用|不采纳|不再|取消|否决|不是|并非|不用|不选|放弃|撤销|不安排|不建议|不执行|不练|"
     r"[原旧](?:计划|方案|上限|预算|建议|值|版)|原先|原来|之前|昨日|昨天|上次|曾经|作废|废弃|已撤回|已失效"
 )
-_REVISE = re.compile(r"改为|改成|改用|更正为|调整为|修订为|修正为|替换为|而是")
+_REVISE = re.compile(r"改为|改成|改用|改到|更正为|调整为|修订为|修正为|替换为|而是")
 _MULTIDAY = re.compile(
     r"两天|多天|(?<![第一二三四五六七八九十\d])[二三四五六七八九十\d]+天|跨天|跨日|全周|本周共"
 )
@@ -38,7 +42,7 @@ _UNPARSED = re.compile(
 )
 _UNCERTAIN = re.compile(
     r"第(?:\d+[一二三四五六七八九十]|[一二三四五六七八九十]+\d)|"
-    r"至|到(?=\s*\d)|[~～—–\-±×*/／%％]|(?:\d\s*[+＋xX]\s*\d)|或|可能|大约|约|"
+    r"隔天|剩(?:下|余)?|至|(?<!改)到(?=\s*\d)|[~～—–\-±×*/／%％]|(?:\d\s*[+＋xX]\s*\d)|或|可能|大约|约|"
     r"如果|若|假如|也许|预计|至少|至多|以内|左右|不超过|大概|待定|视情况|看情况|"
     r"每次|各|每轮|分批|每组|每段|同时|并行|另一个?方案|方案\s*[AB甲乙]|(?:\d|[两二三四五六七八九十])\s*(?:次|轮|组)|\bor\b",
     re.I,
@@ -65,6 +69,8 @@ def _amounts(clause):
     parts = []
     last_unit = None
     for m in _AMOUNT.finditer(clause):
+        if m["unit"] == "分" and _SCORE.search(clause[: m.start()]):
+            continue
         if len(m["num"]) > 12 or re.search(r"[.．]\d{7}|[一二两三四五六七八九]{2}", m["num"]):
             return [(0, len(clause), None)]
         unit = m["unit"].lower()
@@ -96,9 +102,9 @@ def _day(label):
     if label.startswith("第") and len(label) < 10:
         return f"第{int(_quantity(label[1:-1]))}天"
     label = label.replace("星期", "周")
-    return {"今日": "今天", "当天": "今天", "明日": "明天", "次日": "明天", "周天": "周日"}.get(
-        label, label
-    )
+    if label.startswith(("今", "明")):
+        return label[0] + "天"
+    return {"当天": "今天", "次日": "明天", "周天": "周日"}.get(label, label)
 
 
 def _revise(spans, day, kind, before):
