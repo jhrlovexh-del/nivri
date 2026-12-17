@@ -52,6 +52,35 @@ function parts(text: string, spans: Row[]) {
   );
 }
 
+function FormatTrace({ author }: { author: Row }) {
+  const report = author.format_check;
+  if (!report) return null;
+  const chat = author.assistant_match;
+  return (
+    <details className="formatTrace">
+      <summary>
+        {report.syntax ? "JSON 格式通过" : "JSON 格式未通过"}
+        {report.fields === true && " · 字段通过"}
+        {report.fields === false && " · 字段不符"}
+        {report.fields == null && report.syntax && " · 未约定字段"}
+      </summary>
+      {author.json_fields && <div>约定字段　{author.json_fields}</div>}
+      <div>按收到的回信检查。数值、事实和依据仍需独立复核。</div>
+      {author.matched && (
+        <div>
+          {chat === "same"
+            ? "会话末条文字与回信一致。"
+            : chat === "different"
+              ? "会话末条文字与回信不同，可能只是一句确认。请查看原会话。"
+              : "没有可比较的会话文字。"}
+        </div>
+      )}
+      <small>原文的转义显示，便于查找换行和空格</small>
+      <code>{JSON.stringify(author.reply.text)}</code>
+    </details>
+  );
+}
+
 export function Verdict({ job, author }: { job: Row; author: Row }) {
   const info = job.budget_review;
   const text = author?.reply?.text;
@@ -76,6 +105,7 @@ export function Verdict({ job, author }: { job: Row; author: Row }) {
             {author.name} · {author.matched ? "Orca 已核实会话" : "本机回报"}
           </div>
           <div>{parts(text, info?.spans ?? [])}</div>
+          <FormatTrace author={author} />
         </div>
       )}
       {info && (
@@ -260,6 +290,12 @@ function Drill({
   );
 }
 
+const outcomes: Record<string, string> = {
+  accepted: "本人已验收",
+  fail: "未通过",
+  pending: "待验收",
+};
+
 export function Lesson({
   hint,
   busy,
@@ -283,8 +319,8 @@ export function Lesson({
       </summary>
       <div>{hint.text}</div>
       <div className="metaLine">
-        源自{hint.code === "json" ? "执行" : "复核"} #{hint.source} · 方法 v
-        {hint.version} · 仅用于本项目
+        源自{["json", "fields"].includes(hint.code) ? "执行" : "复核"} #
+        {hint.source} · 方法 v{hint.version} · 仅用于本项目
         {hint.budget ? "的同一时间依据" : ""}
       </div>
       <div className="lessonScore">
@@ -293,6 +329,32 @@ export function Lesson({
       </div>
       {!!hint.recurrences && !hint.enabled && (
         <div>试用后同类问题再次出现，已暂停推荐。</div>
+      )}
+      {!!hint.setbacks.length && (
+        <div>
+          试用后出现其他失败，见{" "}
+          {hint.setbacks.map((id: number) => "#" + id).join("、")}。
+          {hint.enabled ? "已恢复试用。" : "已暂停推荐，请先核对新问题。"}
+        </div>
+      )}
+      {hint.pairs.length ? (
+        <div className="lessonPairs">
+          <strong>同一任务的前后结果</strong>
+          {hint.pairs.map((pair: Row) => (
+            <div key={pair.trial}>
+              原任务 #{pair.control} {outcomes[pair.before]} → 试用 #
+              {pair.trial} {outcomes[pair.after]}
+            </div>
+          ))}
+          <small>
+            执行成员、任务原文、资料和格式相同。复核条件可能有差异，不能据此推断改进原因。
+          </small>
+        </div>
+      ) : (
+        !hint.review &&
+        hint.enabled && (
+          <div>暂无可比记录。可在相同条件下选择本提示再核对一次。</div>
+        )
       )}
       {hint.budget && hint.enabled && (
         <Drill key={hint.drill?.id ?? 0} hint={hint} busy={busy} act={act} />
@@ -340,7 +402,8 @@ export function Suggestions({
           <span>
             <b>{h.title}</b>　
             <small>
-              {h.code === "json" ? "执行" : "复核"} #{h.source}
+              {["json", "fields"].includes(h.code) ? "执行" : "复核"} #
+              {h.source}
             </small>
             <br />
             {h.text}

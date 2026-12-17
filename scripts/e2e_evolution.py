@@ -47,7 +47,8 @@ def exercise(page, url, db):
         page.wait_for_timeout(250)
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
         for el in page.locator(
-            ".jobDialog[open],.handoff,.jobText,.receiptAnalysis,.composer,.controls,.jobSuggestions"
+            ".jobDialog[open],.handoff,.jobText,.receiptAnalysis,.composer,.controls,.jobSuggestions,"
+            ".formatTrace,.fieldContract,.lessonPairs"
         ).all():
             assert el.evaluate("e=>e.scrollWidth<=e.clientWidth+1"), name
         if out := os.getenv("NIVRI_SCREENSHOTS"):
@@ -160,8 +161,20 @@ def exercise(page, url, db):
     contract = dialog.get_by_role("checkbox", name="要求单行 JSON 对象")
     expect(contract).not_to_be_checked()
     contract.check()
+    fields = dialog.get_by_label("约定字段和类型")
+    fields.fill("total:int, total:text")
+    click("预览派工")
+    expect(dialog.get_by_role("alert")).to_contain_text("不重复")
+    fields.fill("total:int")
+    expect(dialog.get_by_role("alert")).to_have_count(0)
+    for width in (390, 320, 1440):
+        page.set_viewport_size(dict(width=width, height=844))
+        fields.scroll_into_view_if_needed()
+        snap(f"schema-{width}")
     click("预览派工")
     expect(dialog.locator(".jobText")).to_contain_text("单行 JSON 对象")
+    expect(dialog.locator(".jobText")).to_contain_text("total:int")
+    expect(dialog.locator(".jobText")).to_contain_text("--body-file -")
     click("确认开放领取")
     box = page.locator(".handoff").last
     expect(box).to_contain_text("待领取")
@@ -185,7 +198,46 @@ def exercise(page, url, db):
     expect(box).to_contain_text("{total:32}")
     box.get_by_role("button", name="重新派工").click()
     expect(contract).to_be_checked()
+    expect(fields).to_have_value("total:int")
     expect(dialog.locator(".jobSuggestions")).to_contain_text("双引号")
+    dialog.locator(".jobSuggestions input").check()
+    click("预览派工")
+    click("确认开放领取")
+    expect(box).to_contain_text("待领取")
+    with database(db) as s:
+        [row] = agent(s, actor, dict(op="handoff_list"))
+        packet = agent(s, actor, dict(op="handoff_claim", job=row["job"]))
+        assert "本次核对提示" in packet["message"]
+        agent(
+            s,
+            actor,
+            dict(
+                op="handoff_reply",
+                job=row["job"],
+                claim=packet["claim"],
+                text='{"total":"32"}',
+                result="done",
+            ),
+        )
+    click("刷新进度")
+    expect(box).to_contain_text("字段 total 不符合 int")
+    expect(box).to_contain_text("回信字段未通过")
+    expect(box.get_by_role("button", name="选择复核人")).to_have_count(0)
+    box.locator(".formatTrace summary").click()
+    expect(box.locator(".formatTrace")).to_contain_text("JSON 格式通过 · 字段不符")
+    method = box.locator(".keepLesson").filter(has_text="回信未满足")
+    method.locator("summary").click()
+    expect(method).to_contain_text("已暂停推荐")
+    expect(method.locator(".lessonPairs")).to_contain_text("未通过")
+    for width in (1440, 390, 320):
+        page.set_viewport_size(dict(width=width, height=844))
+        box.locator(".formatTrace").scroll_into_view_if_needed()
+        snap(f"fields-{width}")
+    box.get_by_role("button", name="重新派工").click()
+    expect(dialog.locator(".jobSuggestions")).to_contain_text("字段不符合约定")
+    contract.uncheck()
+    expect(fields).to_have_count(0)
+    expect(dialog.locator(".jobSuggestions")).to_have_count(0)
     click("关闭派工")
 
 

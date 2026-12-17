@@ -18,6 +18,11 @@ class Recipe:
 
 # The engine chooses a bounded change, never copies an untrusted reply into instructions.
 RECIPES = {
+    "fields": Recipe(
+        "fields",
+        "JSON 可读，但字段不符合约定",
+        "按约定逐项核对键名和类型。数字和布尔值不用引号。允许空值的字段也必须保留键名。",
+    ),
     "format_error": Recipe(
         "json",
         "回信未满足 JSON 要求",
@@ -68,6 +73,8 @@ RECIPES = {
 
 def _failure(row):
     if row["status"] == "format_error" and not row["parent"]:
+        if row["format_check"]["syntax"]:
+            return RECIPES["fields"]
         return RECIPES["format_error"]
     if not row["parent"] or not row["reply"] or row["status"] in ("stale", "cancelled"):
         return None
@@ -79,6 +86,41 @@ def _failure(row):
 def _sample(s, row):
     msg = s.by_id("note", row["note"])["message"]
     return digest("".join(msg.casefold().split()))
+
+
+def _pairs(s, rows, reviews):
+    """Pair once with a completed, unassisted execution of the exact same input."""
+    controls, pairs = {}, {}
+    for row in rows:
+        if row["parent"] or not row["reply"] or row["status"] in ("stale", "cancelled", "failed"):
+            continue
+        scope = digest(
+            [
+                row["project_id"],
+                row["member_id"],
+                s.by_id("note", row["note"])["message"],
+                row["memory_ids"],
+                row.get("json_object"),
+                row.get("json_version"),
+                row.get("json_fields"),
+            ]
+        )
+        result, stamp = "pending", None
+        if row["status"] == "format_error":
+            result, stamp = "fail", row["reply"]["id"]
+        elif reviews[row["id"]]:
+            last = reviews[row["id"]][-1]
+            if last["status"] == "accepted":
+                result, stamp = "accepted", last["accepted"]
+            elif last["status"] == "fail":
+                result, stamp = "fail", last["reply"]["id"]
+        if not row.get("lesson"):
+            controls[scope] = (row["id"], result, stamp)
+        elif scope in controls:
+            control, before, at = controls.pop(scope)
+            if at and at < row["id"]:
+                pairs[row["id"]] = dict(control=control, trial=row["id"], before=before, after=result)
+    return pairs
 
 
 def lessons(s, rows):
@@ -101,6 +143,7 @@ def lessons(s, rows):
         key = row["project_id"], method.code, budget
         group = registry.setdefault(key, (method, []))
         group[1].append(row)
+    pairs = _pairs(s, rows, reviews) if trials else {}
     result = []
     for (project, code, budget), (method, failures) in registry.items():
         first = failures[0]
@@ -109,6 +152,7 @@ def lessons(s, rows):
         initial = _sample(s, first)
         wins, repairs, repeats, used = set(), set(), set(), set()
         evidence = []
+        setbacks = {}
         for trial in trials[source]:
             if trial["lesson"]["version"] != method.version or trial["lesson"]["text"] != method.text:
                 continue
@@ -125,10 +169,13 @@ def lessons(s, rows):
                 evidence.append(check["id"])
                 if _failure(check) == method:
                     repeats.add(check["reply"]["id"])
+                elif check["status"] in ("fail", "format_error"):
+                    setbacks[check["id"]] = check["reply"]["id"]
                 if check["status"] == "accepted":
                     # A retry of the same prompt, even on a fresh ticket, isn't transfer.
                     (repairs if sample == initial else wins).add(sample)
-        last_bad = max(repeats, default=0)
+        comparisons = [pairs[key] for key in sorted(used) if key in pairs]
+        last_bad = max(repeats.union(setbacks.values()), default=0)
         enabled = (not switch or switch["enabled"]) and last_bad < (switch["id"] if switch else 1)
         revision = digest(
             [
@@ -138,6 +185,8 @@ def lessons(s, rows):
                 switch and switch["id"],
                 sorted(used),
                 evidence,
+                comparisons,
+                sorted(setbacks),
                 [x["id"] for x in failures],
                 len(wins),
                 len(repairs),
@@ -160,6 +209,8 @@ def lessons(s, rows):
                 wins=len(wins),
                 repairs=len(repairs),
                 recurrences=len(repeats),
+                setbacks=sorted(setbacks),
+                pairs=comparisons,
                 evidence=evidence,
                 enabled=enabled,
                 revision=revision,
@@ -175,13 +226,14 @@ def _find(s, source):
     return row
 
 
-def attach_lesson(s, item, source, review, ids, budget, json_object=None):
+def attach_lesson(s, item, source, review, ids, budget, job):
     v = _find(s, source)
     require(
         v["enabled"] and v["project_id"] == item["project_id"] and v["review"] == review,
         "提示已暂停或不适合当前任务",
     )
-    require(v["code"] != "json" or json_object, "请先选择单行 JSON 对象格式")
+    require(v["code"] != "json" or job.get("json_object"), "请先选择单行 JSON 对象格式")
+    require(v["code"] != "fields" or job.get("json_fields"), "请先约定 JSON 字段")
     if v["budget"]:
         require(
             (budget == v["budget"] if review else v["budget"] in ids), "请单独选择同一份有效时间依据"

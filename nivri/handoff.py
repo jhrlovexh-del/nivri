@@ -228,7 +228,7 @@ def prepare(s, d, issued):
             bool(parent),
             ids,
             job.get("review_budget"),
-            job.get("json_object"),
+            job,
         )
     message = _message(s, item, job)
     job["request_hash"] = digest(message)

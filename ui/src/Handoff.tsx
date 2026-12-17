@@ -95,7 +95,11 @@ export function Handoff(props: Props) {
     <div className="handoff" data-status={status || "draft"}>
       {job && (
         <div className="jobSummary" aria-live="polite">
-          <span className="jobState">{labels[status]}</span>
+          <span className="jobState">
+            {status === "format_error" && job.format_check?.fields === false
+              ? "回信字段未通过"
+              : labels[status]}
+          </span>
           {active && (
             <span>
               {job.name} ·{" "}
@@ -265,7 +269,8 @@ export function Handoff(props: Props) {
         <Prepare
           {...props}
           close={() => show(undefined)}
-          previousJSON={job?.json_object}
+          previousJSON={author?.json_object}
+          previousFields={author?.json_fields}
           source={open === "review" ? job : undefined}
         />
       )}
@@ -284,6 +289,7 @@ export function Prepare({
   close,
   lessons,
   previousJSON,
+  previousFields,
   compose,
 }: Pick<
   Props,
@@ -291,6 +297,7 @@ export function Prepare({
 > & {
   source?: Row;
   previousJSON?: boolean;
+  previousFields?: string;
   close: () => void;
   compose?: { edit: (val: string) => void; created: () => void };
 }) {
@@ -299,6 +306,7 @@ export function Prepare({
   const [lesson, selectLesson] = useState<number>();
   const [reviewer, choose] = useState(0);
   const [jsonObject, setJSON] = useState(!!previousJSON && !source);
+  const [fields, setFields] = useState(previousFields ?? "");
   const [share, setShare] = useState(false);
   const [selected, select] = useState<number[]>([]);
   const [preview, setPreview] = useState<Review>();
@@ -308,6 +316,7 @@ export function Prepare({
     (h) =>
       h.enabled &&
       (h.code !== "json" || jsonObject) &&
+      (h.code !== "fields" || (jsonObject && fields.trim())) &&
       h.review === !!source &&
       (!h.budget ||
         (source
@@ -362,6 +371,9 @@ export function Prepare({
           : {
               ...chosen,
               ...(jsonObject ? { json_object: true } : {}),
+              ...(jsonObject && fields.trim()
+                ? { json_fields: fields.trim() }
+                : {}),
               ...(compose
                 ? {
                     op: "handoff_draft",
@@ -543,10 +555,34 @@ export function Prepare({
             onChange={(e) => {
               setJSON(e.target.checked);
               selectLesson(undefined);
+              warn("");
             }}
           />
           要求单行 JSON 对象 <span>用于程序读取</span>
         </label>
+      )}
+      {!preview && !source && jsonObject && (
+        <div className="fieldContract">
+          <label>
+            约定字段和类型（可选）
+            <input
+              value={fields}
+              disabled={busy}
+              maxLength={480}
+              placeholder="total:int, ok:bool, why:text"
+              onChange={(e) => {
+                setFields(e.target.value);
+                selectLesson(undefined);
+                warn("");
+              }}
+            />
+          </label>
+          <small>
+            留空只查格式。最多 12 项，用英文逗号隔开。int 是整数，bool
+            是真假值，text 是非空文字。 加 ? 允许空值，如
+            total:int?。每项都要有，不能多填。
+          </small>
+        </div>
       )}
       {!preview && (
         <Suggestions
