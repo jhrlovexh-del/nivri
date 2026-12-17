@@ -141,6 +141,7 @@ def _state(s, job, cache):
         reply=reply,
         accepted=accepted and accepted["id"],
         matched=matched,
+        awaiting_mail=status == "claimed" and bool(s.last("handoff_sent", key)),
         assistant_match=transport.get("assistant_match") if matched else None,
         format_check=format_check,
         format_error=error,

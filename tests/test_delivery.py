@@ -10,6 +10,7 @@ from nivri import handoff, output
 from nivri.connect import agent
 from nivri.owner import OwnerChanges
 from nivri.store import database, digest
+from scripts import orca_handoff
 from scripts.orca_handoff import relay, resume
 
 SPEC = "ok:bool, count:int?, why:text"
@@ -134,7 +135,14 @@ def test_transport_evidence_never_replaces_the_body(
         resume(db, 1, job, "one", TERMINAL, call=call)
     else:
         relay(db, 1, job, "one", fp, call=call, attempts=1)
-    assert resume(db, 1, job, "one", TERMINAL, call=call)["duplicate"] and len(mail.sent) == 1
+    outcome = resume(db, 1, job, "one", TERMINAL, call=call)
+    assert outcome["duplicate"] and len(mail.sent) == 1
+    assert outcome["confirmed_reply"] and outcome["status"] == (
+        "submitted" if raw == ANSWER else "format_error"
+    )
+    assert outcome["syntax"] == (raw == ANSWER) and outcome["fields"] == (
+        True if raw == ANSWER else None
+    )
     with database(db) as s:
         row = handoff.live(s, job)
         proof = s.last("handoff_transport", str(job))
@@ -148,3 +156,52 @@ def test_transport_evidence_never_replaces_the_body(
             review = confirm(s, dict(op="handoff_review", job=job, reviewer=2))["id"]
             prompt = agent(s, 2, dict(op="handoff_claim", job=review))["message"]
             assert SPEC in prompt and ANSWER in prompt and "--body-file" not in prompt
+
+
+def test_waiting_for_completion_after_the_mail_arrives(tmp_path, monkeypatch):
+    db, d = fixture(tmp_path)
+    monkeypatch.setenv("ORCA_TERMINAL_HANDLE", TERMINAL)
+    with database(db) as s:
+        job = confirm(s, draft(d, json_object=True))["id"]
+    early = Mail()
+
+    def working(*args, body=None):
+        value = early(*args, body=body)
+        if args[:2] == ("agent", "read"):
+            value["state"] = "working"
+        return value
+
+    fp = relay(db, 1, job, "one", call=working)["confirm"]
+    with pytest.raises(TimeoutError):
+        relay(db, 1, job, "one", fp, call=working, attempts=1)
+    with database(db) as s:
+        row = handoff.live(s, job)
+        assert row["awaiting_mail"] and not row["matched"] and not row["reply"]
+    done = LateMail()
+    done.sent = early.sent
+    receipt = resume(db, 1, job, "one", TERMINAL, call=done)
+    assert len(done.sent) == 1 and receipt["confirmed_reply"] and receipt["status"] == "format_error"
+    with database(db) as s:
+        assert not handoff.live(s, job)["awaiting_mail"]
+
+
+def test_resume_here_needs_the_sending_terminal_and_never_calls_relay(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(
+        "sys.argv", ["relay", "--role", "1", "--job", "7", "--bot-id", "one", "--resume-here"]
+    )
+    monkeypatch.setattr(orca_handoff, "home", lambda: tmp_path)
+    monkeypatch.setattr(orca_handoff, "relay", lambda *a: pytest.fail("unexpected send"))
+    monkeypatch.delenv("ORCA_TERMINAL_HANDLE", raising=False)
+    with pytest.raises(SystemExit):
+        orca_handoff.main()
+    calls = []
+
+    def bound(*args):
+        calls.append(args)
+        return {"status": "submitted"}
+
+    monkeypatch.setattr(orca_handoff, "resume", bound)
+    monkeypatch.setenv("ORCA_TERMINAL_HANDLE", TERMINAL)
+    orca_handoff.main()
+    assert calls == [(tmp_path / "personal.sqlite3", 1, 7, "one", TERMINAL)]
+    assert TERMINAL not in capsys.readouterr().out

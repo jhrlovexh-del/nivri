@@ -111,6 +111,12 @@ export function Handoff(props: Props) {
           )}
         </div>
       )}
+      {job?.awaiting_mail && (
+        <div className="metaLine">
+          Orca 已登记投递，尚未核实回信。若等待超时，请在原终端用 --resume-here
+          核对，不要重发。
+        </div>
+      )}
       {showReply && job?.format_error && (
         <div className="parseIssue">
           {job.format_error} 原回信已保留。可重新派工，没有自动重发。

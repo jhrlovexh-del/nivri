@@ -92,6 +92,15 @@ def _target(bot, call):
     return target
 
 
+def _receipt(row, *, duplicate=False):
+    result = dict(id=row["reply"]["id"], job=row["id"], confirmed_reply=True, status=row["status"])
+    if duplicate:
+        result["duplicate"] = True
+    if row["format_check"]:
+        result.update({k: row["format_check"][k] for k in ("syntax", "fields")})
+    return result
+
+
 def _transport(s, job, receipt, session, sent, text, comparison):
     require(
         not any(
@@ -112,7 +121,7 @@ def _transport(s, job, receipt, session, sent, text, comparison):
         envelope=digest(text),
         assistant_match=comparison,
     )
-    return {"id": receipt, "job": job, "confirmed_reply": True}
+    return _receipt(live(s, job))
 
 
 def relay(path, role, job, bot, confirm_send=None, *, call=orca, attempts=60):
@@ -198,8 +207,9 @@ def relay(path, role, job, bot, confirm_send=None, *, call=orca, attempts=60):
                 dict(op="handoff_reply", job=job, claim=packet["claim"], text=text, result="done"),
             )
             if saved.get("duplicate"):
-                require(live(s, job)["matched"], "已有其他回执")
-                return {"id": saved["id"], "job": job, "confirmed_reply": True, "duplicate": True}
+                current = live(s, job)
+                require(current["matched"], "已有其他回执")
+                return _receipt(current, duplicate=True)
             return _transport(s, job, saved["id"], session, binding, text, comparison)
     raise TimeoutError("未核实回信，请检查原会话，不要重发")
 
@@ -234,11 +244,7 @@ def _binding(s, role, job, bot, terminal):
             and proof["recipient"] == sent["recipient"],
             "已有其他回执",
         )
-        return (
-            sent,
-            None,
-            {"id": proof["receipt"], "job": job, "confirmed_reply": True, "duplicate": True},
-        )
+        return sent, None, _receipt(row, duplicate=True)
     require(row["status"] == "claimed" and not s.last("handoff_transport", key), "派工已撤回或失效")
     item = handoff._request(s, row["project"], row["note"])
     body = handoff._message(s, item, row)
@@ -308,16 +314,23 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--confirm-send", help="仅在本人确认本次外发、目标与用量后填写预览摘要")
     mode.add_argument("--resume-terminal", help="只读取原终端的晚到回信，填写原终端句柄")
+    mode.add_argument("--resume-here", action="store_true", help="仅在原投递终端核对晚到回信，不重发")
     args = parser.parse_args()
-    if args.confirm_send is not None and not os.getenv("ORCA_TERMINAL_HANDLE"):
+    if (args.confirm_send is not None or args.resume_here) and not os.getenv("ORCA_TERMINAL_HANDLE"):
         parser.error("请在自己的独立 Orca 终端核对并执行")
     try:
         params = (home() / "personal.sqlite3", args.role, args.job, args.bot_id)
-        if args.resume_terminal is not None:
+        if args.resume_here:
+            result = resume(*params, os.environ["ORCA_TERMINAL_HANDLE"])
+        elif args.resume_terminal is not None:
             result = resume(*params, args.resume_terminal)
         else:
             result = relay(*params, args.confirm_send)
         print(encode(result))
+    except TimeoutError:
+        sys.exit(
+            "未及时核实回信。请保留原终端，把 --confirm-send 及摘要换成 --resume-here 核对，不要重发。"
+        )
     except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError) as error:
         # Never echo host JSON, prompts, handles or credentials on failure.
         reason = str(error) if type(error) is ValueError else type(error).__name__

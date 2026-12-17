@@ -208,6 +208,11 @@ def exercise(page, url, db):
         [row] = agent(s, actor, dict(op="handoff_list"))
         packet = agent(s, actor, dict(op="handoff_claim", job=row["job"]))
         assert "本次核对提示" in packet["message"]
+        s.put("handoff_sent", str(row["job"]), request="synthetic")
+    click("刷新进度")
+    expect(box).to_contain_text("尚未核实回信")
+    expect(box.get_by_role("button", name="重新派工")).to_have_count(0)
+    with database(db) as s:
         agent(
             s,
             actor,
@@ -222,6 +227,7 @@ def exercise(page, url, db):
     click("刷新进度")
     expect(box).to_contain_text("字段 total 不符合 int")
     expect(box).to_contain_text("回信字段未通过")
+    expect(box).not_to_contain_text("尚未核实回信")
     expect(box.get_by_role("button", name="选择复核人")).to_have_count(0)
     box.locator(".formatTrace summary").click()
     expect(box.locator(".formatTrace")).to_contain_text("JSON 格式通过 · 字段不符")
