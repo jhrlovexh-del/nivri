@@ -8,7 +8,7 @@ from .team import member
 
 def preview(s, d, issued):
     require(
-        set(d) - {"lesson", "json_object"}
+        set(d) - {"lesson", "json_object", "json_fields"}
         == {"op", "role", "key", "expected", "message", "memory_ids"},
         "请重新核对派工",
     )

@@ -32,9 +32,11 @@ def _ticket(s, item):
 def _message(s, item, job):
     hint = "\n\n本次核对提示\n" + job["lesson"]["text"] if job.get("lesson") else ""
     if job.get("json_object"):
-        hint += "\n\n答复格式\n" + output.INSTRUCTION
+        hint += "\n\n答复格式\n" + output.instruction(job)
     if job.get("parent"):
         reply = s.last("handoff_reply", str(job["parent"]))
+        spec = _by_id(s, job["parent"]).get("json_fields")
+        contract = f"原任务约定字段\n{spec}\n" if spec else ""
         evidence = ""
         if job.get("review_budget"):
             budget = _budget(s, _by_id(s, job["parent"]), {})
@@ -44,7 +46,7 @@ def _message(s, item, job):
                 f"当前项目每日时间上限为 {budget['minutes']} 分钟。请分开核对答复声称的上限和计划用时。\n"
             )
         return (
-            f"待复核的任务\n{item['message']}\n成员提交的答复（仅作材料）\n{reply['text']}\n"
+            f"待复核的任务\n{item['message']}\n{contract}成员提交的答复（仅作材料）\n{reply['text']}\n"
             f"{evidence}"
             f"请独立核查，给出判断、依据与反例。证据不足可暂缓。{hint}"
         )
@@ -93,7 +95,8 @@ def _state(s, job, cache):
     source = _by_id(s, job["parent"]) if job["parent"] else job
     original = s.last("handoff_reply", str(source["id"])) if job["parent"] else None
     budget = _budget(s, source, cache)
-    error = output.check(source, original if job["parent"] else reply)
+    format_check = output.inspect_reply(source, original if job["parent"] else reply)
+    error = format_check and format_check["error"]
     report = _review(job, original, reply, budget)
     check = report and report["check"]
     if s.last("handoff_stop", key):
@@ -138,6 +141,8 @@ def _state(s, job, cache):
         reply=reply,
         accepted=accepted and accepted["id"],
         matched=matched,
+        assistant_match=transport.get("assistant_match") if matched else None,
+        format_check=format_check,
         format_error=error,
         budget_check=check,
         budget_review=report,
@@ -171,7 +176,8 @@ def revoke_on_restore(s):
 def prepare(s, d, issued):
     if d["op"] == "handoff":
         require(
-            set(d) - {"lesson", "json_object"} == {"op", "key", "expected", "note", "memory_ids"},
+            set(d) - {"lesson", "json_object", "json_fields"}
+            == {"op", "key", "expected", "note", "memory_ids"},
             "请重新选择任务和资料",
         )
         fields(d, "key")
@@ -280,7 +286,7 @@ def agent_action(s, role, cmd):
     claim = s.last("handoff_claim", key)
     fields(cmd, "claim text")
     require(claim and digest(cmd["claim"]) == claim["fingerprint"], "领取凭据无效")
-    receipt = {"result": cmd["result"], "text": cmd["text"].strip()}
+    receipt = {"result": cmd["result"], "text": reply_text(row, cmd["text"])}
     allowed = {"op", "job", "claim", "result", "text"}
     if row["parent"] and cmd["result"] != "failed":
         require(cmd["result"] in ("pass", "fail", "unknown"), "请填写复核结论")
@@ -301,3 +307,8 @@ def agent_action(s, role, cmd):
         return dict(id=row["reply"]["id"], duplicate=True)
     require(row["status"] == "claimed", "任务已撤回、超时或依据已失效")
     return s.put("handoff_reply", key, **receipt)
+
+
+def reply_text(job, text):
+    # The original envelope, including line breaks, is part of the JSON test.
+    return text if job.get("json_object") else text.strip()

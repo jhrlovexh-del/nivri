@@ -72,7 +72,14 @@ def verify(messages, target, request, body, call):
         "未能匹配本次输入或不是独立新会话",
     )
     fields(answer, "body")
-    return answer["body"], digest(sender)
+    # A chat's final visible text may be an acknowledgement. Never substitute
+    # it for mail or persist the transcript in the personal database.
+    last = next(
+        (e.get("text") for e in reversed(history["entries"]) if e.get("role") == "assistant"),
+        None,
+    )
+    comparison = "unavailable" if not last else "same" if last == answer["body"] else "different"
+    return answer["body"], digest(sender), comparison
 
 
 def _target(bot, call):
@@ -85,7 +92,15 @@ def _target(bot, call):
     return target
 
 
-def _transport(s, job, receipt, session, sent, text):
+def _transport(s, job, receipt, session, sent, text, comparison):
+    require(
+        not any(
+            t["request"] == sent["request"] or t["session"] == session
+            for t in s.get("handoff_transport")
+        ),
+        "已有派工使用了这次会话或请求",
+    )
+    reply = s.by_id("handoff_reply", receipt)
     s.put(
         "handoff_transport",
         str(job),
@@ -93,7 +108,9 @@ def _transport(s, job, receipt, session, sent, text):
         session=session,
         request=sent["request"],
         recipient=sent["recipient"],
-        answer=digest(text.strip()),
+        answer=digest(reply["text"]),
+        envelope=digest(text),
+        assistant_match=comparison,
     )
     return {"id": receipt, "job": job, "confirmed_reply": True}
 
@@ -173,7 +190,7 @@ def relay(path, role, job, bot, confirm_send=None, *, call=orca, attempts=60):
         )
         if not result:
             continue
-        text, session = result
+        text, session, comparison = result
         with database(path) as s:
             saved = agent(
                 s,
@@ -183,7 +200,7 @@ def relay(path, role, job, bot, confirm_send=None, *, call=orca, attempts=60):
             if saved.get("duplicate"):
                 require(live(s, job)["matched"], "已有其他回执")
                 return {"id": saved["id"], "job": job, "confirmed_reply": True, "duplicate": True}
-            return _transport(s, job, saved["id"], session, binding, text)
+            return _transport(s, job, saved["id"], session, binding, text, comparison)
     raise TimeoutError("未核实回信，请检查原会话，不要重发")
 
 
@@ -211,7 +228,7 @@ def _binding(s, role, job, bot, terminal):
     if row["reply"]:
         proof = s.last("handoff_transport", key)
         require(
-            row["status"] == "submitted"
+            row["status"] in ("submitted", "format_error")
             and row["matched"]
             and proof["request"] == sent["request"]
             and proof["recipient"] == sent["recipient"],
@@ -270,22 +287,17 @@ def resume(path, role, job, bot, terminal, *, call=orca):
         "原成员或提供方已变化",
     )
     mailbox = call("orchestration", "inbox", "--terminal", terminal, "--limit", "20", "--full")
-    text, session = _inbox_reply(mailbox["messages"], terminal, sent, target, body, call)
+    text, session, comparison = _inbox_reply(mailbox["messages"], terminal, sent, target, body, call)
     with database(path) as s:
         current, prompt, existing = _binding(s, role, job, bot, terminal)
         require(current == sent, "发送记录已变更")
         if existing:
             return existing
         require(prompt == body, "原派工内容已变化")
-        require(
-            not any(
-                t["request"] == sent["request"] or t["session"] == session
-                for t in s.get("handoff_transport")
-            ),
-            "已有派工使用了这次会话或请求",
+        saved = s.put(
+            "handoff_reply", str(job), result="done", text=handoff.reply_text(live(s, job), text)
         )
-        saved = s.put("handoff_reply", str(job), result="done", text=text.strip())
-        return _transport(s, job, saved["id"], session, sent, text)
+        return _transport(s, job, saved["id"], session, sent, text, comparison)
 
 
 def main():
