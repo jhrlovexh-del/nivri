@@ -1,0 +1,598 @@
+.handoff {
+  font-size: 13px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+  margin-top: 8px;
+}
+.handoff small,
+.handoff summary,
+.jobSummary span {
+  display: block;
+  font-size: 12px;
+  color: var(--sub);
+}
+.handoff summary {
+  display: list-item;
+  cursor: pointer;
+  padding: 5px 0;
+}
+.jobSummary,
+.jobActions,
+.jobFooter,
+.jobTitle {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 12px;
+  align-items: center;
+}
+.jobSummary strong {
+  color: var(--green);
+  font-weight: 600;
+}
+.jobReply {
+  border-left: 2px solid var(--edge);
+  padding: 2px 12px;
+  margin: 6px 0;
+  white-space: pre-wrap;
+}
+.budgetVerdict {
+  font-weight: 600;
+  margin: 4px 0;
+}
+.jobActions button,
+.jobFooter button {
+  min-height: 34px;
+  padding: 6px 10px;
+  border-radius: 9px;
+  background: var(--button);
+}
+.jobActions button:first-child {
+  color: var(--mint);
+  background: var(--highlight);
+  font-weight: 600;
+}
+.jobActions {
+  margin-bottom: 5px;
+  gap: 6px;
+}
+.handoff [role="alert"] {
+  color: var(--mint);
+  margin-top: 8px;
+}
+.jobDialog {
+  width: min(530px, calc(100vw - 24px));
+  max-height: calc(100dvh - 32px);
+  padding: clamp(15px, 4vw, 24px);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  border: 1px solid var(--edge);
+  border-radius: 18px;
+  box-shadow: 0 20px 65px #21180927;
+  overscroll-behavior: contain;
+}
+.jobDialog::backdrop {
+  background: #1b191755;
+}
+.jobTitle {
+  justify-content: space-between;
+  flex-wrap: nowrap;
+  margin-bottom: 4px;
+}
+.jobTitle button {
+  min-width: 32px;
+  height: 32px;
+}
+.jobDialog h3 {
+  margin: 18px 0 8px;
+}
+.jobDialog select {
+  background: var(--paper);
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  width: 100%;
+  margin: 5px 0 12px;
+  padding: 9px;
+}
+.jobDialog .referencePicker p {
+  font-size: 13px;
+  line-height: 1.7;
+}
+.jobText {
+  white-space: pre-wrap;
+  background: var(--rail);
+  border-radius: 11px;
+  padding: 12px 14px;
+  margin: 12px 0 16px;
+  max-height: 34dvh;
+  overflow: auto;
+}
+.jobNotice {
+  margin: 12px 0;
+  color: var(--sub);
+  font-size: 13px;
+}
+.jobFooter {
+  justify-content: flex-end;
+  margin-top: 18px;
+}
+.jobFooter button {
+  min-height: 40px;
+  padding: 9px 16px;
+}
+.jobFooter button:last-child,
+.jobFooter button:last-child:hover {
+  background: var(--text);
+  color: var(--bg);
+}
+@media (max-width: 600px) {
+  .jobActions button {
+    min-height: 40px;
+  }
+}
+
+.controls .giveTask {
+  color: var(--green);
+  background: color-mix(in srgb, var(--green) 9%, var(--paper));
+  white-space: nowrap;
+  gap: 6px;
+  padding: 8px 11px;
+  border-radius: 18px;
+  flex-shrink: 0;
+}
+.controls .giveTask:hover {
+  background: color-mix(in srgb, var(--green) 16%, var(--paper));
+}
+.draftEditor {
+  margin: 20px 0 10px;
+}
+.draftEditor label {
+  display: block;
+  color: var(--sub);
+  font-size: 13px;
+}
+.draftEditor textarea,
+.draftEditor select {
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+}
+.draftEditor textarea {
+  padding: 12px;
+  width: 100%;
+  min-height: 106px;
+  max-height: 30dvh;
+  resize: vertical;
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  background: var(--paper);
+  margin-top: 6px;
+  line-height: 1.7;
+}
+.jobDialog select {
+  color: var(--text);
+}
+.jobDialog .jobText,
+.jobDialog select,
+.handoff {
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.handoff {
+  border: 1px solid var(--edge);
+  padding: 14px 16px 9px;
+  background: var(--paper);
+  border-radius: 14px;
+  margin: 12px 0 0;
+}
+.jobSummary {
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.jobSummary .jobState {
+  font-size: 13px;
+  display: inline-flex;
+  gap: 7px;
+  align-items: center;
+  color: var(--green);
+  font-weight: 600;
+}
+.jobState:before {
+  content: "";
+  height: 7px;
+  width: 7px;
+  background: currentColor;
+  border-radius: 50%;
+}
+.handoff:is(
+    [data-status="fail"],
+    [data-status="unknown"],
+    [data-status="expired"]
+  )
+  .jobState,
+.attention .auditTitle,
+.attention .auditNumbers strong {
+  color: var(--mint);
+}
+.handoff:is(
+    [data-status="stale"],
+    [data-status="cancelled"],
+    [data-status="closed"]
+  )
+  .jobState {
+  color: var(--sub);
+}
+.currentReply {
+  font-size: 14px;
+  line-height: 1.75;
+}
+.metaLine,
+.compareLabels,
+.lessonFoot {
+  display: flex;
+  gap: 4px 8px;
+  flex-wrap: wrap;
+  align-items: center;
+  font-size: 12px;
+  color: var(--sub);
+  font-variant-numeric: tabular-nums;
+}
+.authorQuote,
+.reviewComment {
+  white-space: pre-wrap;
+}
+.currentReply mark {
+  padding: 1px 2px;
+  border-radius: 4px;
+  color: var(--green);
+  background: color-mix(in srgb, var(--green) 10%, var(--paper));
+}
+.currentReply .part-excluded {
+  color: var(--sub);
+  text-decoration: line-through;
+  background: transparent;
+}
+.currentReply .part-ambiguous,
+.attention .part-plan,
+.attention .part-total {
+  color: var(--mint);
+  background: var(--highlight);
+}
+.receiptAnalysis {
+  border-radius: 10px;
+  padding: 12px 14px 6px;
+  background: var(--rail);
+  font-size: 13px;
+  margin: 12px 0;
+}
+.auditTitle {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--green);
+  font-size: 14px;
+}
+.auditTitle svg,
+.keepLesson svg {
+  flex-shrink: 0;
+}
+.auditNumbers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 8px;
+  font-variant-numeric: tabular-nums;
+}
+.auditNumbers b {
+  font-size: 20px;
+  font-weight: 600;
+}
+.auditNumbers strong {
+  font-size: 13px;
+  color: var(--green);
+}
+.timeMeter {
+  height: 6px;
+  display: flex;
+  gap: 2px;
+  margin: 4px 0 8px;
+  background: var(--edge);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.timeMeter span {
+  background: var(--green);
+  border-radius: 3px;
+}
+.timeMeter i {
+  background: var(--mint);
+}
+.compareLabels {
+  justify-content: space-between;
+}
+.nextAction {
+  margin-top: 6px;
+}
+.counter {
+  font-size: 13px;
+  color: var(--sub);
+}
+.reviewComment {
+  font-size: 13px;
+  margin: 8px 0;
+}
+.handoff .jobActions {
+  margin: 10px 0 6px;
+}
+.handoff[data-status="draft"] .jobActions {
+  margin: 0;
+}
+.handoff[data-status="draft"] {
+  border: 0;
+  padding: 0;
+  background: none;
+}
+.handoff .jobActions button:first-child,
+.lessonFoot button {
+  color: var(--green);
+  background: color-mix(in srgb, var(--green) 10%, var(--paper));
+}
+.handoff .jobActions button:first-child:hover {
+  background: color-mix(in srgb, var(--green) 18%, var(--paper));
+}
+.jobLog {
+  margin: 4px 0 0;
+}
+.jobLog summary {
+  font-size: 12px;
+}
+.keepLesson {
+  margin-top: 10px;
+  border-top: 1px solid var(--edge);
+  padding: 5px 0 3px;
+}
+.handoff .keepLesson summary,
+.handoff .numberDetail summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.handoff .keepLesson summary {
+  color: var(--green);
+  font-size: 13px;
+  font-weight: 500;
+}
+.keepLesson[open] summary svg:last-child {
+  transform: rotate(90deg);
+}
+.keepLesson summary::-webkit-details-marker,
+.numberDetail summary::-webkit-details-marker {
+  display: none;
+}
+.numberDetail ul {
+  margin: 0 0 6px;
+  padding-left: 16px;
+}
+.lessonFoot {
+  justify-content: space-between;
+}
+.lessonFoot button {
+  padding: 6px 10px;
+  border-radius: 8px;
+  gap: 5px;
+}
+.lessonScore {
+  font-variant-numeric: tabular-nums;
+  margin: 10px 0 5px;
+}
+.jobSuggestions {
+  font-size: 13px;
+  margin-top: 16px;
+  padding: 12px;
+  background: var(--rail);
+  border-radius: 10px;
+}
+.jobSuggestions label {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  line-height: 1.6;
+  margin-top: 9px;
+  cursor: pointer;
+}
+.jobSuggestions input {
+  flex-shrink: 0;
+  margin-top: 4px;
+  accent-color: var(--green);
+}
+.jobSuggestions small {
+  color: var(--sub);
+}
+@media (max-width: 620px) {
+  .controls:has(.giveTask) .hint {
+    display: none;
+  }
+  .controls .giveTask {
+    margin-left: auto;
+    min-height: 34px;
+    padding: 6px 9px;
+  }
+  .controls:has(.jumpLatest) .giveTask {
+    margin-left: 0;
+  }
+  .handoff {
+    padding: 10px 11px 6px;
+  }
+  .receiptAnalysis {
+    padding: 9px 10px 5px;
+  }
+  .metaLine,
+  .compareLabels,
+  .lessonFoot {
+    gap: 2px 6px;
+  }
+  .controls:has(.giveTask) {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+}
+@media (max-width: 395px) {
+  .controls .giveTask svg {
+    display: none;
+  }
+  .controls .askLocal img {
+    display: none;
+  }
+  .controls label {
+    gap: 2px;
+    padding-inline: 4px;
+  }
+}
+
+.resumeTask {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 7px 0;
+  text-align: left;
+  color: var(--green);
+  font-size: 13px;
+}
+.resumeTask svg {
+  flex-shrink: 0;
+}
+.resumeTask span {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.resumeTask:hover {
+  color: var(--mint);
+}
+.miniDrill {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--rail);
+  margin-bottom: 9px;
+}
+.drillStart {
+  color: var(--green);
+  font-size: 13px;
+  font-weight: 500;
+  gap: 5px;
+  margin: 6px 0 12px;
+  min-height: 30px;
+}
+.drillControls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 10px 0;
+}
+.drillControls input,
+.drillControls select,
+.drillControls button {
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  color: var(--text);
+  background: var(--paper);
+  font: inherit;
+  max-width: 100%;
+}
+.drillControls input {
+  width: 100px;
+}
+.drillControls button {
+  color: var(--bg);
+  background: var(--text);
+}
+.jobDialog fieldset {
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  min-width: 0;
+}
+.jobDialog legend {
+  font-size: 12px;
+  color: var(--sub);
+  padding: 0 5px;
+}
+.jobDialog .memoryOption input {
+  accent-color: var(--green);
+}
+.jobDialog .memoryOption:has(input:checked) {
+  background: color-mix(in srgb, var(--green) 7%, var(--paper));
+  border-radius: 8px;
+}
+.jobDialog .memoryOption {
+  padding: 6px;
+}
+
+.answerFormat {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  cursor: pointer;
+  margin-top: 12px;
+}
+.answerFormat input {
+  accent-color: var(--green);
+}
+.answerFormat span {
+  color: var(--sub);
+  font-size: 12px;
+}
+.parseIssue,
+.handoff[data-status="format_error"] .jobState {
+  color: var(--mint);
+}
+.parseIssue {
+  margin: 6px 0;
+}
+.fieldContract,
+.lessonPairs {
+  margin: 10px 0;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--rail);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.fieldContract input {
+  display: block;
+  box-sizing: border-box;
+  margin: 6px 0;
+  width: 100%;
+  padding: 9px;
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+  background: var(--paper);
+  color: var(--text);
+}
+.formatTrace {
+  margin-top: 8px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.formatTrace summary {
+  color: var(--green);
+  cursor: pointer;
+}
+.formatTrace code {
+  display: block;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.fieldContract small,
+.formatTrace small,
+.lessonPairs small {
+  font-size: 12px;
+  color: var(--sub);
+}
