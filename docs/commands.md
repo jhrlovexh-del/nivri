@@ -110,3 +110,9 @@ run 接收一个 UTF-8 JSON 文件或标准输入，返回一份 JSON。成功�
 同一项目中，一位成员的错误可生成通用提示。本人给另一种视角的成员同一份任务，先留无提示结果，再明确选择提示试用。输入、资料、执行版本与字段格式须一致。来源成员和实施者均不能充当这份对照的独立复核人。完成复核和本人验收后，可在实验室查看原任务、试用、来源和复核编号。
 
 本人用 reuse_cost 填写项目 key、试用成员 role、trial 与 control 编号、原耗时 minutes_before、复用耗时 minutes_after、适配耗时 adaptation、原错误数 errors_before、复用后错误数 errors_after、依据 proof 和不适用条件 limits。总节时为原耗时减复用耗时再减适配时间，重复登记会被拒绝。只观察同一任务的差异，不能据此证明跨领域迁移。后续授权失效时，配对不再出现在当前对照中。历史仍在本机。
+
+## 自愿复测与学期复盘
+
+practice 的 retest_of 指向上一次无提示练习。沿用技能名、成员、同一项目版本和等级，间隔至少七天并达到原复查日。输入与作答依据需另录，仅改标点不可用。普通练习仍可单独登记。工作台显示近 180 天的独立练习，日期按本机显示。每个关联只表示本人登记，不能验证是否首次见题。
+
+本人在个人成长页选有产物的项目，关联负责成长规划的成员。route_review 包含 role、key、expected（项目记录号）、previous（前次复盘号，首次为 0）、displaced、next_check。course、research、engineering、competition 分别填 used、possible 或 unsuitable，并给每项补上同名加 _basis 的依据。学期复查间隔按 180 天提示。保留旧产物版本，不发送资料，不更改原路线。

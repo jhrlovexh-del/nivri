@@ -119,6 +119,21 @@ with tempfile.TemporaryDirectory() as tmp:
             for x in ["圆桌讨论", "记忆", "技能", "个人成长", "实验室", "收件箱", "能力考试"]:
                 p.locator(".rail").get_by_text(x, exact=x != "收件箱").first.click()
                 p.locator("article h1").wait_for()
+            p.locator(".rail").get_by_text("个人成长", exact=True).click()
+            btn("核对成果用途")
+            for i, value in enumerate(["used", "possible", "used", "unsuitable"]):
+                p.locator(".modal select").nth(i + 1).select_option(value)
+            for i, value in enumerate(
+                ["作业甲", "缺少对照", "运行日志", "条件不符", "选读", "下学期再核对"]
+            ):
+                p.locator(".modal input,.modal textarea").nth(i).fill(value)
+            save()
+            p.get_by_text("科研 · 可能复用 · 缺少对照").first.wait_for()
+            for width in (1440, 390, 320):
+                p.set_viewport_size(dict(width=width, height=930))
+                assert p.evaluate("document.documentElement.scrollWidth<=innerWidth")
+                snap("growth-" + str(width))
+            p.set_viewport_size(dict(width=1440, height=950))
             p.locator(".rail").get_by_text("圆桌讨论", exact=True).click()
             p.locator("article h1").wait_for()
             for person in ("3", "4"):

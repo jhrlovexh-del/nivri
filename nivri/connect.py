@@ -53,6 +53,8 @@ def agent(s, n, d):
             "工具测试与真实验收交本人核对",
         )
     result = execute(s, {**d, "role": n})
+    if d["op"] == "history":
+        result["practice"] = [x for x in result["practice"] if not x.get("project")]
     if d["op"] in ("context", "recall"):
         # Only an explicitly selected handoff may include linked claims.
         for field in ("active", "usable", "verify", "archive"):

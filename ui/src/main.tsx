@@ -74,6 +74,7 @@ import { BudgetHistory, OwnerReview, ownerRequest, type Review } from "./Owner";
 import "./folds.css";
 import { Identity, Profiles } from "./Profiles";
 
+import { Growth, useOptions, useLabels, useNames } from "./Growth";
 import { SkillCheck } from "./SkillCheck";
 
 type Row = Record<string, any>;
@@ -195,6 +196,8 @@ const labels: Row = {
   adaptation: "适配耗时（分钟）",
   errors_before: "原方法错误数",
   errors_after: "复用后错误数",
+  ...useLabels,
+  ...useNames,
   scope: "适用范围",
   fact: "内容",
   source: "来源",
@@ -396,19 +399,21 @@ function Modal({
     (v.base?.op === "remember" && (form.layer ?? v.base.layer) === "user") ||
     (v.base?.op === "retire" && v.base.intent === "confirmed");
   const fieldName = (k: string) =>
-    v.base?.op === "exam_failure" && k === "receipt"
-      ? "故障依据"
-      : v.base?.op === "withdraw_evidence" && k === "why"
-        ? "撤回原因"
-        : v.base?.evidence_ids && k === "version"
-          ? "来源版本"
-          : v.base?.op === "revise_evidence" && k === "message"
-            ? "新证据全文"
-            : daily && k === "source"
-              ? "本人原句"
-              : daily && k === "minutes"
-                ? "每天可用的分钟数"
-                : labels[k] || k;
+    v.base?.op === "route_review" && k === "role"
+      ? "成长统筹"
+      : v.base?.op === "exam_failure" && k === "receipt"
+        ? "故障依据"
+        : v.base?.op === "withdraw_evidence" && k === "why"
+          ? "撤回原因"
+          : v.base?.evidence_ids && k === "version"
+            ? "来源版本"
+            : v.base?.op === "revise_evidence" && k === "message"
+              ? "新证据全文"
+              : daily && k === "source"
+                ? "本人原句"
+                : daily && k === "minutes"
+                  ? "每天可用的分钟数"
+                  : labels[k] || k;
   if (review)
     return (
       <OwnerReview
@@ -424,7 +429,15 @@ function Modal({
     s.members.map((m: Row) => [m.number, m.number + " · " + m.name]),
   );
   const opts: Row = {
-    role: agents,
+    ...useOptions,
+    role:
+      v.base?.op === "route_review"
+        ? Object.fromEntries(
+            s.members
+              .filter((u: Row) => u.lens === 5)
+              .map((u: Row) => [u.number, u.number + " · " + u.name]),
+          )
+        : agents,
     target: agents,
     lens: Object.fromEntries(
       s.lenses.map((a: string, i: number) => [i + 1, a]),
@@ -456,8 +469,9 @@ function Modal({
     form.shared === "true"
   )
     shown.push("authority");
-  if (form.level >= 4) shown.push("counterexample", "fix");
-  if (form.level == 5) shown.push("improvement", "teaching");
+  const selectedLevel = Number(form.level ?? v.base?.level);
+  if (selectedLevel >= 4) shown.push("counterexample", "fix");
+  if (selectedLevel === 5) shown.push("improvement", "teaching");
   if (form.stage !== undefined)
     shown.push(
       ...([
@@ -2938,19 +2952,24 @@ function App() {
           </>
         );
       case 6:
-        return cards(s.practice, (x) => (
+        return (
           <>
-            <h2>
-              {x.key} <em>L{x.level}</em>
-            </h2>
-            <p>
-              #{x.id} · {levels[x.level]} · {x.again.slice(0, 10)} 复测
-            </p>
-            <p>卡点　{x.bottleneck}</p>
-            <p>方法　{x.method}</p>
-            {read("练习记录", x)}
+            <Growth s={s} m={m} form={form} read={read} />
+            {cards(s.practice, (x) => (
+              <>
+                <h2>
+                  {x.key} <em>L{x.level}</em>
+                </h2>
+                <p>
+                  #{x.id} · {levels[x.level]} · {x.again.slice(0, 10)} 复测
+                </p>
+                <p>卡点　{x.bottleneck}</p>
+                <p>方法　{x.method}</p>
+                {read("练习记录", x)}
+              </>
+            ))}
           </>
-        ));
+        );
       case 7:
         return (
           <>

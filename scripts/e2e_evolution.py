@@ -3,6 +3,7 @@
 import os
 import tempfile
 from argparse import Namespace
+from datetime import timedelta
 from pathlib import Path
 
 from e2e_model import ROOT, backend, workbench
@@ -363,6 +364,43 @@ def exercise(page, url, db):
         page.set_viewport_size(dict(width=width, height=890))
         cost.scroll_into_view_if_needed()
         snap("cost-" + str(width))
+    with database(db) as s:
+        s.now -= timedelta(days=8)
+        execute(
+            s,
+            dict(
+                op="practice",
+                role=4,
+                key="boundary",
+                actor="human",
+                help="none",
+                level=4,
+                project="field",
+                exercise="sample A",
+                proof="proof A",
+                method="test",
+                bottleneck="empty",
+                counterexample="null",
+                fix="reject",
+            ),
+        )
+    page.set_viewport_size(dict(width=1440, height=950))
+    page.reload()
+    page.locator(".rail").get_by_text("个人成长", exact=True).click()
+    click("记录延迟变式")
+    dialog = page.get_by_role("dialog", name="记录延迟变式")
+    for label, value in [
+        ("题目", "sample B"),
+        ("辅助情况（完全独立填 none）", "none"),
+        ("可核对的依据或本地记录位置", "proof B"),
+        ("卡点或常犯错误", "type"),
+        ("有效方法", "guard"),
+        ("反例", "extra key"),
+        ("如何修正", "reject"),
+    ]:
+        dialog.get_by_label(label, exact=True).fill(value, timeout=1700)
+    click("保存记录")
+    page.get_by_text("相隔 8 天的复测", exact=False).first.wait_for()
 
 
 def main():

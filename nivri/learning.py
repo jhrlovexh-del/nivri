@@ -119,6 +119,9 @@ def practice(s, role, k, d):
         data.update(text(d, "counterexample fix"))
     if level == 5:
         data.update(text(d, "improvement teaching"))
+    from .growth import attach
+
+    attach(s, role, k, d, data, level)
     days = integer(d.get("days", 7), 1, 365)
     return s.put(
         "practice",
@@ -136,8 +139,12 @@ def independent(item):
     return bool(item and item.get("level") in (2, 4, 5) and item.get("help") == "none")
 
 
-def profile(s, role):
-    latest = {r["key"]: r for r in s.get("practice") if r["role"] == role}
+def profile(s, role, *, project=...):
+    latest = {
+        r["key"]: r
+        for r in s.get("practice")
+        if r["role"] == role and (project is ... or not r.get("project") or r["project"] == project)
+    }
     for item in latest.values():
         item["meaning"] = LEVELS[item["level"]]
         item["review_due"] = datetime.fromisoformat(item["again"]) <= s.now

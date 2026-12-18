@@ -153,7 +153,7 @@ def context(s, n, project=None):
         "goal": (s.last("goal", "team") or s.last("start", "team") or {}).get("goal", ""),
         "exploration": exploration(s, n),
         "due": due(s, n),
-        "profile": profile(s, n),
+        "profile": profile(s, n, project=project),
         "active": [x for x in mem if x["state"] == "active"],
         "verify": [x["id"] for x in mem if x["state"] in ("recheck", "conflict")],
         "inbox": [x for x in pending(s) if x["role"] == n],

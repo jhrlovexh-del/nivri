@@ -2,7 +2,7 @@
 
 from datetime import datetime, timedelta
 
-from . import bench, cooperation, drills, evolution, exams, handoff, profiles, provenance
+from . import bench, cooperation, drills, evolution, exams, growth, handoff, profiles, provenance
 from . import learning as l
 from . import team as t
 from .evidence import notes, revise
@@ -173,6 +173,8 @@ def execute(s, d):
         return project(s, n, k, op, d)
     if op in ("council", "opinion", "challenge"):
         return discussion(s, n, k, op, d)
+    if op == "route_review":
+        return growth.route(s, n, k, d)
     if op == "practice":
         if d.get("project"):
             require(s.last("project", d["project"]), "项目不存在")
@@ -289,6 +291,8 @@ def state(s):
         meetings=[discussion(s, None, v["key"], "meeting", {}) for v in s.get("council")],
         memories=list(facts.values()),
         practice=list(practice.values()),
+        learning_review=growth.review(s),
+        route_reviews=growth.routes(s),
         **bench.snapshot(s, jobs),
         experiments=list(s.get("experiment")),
         adoptions=list(s.get("adoption")),
