@@ -29,3 +29,34 @@ $request | ConvertTo-Json -Depth 20 -Compress | .venv/Scripts/python.exe -I nivr
 ## 实际复核结论
 
 既有四件留出原件与 26 件独立交付材料均可对应。单独在内存中轮换一列制造错配。原领域六列联合核对定位了 24 个变化。转到文件清单只有一个摘要可用，26 次错配都引起额外一份有效文件暂停。没有足够证据解释哪一份被改动。小批索引比逐对比较慢，大批索引加速的部分不足以抵扣独立进程开销。保持人工复核和现有派工流程。此结论只涉及本机证据核对，不能说明助手能力或使用者成长。
+
+## 相同位置会不会指向另一份材料
+
+如果手头有两个文件，打开「实验室 → 核对两份文件的内容」。文件只在浏览器里分段读取。大小不同会直接指出，大小相同会显示首个不相同的字节，位置从 1 算起。合上或点「清除本次选择」就丢弃本次结果。字节相同不能证明来源、审核意见或时效相同。
+
+在批量材料中，定位列能唯一找回一个位置。另一列读数可能推翻这个位置上的内容。先用 `discover` 在完整样本中推导对应，再用 `challenge` 核对一批不同的材料。例子只用虚构编号，不涉及文件访问。
+
+```powershell
+$pair = @{
+  op = "discover"
+  observed = @(@{place="p"; version="a"},@{place="q"; version="b"},@{place="r"; version="c"})
+  records = @(@{slot="q"; ref="b"},@{slot="r"; ref="c"},@{slot="p"; ref="a"})
+}
+$learned = $pair | ConvertTo-Json -Depth 20 -Compress | .venv/Scripts/python.exe -I nivri.py link-evidence | ConvertFrom-Json
+$check = @{
+  op = "challenge"
+  plan = $learned.plan
+  anchor = "slot"
+  observed = @(@{place="s"; version="d"},@{place="t"; version="e"},@{place="u"; version=$null})
+  records = @(@{slot="t"; ref="changed"},@{slot="u"; ref="f"},@{slot="s"; ref="d"})
+}
+$check | ConvertTo-Json -Depth 20 -Compress | .venv/Scripts/python.exe -I nivri.py link-evidence --explain
+```
+
+第一行有另一项读数支持，第二行位置相符但内容矛盾，第三行只有待补证的线索。去掉 `--explain` 可获取从 0 开始编号的 JSON。说明中只列行号、判定和列名，列名同样应避免使用个人信息。
+
+- `anchor` 指定记录侧的定位列。原方法的列名和类型要求仍在。只在新操作中允许用显式 null 表示未知。缺少整列和空字符串仍然拒绝。可在 `unique` 中声明不应重复的其他记录列。不可将允许多份文件共用的类别或单位误设为唯一标识。
+- `links` 只给位置唯一、没有冲突、提交的其他读数能核对且至少另有一个不同输入列支持的行。位置本身的第二种编码不能作佐证。缺少足够读数时，只能在 `leads` 看到待查位置，可能仍指错。出现冲突或歧义时，两者均为空。没有位置则不猜。不同列也可能源自同一事实，外部独立性仍须另查。
+- 遇到重复位置时，`request` 优先指出能区分最多对候选的列。缺失不算差异。相同的读数无法区分时不提示猜测。查到新原件后可重新核对。既有证据不被修改。
+- 选择 `evaluate-challenge` 时，提供 `expected` 和独立留出的 `expected_leads` 两个数组。每个位置是从 0 开始的目标行号或 null，不能一行同时判作两类，也不能重复占用目标。省略线索数组表示不应给出任何线索。错配、漏配、错指或漏指任一项都会停止。只给线索不算正例，也不作为无对应的负例。判据未发送给匹配进程，父进程从头复核结果。
+- 方案和输入由调用者提供。摘要只能发现可核对的不一致，不能证明来源真实。工具不修改登记，不授予账号、审批或采用权限，不会主动联系任何人。关闭或继续使用原来的完整核对即可回退。

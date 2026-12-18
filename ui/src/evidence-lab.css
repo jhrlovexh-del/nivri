@@ -92,3 +92,32 @@
   overflow-wrap: anywhere;
   margin: 0.75rem 0;
 }
+
+.discovery .fileWitness {
+  padding-bottom: 10px;
+}
+.discovery .fileWitness[open] {
+  border-bottom: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+  margin-bottom: 12px;
+}
+.fileWitness input::file-selector-button,
+.fileWitness button {
+  font: inherit;
+  background: transparent;
+  color: inherit;
+  border-radius: 9px;
+  padding: 7px 10px;
+  border: 1px solid color-mix(in srgb, currentColor 24%, transparent);
+  cursor: pointer;
+  margin-right: 8px;
+}
+.fileWitness input::file-selector-button:hover,
+.fileWitness button:hover {
+  background: color-mix(in srgb, currentColor 7%, transparent);
+}
+.fileWitness [role="status"]:not(:empty) {
+  border-inline-start: 2px solid var(--rust, currentColor);
+  padding-inline-start: 9px;
+  font-variant-numeric: tabular-nums;
+  margin-block: 14px;
+}

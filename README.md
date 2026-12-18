@@ -4,7 +4,7 @@
 
 一个让人带着 AI 团队持续工作的本地工作台。项目换了版本，能查到哪条证据还有效。成员意见相左，能先独立回答，再面对同一个反例。助手交付了作品，还能单独检验使用者自己掌握了多少。
 
-**0.41.0 · 集成候选版**。Python 负责验收、记录和复查，React 提供工作区。内置六种专业视角，人数可调。核心不依赖特定助手、模型或 API 密钥。普通笔记保存在本机。可选的[本机模型](docs/model.md)支持在项目内向指定成员提问，预览后再发送。回答会留下来源与回执。
+**0.42.0 · 集成候选版**。Python 负责验收、记录和复查，React 提供工作区。内置六种专业视角，人数可调。核心不依赖特定助手、模型或 API 密钥。普通笔记保存在本机。可选的[本机模型](docs/model.md)支持在项目内向指定成员提问，预览后再发送。回答会留下来源与回执。
 
 在[实验室](docs/relations.md)核对重复失败和工程对照。检查整库测试依赖时，可同时比对导入位置、依赖边和逐题结果。遇到读数对不上时，可[推导计数方法](docs/quantities.md)，在未见输入上先封存预测，再独立核对。仅处理本机材料，保留原有验收与发布要求。旧技能申报若有重复编号，可在技能页对照有疑问的两条记录。[开发者复查](docs/relations.md)可以从同一接口的决策变化生成反例。多次保留同类工程对照后，可以在实验室看到下一次值得复查的范围和此前可能错过的机会。
 
@@ -120,7 +120,7 @@ Windows 再次使用可双击 `Nivri.cmd`。macOS 或 Linux 把 npm.cmd 换成 n
 
 如果 Grok Bot 只显示「复制对话 ID」，用[私聊核对](docs/handoff.md)在本机确认同一段对话，全程不需要发布助手或变更权限。
 
-两份材料的编号、用量单位或摘要写法不一致时，可以用 `python -I nivri.py link-evidence` 从既有配对证据中学习核对方法，换一批材料独立检查。见[离线对应实验与已知退化](docs/link-lab.md)。无需启动服务，结果仅供复核。
+两份材料的编号、用量单位或摘要写法不一致时，可以用 `python -I nivri.py link-evidence` 从既有配对证据中学习核对方法，换一批材料独立检查。见[离线对应实验与已知退化](docs/link-lab.md)。换一项读数仍然命中同一位置时，可用 `challenge` 检查冲突，附加 `--explain` 按行查看待核对的列。命令行无需启动服务。直接检查两份文件时，可打开实验室的「核对两份文件的内容」，浏览器内逐字节比较，合上即清除。结果仅供复核。
 
 有些来源只差全角和半角，另一些编号的大小写有实际含义。工作台保留原文，提示重复计时和重复成果依据。用 `python -m scripts.locator_trial` 复跑[本机对照](docs/locator-trial.md)，查看候选规则在哪些输入上会误判。试验只输出建议，不启用规则。
 
@@ -132,7 +132,7 @@ Windows 再次使用可双击 `Nivri.cmd`。macOS 或 Linux 把 npm.cmd 换成 n
 .venv\Scripts\python.exe -I -B -X utf8 scripts/check_recording.py
 .venv\Scripts\ruff.exe check nivri.py nivri scripts tests
 .venv\Scripts\ruff.exe format --check nivri.py nivri scripts tests
-ui\node_modules\.bin\prettier.cmd --check ui/src/main.tsx ui/src/QuantityLab.tsx ui/src/quantity.css ui/src/Handoff.tsx ui/src/ReviewTrace.tsx ui/src/Profiles.tsx ui/src/profiles.css ui/src/Owner.tsx ui/src/owner.css ui/src/activityLabels.ts ui/src/Model.tsx ui/src/model.css ui/src/handoff.css ui/src/SkillCheck.tsx ui/src/Growth.tsx ui/src/EvidenceLab.tsx ui/src/Discovery.tsx ui/src/evidence-lab.css
+ui\node_modules\.bin\prettier.cmd --check ui/src/main.tsx ui/src/FileWitness.tsx ui/src/QuantityLab.tsx ui/src/quantity.css ui/src/Handoff.tsx ui/src/ReviewTrace.tsx ui/src/Profiles.tsx ui/src/profiles.css ui/src/Owner.tsx ui/src/owner.css ui/src/activityLabels.ts ui/src/Model.tsx ui/src/model.css ui/src/handoff.css ui/src/SkillCheck.tsx ui/src/Growth.tsx ui/src/EvidenceLab.tsx ui/src/Discovery.tsx ui/src/evidence-lab.css
 python -X utf8 scripts/e2e.py
 python -X utf8 scripts/e2e_model.py
 python -X utf8 scripts/e2e_owner.py

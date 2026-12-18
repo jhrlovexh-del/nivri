@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { FileWitness } from "./FileWitness";
 
 type Row = Record<string, any>;
 
@@ -282,6 +283,7 @@ export function Discovery({
           </p>
         ),
       )}
+      <FileWitness />
       <details>
         <summary>核对工程实验</summary>
         <p>

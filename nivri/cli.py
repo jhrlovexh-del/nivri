@@ -28,7 +28,8 @@ def run(argv=None):
     sub = p.add_subparsers(dest="cmd", required=True)
     plugin = sub.add_parser("plugin", help="列出插件、处理选定记录或启动本机标准输入输出工具服务")
     plugin.add_argument("operation", nargs="?", default="list")
-    sub.add_parser("link-evidence", help="从标准输入学习或独立复核两组证据的对应关系")
+    linking = sub.add_parser("link-evidence", help="从标准输入学习或独立复核两组证据的对应关系")
+    linking.add_argument("--explain", action="store_true", help="用行号和列名说明多项凭据的核对结果")
     trial = sub.add_parser("recovery-trial", help="固定或重放隔离恢复对照")
     trial.add_argument("--seed", type=int, required=True)
     trial.add_argument("--expect", help="已固定方案的指纹")
@@ -77,7 +78,13 @@ def run(argv=None):
     if args.cmd == "link-evidence":
         from .link_review import command
 
-        return command(sys.stdin.buffer.read(4_000_001))
+        result = command(sys.stdin.buffer.read(4_000_001))
+        if args.explain:
+            from .witnesses import explain
+
+            print(explain(result))
+            return None
+        return result
     if args.cmd == "recovery-trial":
         from . import recovery_trial
 

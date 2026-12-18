@@ -25,7 +25,7 @@ def stamp(value):
     return _sha(json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":")))
 
 
-def _columns(rows):
+def _columns(rows, partial=False):
     _require(type(rows) is list and 1 <= len(rows) <= 256 and type(rows[0]) is dict)
     names = sorted(rows[0])
     _require(
@@ -34,11 +34,15 @@ def _columns(rows):
     for row in rows:
         _require(type(row) is dict and sorted(row) == names)
         for value in row.values():
+            if partial and value is None:
+                continue
             _require(
                 (type(value) is str and value.strip() and len(value) <= 65536)
                 or (type(value) is int and abs(value) <= 10**14)
             )
-    _require(all(len({type(row[name]) for row in rows}) == 1 for name in names))
+    _require(
+        all(len({type(row[name]) for row in rows if row[name] is not None}) <= 1 for name in names)
+    )
     return names
 
 
@@ -146,9 +150,9 @@ def discover(observed, records, parent=None):
     return plan
 
 
-def _keys(plan, observed, records, training=False):
+def _keys(plan, observed, records, training=False, partial=False):
     _validate(plan)
-    a, b = _columns(observed), _columns(records)
+    a, b = _columns(observed, partial), _columns(records, partial)
     _require(plan["schema"] == [a, b] and sorted(plan["rules"]) == b)
     if not training:
         seen = set(plan["seen"])
@@ -156,13 +160,30 @@ def _keys(plan, observed, records, training=False):
         _overlap(seen, records)
     rules = [plan["rules"][name] for name in b]
     _require(all(type(r) is list and len(r) == 2 and r[0] in a for r in rules))
-    expected = [tuple(_apply(expr, row[name]) for name, expr in rules) for row in observed]
+    expected = [
+        tuple(
+            None if partial and row[name] is None else _apply(expr, row[name]) for name, expr in rules
+        )
+        for row in observed
+    ]
     actual = [tuple(row[name] for name in b) for row in records]
     return expected, actual, b
 
 
-def check(plan, observed, records):
-    return _match(plan, observed, records, training=False)
+def check(plan, observed, records, policy=None):
+    if policy is None:
+        return _match(plan, observed, records, training=False)
+    if __package__:
+        from .witnesses import examine
+    else:
+        from pathlib import Path
+
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from witnesses import examine
+    keys = _keys(plan, observed, records, partial=True)
+    result = examine(plan, policy, keys, observed)
+    result["policy"] = stamp([plan["id"], policy])
+    return result
 
 
 def _match(plan, observed, records, *, training):
@@ -207,7 +228,7 @@ def worker():
     raw = sys.stdin.buffer.read(4_000_001)
     _require(len(raw) <= 4_000_000)
     data = json.loads(raw.decode())
-    _require(set(data) == {"plan", "observed", "records"})
+    _require(set(data) in ({"plan", "observed", "records"}, {"plan", "observed", "records", "policy"}))
     result = check(**data)
     print(json.dumps(result, separators=(",", ":")))
 

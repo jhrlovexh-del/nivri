@@ -415,6 +415,37 @@ def exercise(page, url, db):
     with database(db) as s:
         handoffs_before = len(list(s.get("handoff")))
     lab = page.locator(".discovery")
+    local_check = lab.get_by_text("核对两份文件的内容", exact=True)
+    local_check.click()
+    original = lab.get_by_label("选择原文件", exact=True)
+    copy = lab.get_by_label("选择待核文件", exact=True)
+
+    def binary(name, buf):
+        return dict(name=name, mimeType="application/octet-stream", buffer=buf)
+
+    raw = b"a" * (1024 * 1024) + b"ab"
+    original.set_input_files(binary("file.bin", raw))
+    copy.set_input_files(binary("file.bin", raw[:-1] + b"c"))
+    expect(lab).to_contain_text("同名，内容不同。首个差异在第 1048578 字节")
+    copy.set_input_files(binary("different.bin", raw))
+    expect(lab).to_contain_text("名称不同，内容逐字节一致")
+    copy.set_input_files(binary("file.bin", b"xy"))
+    expect(lab).to_contain_text("1048578 和 2 字节")
+    for width in (1440, 390, 320):
+        page.set_viewport_size(dict(width=width, height=900))
+        original.scroll_into_view_if_needed()
+        assert page.evaluate("document.documentElement.scrollWidth") <= width
+        snap("file-check-" + str(width))
+    lab.get_by_role("button", name="清除本次选择").click()
+    expect(original).to_have_value("")
+    expect(copy).to_have_value("")
+    for field in (original, copy):
+        field.set_input_files(binary("zero.bin", b""))
+    expect(lab).to_contain_text("内容逐字节一致。共 0 字节")
+    local_check.click()
+    expect(original).to_have_value("")
+    expect(copy).to_have_value("")
+    page.set_viewport_size(dict(width=1440, height=925))
     lab.get_by_text("核对工程实验", exact=True).click()
     file = lab.get_by_label("选择本机报告")
     extraction = dict(import_digest="1" * 64, edge_digest="2" * 64)
