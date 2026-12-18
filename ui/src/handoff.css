@@ -709,3 +709,22 @@
   min-width: 0;
   font-family: monospace;
 }
+
+.conversationCheck {
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+  margin-block: 8px;
+}
+.conversationCheck input {
+  display: block;
+  max-width: 100%;
+}
+.conversationCheck small {
+  display: block;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+.conversationCheck [role="status"]:empty {
+  display: none;
+}

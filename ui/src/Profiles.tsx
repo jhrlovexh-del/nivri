@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ownerRequest, type Review } from "./Owner";
+import { ConversationCheck, fingerprintLabel } from "./ConversationCheck";
 import "./profiles.css";
 
 type Row = Record<string, any>;
@@ -20,6 +21,7 @@ const modes: Record<string, string> = {
   orca: "已有助手",
   muse: "Muse 邮件",
   grok: "Grok Bot 草稿",
+  grok_chat: "Grok Bot 私聊核对",
 };
 const affectedLabels: Record<string, string> = {
   ready: "待领取",
@@ -36,7 +38,9 @@ const guidance: Record<string, string> = {
     "使用「问成员」向工作台已配置的本机端口提问。配置不代表已经连通，确认请求前可检查完整内容。",
   orca: "仅登记 Orca 接收人。连接未核实。单次转交还须在个人区用本机工具核对收件人和正文，另行确认。超时只查原投递，不自动重发。",
   muse: "请先在 Muse 核对专属邮箱和已验证的发件地址。由本人用邮件应用发送、在原邮件核对后登记，不会读取收件箱。",
-  grok: "需要已登录的 Grok Bot 应用和指定 Bot 编号。草稿仅填入空输入框，单行最多 1000 个字符。发送、取回与来源核对均由本人完成。",
+  grok: "仅填写专属 Bot 编号，不能用显示名或对话 ID。无法获取时选「私聊核对」。应用草稿需空输入框，单行最多 1000 字符。",
+  grok_chat:
+    "只核对同一对话，不能证明收件人、上下文隔离或费用。不打开应用，不发送。",
   off: "未完成的执行和旧预览将失效。保留档案与历史，已被读取的内容无法收回。",
 };
 const example = JSON.stringify(
@@ -60,7 +64,9 @@ function describe(route: Row) {
     modes[route.mode],
     target?.model && target.model + " · 127.0.0.1:" + target.port,
     target?.recipient &&
-      (route.mode === "orca" ? "Orca · " : "") + target.recipient,
+      (route.mode === "grok_chat"
+        ? fingerprintLabel(target.recipient)
+        : (route.mode === "orca" ? "Orca · " : "") + target.recipient),
     route.project,
     route.version,
   ]
@@ -114,7 +120,7 @@ export function Identity({
             : "接收人已登记，连接未核实。"}
         </p>
       )}
-      {(b.mode === "grok" || b.mode === "muse") && (
+      {(b.mode === "grok" || b.mode === "muse" || b.mode === "grok_chat") && (
         <p>
           {received
             ? "已人工登记结果。平台身份与执行情况未自动核实。"
@@ -160,7 +166,7 @@ export function Profiles({ person: x, state: s, session, close, send }: Props) {
   const [mode, select] = useState("adapter");
   const [project, choose] = useState("");
   const [recipient, address] = useState("");
-  const external = ["orca", "muse", "grok"].includes(mode);
+  const external = ["orca", "muse", "grok", "grok_chat"].includes(mode);
   const [preview, show] = useState<Review>();
   const [busy, lock] = useState(false);
   const [error, warn] = useState("");
@@ -438,25 +444,49 @@ export function Profiles({ person: x, state: s, session, close, send }: Props) {
                         {session.space === "personal" && (
                           <>
                             <option value="muse">Muse 邮件 · 人工</option>
+                            <option value="grok_chat">
+                              Grok Bot 私聊核对 · 本机
+                            </option>
                             <option value="grok">Grok Bot 草稿 · 人工</option>
                           </>
                         )}
                       </select>
                     </label>
-                    <label>
-                      {mode === "muse"
-                        ? "Muse 专属邮箱"
-                        : mode === "grok"
-                          ? "Grok Bot 编号"
-                          : "Orca 接收人编号"}
-                      <input
-                        required
-                        autoComplete="off"
-                        value={recipient}
-                        maxLength={100}
-                        onChange={(e) => address(e.target.value)}
-                      />
-                    </label>
+                    {mode === "grok_chat" ? (
+                      <ConversationCheck value={recipient} change={address} />
+                    ) : (
+                      <label>
+                        {mode === "muse"
+                          ? "Muse 专属邮箱"
+                          : mode === "grok"
+                            ? "Grok Bot 编号"
+                            : "Orca 接收人编号"}
+                        <input
+                          required
+                          autoComplete="off"
+                          value={recipient}
+                          spellCheck={false}
+                          onPaste={(e) => {
+                            const raw = e.clipboardData.getData("text/plain");
+                            if (
+                              /[\r\n]/.test(raw) ||
+                              raw.length > 100 ||
+                              raw.includes("://")
+                            ) {
+                              e.preventDefault();
+                              address("");
+                              warn(
+                                "不能粘贴链接、换行或超长编号。请核对完整接收人。",
+                              );
+                            }
+                          }}
+                          onChange={(e) => {
+                            address(e.target.value);
+                            warn("");
+                          }}
+                        />
+                      </label>
+                    )}
                   </>
                 )}
                 {mode === "model" && (
@@ -668,6 +698,7 @@ export function Profiles({ person: x, state: s, session, close, send }: Props) {
           disabled={
             busy ||
             !!v?.conflict ||
+            (binding && external && (!recipient || recipient.length > 100)) ||
             (binding && mode === "model" && !s.local_model)
           }
         >

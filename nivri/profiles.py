@@ -198,6 +198,7 @@ def preview(s, d, config):
         keys.add("recipient")
         fields(d, "recipient")
         target = channels.target(mode, d["recipient"])
+        channels.check_known_chat(s, mode, d["recipient"])
     elif mode == "orca":
         keys.add("recipient")
         fields(d, "recipient")

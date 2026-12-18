@@ -208,6 +208,68 @@ def exercise(page, url, tmp):
     click("取消")
     assert cmd(3, "handoff_list") == []
     page.set_viewport_size(dict(width=1440, height=900))
+
+    # Simulate the clipboard event without accessing the user's clipboard.
+    def paste(field, value):
+        field.evaluate(
+            """(e, text) => {
+            const clip = new DataTransfer()
+            clip.setData("text/plain", text)
+            e.dispatchEvent(new ClipboardEvent("paste", {clipboardData:clip, bubbles:true, cancelable:true}))
+        }""",
+            value,
+        )
+
+    raw = "00000000-1111-4222-8333-444444444444"
+    requests = []
+    page.on("request", lambda r: requests.append(r.post_data or ""))
+    member.click()
+    click("选择执行方式")
+    click("已有助手")
+    page.get_by_label("适用项目").select_option(index=1)
+    page.get_by_label("助手渠道").select_option("grok")
+    bad = page.get_by_label("Grok Bot 编号")
+    bad.fill("test-id")
+    paste(bad, "d" * 101)
+    expect(bad).to_have_value("")
+    expect(dialog).to_contain_text("超长编号")
+    page.get_by_label("助手渠道").select_option("grok_chat")
+    ident = page.get_by_label("粘贴对话 ID", exact=True)
+    paste(ident, "display-name")
+    expect(dialog).to_contain_text("完整编号")
+    paste(ident, raw)
+    expect(ident).to_have_value("")
+    expect(dialog).to_contain_text("私聊指纹")
+    snap(320, "private")
+    click("预览绑定")
+    expect(dialog).to_contain_text("私聊指纹")
+    click("确认绑定")
+    expect(dialog).to_have_count(0)
+    page.set_viewport_size(dict(width=1440, height=900))
+    draft.fill("合成私聊，不得打开应用")
+    click("安排任务")
+    page.get_by_label("任务成员").select_option("3")
+    click("预览派工")
+    click("确认保留草稿")
+    panel = page.locator(".manualChannel")
+    verify = panel.get_by_label("再次粘贴对话 ID")
+    paste(verify, raw.replace("1111", "1112"))
+    expect(panel).to_contain_text("与绑定的私聊不同")
+    expect(panel.get_by_role("button", name="生成一次草稿")).to_be_disabled()
+    paste(verify, raw)
+    expect(panel).to_contain_text("与已登记私聊一致")
+    snap(1440, "private-checked")
+    click("生成一次草稿")
+    expect(panel).to_contain_text("仅在本机显示")
+    expect(panel.get_by_role("button", name="打开", exact=False)).to_have_count(0)
+    page.reload()
+    expect(panel).to_contain_text("仅在本机显示")
+    snap(390, "private-draft")
+    assert not any(raw in value or raw.replace("1111", "1112") in value for value in requests)
+    assert cmd(3, "handoff_list") == []
+    click("撤回派工")
+    expect(panel).to_have_count(0)
+    page.set_viewport_size(dict(width=1440, height=900))
     # Neither operating-system handler is launched. All observations are synthetic.
     for route, label, target in [
         ("muse", "Muse 专属邮箱", "sample" + "@muse.ai"),

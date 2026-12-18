@@ -4,6 +4,7 @@ import { ArrowRight, RefreshCw, X } from "lucide-react";
 import { ownerRequest, type Review } from "./Owner";
 import { MemoryPicker } from "./References";
 import { Verdict, Lesson, Suggestions } from "./ReviewTrace";
+import { ConversationCheck, fingerprintLabel } from "./ConversationCheck";
 import "./handoff.css";
 
 type Row = Record<string, any>;
@@ -20,7 +21,14 @@ type Props = {
   refresh: () => Promise<void>;
   reuse: (text: string) => void;
 };
-const provider = (j: Row) => (j.mode === "grok" ? "Grok Bot" : "Muse 邮件");
+const provider = (j: Row) =>
+  j.mode === "grok_chat"
+    ? "Grok Bot 私聊"
+    : j.mode === "grok"
+      ? "Grok Bot"
+      : "Muse 邮件";
+const destination = (j: Row) =>
+  j.mode === "grok_chat" ? fingerprintLabel(j.recipient) : j.recipient;
 
 function ManualChannel({
   job,
@@ -38,6 +46,8 @@ function ManualChannel({
   const [text, setText] = useState("");
   const [checked, check] = useState(false);
   const [failure, fail] = useState(false);
+  const [conversation, compare] = useState("");
+  const privateChat = job.mode === "grok_chat";
   const body = job.channel.message;
   const phase = job.channel.phase;
   const step = failure
@@ -67,6 +77,7 @@ function ManualChannel({
   async function prepare() {
     await ownerRequest(session, {
       op: "channel_draft",
+      ...(privateChat ? { conversation } : {}),
       job: job.id,
     });
     await refresh();
@@ -104,26 +115,41 @@ function ManualChannel({
   return (
     <section className="manualChannel">
       <strong>
-        {provider(job)} · {job.recipient}
+        {provider(job)} · {destination(job)}
       </strong>
       <small>
         {job.reference} · 来源由本人核对。平台身份与执行未自动验证。
       </small>
       {phase === "ready" ? (
-        <button
-          type="button"
-          className="small"
-          disabled={busy}
-          onClick={() => perform(prepare)}
-        >
-          生成一次草稿
-        </button>
+        <>
+          {privateChat && (
+            <ConversationCheck
+              key={job.id}
+              value={conversation}
+              change={compare}
+              expected={job.recipient}
+            />
+          )}
+          <button
+            type="button"
+            className="small"
+            disabled={busy || (privateChat && conversation !== job.recipient)}
+            onClick={() => perform(prepare)}
+          >
+            生成一次草稿
+          </button>
+        </>
       ) : (
         <>
           {body && phase === "draft" && (
             <div className="channelText">{body}</div>
           )}
-          {phase === "draft" && !job.channel.opened && (
+          {privateChat && phase === "draft" && (
+            <p>
+              仅在本机显示。已核对对话指纹，不打开应用。费用或私聊上下文不符合任务要求时，请保留草稿。
+            </p>
+          )}
+          {!privateChat && phase === "draft" && !job.channel.opened && (
             <>
               <p>
                 {job.mode === "grok"
@@ -436,7 +462,7 @@ export function Handoff(props: Props) {
               {j.channel && (
                 <>
                   <small>
-                    {j.reference} · {j.recipient} ·{" "}
+                    {j.reference} · {destination(j)} ·{" "}
                     {phaseLabels[j.channel.phase]} · 平台身份未自动核实
                   </small>
                   {j.channel.events.map((e: Row) => (
@@ -546,7 +572,7 @@ export function Prepare({
   const [recipient, setRecipient] = useState<number>(note.role);
   const [pinned, pin] = useState(false);
   const [hash, setHash] = useState("");
-  const external = ["muse", "grok", "orca"].includes(
+  const external = ["muse", "grok", "grok_chat", "orca"].includes(
     people.find((m) => m.number === recipient)?.binding?.mode,
   );
   const [lesson, selectLesson] = useState<number>();
@@ -688,8 +714,10 @@ export function Prepare({
               {preview.view.job.reference
                 ? provider(preview.view.job) +
                   " · " +
-                  preview.view.job.recipient +
-                  " · 待本人打开草稿，尚未发送"
+                  destination(preview.view.job) +
+                  (preview.view.job.mode === "grok_chat"
+                    ? " · 仅本机核对，不会发送"
+                    : " · 待本人打开草稿，尚未发送")
                 : preview.view.job.mode === "orca"
                   ? "仅限转交给 Orca " +
                     preview.view.job.recipient +

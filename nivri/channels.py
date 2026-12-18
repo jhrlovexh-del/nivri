@@ -1,5 +1,6 @@
 """Owner-mediated drafts and observations. No transport, account or credential access."""
 
+import hashlib
 import re
 import unicodedata
 from http import HTTPStatus
@@ -9,7 +10,7 @@ from . import wire
 from .evidence import locator
 from .store import digest, fields, integer, require
 
-MODES = ("muse", "grok")
+MODES = ("muse", "grok", "grok_chat")
 OPS = ("channel_draft", "channel_open", "channel_record")
 NEXT = {"draft": ("ack", "failed"), "ack": ("running", "failed"), "running": ("done", "failed")}
 
@@ -31,9 +32,26 @@ def looks_like_response(label):
 
 
 def target(mode, recipient):
+    require(mode in MODES and type(recipient) is str, "未知草稿渠道或接收人")
+    if mode == "grok_chat":
+        require(re.fullmatch("[0-9a-f]{64}", recipient), "请从私聊重新复制对话 ID 核对本机摘要")
+        return dict(recipient=recipient)
     pattern = r"[a-zA-Z0-9_.+-]{1,64}@muse\.ai" if mode == "muse" else r"[A-Za-z0-9_-]{1,100}"
     require(re.fullmatch(pattern, recipient), "请核对助手专属地址或 Bot 编号")
     return dict(recipient=recipient)
+
+
+def check_known_chat(s, mode, recipient):
+    if mode != "grok":
+        return
+    # A conversation ID is not a Bot ID. Remember this even after a revocation.
+    possible = {recipient, hashlib.sha256(recipient.encode()).hexdigest()}
+    for row in s.get("binding"):
+        if row.get("mode") == "grok_chat":
+            require(
+                row["target"]["recipient"] not in possible,
+                "这是登记过的对话 ID 或其指纹，不能用作 Bot 编号",
+            )
 
 
 def wrap(s, job, body):
@@ -66,7 +84,7 @@ def history(s, job):
 
 def draft_uri(mode, recipient, reference, text):
     """Encode for the selected application. This function never opens the URL."""
-    require(mode in MODES, "未知草稿渠道")
+    require(mode in ("muse", "grok"), "此渠道不支持应用链接")
     target(mode, recipient)
     if mode == "muse":
         return (
@@ -79,7 +97,15 @@ def _draft(s, job, cmd):
     from .handoff import _message, _request
 
     opening = cmd["op"] == "channel_open"
-    if opening:
+    if job["mode"] == "grok_chat":
+        require(
+            not opening
+            and job["channel"]["phase"] == "ready"
+            and set(cmd) == {"op", "job", "conversation"}
+            and cmd["conversation"] == job["recipient"],
+            "请核对原私聊。仅可在本机生成一次草稿，不能打开应用链接",
+        )
+    elif opening:
         require(
             set(cmd) == {"op", "job", "reference", "checked"}
             and cmd["checked"] is True
@@ -96,6 +122,7 @@ def _draft(s, job, cmd):
     require(digest(text) == job["request_hash"], "内容已变化，请重新预览")
     recipient = job["recipient"]
     target(job["mode"], recipient)
+    check_known_chat(s, job["mode"], recipient)
     packet = dict(job=job["id"], reference=job["reference"], recipient=recipient, message=text)
     if not opening:
         s.put("channel_event", str(job["id"]), phase="draft", mode=job["mode"])
