@@ -26,6 +26,9 @@ def run(argv=None):
     p = argparse.ArgumentParser(prog="nivri")
     p.add_argument("--version", action="version", version=__version__)
     sub = p.add_subparsers(dest="cmd", required=True)
+    trial = sub.add_parser("recovery-trial", help="固定或重放隔离恢复对照")
+    trial.add_argument("--seed", type=int, required=True)
+    trial.add_argument("--expect", help="已固定方案的指纹")
     sub.add_parser("demo")
     sub.add_parser("status")
     sub.add_parser("tick")
@@ -49,6 +52,12 @@ def run(argv=None):
     serve.add_argument("--port", type=int, default=7316)
     serve.add_argument("--open", action="store_true")
     args = p.parse_args(argv)
+    if args.cmd == "recovery-trial":
+        from . import recovery_trial
+
+        if args.expect is None:
+            return recovery_trial.prepare(args.seed)
+        return recovery_trial.replay(args.seed, args.expect)
     if args.cmd == "demo":
         with database() as s:
             seed(s)
