@@ -2,6 +2,7 @@
 
 from datetime import datetime, timedelta
 
+from . import provenance
 from .store import fields, integer, require
 
 LAYERS = ("identity", "user", "project", "knowledge", "experience", "skill")
@@ -34,18 +35,26 @@ def current(s, role):
             if "inactive" in v
             else ("recheck" if datetime.fromisoformat(v["until"]) <= s.now else "active")
         )
+    shown = [v for v in items.values() if "state" in v]
+    provenance.check_links(s, shown)
+    for v in shown:
         if v["state"] == "active":
-            groups.setdefault((v["layer"], v["key"], v["scope"]), []).append(v)
+            groups.setdefault((v["layer"], v["key"], v["scope"], v.get("project")), []).append(v)
     for group in groups.values():
         if len({v["fact"] for v in group}) > 1:
             for v in group:
                 v["state"] = "conflict"
-    return [v for v in items.values() if "state" in v]
+    return shown
+
+
+def visible(s, role, project=None):
+    """Project-bound personal facts need an explicit matching project."""
+    return [v for v in current(s, role) if "project" not in v or v["project"] == project]
 
 
 def memory(s, role, k, op, d):
     if op == "recall":
-        view = [v for v in current(s, role) if not k or v["key"] == k]
+        view = [v for v in visible(s, role, d.get("project")) if not k or v["key"] == k]
         return {
             "usable": [v for v in view if v["state"] == "active"],
             "verify": [v for v in view if v["state"] in ("conflict", "recheck")],
@@ -53,7 +62,15 @@ def memory(s, role, k, op, d):
             if d.get("history") is True
             else [],
         }
+    change = prepare_memory(s, role, k, op, d, s.now)
+    require((change["after"] or change["before"])["layer"] != "user", "请在工作台预览并由本人确认")
+    return apply_memory(s, role, k, change)
+
+
+def prepare_memory(s, role, k, op, d, issued):
+    """Validate the complete change without retiring the previous version."""
     old = d.get("replaces")
+    prev = why = None
     if op == "retire" or old is not None:
         integer(old, 1)
         prev = next((v for v in current(s, role) if v["id"] == old), None)
@@ -63,7 +80,7 @@ def memory(s, role, k, op, d):
         )
         why = text(d, "why")["why"]
         if op == "retire":
-            return s.put("retire", k, role=role, target=old, why=why)
+            return dict(before=prev, after=None, why=why)
         require((prev["layer"], prev["scope"]) == (d["layer"], d["scope"].strip()), "scope changed")
     data = text(d, "layer scope fact source confidence recheck")
     require(
@@ -77,18 +94,18 @@ def memory(s, role, k, op, d):
         data.update(text(d, "cause correction regression"))
     if data["layer"] == "knowledge":
         data.update(text(d, "version limitation"))
+    provenance.bind(s, d, prev, data)
     ttl = integer(d["days"], 1, 730)
-    if old is not None:
-        s.put("retire", k, role=role, target=old, why=why)
-    return s.put(
-        "remember",
-        k,
-        role=role,
-        shared=shared,
-        until=(s.now + timedelta(days=ttl)).isoformat(),
-        replaces=old,
-        **data,
-    )
+    data.update(shared=shared, until=(issued + timedelta(days=ttl)).isoformat(), replaces=old)
+    return dict(before=prev, after=data, why=why)
+
+
+def apply_memory(s, role, k, change):
+    if change["before"]:
+        retired = s.put("retire", k, role=role, target=change["before"]["id"], why=change["why"])
+        if not change["after"]:
+            return retired
+    return s.put("remember", k, role=role, **change["after"])
 
 
 def practice(s, role, k, d):
@@ -112,6 +129,11 @@ def practice(s, role, k, d):
         again=(s.now + timedelta(days=days)).isoformat(),
         **data,
     )
+
+
+def independent(item):
+    # L3 is a walkthrough, not a stronger form of L2.
+    return bool(item and item.get("level") in (2, 4, 5) and item.get("help") == "none")
 
 
 def profile(s, role):

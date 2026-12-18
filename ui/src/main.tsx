@@ -4,6 +4,7 @@ import {
   PanelRight,
   PanelLeft,
   ArrowUp,
+  ArrowDown,
   SquarePen,
   HardDrive,
   FolderOpen,
@@ -64,7 +65,14 @@ import {
   ClipboardCopy,
 } from "lucide-react";
 import "./style.css";
+import { ModelPreview, ModelReply, type ReviewMode } from "./Model";
+import { QuickCheck } from "./References";
+import { Handoff, Prepare } from "./Handoff";
+import type { Exercise } from "./Judgment";
+import { counterpart } from "./Verification";
+import { BudgetHistory, OwnerReview, ownerRequest, type Review } from "./Owner";
 import "./folds.css";
+import { Identity, Profiles } from "./Profiles";
 
 type Row = Record<string, any>;
 type View = {
@@ -73,8 +81,9 @@ type View = {
   fields?: string[];
   base?: Row;
   body?: React.ReactNode;
+  profile?: Row;
   action?: string;
-  onSubmit?: (x: Row) => void;
+  onSubmit?: (x: Row, isOpen: () => boolean) => Promise<void>;
 };
 const pages = [
   ["工作区", LayoutDashboard, "汇总团队进展，处理需要你判断的事。"],
@@ -99,7 +108,7 @@ const pages = [
     "生成未公开的变式题。程序核对答案，人工记录时间、费用与理解程度。",
   ],
   ["团队设置", Settings2, "路线、探索比例和复盘周期。所有记录保存在当前电脑。"],
-  ["收件箱", Bell, "相同版本的重复提醒只保留一次。"],
+  ["收件箱", Bell, "复核和交付后自动归档，保留每一轮的依据。"],
 ] as const;
 const colors = [
   "#be782c",
@@ -110,7 +119,6 @@ const colors = [
   "#bf627f",
 ];
 const icons = [Trophy, Github, Cpu, Atom, BookOpen, RadioTower];
-const roleNames = ["竞赛", "开源", "工程", "科研", "成长", "情报"];
 const layers = [
   "identity",
   "user",
@@ -170,7 +178,7 @@ const labels: Row = {
   claim: "复核的主张",
   counterexample: "反例",
   result: "复核结果",
-  ability: "本人练习凭证编号",
+  ability: "交付后的无提示练习编号（L2、L4 或 L5）",
   panel: "参会成员编号（逗号分隔，含发起人）",
   material: "共同材料",
   position: "独立结论",
@@ -271,6 +279,7 @@ const status = (x: string) =>
       active: "有效",
       conflict: "有冲突",
       recheck: "待复查",
+      archived: "已停用",
       daily: "每日",
       weekly: "每周",
       monthly: "每月",
@@ -346,17 +355,56 @@ function FieldBook({ data }: { data: Row }) {
 function Modal({
   v,
   s,
+  session,
   close,
   send,
 }: {
   v: View;
   s: Row;
+  session: { space: string; token: string };
   close: () => void;
   send: (x: Row) => Promise<void>;
 }) {
   const [form, formSet] = useState<Row>({});
   const [wait, busy] = useState(false);
   const [err, error] = useState("");
+  const [review, setReview] = useState<Review>();
+  const mounted = useRef(true);
+  useEffect(
+    () => () => {
+      mounted.current = false;
+    },
+    [],
+  );
+  const daily = v.base?.op === "budget";
+  const personal =
+    daily ||
+    v.base?.op === "withdraw_evidence" ||
+    v.base?.op === "budget_stop" ||
+    (v.base?.op === "remember" && (form.layer ?? v.base.layer) === "user") ||
+    (v.base?.op === "retire" && v.base.intent === "confirmed");
+  const fieldName = (k: string) =>
+    v.base?.op === "withdraw_evidence" && k === "why"
+      ? "撤回原因"
+      : v.base?.evidence_ids && k === "version"
+        ? "来源版本"
+        : v.base?.op === "revise_evidence" && k === "message"
+          ? "新证据全文"
+          : daily && k === "source"
+            ? "本人原句"
+            : daily && k === "minutes"
+              ? "每天可用的分钟数"
+              : labels[k] || k;
+  if (review)
+    return (
+      <OwnerReview
+        review={review}
+        session={session}
+        send={send}
+        close={close}
+        edit={() => setReview(undefined)}
+      />
+    );
   const change = (k: string, y: any) => formSet({ ...form, [k]: y });
   const agents = Object.fromEntries(
     s.members.map((m: Row) => [m.number, m.number + " · " + m.name]),
@@ -380,7 +428,7 @@ function Modal({
     lane: { core: "核心", adjacent: "相邻", open: "未知" },
     shared: { false: "仅本成员", true: "共享给团队" },
     intent: {
-      confirmed: "已确认",
+      confirmed: personal ? "本人提出，下一步核对" : "已确认",
       example: "仅举例（不入库）",
       discuss: "仅讨论（不入库）",
     },
@@ -389,7 +437,10 @@ function Modal({
   if (form.layer === "knowledge") shown.push("version", "limitation");
   if (form.layer === "experience")
     shown.push("cause", "correction", "regression");
-  if (["user", "identity"].includes(form.layer) || form.shared === "true")
+  if (
+    ["user", "identity"].includes(form.layer ?? v.base?.layer) ||
+    form.shared === "true"
+  )
     shown.push("authority");
   if (form.level >= 4) shown.push("counterexample", "fix");
   if (form.level == 5) shown.push("improvement", "teaching");
@@ -413,7 +464,7 @@ function Modal({
       for (const k of shown) {
         const val = String(form[k] ?? v.base?.[k] ?? "").trim();
         if (k === "project" && !val) continue;
-        if (!val) throw Error("请填写" + (labels[k] || k));
+        if (!val) throw Error("请填写" + fieldName(k));
         obj[k] = numeric.includes(k)
           ? Number(val)
           : ["values", "panel"].includes(k)
@@ -426,7 +477,18 @@ function Modal({
                   ? JSON.parse(val)
                   : val;
       }
-      if (v.onSubmit) await v.onSubmit(obj);
+      if (personal) {
+        const preview = await ownerRequest(session, {
+          op: "owner_preview",
+          change: obj,
+        });
+        if (mounted.current) setReview({ ...preview, change: obj });
+        else
+          await ownerRequest(session, {
+            op: "owner_cancel",
+            permit: preview.permit,
+          });
+      } else if (v.onSubmit) await v.onSubmit(obj, () => mounted.current);
       else await send(obj);
     } catch (ex) {
       error((ex as Error).message);
@@ -453,87 +515,119 @@ function Modal({
             <X size={19} />
           </button>
         </header>
-        <form onSubmit={submit}>
-          <div className="mbody">
-            {v.intro && <p>{v.intro}</p>}
-            {v.body}
-            {shown.map((k, i) => {
-              const val = form[k] ?? v.base?.[k] ?? "";
-              return (
-                <label key={k}>
-                  {labels[k] || k}
-                  {opts[k] ? (
-                    <select
-                      autoFocus={i === 0}
-                      required
-                      value={val}
-                      onChange={(e) => change(k, e.target.value)}
-                    >
-                      <option value="">请选择</option>
-                      {Object.entries(opts[k]).map(([a, b]) => (
-                        <option value={a} key={a}>
-                          {String(b)}
-                        </option>
-                      ))}
-                    </select>
-                  ) : [
-                      "goal",
-                      "fact",
-                      "proof",
-                      "mission",
-                      "receipts",
-                      "position",
-                      "material",
-                      "evidence",
-                    ].includes(k) ? (
-                    <textarea
-                      autoFocus={i === 0}
-                      required
-                      rows={2}
-                      value={val}
-                      onChange={(e) => change(k, e.target.value)}
-                    />
-                  ) : (
-                    <input
-                      autoFocus={i === 0}
-                      required={k !== "project"}
-                      type={numeric.includes(k) ? "number" : "text"}
-                      value={val}
-                      onChange={(e) => change(k, e.target.value)}
-                    />
-                  )}
-                </label>
-              );
-            })}
-            {err && (
-              <p role="alert" className="error">
-                {err}
-              </p>
+        {v.profile ? (
+          <Profiles
+            person={v.profile}
+            state={s}
+            session={session}
+            send={send}
+            close={close}
+          />
+        ) : (
+          <form onSubmit={submit}>
+            <div className="mbody">
+              {v.intro && <p>{v.intro}</p>}
+              {v.body}
+              {shown.map((k, i) => {
+                const val = form[k] ?? v.base?.[k] ?? "";
+                return (
+                  <label key={k}>
+                    {fieldName(k)}
+                    {opts[k] ? (
+                      <select
+                        aria-label={fieldName(k)}
+                        autoFocus={i === 0}
+                        required
+                        value={val}
+                        onChange={(e) => change(k, e.target.value)}
+                      >
+                        <option value="">请选择</option>
+                        {Object.entries(opts[k]).map(([a, b]) => (
+                          <option value={a} key={a}>
+                            {String(b)}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (daily && k === "source") ||
+                      (v.base?.op === "revise_evidence" && k === "message") ||
+                      [
+                        "goal",
+                        "fact",
+                        "proof",
+                        "mission",
+                        "receipts",
+                        "position",
+                        "material",
+                        "evidence",
+                      ].includes(k) ? (
+                      <textarea
+                        aria-label={fieldName(k)}
+                        autoFocus={i === 0}
+                        required
+                        rows={2}
+                        maxLength={daily || k === "message" ? 1000 : undefined}
+                        placeholder={
+                          daily
+                            ? "用自己的话说明这个项目每天能投入多少时间"
+                            : undefined
+                        }
+                        value={val}
+                        onChange={(e) => change(k, e.target.value)}
+                      />
+                    ) : (
+                      <input
+                        aria-label={fieldName(k)}
+                        autoFocus={i === 0}
+                        required={k !== "project"}
+                        type={numeric.includes(k) ? "number" : "text"}
+                        min={daily ? 1 : undefined}
+                        max={daily ? (k === "minutes" ? 1440 : 730) : undefined}
+                        value={val}
+                        onChange={(e) => change(k, e.target.value)}
+                      />
+                    )}
+                  </label>
+                );
+              })}
+              {err && (
+                <p role="alert" className="error">
+                  {err}
+                </p>
+              )}
+            </div>
+            {(v.fields || v.action) && (
+              <footer>
+                <button type="button" onClick={close}>
+                  取消
+                </button>
+                <button className="primary" disabled={wait}>
+                  {wait
+                    ? "处理中"
+                    : personal
+                      ? "预览变更"
+                      : v.action || "保存记录"}
+                </button>
+              </footer>
             )}
-          </div>
-          {(v.fields || v.action) && (
-            <footer>
-              <button type="button" onClick={close}>
-                取消
-              </button>
-              <button className="primary" disabled={wait}>
-                {wait ? "保存中" : v.action || "保存记录"}
-              </button>
-            </footer>
-          )}
-        </form>
+          </form>
+        )}
       </section>
     </div>
   );
 }
 
 type ThreadProps = {
+  refresh: () => Promise<void>;
+  token: string;
   p: Row;
   s: Row;
   m: (i: number) => Row;
   space: string;
   send: (o: Row) => Promise<void>;
   openProject: (p: Row) => void;
+  openBudget: (p: Row) => void;
+  revise: (p: Row, evidence: Row) => void;
+  modal: (v: View) => void;
   openMember: (x: Row) => void;
   openTask: (x: Row) => void;
   fold: boolean;
@@ -541,12 +635,17 @@ type ThreadProps = {
   say: (s: string) => void;
 };
 function Thread({
+  refresh,
+  token,
   p,
   s,
   m,
   space,
   send,
   openProject,
+  openBudget,
+  revise,
+  modal,
   openMember,
   openTask,
   fold,
@@ -557,14 +656,63 @@ function Thread({
   const id = "nivri:" + space + ":" + p.key;
   const [draft, write] = useState(() => sessionStorage.getItem(id) || "");
   const [kind, setKind] = useState("note");
+  const [assigning, setAssigning] = useState(false);
+  const lessons: Row[] = s.lessons.filter((h: Row) => h.project_id === p.id);
+  const [asking, ask] = useState(false);
+  const [reviewing, setReviewing] = useState<{
+    row: Row;
+    mode: ReviewMode;
+    exercise?: Exercise;
+  }>();
+  const previous = reviewing?.row;
+  const [follow, followRun] = useState(false);
   const [role, choose] = useState(p.owner);
   const [panel, show] = useState(0);
   const [busy, save] = useState(false);
   const stream = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const notes = s.notes.filter((x: Row) => x.key === p.key);
+  const activeJob = [
+    ...new Map<number, Row>(
+      s.handoffs
+        .filter((j: Row) => j.project_id === p.id)
+        .map((j: Row) => [j.note, j]),
+    ).values(),
+  ]
+    .filter(
+      (j) =>
+        !j.accepted &&
+        !["closed", "cancelled", "stale"].includes(j.status) &&
+        s.pending.some(
+          (t: Row) =>
+            t.role === notes.find((n: Row) => n.id === j.note)?.role &&
+            t.revision === String(j.note),
+        ),
+    )
+    .sort((a, b) => b.id - a.id)[0];
+  const runs: Row[] = s.runs.filter((x: Row) => x.key === p.key);
+  const recent = [...runs].reverse().find((r) => r.status === "succeeded");
+  const compared = new Set(
+    runs
+      .filter((r) => r.compare && r.status === "succeeded")
+      .map((r) => r.revisit),
+  );
+  const queried = new Set(
+    runs
+      .filter((r) => r.inquiry && r.status === "succeeded")
+      .map((r) => r.anchor),
+  );
+  const generating = s.runs.some((x: Row) => x.status === "running");
+  const transcript: Row[] = [...notes, ...runs].sort((a, b) => a.id - b.id);
   const history = s.timeline.filter((x: Row) => x.key === p.key);
   const [mark, focusNote] = useState<number>();
+  useEffect(() => {
+    const box = stream.current;
+    if (follow && box) {
+      box.scrollTop = box.scrollHeight;
+      if (!generating) followRun(false);
+    }
+  }, [follow, generating, runs.length]);
   function trace(mark: number, reverse = false) {
     focusNote(mark);
     if (!reverse) {
@@ -576,12 +724,154 @@ function Thread({
     requestAnimationFrame(() => {
       document
         .getElementById((reverse ? "note-" : "ref-") + mark)
-        ?.scrollIntoView({ block: "center", behavior: "smooth" });
+        ?.scrollIntoView({
+          block: "center",
+          behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
+            ? "auto"
+            : "smooth",
+        });
     });
   }
   const evidence = notes.filter((x: Row) =>
     ["evidence", "question", "proposal", "decision"].includes(x.note_type),
   );
+  function recordClaim(source: Row, old?: Row) {
+    const role = old?.role ?? source.role;
+    modal({
+      title: old ? "复核结论" : "记录项目结论",
+      intro:
+        "仅在本项目中供 " +
+        m(role).name +
+        " 使用。保存不会发送给模型。举例和未核实的猜测请留在草稿里。",
+      body: (
+        <div className="budgetInfo">
+          {p.title} · {p.version} · 证据 [{source.id}]<p>{source.message}</p>
+          {old && (
+            <p>
+              将替换 M{old.id} · {old.key}。请按新材料重写结论。
+            </p>
+          )}
+        </div>
+      ),
+      base: {
+        op: "remember",
+        layer: "knowledge",
+        role,
+        scope: old?.scope ?? "项目 " + p.key,
+        project: p.key,
+        project_version: p.version,
+        evidence_ids: [source.id],
+        shared: false,
+        intent: "confirmed",
+        ...(old ? { replaces: old.id, key: old.key } : {}),
+      },
+      fields: [
+        ...(old ? ["why"] : ["key"]),
+        "fact",
+        "source",
+        "version",
+        "limitation",
+        "confidence",
+        "recheck",
+        "days",
+      ],
+      action: old ? "确认替换" : "确认记录",
+    });
+  }
+  const inspecting = useRef(0);
+  useEffect(
+    () => () => {
+      inspecting.current += 1;
+    },
+    [space, p.id],
+  );
+  async function inspectClaim(link: Row) {
+    const request = ++inspecting.current;
+    try {
+      const claim = await ownerRequest(
+        { space, token },
+        {
+          op: "owner_claim",
+          key: p.key,
+          expected: p.id,
+          role: link.role,
+          entry: link.id,
+        },
+      );
+      if (
+        request !== inspecting.current ||
+        !document.getElementById("ref-" + claim.evidence_ids[0])
+      )
+        return;
+      const candidates = evidence.filter(
+        (n: Row) =>
+          n.note_type === "evidence" &&
+          !n.withdrawn &&
+          !n.superseded_by &&
+          n.version === p.version,
+      );
+      modal({
+        title: "结论 M" + claim.id,
+        body: (
+          <section className="budgetInfo">
+            <strong>
+              {claim.key} · {status(claim.state)}
+            </strong>
+            <p>
+              {p.title} · {claim.project_version} · {m(claim.role).name}
+            </p>
+            <p>{claim.fact}</p>
+            <p>
+              来源 · {claim.source} · {claim.version}
+            </p>
+            <p>
+              依据 ·{" "}
+              {claim.evidence_ids.map((i: number) => "[" + i + "]").join(" ")}
+              {claim.invalid_sources?.length
+                ? "（已失效 " +
+                  claim.invalid_sources
+                    .map((i: number) => "[" + i + "]")
+                    .join(" ") +
+                  "）"
+                : ""}
+            </p>
+            <p>结论边界 · {claim.limitation}</p>
+            <p>
+              复查 · {claim.until.slice(0, 10)} · {claim.recheck}
+            </p>
+            {claim.state === "archived" ? (
+              <p>停用原因 · {claim.inactive}</p>
+            ) : claim.evidence_ids.length !== 1 ? (
+              <p>多份证据请使用本地命令逐一核对后替换。</p>
+            ) : (
+              <>
+                <strong>选择证据重新核实</strong>
+                {candidates.length ? (
+                  candidates.map((n: Row) => (
+                    <div className="claimSource" key={n.id}>
+                      <p>
+                        [{n.id}] {n.message}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => recordClaim(n, claim)}
+                      >
+                        根据 [{n.id}] 复核
+                      </button>
+                    </div>
+                  ))
+                ) : (
+                  <p>请先补录有效证据。</p>
+                )}
+              </>
+            )}
+          </section>
+        ),
+      });
+    } catch (e) {
+      say((e as Error).message);
+    }
+  }
   const tasks = s.pending.filter((x: Row) => x.subject === p.key);
   function edit(val: string) {
     write(val);
@@ -650,22 +940,6 @@ function Thread({
   return (
     <div className="desk">
       <div className="room">
-        <div className="roomtitle">
-          <span>{p.title}</span>
-          <button title="查看项目阶段" onClick={() => openProject(p)}>
-            <span className="stageDot" />
-            {s.stages[p.stage]}
-            <ChevronDown size={13} />
-          </button>
-          <button
-            className="rbtn"
-            onClick={() => setFold(!fold)}
-            aria-label="切换详情"
-            title="项目详情"
-          >
-            <PanelRight size={18} />
-          </button>
-        </div>
         <div
           className="thread"
           ref={stream}
@@ -674,23 +948,121 @@ function Thread({
           }
         >
           <div className="paper">
-            <div className="separator">
-              <span>
-                {mode ? "演示记录" : "项目记录"} · {p.version}
-              </span>
-            </div>
-            {!notes.length && (
+            <header className="projectHead">
+              <div className="projectMeta">
+                <span>
+                  {mode ? "演示记录" : "项目记录"} · {p.version}
+                </span>
+                <button title="查看项目阶段" onClick={() => openProject(p)}>
+                  <span className="stageDot" />
+                  {s.stages[p.stage]} <ChevronDown size={13} />
+                </button>
+              </div>
+              <h1>{p.title}</h1>
+              {activeJob && (
+                <button
+                  className="resumeTask"
+                  onClick={() =>
+                    document
+                      .getElementById("note-" + activeJob.note)
+                      ?.scrollIntoView({ block: "start" })
+                  }
+                >
+                  <ArrowDown size={14} />
+                  <span>
+                    继续任务 ·{" "}
+                    {notes.find((n: Row) => n.id === activeJob.note)?.message}
+                  </span>
+                </button>
+              )}
+            </header>
+
+            {!transcript.length && (
               <div className="startnote">
                 <FolderOpen size={27} />
-                <h2>{p.title}</h2>
                 <p>{p.goal}</p>
                 <button onClick={() => openProject(p)}>
                   查看下一步 <ArrowRight size={15} />
                 </button>
               </div>
             )}
-            {notes.map((n: Row, i: number) =>
-              n.note_type === "note" ? (
+            {transcript.map((n: Row, i: number) =>
+              n.request_hash ? (
+                <ModelReply
+                  key={n.id}
+                  row={n}
+                  peer={counterpart(n, runs)}
+                  siblings={
+                    n.inquiry === "judgment"
+                      ? runs.filter(
+                          (r) =>
+                            r.inquiry === "judgment" &&
+                            r.id !== n.id &&
+                            r.revisit === n.revisit,
+                        )
+                      : []
+                  }
+                  pre={
+                    n.inquiry === "diagnose"
+                      ? runs.find((r) => r.receipt === n.pre_receipt)
+                      : undefined
+                  }
+                  probes={
+                    n.protocol
+                      ? runs.filter(
+                          (r) => r.inquiry === "diagnose" && r.revisit === n.id,
+                        )
+                      : []
+                  }
+                  refs={evidence}
+                  trace={trace}
+                  prior={runs.find((r) => r.id === n.revisit)}
+                  anchor={runs.find((r) => r.id === n.anchor)}
+                  queried={queried.has(n.id)}
+                  compared={compared.has(n.id)}
+                  revisit={
+                    n.version === p.version &&
+                    m(n.role)?.id === n.member_id &&
+                    !generating
+                      ? (mode) => {
+                          const row =
+                            (mode === "diagnose" || mode === "judgment") &&
+                            n.inquiry === mode
+                              ? runs.find((r) => r.id === n.revisit)
+                              : n;
+                          if (row)
+                            setReviewing({ row, mode, exercise: n.exercise });
+                        }
+                      : undefined
+                  }
+                  changed={
+                    p.id !== n.project_id || m(n.role)?.id !== n.member_id
+                  }
+                  copy={copy}
+                  cancel={async () => {
+                    try {
+                      await send({ op: "model_cancel", run: n.id });
+                    } catch (e) {
+                      say((e as Error).message);
+                    }
+                  }}
+                  reuse={() => {
+                    if (draft.trim()) {
+                      say("请先保存或清空当前草稿");
+                      return;
+                    }
+                    const propose =
+                      n.status === "succeeded" &&
+                      !n.outdated &&
+                      !n.revisit &&
+                      n.text.length <= 1000;
+                    edit(propose ? n.text : n.message);
+                    setKind(propose ? "proposal" : "note");
+                    choose(n.role);
+                    input.current?.focus();
+                  }}
+                />
+              ) : n.note_type === "note" ? (
                 <div className="bubble" key={n.id}>
                   {n.message}
                 </div>
@@ -714,12 +1086,14 @@ function Thread({
                       <button
                         className="ticket"
                         title="追溯这条记录"
+                        aria-expanded={mark === n.id && !fold && panel === 1}
                         onClick={() => trace(n.id)}
                       >
                         {label[n.note_type]}{" "}
                         <b>
                           {String(evidence.indexOf(n) + 1).padStart(2, "0")}
                         </b>
+                        <ArrowUpRight size={13} />
                       </button>
                     )}
                     <button
@@ -731,12 +1105,75 @@ function Thread({
                     </button>
                   </header>
                   <div className="entrybody">
-                    <p>{n.message}</p>
+                    {n.superseded_by && (
+                      <button
+                        className="superseded"
+                        onClick={() => trace(n.latest)}
+                      >
+                        历史证据 · 查看最新材料 [{n.latest}]{" "}
+                        <ArrowUpRight size={13} />
+                      </button>
+                    )}
+                    {n.withdrawn && (
+                      <div className="revisionMeta">
+                        已撤回 · {n.withdrawal_reason}
+                      </div>
+                    )}
+                    <p
+                      className={
+                        n.superseded_by || n.withdrawn
+                          ? "oldMaterial"
+                          : undefined
+                      }
+                    >
+                      {n.message}
+                    </p>
+                    {n.note_type === "request" && (
+                      <Handoff
+                        space={space}
+                        token={token}
+                        project={p}
+                        note={n}
+                        people={ms}
+                        lessons={lessons}
+                        jobs={s.handoffs.filter((j: Row) => j.note === n.id)}
+                        pending={tasks.some(
+                          (t: Row) =>
+                            t.role === n.role && t.revision === String(n.id),
+                        )}
+                        send={send}
+                        refresh={refresh}
+                        reuse={(text) => {
+                          if (sessionStorage.getItem(id))
+                            throw Error("请先保存或清空当前草稿");
+                          setKind("note");
+                          choose(n.role);
+                          edit(text);
+                          input.current?.focus();
+                        }}
+                      />
+                    )}
+                    {n.replaces && (
+                      <div className="revisionMeta">
+                        <button onClick={() => trace(n.replaces)}>
+                          替代 [{n.replaces}]
+                        </button>
+                        <span>来源 · {n.source}</span>
+                        <span>原因 · {n.why}</span>
+                      </div>
+                    )}
                     {mode &&
+                      !n.superseded_by &&
+                      !n.withdrawn &&
                       p.key === "field" &&
                       i === 1 &&
                       n.message.startsWith("固定同一设备") && (
                         <div className="compare">
+                          <div className="chartlabel">
+                            <span>正确识别率</span>
+                            <small>合成试验 · 各 100 次</small>
+                            <strong>下降 23 个百分点</strong>
+                          </div>
                           <div>
                             <span>训练房间</span>
                             <div>
@@ -750,10 +1187,6 @@ function Thread({
                               <i style={{ width: "71%" }} />
                             </div>
                             <b>71%</b>
-                          </div>
-                          <div className="chartlabel">
-                            正确识别率 · 各 100 次合成试验
-                            <strong>相差 23 个百分点</strong>
                           </div>
                         </div>
                       )}
@@ -770,7 +1203,7 @@ function Thread({
             {p.stage === 5 && !p.review && (
               <button className="reviewLine" onClick={() => openProject(p)}>
                 <FileCheck size={16} />
-                等待独立复核 <ChevronRight size={14} />
+                项目阶段 · 等待独立复核 <ChevronRight size={14} />
               </button>
             )}
           </div>
@@ -785,7 +1218,11 @@ function Thread({
               placeholder={
                 kind === "request"
                   ? "添加到成员的本地待办…"
-                  : "记录想法、证据或下一步…"
+                  : kind === "note" && s.local_model
+                    ? "写下问题或笔记…"
+                    : kind === "evidence"
+                      ? "写明观察结果、来源、时间和统计范围…"
+                      : "记录想法、证据或下一步…"
               }
               onChange={(e) => edit(e.target.value)}
               onKeyDown={(e) => {
@@ -801,7 +1238,7 @@ function Thread({
             />
             <div className="controls">
               <label>
-                <SquarePen size={15} />
+                <Plus size={18} />
                 {label[kind]}
                 <ChevronDown size={12} />
                 <select
@@ -834,7 +1271,53 @@ function Thread({
                   </select>
                 </label>
               )}
-              <span className="hint">Ctrl + Enter</span>
+              {fold && recent ? (
+                <button
+                  className="jumpLatest"
+                  aria-label="定位最近答复"
+                  title="定位最近答复"
+                  onClick={() =>
+                    document
+                      .getElementById("reply-" + recent.id)
+                      ?.scrollIntoView({ block: "center" })
+                  }
+                >
+                  <ArrowDown size={15} />
+                  <span>最近答复</span>
+                </button>
+              ) : (
+                <span className="hint">Ctrl + Enter</span>
+              )}
+              {(kind === "note" || kind === "request") && (
+                <button
+                  className="giveTask"
+                  aria-label="安排任务"
+                  disabled={busy}
+                  onClick={() => setAssigning(true)}
+                  title="选择成员并预览本次任务"
+                >
+                  <UsersRound size={15} />
+                  <span>安排任务</span>
+                </button>
+              )}
+              {kind === "note" && (
+                <button
+                  className="askLocal"
+                  disabled={busy || generating}
+                  title="预览后交给本机模型"
+                  onClick={() => {
+                    if (!draft.trim() && s.local_model) {
+                      say("先写下想问的问题");
+                      input.current?.focus();
+                      return;
+                    }
+                    ask(true);
+                  }}
+                >
+                  <img src="/compact.svg" alt="" />
+                  {generating ? "生成中" : "问成员"}
+                </button>
+              )}
               <button
                 className="record"
                 onClick={record}
@@ -848,10 +1331,68 @@ function Thread({
           </div>
           <div className="localnote">
             <HardDrive size={12} />
-            仅存本地，不发送给模型 {draft.length > 0 && " · 已暂存草稿"}
+            {kind === "note" && s.local_model
+              ? "箭头保存笔记 · 问成员需预览确认"
+              : "仅存本地，不发送给模型"}{" "}
+            {draft.length > 0 && " · 已暂存草稿"}
           </div>
         </div>
       </div>
+      {assigning && (
+        <Prepare
+          space={space}
+          token={token}
+          project={p}
+          people={ms}
+          lessons={lessons}
+          note={{ role, message: draft }}
+          send={send}
+          close={() => setAssigning(false)}
+          compose={{
+            edit,
+            created: () => {
+              edit("");
+              setKind("note");
+              followRun(true);
+            },
+          }}
+        />
+      )}
+      {(asking || previous) && (
+        <ModelPreview
+          space={space}
+          token={token}
+          project={p}
+          draft={previous?.message ?? draft}
+          previous={previous}
+          mode={reviewing?.mode}
+          savedExercise={reviewing?.exercise}
+          anchor={runs.find((r) => r.id === previous?.anchor)}
+          users={ms}
+          model={s.local_model}
+          sources={evidence
+            .map((e: Row, i: number) => ({ ...e, index: i + 1 }))
+            .filter(
+              (n: Row) =>
+                n.note_type === "evidence" &&
+                n.version === p.version &&
+                !n.superseded_by &&
+                !n.withdrawn &&
+                (!previous ||
+                  reviewing?.mode !== "repeat" ||
+                  previous.current_evidence.includes(n.id)),
+            )}
+          close={() => {
+            ask(false);
+            setReviewing(undefined);
+          }}
+          run={async (cmd) => {
+            await send(cmd);
+            if (!previous) edit("");
+            followRun(true);
+          }}
+        />
+      )}
       {!fold && (
         <>
           <button
@@ -890,6 +1431,33 @@ function Thread({
                   <div className="infoRow">
                     版本<b>{p.version}</b>
                   </div>
+                  {recent && (
+                    <div className="infoRow">
+                      最近答复
+                      <button
+                        aria-label="定位最近答复"
+                        onClick={() => {
+                          if (innerWidth <= 1040) setFold(true);
+                          document
+                            .getElementById("reply-" + recent.id)
+                            ?.scrollIntoView({ block: "center" });
+                        }}
+                      >
+                        {recent.outdated ? "依据已更新" : "查看原文"}{" "}
+                        <ChevronRight size={14} />
+                      </button>
+                    </div>
+                  )}
+                  <div className="infoRow">
+                    每日可用时间
+                    <button
+                      aria-label="设置每日可用时间"
+                      onClick={() => openBudget(p)}
+                    >
+                      查看与设置 <ChevronRight size={14} />
+                    </button>
+                  </div>
+                  <QuickCheck key={p.id} space={space} token={token} />
                 </div>
                 <div className="info">
                   <label>
@@ -965,10 +1533,94 @@ function Thread({
                       {label[x.note_type]} {String(i + 1).padStart(2, "0")} ·{" "}
                       {m(x.role).name} · {x.version}
                     </label>
+                    {x.note_type === "evidence" && (
+                      <span className="sourceKey">
+                        记录 [{x.id}]{" "}
+                        {x.withdrawn
+                          ? "· 已撤回"
+                          : x.superseded_by
+                            ? "· 已被替代"
+                            : ""}
+                      </span>
+                    )}
                     <p>{x.message}</p>
+                    {x.withdrawn && (
+                      <div className="revisionMeta">
+                        撤回原因 · {x.withdrawal_reason}
+                      </div>
+                    )}
+                    {x.claims?.map((c: Row) => (
+                      <button
+                        key={c.id}
+                        className="claimLink"
+                        onClick={() => inspectClaim(c)}
+                      >
+                        结论 M{c.id} · {m(c.role).name} · {status(c.state)}
+                      </button>
+                    ))}
+                    {x.replaces && (
+                      <div className="revisionMeta">
+                        来源 · {x.source}
+                        <br />
+                        原因 · {x.why}
+                        <button onClick={() => trace(x.replaces)}>
+                          查看原证据 [{x.replaces}]
+                        </button>
+                      </div>
+                    )}
+                    {x.superseded_by && (
+                      <button
+                        className="superseded"
+                        onClick={() => trace(x.superseded_by)}
+                      >
+                        查看下一版 [{x.superseded_by}]
+                      </button>
+                    )}
                     <button onClick={() => trace(x.id, true)}>
                       回到原文 <ArrowUpRight size={13} />
                     </button>
+                    {x.note_type === "evidence" &&
+                      !x.superseded_by &&
+                      !x.withdrawn &&
+                      x.version === p.version && (
+                        <>
+                          <button
+                            className="reviseButton"
+                            onClick={() => revise(p, x)}
+                          >
+                            <Pencil size={13} /> 更正证据
+                          </button>
+                          <div className="claimActions">
+                            <button onClick={() => recordClaim(x)}>
+                              记录结论
+                            </button>
+                            <button
+                              onClick={() =>
+                                modal({
+                                  title: "撤回证据",
+                                  intro:
+                                    "先预览会受到影响的结论，再决定是否撤回。",
+                                  body: (
+                                    <div className="budgetInfo">
+                                      证据 [{x.id}] · {p.title}
+                                      <p>{x.message}</p>
+                                    </div>
+                                  ),
+                                  fields: ["why"],
+                                  base: {
+                                    op: "withdraw_evidence",
+                                    key: p.key,
+                                    expected: p.id,
+                                    note: x.id,
+                                  },
+                                })
+                              }
+                            >
+                              撤回证据
+                            </button>
+                          </div>
+                        </>
+                      )}
                   </div>
                 ))}
                 <div className="info">
@@ -1015,7 +1667,13 @@ function App() {
   );
   const [data, update] = useState<Row>();
   const [page, nav] = useState(0);
-  const [v, modal] = useState<View>();
+  const [archived, showArchive] = useState(false);
+  const [v, setView] = useState<View>();
+  const viewId = useRef(0);
+  const modal = (next?: View) => {
+    viewId.current++;
+    setView(next);
+  };
   const [toast, say] = useState("");
   const [err, fail] = useState("");
   const [mobile, toggle] = useState(false);
@@ -1024,6 +1682,7 @@ function App() {
   const close = () => modal(undefined);
   const go = (i: number) => {
     if (innerWidth <= 880) toggle(false);
+    if (i === 10) showArchive(false);
     nav(i);
     document.querySelector("article")?.scrollTo(0, 0);
     toggle(false);
@@ -1079,15 +1738,19 @@ function App() {
     return () => clearTimeout(t);
   }, [toast]);
   const [fold, setFold] = useState(
-    () => innerWidth <= 1040 || localStorage.getItem("folded") === "1",
+    () => innerWidth <= 1040 || localStorage.getItem("folded") !== "0",
   );
   useEffect(() => {
     const medium = matchMedia("(max-width:1040px)");
     const sync = () =>
-      setFold(medium.matches || localStorage.getItem("folded") === "1");
+      setFold(medium.matches || localStorage.getItem("folded") !== "0");
     medium.addEventListener("change", sync);
     return () => medium.removeEventListener("change", sync);
   }, []);
+  function toggleDetails(closed: boolean) {
+    setFold(closed);
+    if (innerWidth > 1040) localStorage.setItem("folded", closed ? "1" : "0");
+  }
   const [mini, miniSet] = useState(false);
   const [dark, theme] = useState(localStorage.getItem("theme") === "ink");
   const [tabs, tabSet] = useState<string[] | null>(null);
@@ -1106,6 +1769,29 @@ function App() {
     window.addEventListener("keydown", keydown);
     return () => window.removeEventListener("keydown", keydown);
   }, []);
+  useEffect(() => {
+    if (
+      data?.space !== space ||
+      !data.state.runs.some((v: Row) => v.status === "running")
+    )
+      return;
+    let stop = false;
+    let timer = window.setTimeout(poll, 800);
+    async function poll() {
+      try {
+        await load();
+      } catch {
+        if (!stop) {
+          say("正在重新读取本机执行状态");
+          timer = window.setTimeout(poll, 2000);
+        }
+      }
+    }
+    return () => {
+      stop = true;
+      window.clearTimeout(timer);
+    };
+  }, [space, data]);
   if (!data || data.space !== space)
     return (
       <div className="splash">
@@ -1120,6 +1806,40 @@ function App() {
       (a, b) => Number(b.urgent) - Number(a.urgent),
     );
   const m = (n: number) => ms.find((x) => x.number === n)!;
+  const openBudget = async (p: Row) => {
+    const target = { key: p.key, expected: p.id };
+    const requestId = ++viewId.current;
+    try {
+      const snapshot = await ownerRequest(
+        { space, token: data.token },
+        { op: "budget_view", ...target },
+      );
+      if (requestId !== viewId.current) return;
+      const current = snapshot.current;
+      const base = { ...target, previous: current?.id || 0 };
+      const intro =
+        p.title +
+        " · 仅限负责人 " +
+        m(p.owner).name +
+        " 在本项目中参考。不会更改日程。提问时可手动选择这条记忆。";
+      const stop = () =>
+        modal({
+          title: "停用每日可用时间",
+          base: { ...base, op: "budget_stop" },
+          fields: ["why"],
+          intro,
+        });
+      modal({
+        title: "每日可用时间",
+        intro,
+        base: { op: "budget", ...base, days: 7, minutes: current?.minutes },
+        fields: ["source", "minutes", "days"],
+        body: <BudgetHistory snapshot={snapshot} project={p} stop={stop} />,
+      });
+    } catch (e) {
+      say((e as Error).message);
+    }
+  };
   const send = async (o: Row) => {
     const result = await load(o);
     close();
@@ -1144,11 +1864,23 @@ function App() {
           ? "需复查 · " + result.worse.join("、")
           : "未检测到可比退化，单次成绩仅供参考",
       });
+    else if (
+      o.op.startsWith("lesson_") ||
+      o.op.startsWith("handoff_") ||
+      (o.op === "owner_confirm" && o.change?.op?.startsWith("handoff"))
+    )
+      say("");
     else
       say(
-        result?.duplicate
-          ? "重复事件，未新增"
-          : "已保存至" + (space === "demo" ? "演示" : "个人") + "工作区",
+        o.op === "model_run"
+          ? result?.duplicate
+            ? "这次请求已提交"
+            : "已提交给本机模型"
+          : o.op === "model_cancel"
+            ? "已停止接收"
+            : result?.duplicate
+              ? "重复事件，未新增"
+              : "已保存至" + (space === "demo" ? "演示" : "个人") + "工作区",
       );
   };
   const form = (
@@ -1158,14 +1890,91 @@ function App() {
     base: Row = {},
     intro?: string,
   ) => modal({ title, fields, base: { op, ...base }, intro });
-  const newMember = () =>
-    form(
-      "添加智能体",
-      "member",
-      ["name", "lens"],
-      {},
-      "创建本地角色档案，不会启动模型。可重复使用同一专业视角。",
-    );
+  const newMember = () => modal({ title: "添加智能体", profile: {} });
+  const retireMemory = (row: Row) =>
+    form("保留历史并停用", "retire", ["why"], {
+      role: row.role,
+      key: row.key,
+      replaces: row.id,
+      ...(row.layer === "user" ? { intent: "confirmed" } : {}),
+    });
+  const ownerMemories = () =>
+    modal({
+      title: "管理个人记忆",
+      fields: ["role"],
+      action: "查看记录",
+      intro:
+        "按成员查看个人记忆，包括未共享的内容。每日可用时间在对应项目的概览中管理。",
+      onSubmit: async ({ role }, isOpen) => {
+        const rows: Row[] = await ownerRequest(
+          { space, token: data.token },
+          { op: "owner_list", role },
+        );
+        if (!isOpen()) return;
+        modal({
+          title: m(role).name + " · 个人记忆",
+          body: rows.length ? (
+            rows.reverse().map((row) => (
+              <section className="budgetInfo" key={row.id}>
+                <strong>
+                  #{row.id} · {row.key} · {status(row.state)}
+                </strong>
+                <p>
+                  {row.scope} · {row.shared ? "共享给团队" : "仅本成员"}
+                </p>
+                <p>{row.fact}</p>
+                <p>来源 · {row.source}</p>
+                {row.state === "archived" ? (
+                  <p>停用原因 · {row.inactive}</p>
+                ) : (
+                  <div className="actions">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        form(
+                          "更正个人记忆",
+                          "remember",
+                          [
+                            "fact",
+                            "source",
+                            "confidence",
+                            "recheck",
+                            "days",
+                            "shared",
+                            "why",
+                          ],
+                          {
+                            role,
+                            key: row.key,
+                            replaces: row.id,
+                            layer: "user",
+                            intent: "confirmed",
+                            scope: row.scope,
+                            confidence: row.confidence,
+                            fact: row.fact,
+                            recheck: row.recheck,
+                            shared: row.shared,
+                            days: 30,
+                          },
+                          row.key + " · " + row.scope,
+                        )
+                      }
+                    >
+                      更正
+                    </button>
+                    <button type="button" onClick={() => retireMemory(row)}>
+                      停用
+                    </button>
+                  </div>
+                )}
+              </section>
+            ))
+          ) : (
+            <p>此成员暂无个人记忆。</p>
+          ),
+        });
+      },
+    });
   const newProject = () =>
     ms.length
       ? form(
@@ -1186,6 +1995,11 @@ function App() {
       intro: x.mission,
       body: (
         <>
+          <Identity
+            person={x}
+            state={s}
+            edit={() => modal({ title: "选择执行方式", profile: x })}
+          />
           <FieldBook
             data={{
               question: x.question,
@@ -1271,6 +2085,42 @@ function App() {
       ),
     });
   const openTask = (x: Row) => {
+    const linked = ps.find((p) => p.key === x.subject);
+    if (x.closed_at) {
+      const reviewer = s.reviews.find((r: Row) => r.id === x.closed_by);
+      modal({
+        title: x.reason,
+        intro: x.message,
+        body: (
+          <>
+            <FieldBook
+              data={{
+                原负责人: m(x.role).name,
+                原版本: x.version,
+                复核人: reviewer ? m(reviewer.role).name : undefined,
+                结果: reviewer ? status(reviewer.result) : undefined,
+                归档时间: new Date(x.closed_at).toLocaleString("zh-CN"),
+                关联凭证: "#" + x.closed_by,
+                proof: x.proof,
+              }}
+            />
+            {linked && (
+              <button className="small" onClick={() => openProject(linked)}>
+                查看项目现状 <ChevronRight />
+              </button>
+            )}
+          </>
+        ),
+      });
+      return;
+    }
+    if (
+      linked &&
+      (x.origin === "review_request" || x.origin === "review_result")
+    ) {
+      openProject(linked);
+      return;
+    }
     if (x.subject.startsWith("review.")) {
       const period = x.subject.split(".")[1];
       form(
@@ -1349,6 +2199,17 @@ function App() {
               </span>
             ))}
           </div>
+          {p.achievement === "unverified" && (
+            <p role="status">
+              历史项目保留原来的阶段。这份练习不能证明独立掌握，请另做无提示复测。
+            </p>
+          )}
+          {p.stage === 6 && (
+            <p>
+              已交付。L3
+              跟做保留在练习记录中，独立解释、排错或教学需要无提示的本人凭据。
+            </p>
+          )}
           <FieldBook
             data={{
               key: p.key,
@@ -1381,7 +2242,12 @@ function App() {
                 独立复核
               </button>
             )}
-            {p.stage < 7 && (
+            {p.stage === 5 && p.review?.result !== "pass" && (
+              <p className="reviewHint">
+                本轮还没有通过复核。可登记独立复核，或退回修改。
+              </p>
+            )}
+            {p.stage < 7 && (p.stage !== 5 || p.review?.result === "pass") && (
               <button
                 className="primary"
                 onClick={() =>
@@ -1415,31 +2281,60 @@ function App() {
     });
   }
   const taskRows = (rows: Row[]) =>
-    rows.map((x) => (
-      <button className="todo" key={x.id} onClick={() => openTask(x)}>
-        <div>
-          <span
-            className={
-              "tag " +
-              (x.urgent
-                ? "urgent"
-                : ps.some((p) => p.key === x.subject)
-                  ? "purple"
-                  : "blue")
-            }
-          >
-            {x.urgent
-              ? "优先处理"
-              : ps.some((p) => p.key === x.subject)
-                ? "复核"
-                : "待决定"}
-          </span>
-          <span>{m(x.role).name}</span>
-        </div>
-        <strong>{x.message}</strong>
-        <ChevronRight size={17} />
-      </button>
-    ));
+    rows.map((x) => {
+      const archived = Boolean(x.closed_at);
+      const label = archived
+        ? x.reason
+        : x.origin === "review_request"
+          ? "待复核"
+          : x.origin === "review_result"
+            ? x.urgent
+              ? "需修改"
+              : "看结果"
+            : x.subject.startsWith("review.")
+              ? "复盘"
+              : x.subject.startsWith("external.")
+                ? "协作"
+                : x.urgent
+                  ? "优先处理"
+                  : "待决定";
+      return (
+        <button className="todo" key={x.id} onClick={() => openTask(x)}>
+          <div>
+            <span
+              className={
+                "tag " +
+                (archived
+                  ? "filed"
+                  : x.urgent
+                    ? "urgent"
+                    : x.round
+                      ? "purple"
+                      : "blue")
+              }
+            >
+              {label}
+            </span>
+            <span>
+              {m(x.role).name}
+              {x.version ? " · " + x.version : ""}
+            </span>
+            {archived && (
+              <time dateTime={x.closed_at}>
+                {new Date(x.closed_at).toLocaleDateString("zh-CN")}
+              </time>
+            )}
+          </div>
+          <strong>
+            {archived && x.origin === "review_request"
+              ? (ps.find((p) => p.key === x.subject)?.title ?? x.message) +
+                " · 复核申请"
+              : x.message}
+          </strong>
+          <ChevronRight size={17} />
+        </button>
+      );
+    });
   const projects = (rows: Row[]) =>
     rows.map((p, i) => {
       const Icon = [Radio, Terminal, Trophy, Scan][i % 4];
@@ -1558,7 +2453,7 @@ function App() {
             "project",
           ],
           { actor: "human", days: 7 },
-          "以本人实际作答为准。L4 以上必须无助手代做并有独立排错证据。",
+          "L3 跟做只计练习。独立解释、排错或教学时，请在辅助情况填 none，并留下本人凭据。",
         ),
     ],
     [
@@ -1773,6 +2668,12 @@ function App() {
             <h2>
               {m(x.role).name} · {x.version}
             </h2>
+            {x.binding_id != null && (
+              <p>
+                档案 #{x.member_id} · 绑定 #{x.binding_id} ·{" "}
+                {x.id === m(x.role).latest_grade?.id ? "本版登记" : "历史成绩"}
+              </p>
+            )}
             <p>
               {x.worse.length
                 ? "退化警告　" + x.worse.join("、")
@@ -1817,35 +2718,35 @@ function App() {
       case 3:
         return meetings();
       case 4:
-        return cards(
-          s.memories,
-          (x) => (
-            <>
-              <h3>
-                {x.key} <em>{status(x.state)}</em>
-              </h3>
-              <p>
-                {m(x.role).name} · {layerNames[layers.indexOf(x.layer)]} ·{" "}
-                {x.source}
-              </p>
-              <p>{x.fact}</p>
-              <div className="actions">
-                {read(x.key, x)}
-                <button
-                  onClick={() =>
-                    form("保留历史并停用", "retire", ["why"], {
-                      role: x.role,
-                      key: x.key,
-                      replaces: x.id,
-                    })
-                  }
-                >
-                  停用
-                </button>
-              </div>
-            </>
-          ),
-          "暂无共享记忆。成员私有记录只在对应 context 中展示。",
+        return (
+          <>
+            {ms.length > 0 && (
+              <button className="small ownerOpen" onClick={ownerMemories}>
+                <LockKeyhole size={14} />
+                管理个人记忆
+              </button>
+            )}
+            {cards(
+              s.memories,
+              (x) => (
+                <>
+                  <h3>
+                    {x.key} <em>{status(x.state)}</em>
+                  </h3>
+                  <p>
+                    {m(x.role).name} · {layerNames[layers.indexOf(x.layer)]} ·{" "}
+                    {x.source}
+                  </p>
+                  <p>{x.fact}</p>
+                  <div className="actions">
+                    {read(x.key, x)}
+                    <button onClick={() => retireMemory(x)}>停用</button>
+                  </div>
+                </>
+              ),
+              "暂无共享记忆。未共享的记录不会列在这里。",
+            )}
+          </>
         );
       case 5:
         return cards(s.skills, (x) => (
@@ -1970,7 +2871,16 @@ function App() {
               <section className="panel card">
                 <h2>本地工作区</h2>
                 <p>
-                  演示与个人数据分开存储。仅在本机运行，不向任何模型发送内容。切换工作区请点击左下方按钮。
+                  演示与个人数据分开存储。普通笔记不发送给模型。切换工作区请点击左下方按钮。
+                </p>
+                <h3>本机模型</h3>
+                <p>
+                  {s.local_model
+                    ? s.local_model.model +
+                      " · 本机端口 " +
+                      s.local_model.port +
+                      "。只在你确认预览后发送。"
+                    : "未配置。可在项目内按 docs/model.md 接入本机服务。"}
                 </p>
                 <h3>复盘时间</h3>
                 <p>
@@ -2018,9 +2928,31 @@ function App() {
         );
       case 10:
         return (
-          <section className="panel stack">
-            {tasks.length ? taskRows(tasks) : empty("全部处理完毕")}
-          </section>
+          <>
+            <div className="mailViews" role="group" aria-label="收件箱视图">
+              <button
+                aria-pressed={!archived}
+                onClick={() => showArchive(false)}
+              >
+                待处理 <em>{tasks.length}</em>
+              </button>
+              <button aria-pressed={archived} onClick={() => showArchive(true)}>
+                已归档 <em>{s.archive.length}</em>
+              </button>
+            </div>
+            <section
+              className="panel stack"
+              aria-label={archived ? "已归档记录" : "待处理记录"}
+            >
+              {archived
+                ? s.archive.length
+                  ? taskRows(s.archive)
+                  : empty("还没有归档记录")
+                : tasks.length
+                  ? taskRows(tasks)
+                  : empty("全部处理完毕")}
+            </section>
+          </>
         );
     }
   };
@@ -2142,20 +3074,24 @@ function App() {
               <Plus />
             </button>
           </div>
-          {ms.map((x) => (
-            <button
-              className="member"
-              onClick={() => {
-                toggle(false);
-                openMember(x);
-              }}
-              key={x.id}
-            >
-              <Avatar m={x} size={23} />
-              <span>{x.name}</span>
-              <small>{roleNames[x.lens - 1]}</small>
-            </button>
-          ))}
+          <div className="people">
+            {" "}
+            {ms.map((x) => (
+              <button
+                className="member"
+                aria-label={x.name + " · " + x.lens_name}
+                title={x.name + " · " + x.lens_name}
+                onClick={() => {
+                  toggle(false);
+                  openMember(x);
+                }}
+                key={x.id}
+              >
+                <Avatar m={x} size={23} />
+                <span>{x.name}</span>
+              </button>
+            ))}
+          </div>
           <div className="groupName">工具</div>
           {[4, 5, 6, 7, 8].map((i) => {
             const [name, Icon] = pages[i];
@@ -2255,25 +3191,60 @@ function App() {
             >
               {dark ? <Sun size={17} /> : <Moon size={16} />}
             </button>
+            {page === 0 && activeP && (
+              <button
+                className="icon detailsToggle"
+                onClick={() => toggleDetails(!fold)}
+                aria-label="切换详情"
+                aria-expanded={!fold}
+                title="项目详情"
+              >
+                <PanelRight size={17} />
+                <span>项目详情</span>
+              </button>
+            )}{" "}
           </div>
         </div>
         {page === 0 && activeP ? (
           <Thread
+            refresh={() => load()}
+            token={data.token}
             key={space + activeP.key}
             p={activeP}
             space={space}
             say={say}
             openProject={openProject}
+            openBudget={openBudget}
+            modal={modal}
+            revise={(project, entry) =>
+              modal({
+                title: "更正证据",
+                intro:
+                  "更正后原文和旧回答仍可追溯。引用原证据的回答会标为历史，重新提问需要另行确认。",
+                body: (
+                  <div className="budgetInfo">
+                    原证据 [{entry.id}] · {project.title} · {project.version}
+                    <p>{entry.message}</p>
+                  </div>
+                ),
+                fields: ["message", "source", "why"],
+                base: {
+                  op: "revise_evidence",
+                  key: project.key,
+                  expected: project.id,
+                  role: entry.role,
+                  replaces: entry.id,
+                },
+                action: "确认更正",
+              })
+            }
             openMember={openMember}
             openTask={openTask}
             m={m}
             send={send}
             fold={fold}
-            setFold={(b) => {
-              setFold(b);
-              if (innerWidth > 1040)
-                localStorage.setItem("folded", b ? "1" : "0");
-            }}
+            setFold={toggleDetails}
+
             s={s}
           />
         ) : (
@@ -2285,7 +3256,7 @@ function App() {
                   src={dark ? "/nivri.svg#night" : "/nivri.svg"}
                   alt="Nivri"
                 />
-                <h1>想从哪件事开始？</h1>
+                <h1>从哪件事开始？</h1>
                 <p>
                   {ms.length
                     ? "先给项目定一个能验证的目标。"
@@ -2319,8 +3290,17 @@ function App() {
           </article>
         )}
       </main>
-      {v && <Modal key={v.title} v={v} s={s} close={close} send={send} />}
-      {toast && (
+      {v && (
+        <Modal
+          key={v.title}
+          v={v}
+          s={s}
+          session={{ space, token: data.token }}
+          close={close}
+          send={send}
+        />
+      )}
+      {toast && !v && (
         <div role="status" className="toast">
           <Check size={16} />
           {toast}
