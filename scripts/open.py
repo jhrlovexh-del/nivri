@@ -14,13 +14,19 @@ sys.path.insert(0, str(ROOT))
 
 
 def ready(port):
+    from nivri import __version__
+    from nivri.cli import home
+    from nivri.web import instance_id
+
     conn = http.client.HTTPConnection("127.0.0.1", port, timeout=1)
     try:
         conn.request("GET", "/api/health")
         response = conn.getresponse()
-        if response.status == 200 and json.loads(response.read(512)) == {"app": "nivri", "ready": True}:
+        if response.status == 200 and json.loads(response.read(512)) == dict(
+            app="nivri", ready=True, version=__version__, instance=instance_id(home())
+        ):
             return True
-        raise RuntimeError("Port already in use")
+        raise RuntimeError("端口已被其他版本、工作区或应用占用，请用 --port 选择独立端口")
     except ConnectionRefusedError:
         return False
     finally:
