@@ -262,3 +262,53 @@ with tempfile.TemporaryDirectory() as tmp:
     finally:
         app.terminate()
         app.wait()
+
+
+# Exercise scripts/open.py too. Redirect only the interactive browser handoff.
+with tempfile.TemporaryDirectory() as tmp:
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    redirect = """
+import os, runpy, webbrowser
+from pathlib import Path
+link = Path(os.environ["NIVRI_HOME"]) / "launch.txt"
+def capture(url):
+    with link.open("a", encoding="utf8") as file:
+        print(url, file=file)
+webbrowser.open = capture
+runpy.run_path("scripts/open.py", run_name="__main__")
+"""
+    marker = Path(tmp) / "launch.txt"
+    cmd = [str(exe), "-I", "-B", "-c", redirect, "--port", str(port)]
+    env = {k: v for k, v in os.environ.items() if not k.startswith("NIVRI_")}
+    env["NIVRI_HOME"] = tmp
+    app = subprocess.Popen([*cmd, "--personal"], cwd=root, env=env)
+    try:
+        for _ in range(150):
+            if marker.is_file() and marker.stat().st_size:
+                break
+            assert app.poll() is None, "launcher exited before opening the personal workspace"
+            time.sleep(0.1)
+        url = f"http://127.0.0.1:{port}/"
+        assert marker.read_text("utf8").splitlines() == [url + "?space=personal"]
+        subprocess.run(cmd, cwd=root, env=env, check=True, timeout=12)
+        assert marker.read_text("utf8").splitlines() == [url + "?space=personal", url]
+        assert app.poll() is None
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(channel="chrome", headless=True)
+            for width, link in zip((390, 1440), marker.read_text("utf8").splitlines(), strict=True):
+                page = browser.new_page(viewport=dict(width=width, height=840))
+                page.goto(link)
+                if width == 390:
+                    page.get_by_text("从哪件事开始？").wait_for(timeout=6000)
+                else:
+                    page.locator(".thread").wait_for(timeout=6000)
+                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                page.close()
+            browser.close()
+        print("OK: cold launch, personal space, reopen existing workspace")
+    finally:
+        if app.poll() is None:
+            app.terminate()
+        app.wait(timeout=10)

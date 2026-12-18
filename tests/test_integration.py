@@ -79,3 +79,22 @@ def test_normal_legacy_restore_stays_compatible(monkeypatch, tmp_path):
     monkeypatch.setenv("NIVRI_HOME", str(tmp_path / "other"))
     run(["restore", str(backup(tmp_path))])
     assert run(["status"])["members"][0]["binding"]["mode"] == "legacy"
+
+
+def test_cold_launcher_waits_for_local_tcp_refusal():
+    import socket
+
+    # Reserve a local port without listening. Windows can take ~2s to refuse the connection.
+    with socket.socket() as idle:
+        idle.bind(("127.0.0.1", 0))
+        assert launcher.ready(idle.getsockname()[1]) is False
+
+
+def test_slow_or_busy_port_is_not_a_start_signal(monkeypatch):
+    def stalled(*args):
+        raise TimeoutError("unresponsive listener")
+
+    conn = SimpleNamespace(request=stalled, close=lambda: None)
+    monkeypatch.setattr(launcher.http.client, "HTTPConnection", lambda *a, **k: conn)
+    with pytest.raises(RuntimeError, match="端口"):
+        launcher.ready(7345)

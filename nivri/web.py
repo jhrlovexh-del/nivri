@@ -129,7 +129,7 @@ def app_for(root, port=7316, dist=DIST, runtime=None):
     return app
 
 
-def serve_local(root, port, open_browser):
+def serve_local(root, port, open_browser, *, personal=False):
     import uvicorn
 
     if not (DIST / "index.html").is_file():
@@ -141,9 +141,8 @@ def serve_local(root, port, open_browser):
         async def startup(self, sockets=None):
             await super().startup(sockets)
             if self.started and open_browser:
-                threading.Thread(
-                    target=webbrowser.open, args=(f"http://127.0.0.1:{port}/",), daemon=True
-                ).start()
+                url = f"http://127.0.0.1:{port}/" + ("?space=personal" if personal else "")
+                threading.Thread(target=webbrowser.open, args=(url,), daemon=True).start()
 
     config = uvicorn.Config(
         app_for(root, port), host="127.0.0.1", port=port, access_log=False, proxy_headers=False

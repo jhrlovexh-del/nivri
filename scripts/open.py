@@ -4,8 +4,6 @@ import argparse
 import http.client
 import json
 import sys
-import threading
-import time
 import webbrowser
 from pathlib import Path
 
@@ -18,7 +16,8 @@ def ready(port):
     from nivri.cli import home
     from nivri.web import instance_id
 
-    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=1)
+    # Windows loopback may take two seconds to report that nothing is listening.
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=4)
     try:
         conn.request("GET", "/api/health")
         response = conn.getresponse()
@@ -29,6 +28,8 @@ def ready(port):
         raise RuntimeError("端口已被其他版本、工作区或应用占用，请用 --port 选择独立端口")
     except ConnectionRefusedError:
         return False
+    except TimeoutError as exc:
+        raise RuntimeError("端口检查超时，请核对已有工作区或选择其他端口") from exc
     finally:
         conn.close()
 
@@ -46,15 +47,7 @@ def main():
         webbrowser.open(url)
         return
 
-    def after_start():
-        for _ in range(50):
-            if ready(args.port):
-                webbrowser.open(url)
-                return
-            time.sleep(0.2)
-
-    threading.Thread(target=after_start, daemon=True).start()
-    serve_local(home(), args.port, False)
+    serve_local(home(), args.port, True, personal=args.personal)
 
 
 if __name__ == "__main__":
