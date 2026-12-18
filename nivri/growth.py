@@ -1,0 +1,161 @@
+"""Local owner records. Never infer the learner's performance from a project result."""
+
+from datetime import datetime, timedelta
+
+from .attempts import family
+from .learning import independent, text
+from .store import integer, require
+
+USES = ("course", "research", "engineering", "competition")
+WINDOW = timedelta(days=180)
+
+
+def moment(item):
+    return datetime.fromisoformat(item["at"])
+
+
+def attach(s, role, key, d, data, level):
+    project = d.get("project")
+    if project is not None:
+        p = s.last("project", project)
+        require(p, "请核对练习项目")
+        data.update(project_id=p["id"], project_version=p["version"])
+    if "retest_of" not in d:
+        return
+    first = s.by_id("practice", integer(d["retest_of"], 1))
+    require(
+        first
+        and first["level"] == level
+        and first["role"] == role
+        and first["key"] == key
+        and first.get("project") == project
+        and first.get("project_version") == data.get("project_version"),
+        "练习、等级、成员或项目版本不匹配",
+    )
+    require(independent(first) and independent(dict(level=level, **data)), "两次均需无提示独立完成")
+    require(s.now >= deadline(first), "尚未到延迟复测日，可作为普通练习另存")
+    for r in s.get("practice"):
+        require(r.get("retest_of") != first["id"], "已有复测，请从最近一次继续")
+        require(
+            family(r["exercise"]) != family(data["exercise"])
+            and family(r["proof"]) != family(data["proof"]),
+            "请使用新变式和单独的作答凭据",
+        )
+    data["retest_of"] = first["id"]
+
+
+def deadline(item):
+    return max(moment(item) + timedelta(days=7), datetime.fromisoformat(item["again"]))
+
+
+def review(s):
+    all_items = list(s.get("practice"))
+    later = {x["retest_of"]: x for x in all_items if x.get("retest_of")}
+    rows = []
+    for first in all_items:
+        if not independent(first) or not timedelta(0) <= s.now - moment(first) <= WINDOW:
+            continue
+        follow = later.get(first["id"])
+        if (
+            first.get("retest_of")
+            and not follow
+            and any(x["id"] == first["retest_of"] and s.now - moment(x) <= WINDOW for x in all_items)
+        ):
+            continue
+        if follow and (
+            not independent(follow) or moment(follow) < deadline(first) or moment(follow) > s.now
+        ):
+            follow = None
+        p = s.by_id("project", first["project_id"]) if first.get("project_id") else None
+        if not p and first.get("project"):
+            p = next(
+                (
+                    x
+                    for x in reversed(list(s.get("project", first["project"])))
+                    if x["id"] < first["id"]
+                ),
+                None,
+            )
+        then = p and p["goal"]
+        if not first.get("project"):
+            then = next(
+                (
+                    x["goal"]
+                    for x in reversed([*s.get("start", "team"), *s.get("goal", "team")])
+                    if x["id"] < first["id"]
+                ),
+                None,
+            )
+        latest = follow or first
+        rows.append(
+            dict(
+                first=first["id"],
+                key=first["key"],
+                role=first["role"],
+                then=then or None,
+                project=first.get("project"),
+                version=first.get("project_version"),
+                at=first["at"],
+                retest=follow and follow["id"],
+                days=(moment(follow) - moment(first)).days if follow else None,
+                retention="reported" if follow else "unknown",
+                verified_gain=False,
+                next_id=latest["id"],
+                again=deadline(latest).isoformat(),
+                due=s.now >= deadline(latest),
+                bottleneck=latest["bottleneck"],
+                method=latest["method"],
+            )
+        )
+    return rows
+
+
+def route(s, role, key, d):
+    from .team import member
+
+    fields = {field for use in USES for field in (use, use + "_basis")}
+    require(
+        set(d) == fields | {"op", "key", "role", "expected", "previous", "displaced", "next_check"},
+        "请逐项核对用途和依据",
+    )
+    p = s.last("project", key)
+    require(
+        p and p["id"] == integer(d["expected"], 1) and p.get("artifact"), "只评估当前项目已有的成果"
+    )
+    coordinator = member(s, role)
+    require(coordinator["lens"] == 5, "请关联负责成长规划的成员")
+    old = s.last("route_review", key)
+    require(integer(d["previous"]) == (old["id"] if old else 0), "路线记录已变，请刷新")
+    data = text(d, "displaced next_check " + " ".join(sorted(fields)))
+    require(all(data[u] in ("used", "possible", "unsuitable") for u in USES), "请逐一说明成果使用情况")
+    return s.put(
+        "route_review",
+        key,
+        role=role,
+        member_id=coordinator["id"],
+        project_id=p["id"],
+        version=p["version"],
+        previous=d["previous"],
+        again=(s.now + WINDOW).isoformat(),
+        **data,
+    )
+
+
+def routes(s):
+    records = list(s.get("route_review"))
+    current = {r["key"]: r["id"] for r in records}
+    for r in records:
+        p = s.by_id("project", r["project_id"])
+        now = s.last("project", r["key"])
+        require(
+            p and p.get("artifact") and p["key"] == r["key"] and p["version"] == r["version"],
+            "请检查路线依据",
+        )
+        historical = current[r["key"]] != r["id"] or now["id"] != p["id"]
+        r.update(
+            artifact=p["artifact"],
+            used=[u for u in USES if r[u] == "used"],
+            due=not historical and s.now >= datetime.fromisoformat(r["again"]),
+            historical=historical,
+        )
+    return records
