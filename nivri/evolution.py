@@ -3,7 +3,7 @@
 from collections import defaultdict
 from dataclasses import dataclass
 
-from . import drills, handoff
+from . import attempts, drills, handoff
 from .store import digest, integer, require
 
 
@@ -85,7 +85,7 @@ def _failure(row):
 
 def _sample(s, row):
     msg = s.by_id("note", row["note"])["message"]
-    return digest("".join(msg.casefold().split()))
+    return attempts.family(msg)
 
 
 def _pairs(s, rows, reviews):
@@ -132,7 +132,7 @@ def lessons(s, rows):
     for row in rows:
         if row["parent"]:
             reviews[row["parent"]].append(row)
-        if row.get("lesson") and row["reply"] and row["status"] not in ("stale", "cancelled", "failed"):
+        if row.get("lesson"):
             trials[row["lesson"]["source"]].append(row)
         method = _failure(row)
         if not method:
@@ -150,7 +150,9 @@ def lessons(s, rows):
         first = failures[0]
         source = first["id"]
         switch = s.last("lesson_switch", str(source))
-        initial = _sample(s, first)
+        original = s.by_id("note", first["note"])["message"]
+        initial = attempts.family(original)
+        ledger = []
         wins, repairs, repeats, used = set(), set(), set(), set()
         evidence = []
         setbacks = {}
@@ -162,7 +164,12 @@ def lessons(s, rows):
                 if trial["parent"] or trial["status"] == "format_error"
                 else reviews[trial["id"]]
             )
+            ledger.append(attempts.record(s, original, trial, outcomes))
+            if not trial["reply"] or trial["status"] in ("stale", "cancelled"):
+                continue
             used.add(trial["id"])
+            if trial["reply"]["result"] == "failed":
+                continue
             sample = _sample(s, trial)
             for check in outcomes:
                 if check["status"] in ("stale", "cancelled") or not check["reply"]:
@@ -185,6 +192,7 @@ def lessons(s, rows):
                 method.text,
                 switch and switch["id"],
                 sorted(used),
+                ledger,
                 evidence,
                 comparisons,
                 sorted(setbacks),
@@ -207,6 +215,9 @@ def lessons(s, rows):
                 version=method.version,
                 failures=[x["id"] for x in failures],
                 used=len(used),
+                counts=attempts.totals(ledger),
+                attempts=ledger,
+                transfer=None,  # Ordinary handoffs are never a sealed transfer test.
                 wins=len(wins),
                 repairs=len(repairs),
                 recurrences=len(repeats),

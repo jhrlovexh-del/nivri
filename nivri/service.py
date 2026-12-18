@@ -160,6 +160,10 @@ def execute(s, d):
         from .regression import regression
 
         return regression(s, n, k, op, d)
+    if op == "exam_failure":
+        return exams.fail(s, n, k, d)
+    if op == "exam_open":
+        return exams.open_exam(s, n, k)
     if op == "grade":
         return exams.grade(s, n, k, d)
     if op in ("project", "advance", "review"):
@@ -285,12 +289,8 @@ def state(s):
         outcomes=list(s.get("outcome")),
         lenses=[r.title for r in ROLES.values()],
         grades=list(s.get("grade")),
-        exams=[
-            {k: v for k, v in x.items() if k != "expected"}
-            for x in s.get("exam")
-            if not s.last("grade", x["key"])
-            and profiles.same_exam(x, profiles.exam_stamp(s, x["role"]))
-        ],
+        **exams.ledger(s),
+        inspection=s.last("inspection", "team"),
         reviews=list(s.get("review")),
         notes=provenance.annotate(notes(s), owned),
         handoffs=jobs,

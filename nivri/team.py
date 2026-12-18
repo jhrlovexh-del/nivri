@@ -1,5 +1,7 @@
 """A member has an ID. A lens is a preset and can be reused by several members."""
 
+from datetime import datetime
+
 from .inbox import inbox
 from .learning import current, due, profile, text, visible
 from .roles import MODES, POLICY, ROLES, brief, template_id, tier, wheel
@@ -195,6 +197,19 @@ def tick(s):
                 e = notify(s, n, "practice." + k, str(item["id"]), "本人练习待复测，换一个输入验证")
                 if not e.get("duplicate"):
                     out.append(e)
+    previous = s.last("inspection", "team")
+    last = previous or s.last("start", "team")
+    gap = (s.now.date() - datetime.fromisoformat(last["at"]).date()).days if last else 0
+    if not previous or gap > 0 or out:
+        s.put(
+            "inspection",
+            "team",
+            created=len(out),
+            silent=not out,
+            missed_days=max(0, gap - 1),
+            signals=[x["id"] for x in out],
+            previous=previous and previous["id"],
+        )
     return {"created": len(out)}
 
 

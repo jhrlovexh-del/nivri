@@ -220,6 +220,38 @@ def exercise(page, url, db):
                 op="handoff_reply",
                 job=row["job"],
                 claim=packet["claim"],
+                result="failed",
+                text="synthetic worker stopped",
+            ),
+        )
+    click("刷新进度")
+    expect(box).to_contain_text("执行失败")
+    counted = box.locator(".keepLesson").filter(has_text="回信未满足")
+    counted.locator("summary").click()
+    expect(counted.locator(".lessonScore")).to_contain_text("已试 1 次")
+    expect(counted.locator(".lessonScore")).to_contain_text("执行失败 1")
+    expect(counted.locator(".lessonScore")).to_contain_text("方法未通过 0")
+    for width in (1440, 390, 320):
+        page.set_viewport_size(dict(width=width, height=880))
+        counted.locator(".lessonScore").scroll_into_view_if_needed()
+        snap("attempt-" + str(width))
+    page.set_viewport_size(dict(width=1440, height=950))
+    counted.locator("summary").click()
+    box.get_by_role("button", name="重新派工").click()
+    dialog.locator(".jobSuggestions input").check()
+    click("预览派工")
+    click("确认开放领取")
+    expect(box).to_contain_text("待领取")
+    with database(db) as s:
+        [row] = agent(s, actor, dict(op="handoff_list"))
+        packet = agent(s, actor, dict(op="handoff_claim", job=row["job"]))
+        agent(
+            s,
+            actor,
+            dict(
+                op="handoff_reply",
+                job=row["job"],
+                claim=packet["claim"],
                 text='{"total":"32"}',
                 result="done",
             ),

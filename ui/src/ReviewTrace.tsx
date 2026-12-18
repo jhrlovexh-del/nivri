@@ -336,8 +336,42 @@ export function Lesson({
         {hint.budget ? "的同一时间依据" : ""}
       </div>
       <div className="lessonScore">
-        已试 {hint.used} 次　原题修复 {hint.repairs}　异题验收 {hint.wins}　复发{" "}
+        发起 {hint.counts.issued} 次 · 已领取 {hint.counts.started} · 已试{" "}
+        {hint.used} 次 · 执行失败 {hint.counts.execution_failed}
+        <br />
+        已复核 {hint.counts.reviewed} · 可判定 {hint.counts.assessed} ·
+        方法未通过 {hint.counts.method_errors} · 本人验收 {hint.counts.accepted}
+        <br />
+        原题或近似修复 {hint.repairs}　异题验收 {hint.wins}　复发{" "}
         {hint.recurrences}
+        <div>异题仅指文本不同。未经封存和独立对照，不能判定迁移。</div>
+        {hint.attempts.length > 0 && (
+          <div className="attemptTrace">
+            {hint.attempts.map((t: Row) => (
+              <div key={t.job}>
+                #{t.job} ·{" "}
+                {t.family === "same"
+                  ? "原题"
+                  : t.family === "near"
+                    ? "近似改写"
+                    : "其他输入"}{" "}
+                ·{" "}
+                {t.execution_failed
+                  ? "执行失败"
+                  : t.accepted
+                    ? "本人验收"
+                    : t.method_errors
+                      ? "未通过"
+                      : t.assessed
+                        ? "待验收"
+                        : "未判定"}
+                {t.receipt ? " · 回执 #" + t.receipt : ""}
+                {t.reviews.length ? " · 复核 #" + t.reviews.join("、#") : ""}
+                {t.review_failures.length ? "（含复核执行失败）" : ""}
+              </div>
+            ))}
+          </div>
+        )}
       </div>
       {!!hint.recurrences && !hint.enabled && (
         <div>试用后同类问题再次出现，已暂停推荐。</div>

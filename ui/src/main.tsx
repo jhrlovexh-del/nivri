@@ -384,17 +384,19 @@ function Modal({
     (v.base?.op === "remember" && (form.layer ?? v.base.layer) === "user") ||
     (v.base?.op === "retire" && v.base.intent === "confirmed");
   const fieldName = (k: string) =>
-    v.base?.op === "withdraw_evidence" && k === "why"
-      ? "撤回原因"
-      : v.base?.evidence_ids && k === "version"
-        ? "来源版本"
-        : v.base?.op === "revise_evidence" && k === "message"
-          ? "新证据全文"
-          : daily && k === "source"
-            ? "本人原句"
-            : daily && k === "minutes"
-              ? "每天可用的分钟数"
-              : labels[k] || k;
+    v.base?.op === "exam_failure" && k === "receipt"
+      ? "故障依据"
+      : v.base?.op === "withdraw_evidence" && k === "why"
+        ? "撤回原因"
+        : v.base?.evidence_ids && k === "version"
+          ? "来源版本"
+          : v.base?.op === "revise_evidence" && k === "message"
+            ? "新证据全文"
+            : daily && k === "source"
+              ? "本人原句"
+              : daily && k === "minutes"
+                ? "每天可用的分钟数"
+                : labels[k] || k;
   if (review)
     return (
       <OwnerReview
@@ -1844,7 +1846,8 @@ function App() {
     const result = await load(o);
     close();
     if (o.op === "project") openTab(o.key);
-    if (o.op === "exam")
+    if (o.op === "exam" && o.holdout) say("已封存。开题前不会显示题目。");
+    else if (o.op === "exam" || o.op === "exam_open")
       modal({
         title: "独立考题",
         intro: "仅将题目转给被测者。可在能力考试页补交答案。",
@@ -2628,6 +2631,62 @@ function App() {
     });
   const tests = () => (
     <>
+      <section className="panel examReserve">
+        <h3>本机保留题</h3>
+        <p>
+          提前固定题目和判分规则，开题后不再隐藏。变式共享题型，不能据此证明跨题迁移。手工登记的回执尚未经独立验证。
+        </p>
+        <button
+          className="small"
+          onClick={() =>
+            form(
+              "封存一道新题",
+              "exam",
+              ["role", "version"],
+              { holdout: true },
+              "只生成本地题目。模型或配置变化后需重新出题。",
+            )
+          }
+        >
+          封存新题
+        </button>
+        {s.reserved.map((x: Row) => (
+          <p key={x.key}>
+            {m(x.role).name} · {x.version} · #{x.key.slice(-6)}{" "}
+            <button
+              className="small"
+              onClick={() =>
+                modal({
+                  title: "打开保留题",
+                  intro:
+                    "打开后，试题会留在待批改列表中。确认已准备好独立作答。",
+                  base: { op: "exam_open", role: x.role, key: x.key },
+                  action: "确认开题",
+                })
+              }
+            >
+              开题
+            </button>
+          </p>
+        ))}
+      </section>
+      {s.exam_counts.length > 0 && (
+        <details className="panel examCounts">
+          <summary>查看出题、故障与用时</summary>
+          {s.exam_counts.map((r: Row, i: number) => (
+            <p key={i}>
+              {m(r.role).name} · {r.version} ·{" "}
+              {r.pool === "practice" ? "常规题" : "保留题"}
+              {r.binding_id ? " · 绑定 #" + r.binding_id : ""}
+              <br />
+              出题 {r.issued} · 封存 {r.reserved} · 待交 {r.pending} · 已评分{" "}
+              {r.graded} · 执行失败 {r.failed} · 已失效 {r.stale}
+              <br />
+              登记用时 {r.seconds} 秒 · 费用 {r.cost_milli} 千分单位
+            </p>
+          ))}
+        </details>
+      )}
       {cards(
         s.exams || [],
         (x) => (
@@ -2656,6 +2715,20 @@ function App() {
               }
             >
               登记答案
+            </button>
+            <button
+              className="small"
+              onClick={() =>
+                form(
+                  "登记执行失败",
+                  "exam_failure",
+                  ["receipt", "seconds", "cost_milli"],
+                  { key: x.key, role: x.role },
+                  "保留故障和成本，结束本次尝试，不给推理能力打分。",
+                )
+              }
+            >
+              登记执行失败
             </button>
           </>
         ),
@@ -2894,6 +2967,16 @@ function App() {
                 >
                   检查到期记录
                 </button>
+                {s.inspection && (
+                  <p>
+                    最近留档 {new Date(s.inspection.at).toLocaleString()} ·{" "}
+                    {s.inspection.silent
+                      ? "静默"
+                      : "新增提醒 " + s.inspection.created + " 条"}{" "}
+                    · 此前无巡检记录 {s.inspection.missed_days} 天。按 UTC
+                    日期去重。
+                  </p>
+                )}
               </section>
             </div>
             <h2 className="sub">探索发现</h2>
