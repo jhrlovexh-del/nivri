@@ -345,11 +345,24 @@ def exercise(page, url, db):
                     receipts=[dict(task=t, evidence=t, real=True, passed=True) for t in ["a", "b"]],
                 ),
             )
+        s.put(
+            "skill",
+            "old-claim",
+            stage=4,
+            role=actor,
+            proof="synthetic",
+            version="test",
+            receipts=[dict(task="A", evidence="T1"), dict(task="Ａ", evidence="T2")],
+        )
     page.set_viewport_size(dict(width=1440, height=925))
     page.reload()
     page.locator(".rail").get_by_text("技能", exact=True).click()
+    legacy = page.locator(".card").filter(has_text="old-claim")
+    expect(legacy).to_contain_text("第 1 与第 2 条的任务编号重复")
+    expect(legacy).not_to_contain_text("证据编号重复")
     card = page.locator(".card").filter(has_text="申报 S4").filter(has_text="sample-check")
     expect(card).to_contain_text("尚无可复核")
+    expect(card).not_to_contain_text("请复核这份申报")
     card.get_by_role("button", name="固定反例").click()
     card.get_by_role("button", name="运行本机对照").click()
     expect(card).to_contain_text("程序核验 S3")
@@ -360,6 +373,8 @@ def exercise(page, url, db):
         page.set_viewport_size(dict(width=width, height=925))
         card.locator(".trialResult").scroll_into_view_if_needed()
         snap("bench-" + str(width))
+        legacy.scroll_into_view_if_needed()
+        snap("claims-" + str(width))
     with database(db) as s:
         assert len(list(s.get("handoff"))) == before and not list(s.get("adoption"))
         paired_receipts(s)

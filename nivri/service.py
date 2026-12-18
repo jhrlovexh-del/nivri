@@ -243,6 +243,7 @@ def execute(s, d):
                 if v.get("role", v.get("owner")) == n or (kind == "review" and v["owner"] == n)
             ]
         bench.report(s, out["skill"])
+        l.flag_claims(out["skill"])
         if out["check_case"]:
             from .regression import active_lessons
 
@@ -299,6 +300,8 @@ def state(s):
     lessons = evolution.lessons(s, jobs)
     owned = [e for n in by_id for e in l.current(s, n) if e["role"] == n]
     facts = {e["id"]: e for e in owned if e["shared"] and e["state"] != "archived"}
+    skills = bench.snapshot(s, jobs)
+    l.flag_claims(skills["skills"])
     return dict(
         members=team,
         projects=projects,
@@ -319,7 +322,7 @@ def state(s):
             tracking=opportunities.tracking(s, jobs),
         ),
         proof_lab=evidence_lab.snapshot(s),
-        **bench.snapshot(s, jobs),
+        **skills,
         experiments=list(s.get("experiment")),
         adoptions=list(s.get("adoption")),
         weights=(s.last("weights", "team") or {}).get("values", [60, 25, 15]),

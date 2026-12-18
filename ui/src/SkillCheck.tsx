@@ -1,5 +1,23 @@
 type Row = Record<string, any>;
 
+export function ClaimReview({ skill }: { skill: Row }) {
+  const conflicts: Row[] = skill.claim_conflicts || [];
+  if (!conflicts.length) return null;
+  return (
+    <section className="budgetInfo">
+      <strong>请复核这份申报</strong>
+      {conflicts.map((item, index) => (
+        <p key={index}>
+          {item.field === "unknown"
+            ? "缺少可核对的任务或证据编号。"
+            : `第 ${item.first} 与第 ${item.again} 条的${item.field === "task" ? "任务" : "证据"}编号重复。`}
+        </p>
+      ))}
+      <p>请对照原件核实是否为两次独立使用。原申报已保留。</p>
+    </section>
+  );
+}
+
 export function SkillCheck({
   skill,
   state,
@@ -36,6 +54,7 @@ export function SkillCheck({
           {skill.stage === 4 ? "。真实任务原件尚未核实。" : ""}
         </p>
       )}
+      <ClaimReview skill={skill} />
       {skill.can_replay && (
         <section className="skillCheck">
           <strong>本机对照</strong>

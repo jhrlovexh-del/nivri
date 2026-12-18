@@ -155,6 +155,32 @@ def profile(s, role, *, project=...):
     return latest
 
 
+def claim_conflicts(receipts):
+    """Return positions only. Never infer cross-field equality or rewrite an old claim."""
+    from .evidence import locator
+
+    if not isinstance(receipts, list) or not 2 <= len(receipts) <= 10:
+        return [{"field": "unknown"}]
+    collisions = []
+    for field in ("task", "evidence"):
+        first = {}
+        for position, r in enumerate(receipts, 1):
+            if not isinstance(r, dict) or not isinstance(r.get(field), str) or not r[field].strip():
+                return [{"field": "unknown"}]
+            token = locator(r[field])
+            if token in first:
+                collisions.append(dict(field=field, first=first[token], again=position))
+            else:
+                first[token] = position
+    return collisions
+
+
+def flag_claims(items):
+    for row in items:
+        if row["stage"] == 4 and (issues := claim_conflicts(row.get("receipts"))):
+            row["claim_conflicts"] = issues
+
+
 def skill(s, role, k, d):
     """Declarations only. Verification is derived separately from the local checker."""
     prev = next((e for e in reversed(list(s.get("skill", k))) if e["role"] == role), None)
@@ -180,11 +206,7 @@ def skill(s, role, k, d):
         receipts = d["receipts"]
         require(type(receipts) is list and 2 <= len(receipts) <= 10, "two field uses required")
         data["receipts"] = [text(row, "task evidence") for row in receipts]
-        for field in ("task", "evidence"):
-            require(
-                len({r[field] for r in data["receipts"]}) == len(receipts),
-                "distinct field receipts required",
-            )
+        require(not claim_conflicts(data["receipts"]), "distinct field receipts required")
         require(
             all(r.get("real") is True and r.get("passed") is True for r in receipts),
             "real, successful use required",

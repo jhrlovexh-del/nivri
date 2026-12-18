@@ -77,7 +77,7 @@ import { Identity, Profiles } from "./Profiles";
 import { Growth, useOptions, useLabels, useNames } from "./Growth";
 import { EvidenceLab } from "./EvidenceLab";
 import { Discovery } from "./Discovery";
-import { SkillCheck } from "./SkillCheck";
+import { ClaimReview, SkillCheck } from "./SkillCheck";
 
 type Row = Record<string, any>;
 type View = {
@@ -2930,6 +2930,7 @@ function App() {
                                     {old.version}
                                   </strong>
                                   <p>{old.proof}</p>
+                                  <ClaimReview skill={old} />
                                   {read("历史详情", old)}
                                 </section>
                               )),
