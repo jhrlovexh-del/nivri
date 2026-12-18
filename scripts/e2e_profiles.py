@@ -377,6 +377,29 @@ def exercise(page, url, tmp):
         panel.locator("summary").click()
         page.locator(".thread").evaluate("e=>e.scrollTop=e.scrollHeight")
         snap(1440, "grok")
+        attempts = []
+
+        def interrupt(req):
+            msg = req.request.post_data_json if req.request.method == "POST" else {}
+            if not msg or msg.get("op") not in ("channel_check", "channel_record"):
+                req.continue_()
+                return
+            stage = (msg["op"], msg["phase"])
+            attempts.append(stage)
+            if stage == ("channel_record", "ack") and attempts.count(stage) == 1:
+                req.abort("failed")
+                return
+            if stage == ("channel_record", "running"):
+                response = req.fetch()
+                assert response.ok
+                req.abort("failed")
+                return
+            if stage == ("channel_check", "done") and attempts.count(stage) == 1:
+                req.abort("failed")
+                return
+            req.continue_()
+
+        page.route("**/api/personal", interrupt)
         for step, (field, title, result) in enumerate(
             [
                 ("受理凭据编号", "登记受理", "已登记受理"),
@@ -394,8 +417,38 @@ def exercise(page, url, tmp):
                 page.locator(".thread").evaluate("e=>e.scrollTop=e.scrollHeight")
                 snap(320, "grok-small")
             panel.get_by_label("我已核对", exact=False).check()
-            panel.get_by_role("button", name=title, exact=True).click()
+            save = panel.get_by_role("button", name=title, exact=True)
+            if step == 0:
+                panel.get_by_role("button", name="先检查登记条件", exact=True).click()
+                expect(panel).to_contain_text("本次检查没有写入")
+                assert attempts == [("channel_check", "ack")]
+                save.click()
+                expect(panel).to_contain_text("本次检查没有写入")
+                assert attempts == [
+                    ("channel_check", "ack"),
+                    ("channel_record", "ack"),
+                    ("channel_check", "ack"),
+                ]
+            save.click()
+            if step == 2:
+                expect(panel).to_contain_text("登记状态待查")
+                expect(save).to_be_disabled()
+                expect(panel.get_by_label(field)).to_have_value("synthetic-2")
+                snap(320, "readback")
+                panel.get_by_role("button", name="只查本机记录", exact=True).click()
             expect(page.locator(".jobState").filter(has_text=result)).to_have_count(1)
+            if step != 2:
+                expect(panel).to_contain_text("已从本机读回记录")
+        page.unroute("**/api/personal", interrupt)
+        assert [p for op, p in attempts if op == "channel_record"] == ["ack", "ack", "running", "done"]
+        assert [p for op, p in attempts if op == "channel_check"] == [
+            "ack",
+            "ack",
+            "ack",
+            "running",
+            "done",
+            "done",
+        ]
         page.set_viewport_size(dict(width=1440, height=900))
         expect(panel).to_have_count(0)
         external = page.locator(".handoff").filter(has_text="已答复，待独立复核")

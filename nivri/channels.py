@@ -11,7 +11,7 @@ from .evidence import locator
 from .store import digest, fields, integer, require
 
 MODES = ("muse", "grok", "grok_chat", "grok_hook")
-OPS = ("channel_draft", "channel_open", "channel_record")
+OPS = ("channel_draft", "channel_open", "channel_record", "channel_check")
 NEXT = {"draft": ("ack", "failed"), "ack": ("running", "failed"), "running": ("done", "failed")}
 
 
@@ -157,6 +157,8 @@ def action(s, space, cmd):
     if cmd["op"] in ("channel_draft", "channel_open"):
         require(job["mode"] != "grok_hook", "仅供本人用命令行单次确认。不能打开应用或手工另取草稿")
         return _draft(s, job, cmd)
+    require(cmd["op"] in ("channel_record", "channel_check"), "请核对登记操作")
+    check_only = cmd["op"] == "channel_check"
     fields(cmd, "phase proof recipient reference")
     phase = cmd["phase"]
     final = phase in ("done", "failed")
@@ -183,12 +185,41 @@ def action(s, space, cmd):
         fields(cmd, "text")
         require(len(cmd["text"]) <= 1000, "请保留原文，超长结果暂不支持")
     key = str(job["id"])
-    fingerprint = digest(cmd)
+    fingerprint = digest(dict(cmd, op="channel_record"))
     # A delayed retransmission may arrive after subsequent steps. Check the
     # current grant above before disclosing even an existing receipt number.
-    for prior in job["channel"]["events"]:
-        if prior.get("fingerprint") == fingerprint:
-            return dict(id=prior["id"], duplicate=True)
+    matches = [e for e in job["channel"]["events"] if e.get("fingerprint") == fingerprint]
+    if matches:
+        problem = "本机记录与原申请不一致，请核对原件，不要重发"
+        require(len(matches) == 1, problem)
+        prior = matches[0]
+        require(
+            prior.get("phase") == phase
+            and prior.get("proof") == proof
+            and prior.get("mode") == job["mode"],
+            problem,
+        )
+        require(
+            not any(
+                e["id"] != prior["id"]
+                and e.get("mode") == job["mode"]
+                and locator(e.get("proof", "")) == label
+                for e in s.get("channel_event")
+            ),
+            problem,
+        )
+        if final:
+            replies = list(s.get("handoff_reply", key))
+            require(
+                len(replies) == 1
+                and replies[0]["id"] > prior["id"]
+                and replies[0].get("result") == phase
+                and replies[0].get("text") == cmd["text"],
+                problem,
+            )
+        if check_only:
+            return dict(state="recorded", id=prior["id"])
+        return dict(id=prior["id"], duplicate=True)
     require(phase in NEXT.get(job["channel"]["phase"], ()), "请按原任务顺序登记，不可重放或覆盖")
     require(
         not any(
@@ -197,6 +228,8 @@ def action(s, space, cmd):
         ),
         "此凭据已登记，不能用于另一事件",
     )
+    if check_only:
+        return dict(state="available")
     result = s.put(
         "channel_event", key, phase=phase, mode=job["mode"], proof=proof, fingerprint=fingerprint
     )

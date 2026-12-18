@@ -1,7 +1,7 @@
 import { jobLabels as labels, phaseLabels } from "./activityLabels";
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, RefreshCw, X } from "lucide-react";
-import { ownerRequest, type Review } from "./Owner";
+import { ownerRequest, OwnerRejection, type Review } from "./Owner";
 import { MemoryPicker } from "./References";
 import { Verdict, Lesson, Suggestions } from "./ReviewTrace";
 import { ConversationCheck, fingerprintLabel } from "./ConversationCheck";
@@ -18,7 +18,7 @@ type Props = {
   lessons: Row[];
   pending: boolean;
   send: (cmd: Row) => Promise<void>;
-  refresh: () => Promise<void>;
+  refresh: (check?: Row) => Promise<Row | undefined>;
   reuse: (text: string) => void;
 };
 const channelLabel = (job: Row, phase: string) => {
@@ -111,20 +111,56 @@ function ManualChannel({
     window.location.assign(packet.uri);
     await refresh();
   }
+  const [reading, inform] = useState("");
+  const [pending, hold] = useState<{ packet: Row; id?: number }>();
+  const command = {
+    ...common,
+    recipient: job.recipient,
+    phase: step,
+    proof,
+    ...(final ? { text } : {}),
+  };
+  async function inspect(packet: Row, expected?: number) {
+    inform("");
+    const outcome = await refresh({ ...packet, op: "channel_check" });
+    if (
+      outcome?.state === "recorded" &&
+      (!expected || outcome.id === expected)
+    ) {
+      hold(undefined);
+      setProof("");
+      setText("");
+      check(false);
+      fail(false);
+      inform(`已从本机读回记录 #${outcome.id}。平台执行情况请以原渠道为准。`);
+      return;
+    }
+    if (outcome?.state === "available" && !expected) {
+      hold(undefined);
+      inform("未查到相同登记。当前条件符合要求，本次检查没有写入。");
+      return;
+    }
+    throw Error("未能读回同一条记录。请核对原任务，不要重发。");
+  }
   async function record() {
-    await ownerRequest(session, {
-      op: "channel_record",
-      ...common,
-      recipient: job.recipient,
-      phase: step,
-      proof,
-      ...(final ? { text } : {}),
-    });
-    setProof("");
-    setText("");
-    check(false);
-    fail(false);
-    await refresh();
+    inform("");
+    let id: number | undefined;
+    try {
+      const result = await ownerRequest(session, {
+        op: "channel_record",
+        ...command,
+      });
+      id = result.id;
+    } catch (error) {
+      if (error instanceof OwnerRejection) throw error;
+      // A lost HTTP response must never trigger another write.
+    }
+    hold({ packet: command, id });
+    try {
+      await inspect(command, id);
+    } catch {
+      throw Error("登记结果未核实。请只查本机记录，不要重复发送或登记。");
+    }
   }
   return (
     <section className="manualChannel">
@@ -179,7 +215,7 @@ function ManualChannel({
                 <button
                   type="button"
                   className="small"
-                  disabled={busy || !checked}
+                  disabled={busy || !!pending || !checked}
                   onClick={() => perform(launch)}
                 >
                   打开 {provider(job)} 草稿
@@ -208,8 +244,10 @@ function ManualChannel({
             <label className="inlineTick">
               <input
                 type="checkbox"
+                disabled={busy || !!pending}
                 checked={failure}
                 onChange={(e) => {
+                  inform("");
                   fail(e.target.checked);
                   setProof("");
                   check(false);
@@ -220,10 +258,12 @@ function ManualChannel({
             <label>
               {field}
               <input
+                disabled={busy || !!pending}
                 value={proof}
                 maxLength={180}
                 autoComplete="off"
                 onChange={(e) => {
+                  inform("");
                   setProof(e.target.value);
                   check(false);
                 }}
@@ -234,8 +274,10 @@ function ManualChannel({
                 {failure ? "原始失败说明" : "原始回信"}
                 <textarea
                   rows={4}
+                  disabled={busy || !!pending}
                   value={text}
                   onChange={(e) => {
+                    inform("");
                     setText(e.target.value);
                     check(false);
                   }}
@@ -246,18 +288,44 @@ function ManualChannel({
               type="button"
               className="small"
               disabled={
-                busy || !checked || !proof.trim() || (final && !text.trim())
+                busy ||
+                (!pending &&
+                  (!checked || !proof.trim() || (final && !text.trim())))
+              }
+              onClick={() =>
+                perform(() => inspect(pending?.packet || command, pending?.id))
+              }
+            >
+              {pending ? "只查本机记录" : "先检查登记条件"}
+            </button>
+            <button
+              type="button"
+              className="small"
+              disabled={
+                busy ||
+                !!pending ||
+                !checked ||
+                !proof.trim() ||
+                (final && !text.trim())
               }
               onClick={() => perform(record)}
             >
               {prompt}
             </button>
           </details>
+          {reading && <p role="status">{reading}</p>}
+          {pending && !busy && (
+            <p>登记状态待查。已保留这次输入，请先核对原记录。</p>
+          )}
           <label className="inlineTick">
             <input
               type="checkbox"
+              disabled={busy || !!pending}
               checked={checked}
-              onChange={(e) => check(e.target.checked)}
+              onChange={(e) => {
+                inform("");
+                check(e.target.checked);
+              }}
             />
             我已核对渠道、收件人、任务编号和本次内容
           </label>
@@ -387,7 +455,14 @@ export function Handoff(props: Props) {
             </button>
           )}
         {active && (
-          <button disabled={busy} onClick={() => perform(refresh)}>
+          <button
+            disabled={busy}
+            onClick={() =>
+              perform(async () => {
+                await refresh();
+              })
+            }
+          >
             <RefreshCw size={13} />
             刷新进度
           </button>

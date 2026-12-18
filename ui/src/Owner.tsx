@@ -12,6 +12,8 @@ export type Review = {
   seconds: number;
 };
 
+export class OwnerRejection extends Error {}
+
 export async function ownerRequest({ space, token }: Session, cmd: Row) {
   const response = await fetch("/api/" + space, {
     method: "POST",
@@ -19,8 +21,11 @@ export async function ownerRequest({ space, token }: Session, cmd: Row) {
     headers: { "Content-Type": "application/json", "x-nivri": token },
     body: JSON.stringify(cmd),
   });
-  if (response.status === 403) throw Error("连接已更新，请刷新页面");
+  if (response.status === 403)
+    throw new OwnerRejection("连接已更新，请刷新页面");
   const body = await response.json();
+  if (response.status === 422)
+    throw new OwnerRejection(body.error || "请核对输入");
   if (!response.ok) throw Error(body.error || "请重新核对");
   return body.result;
 }

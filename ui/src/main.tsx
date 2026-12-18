@@ -647,7 +647,7 @@ function Modal({
 }
 
 type ThreadProps = {
-  refresh: () => Promise<void>;
+  refresh: (check?: Row) => Promise<Row | undefined>;
   token: string;
   p: Row;
   s: Row;
@@ -3536,7 +3536,7 @@ function App() {
         </div>
         {page === 0 && activeP ? (
           <Thread
-            refresh={() => load()}
+            refresh={load}
             token={data.token}
             key={s.instance + space + activeP.key}
             p={activeP}

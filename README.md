@@ -4,7 +4,7 @@
 
 一个让人带着 AI 团队持续工作的本地工作台。项目换了版本，能查到哪条证据还有效。成员意见相左，能先独立回答，再面对同一个反例。助手交付了作品，还能单独检验使用者自己掌握了多少。
 
-**0.37.0 · 集成候选版**。Python 负责验收、记录和复查，React 提供工作区。内置六种专业视角，人数可调。核心不依赖特定助手、模型或 API 密钥。普通笔记保存在本机。可选的[本机模型](docs/model.md)支持在项目内向指定成员提问，预览后再发送。回答会留下来源与回执。
+**0.38.0 · 集成候选版**。Python 负责验收、记录和复查，React 提供工作区。内置六种专业视角，人数可调。核心不依赖特定助手、模型或 API 密钥。普通笔记保存在本机。可选的[本机模型](docs/model.md)支持在项目内向指定成员提问，预览后再发送。回答会留下来源与回执。
 
 在[实验室](docs/relations.md)核对重复失败和工程对照。仅处理本机材料，保留原有验收与发布要求。旧技能申报若有重复编号，可在技能页对照有疑问的两条记录。[开发者复查](docs/relations.md)可以从同一接口的决策变化生成反例。多次保留同类工程对照后，可以在实验室看到下一次值得复查的范围和此前可能错过的机会。
 
@@ -39,6 +39,8 @@ Windows 再次使用可双击 `Nivri.cmd`。macOS 或 Linux 把 npm.cmd 换成 n
 ## 创建、导入与连接成员
 
 从「添加成员」自行创建，或在「导入模板」填入合成示例。核对使命、边界、专业视角与验收要求后再确认。新档案默认未绑定，仍可离线建项目。点成员名称，打开「选择执行方式」，选定项目和本机领取、本机模型或已有助手。已有助手可按项目登记 Orca 接收人、Muse 专属邮箱或 Grok Bot 编号。后两者仅提供本人确认的应用草稿和人工回信登记，程序不自动发送或核验平台身份。逐次共享、重考和撤销见[成员指南](docs/profiles.md)。
+
+登记原渠道进度前可以先检查条件。如果连接中断，保留当前页面并选择「只查本机记录」。见[登记与恢复](docs/recording.md)。
 
 在「选择执行方式」点「预览通用模板」，核对后保存。也可在已初始化的个人区运行 `.venv\Scripts\python.exe -I -B -X utf8 nivri.py public-template 1 local/example.json`。将 1 换成成员编号并指定新文件。输出内容只取内置视角的固定字段和技能名。把 JSON 文本粘贴到「导入模板」即可预览新档案。私有备份请按[迁移与回退](docs/operations.md)单独保存。
 
@@ -127,6 +129,7 @@ Windows 再次使用可双击 `Nivri.cmd`。macOS 或 Linux 把 npm.cmd 换成 n
 ```powershell
 .venv\Scripts\python.exe -m pytest -q
 .venv\Scripts\python.exe -I -B -X utf8 scripts/review_boundaries.py
+.venv\Scripts\python.exe -I -B -X utf8 scripts/check_recording.py
 .venv\Scripts\ruff.exe check nivri.py nivri scripts tests
 .venv\Scripts\ruff.exe format --check nivri.py nivri scripts tests
 ui\node_modules\.bin\prettier.cmd --check ui/src/main.tsx ui/src/Handoff.tsx ui/src/ReviewTrace.tsx ui/src/Profiles.tsx ui/src/profiles.css ui/src/Owner.tsx ui/src/owner.css ui/src/activityLabels.ts ui/src/Model.tsx ui/src/model.css ui/src/handoff.css ui/src/SkillCheck.tsx ui/src/Growth.tsx ui/src/EvidenceLab.tsx ui/src/Discovery.tsx ui/src/evidence-lab.css
