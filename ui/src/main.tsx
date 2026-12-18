@@ -75,6 +75,7 @@ import "./folds.css";
 import { Identity, Profiles } from "./Profiles";
 
 import { Growth, useOptions, useLabels, useNames } from "./Growth";
+import { EvidenceLab } from "./EvidenceLab";
 import { SkillCheck } from "./SkillCheck";
 
 type Row = Record<string, any>;
@@ -2973,6 +2974,7 @@ function App() {
       case 7:
         return (
           <>
+            <EvidenceLab lab={s.proof_lab} people={ms} run={load} />
             {s.cross_checks.map((r: Row) => (
               <section key={r.trial} className="panel examReserve">
                 <h3>跨成员复用 · {r.project}</h3>

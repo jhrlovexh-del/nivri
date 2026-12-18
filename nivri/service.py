@@ -2,7 +2,18 @@
 
 from datetime import datetime, timedelta
 
-from . import bench, cooperation, drills, evolution, exams, growth, handoff, profiles, provenance
+from . import (
+    bench,
+    cooperation,
+    drills,
+    evidence_lab,
+    evolution,
+    exams,
+    growth,
+    handoff,
+    profiles,
+    provenance,
+)
 from . import learning as l
 from . import team as t
 from .evidence import notes, revise
@@ -31,6 +42,8 @@ def execute(s, d):
         "请在工作台核对本人授权",
     )
     k = d.get("key", "")
+    if op in evidence_lab.OPS:
+        return evidence_lab.action(s, d)
     if op == "check_values":
         from .judgment import check_values
 
@@ -293,6 +306,7 @@ def state(s):
         practice=list(practice.values()),
         learning_review=growth.review(s),
         route_reviews=growth.routes(s),
+        proof_lab=evidence_lab.snapshot(s),
         **bench.snapshot(s, jobs),
         experiments=list(s.get("experiment")),
         adoptions=list(s.get("adoption")),

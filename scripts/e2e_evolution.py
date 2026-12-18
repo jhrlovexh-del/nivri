@@ -378,6 +378,39 @@ def exercise(page, url, db):
         assert page.evaluate("document.documentElement.scrollWidth") <= width
         snap("cost-dispute-" + str(width))
     with database(db) as s:
+        s.put("reuse_cost", "981", context="older", proof="capture-52")
+        s.put("reuse_cost", "982", context="older", proof="capture‑52")
+    page.set_viewport_size(dict(width=1440, height=920))
+    page.reload()
+    page.locator(".rail").get_by_text("实验室", exact=True).click()
+    lab = page.locator(".proofLab")
+    lab.locator("summary").first.click()
+
+    def samples(a, b):
+        lab.locator("select").first.select_option(index=1)
+        for i, (left, right) in enumerate([a, b], 1):
+            lab.get_by_label(f"左侧编号 {i}").fill(left)
+            lab.get_by_label(f"右侧编号 {i}").fill(right)
+
+    samples(("label-1", "label‑1"), ("guard-x", "guard‑x"))
+    click("生成检查规则")
+    expect(lab).to_contain_text("待独立复查")
+    samples(("cost-3", "cost‑3"), ("other-x", "other‑x"))
+    lab.get_by_label("复查依据").fill("Synthetic record")
+    click("隔离复查")
+    expect(lab).to_contain_text("等待本人决定")
+    click("已核对范围，启用提示")
+    click("核对两个编号")
+    expect(lab).to_contain_text("capture‑52")
+    expect(lab).to_contain_text("U+002D ↔ U+2011")
+    for width in (1440, 390, 320):
+        page.set_viewport_size(dict(width=width, height=890))
+        lab.scroll_into_view_if_needed()
+        snap("proof-lab-" + str(width))
+    click("误报，停止提示")
+    expect(lab).to_contain_text("误报后已停用")
+    page.set_viewport_size(dict(width=1440, height=920))
+    with database(db) as s:
         s.now -= timedelta(days=8)
         execute(
             s,
