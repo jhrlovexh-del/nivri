@@ -24,8 +24,8 @@ def record(s, initial, trial, checks):
     exposed = bool(s.last("handoff_claim", str(trial["id"])))
     if trial.get("channel"):
         exposed = any(e["phase"] == "running" for e in trial["channel"]["events"])
-    live = trial["status"] not in ("cancelled", "expired", "stale")
-    valid = [c for c in checks if c["reply"] and c["status"] not in ("stale", "cancelled")]
+    live = trial["status"] not in ("cancelled", "expired", "stale", "disputed")
+    valid = [c for c in checks if c["reply"] and c["status"] not in ("stale", "disputed", "cancelled")]
     failed = bool(reply and reply["result"] == "failed")
     assessed = (
         live

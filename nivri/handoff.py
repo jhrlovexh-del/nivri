@@ -3,7 +3,7 @@
 import secrets
 from datetime import datetime, timedelta
 
-from . import channels, output, profiles, references
+from . import channels, output, profiles, receipts, references
 from .budget_review import review_budget
 from .store import clean, digest, fields, integer, require
 from .team import member, resolve
@@ -105,7 +105,13 @@ def _state(s, job, cache):
     error = format_check and format_check["error"]
     report = _review(job, original, reply, budget)
     check = report and report["check"]
-    if s.last("handoff_stop", key):
+    origin = receipts.source(s, job, cache)
+    disputed = origin == "disputed" or (
+        job["parent"] and receipts.source(s, source, cache) == "disputed"
+    )
+    if disputed:
+        status = "disputed"
+    elif s.last("handoff_stop", key):
         status = "cancelled"
     elif not _current(s, job, cache) or (job["parent"] and not _current(s, source, cache)):
         status = "stale"
@@ -146,11 +152,7 @@ def _state(s, job, cache):
         else:
             status = "stale"
     transport = s.last("handoff_transport", key) if reply else None
-    matched = bool(
-        transport
-        and transport["receipt"] == reply["id"]
-        and transport["answer"] == digest(reply["text"])
-    )
+    matched = origin == "matched"
     return dict(
         job,
         status=status,
@@ -158,7 +160,7 @@ def _state(s, job, cache):
         accepted=accepted and accepted["id"],
         matched=matched,
         **({"channel": channel} if channel else {}),
-        awaiting_mail=status == "claimed" and bool(s.last("handoff_sent", key)),
+        awaiting_mail=status == "claimed" and origin == "pending",
         assistant_match=transport.get("assistant_match") if matched else None,
         format_check=format_check,
         format_error=error,

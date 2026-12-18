@@ -27,6 +27,7 @@ const labels: Record<string, string> = {
   cancelled: "已撤回",
   failed: "执行失败",
   stale: "依据已变化，原授权失效",
+  disputed: "来源待核对",
   closed: "已结束",
   submitted: "已答复，待独立复核",
   fail: "复核未通过",
@@ -150,8 +151,8 @@ function ManualChannel({
             <>
               <p>
                 {job.mode === "grok"
-                  ? "先检查登录账号和空输入框。"
-                  : "先检查邮件应用和已在 Muse 验证的发件地址。"}
+                  ? "先核对登录账号、目标 Bot 和空输入框，确认按量付费与超额设置符合预算。"
+                  : "请核对 Muse 专属邮箱、已验证的发件地址和用量。主聊天与分支可能共享上下文。"}
                 打开会把完整草稿交给本机应用，可能同步到平台。请在应用内复查目标和原文，再决定是否发送。
               </p>
               <button
@@ -253,7 +254,8 @@ export function Handoff(props: Props) {
   const review = status === "submitted";
   const author = job?.parent ? jobs.find((j) => j.id === job.parent) : job;
   const showReply =
-    job?.reply && !["stale", "cancelled", "closed"].includes(status);
+    job?.reply &&
+    !["stale", "cancelled", "closed", "disputed"].includes(status);
   const relevant = props.lessons.filter(
     (h) =>
       h.note === note.id ||
@@ -317,6 +319,11 @@ export function Handoff(props: Props) {
       {job?.accepted && status === "stale" && (
         <div className="metaLine">
           曾由本人验收 · #{job.accepted}。历史回执仍在，不能直接复用。
+        </div>
+      )}
+      {status === "disputed" && (
+        <div className="metaLine">
+          原任务和回执无法唯一对应。请在原终端核对收件人、请求和回信。已暂停复核与复用，请勿重发。
         </div>
       )}
       {job?.awaiting_mail && (
@@ -478,11 +485,13 @@ export function Handoff(props: Props) {
               {j.reply ? (
                 <>
                   <small>
-                    {j.channel
-                      ? "人工登记"
-                      : j.matched
-                        ? "Orca 会话已匹配"
-                        : "本地成员回报"}{" "}
+                    {j.status === "disputed"
+                      ? "来源待核对"
+                      : j.channel
+                        ? "人工登记"
+                        : j.matched
+                          ? "Orca 回执记录已匹配"
+                          : "本地成员回报"}{" "}
                     #{j.reply.id} ·{" "}
                     {j.reply.result === "pass"
                       ? "成员判为通过"

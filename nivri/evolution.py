@@ -76,7 +76,7 @@ def _failure(row):
         if row["format_check"]["syntax"]:
             return RECIPES["fields"]
         return RECIPES["format_error"]
-    if not row["parent"] or not row["reply"] or row["status"] in ("stale", "cancelled"):
+    if not row["parent"] or not row["reply"] or row["status"] in ("stale", "disputed", "cancelled"):
         return None
     if row["budget_check"] in RECIPES:
         return RECIPES[row["budget_check"]]
@@ -92,7 +92,11 @@ def _pairs(s, rows, reviews):
     """Pair once with a completed, unassisted execution of the exact same input."""
     controls, pairs = {}, {}
     for row in rows:
-        if row["parent"] or not row["reply"] or row["status"] in ("stale", "cancelled", "failed"):
+        if (
+            row["parent"]
+            or not row["reply"]
+            or row["status"] in ("stale", "disputed", "cancelled", "failed")
+        ):
             continue
         scope = digest(
             [
@@ -165,14 +169,14 @@ def lessons(s, rows):
                 else reviews[trial["id"]]
             )
             ledger.append(attempts.record(s, original, trial, outcomes))
-            if not trial["reply"] or trial["status"] in ("stale", "cancelled"):
+            if not trial["reply"] or trial["status"] in ("stale", "disputed", "cancelled"):
                 continue
             used.add(trial["id"])
             if trial["reply"]["result"] == "failed":
                 continue
             sample = _sample(s, trial)
             for check in outcomes:
-                if check["status"] in ("stale", "cancelled") or not check["reply"]:
+                if check["status"] in ("stale", "disputed", "cancelled") or not check["reply"]:
                     continue
                 evidence.append(check["id"])
                 if _failure(check) == method:

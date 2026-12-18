@@ -102,7 +102,8 @@ export function Verdict({ job, author }: { job: Row; author: Row }) {
       {text && (
         <div className="authorQuote">
           <div className="metaLine">
-            {author.name} · {author.matched ? "Orca 已核实会话" : "本机回报"}
+            {author.name} ·{" "}
+            {author.matched ? "Orca 回执记录已匹配" : "本机回报"}
           </div>
           <div>{parts(text, info?.spans ?? [])}</div>
           <FormatTrace author={author} />
@@ -185,7 +186,7 @@ export function Verdict({ job, author }: { job: Row; author: Row }) {
       {job.parent && (
         <div className="reviewComment">
           <div className="metaLine">
-            {job.name} · {job.matched ? "Orca 已核实会话" : "本机回报"} ·{" "}
+            {job.name} · {job.matched ? "Orca 回执记录已匹配" : "本机回报"} ·{" "}
             {decision === "pass"
               ? "成员判为通过"
               : decision === "fail"

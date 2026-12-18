@@ -207,6 +207,7 @@
 }
 .handoff:is(
     [data-status="fail"],
+    [data-status="disputed"],
     [data-status="unknown"],
     [data-status="expired"]
   )

@@ -136,6 +136,22 @@ def exercise(page, url, db):
     size(1440)
     box.scroll_into_view_if_needed()
     snap("accepted")
+    with database(db) as s:
+        # This manual reply has no linked Orca request. An orphaned proof must
+        # invalidate even a later review, while retaining the original history.
+        source = next(
+            j for j in s.get("handoff") if not j["parent"] and s.last("handoff_reply", str(j["id"]))
+        )
+        s.put("handoff_transport", str(source["id"]), request="orphaned")
+    page.reload()
+    expect(box).to_contain_text("来源待核对")
+    expect(box).to_contain_text("请勿重发")
+    for name in ("带入新草稿", "重新派工", "本人验收并完成待办"):
+        expect(box.get_by_role("button", name=name)).to_have_count(0)
+    for width in (1440, 390, 320):
+        size(width)
+        box.scroll_into_view_if_needed()
+        snap(f"disputed-{width}")
 
 
 def main():

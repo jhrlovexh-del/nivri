@@ -232,6 +232,7 @@ def exercise(page, url, tmp):
         click("生成一次草稿")
         panel = page.locator(".manualChannel")
         expect(panel).to_contain_text(target)
+        expect(panel).to_contain_text("共享上下文" if route == "muse" else "超额设置")
         expect(panel.get_by_role("button", name="打开", exact=False)).to_be_disabled()
         assert cmd(3, "handoff_list") == []
         if route == "muse":
@@ -271,6 +272,7 @@ def exercise(page, url, tmp):
         external.locator(".jobLog summary").click()
         expect(external).to_contain_text("人工登记")
         expect(external).not_to_contain_text("Orca 会话已匹配")
+        expect(external).not_to_contain_text("Orca 回执记录已匹配")
         external.get_by_role("button", name="撤回派工").click()
         expect(external).to_have_count(0)
     click("添加成员")
