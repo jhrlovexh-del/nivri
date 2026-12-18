@@ -72,6 +72,7 @@ import type { Exercise } from "./Judgment";
 import { counterpart } from "./Verification";
 import { BudgetHistory, OwnerReview, ownerRequest, type Review } from "./Owner";
 import "./folds.css";
+import { Identity, Profiles } from "./Profiles";
 
 type Row = Record<string, any>;
 type View = {
@@ -80,6 +81,7 @@ type View = {
   fields?: string[];
   base?: Row;
   body?: React.ReactNode;
+  profile?: Row;
   action?: string;
   onSubmit?: (x: Row, isOpen: () => boolean) => Promise<void>;
 };
@@ -508,92 +510,102 @@ function Modal({
             <X size={19} />
           </button>
         </header>
-        <form onSubmit={submit}>
-          <div className="mbody">
-            {v.intro && <p>{v.intro}</p>}
-            {v.body}
-            {shown.map((k, i) => {
-              const val = form[k] ?? v.base?.[k] ?? "";
-              return (
-                <label key={k}>
-                  {fieldName(k)}
-                  {opts[k] ? (
-                    <select
-                      aria-label={fieldName(k)}
-                      autoFocus={i === 0}
-                      required
-                      value={val}
-                      onChange={(e) => change(k, e.target.value)}
-                    >
-                      <option value="">请选择</option>
-                      {Object.entries(opts[k]).map(([a, b]) => (
-                        <option value={a} key={a}>
-                          {String(b)}
-                        </option>
-                      ))}
-                    </select>
-                  ) : (daily && k === "source") ||
-                    (v.base?.op === "revise_evidence" && k === "message") ||
-                    [
-                      "goal",
-                      "fact",
-                      "proof",
-                      "mission",
-                      "receipts",
-                      "position",
-                      "material",
-                      "evidence",
-                    ].includes(k) ? (
-                    <textarea
-                      aria-label={fieldName(k)}
-                      autoFocus={i === 0}
-                      required
-                      rows={2}
-                      maxLength={daily || k === "message" ? 1000 : undefined}
-                      placeholder={
-                        daily
-                          ? "用自己的话说明这个项目每天能投入多少时间"
-                          : undefined
-                      }
-                      value={val}
-                      onChange={(e) => change(k, e.target.value)}
-                    />
-                  ) : (
-                    <input
-                      aria-label={fieldName(k)}
-                      autoFocus={i === 0}
-                      required={k !== "project"}
-                      type={numeric.includes(k) ? "number" : "text"}
-                      min={daily ? 1 : undefined}
-                      max={daily ? (k === "minutes" ? 1440 : 730) : undefined}
-                      value={val}
-                      onChange={(e) => change(k, e.target.value)}
-                    />
-                  )}
-                </label>
-              );
-            })}
-            {err && (
-              <p role="alert" className="error">
-                {err}
-              </p>
+        {v.profile ? (
+          <Profiles
+            person={v.profile}
+            state={s}
+            session={session}
+            send={send}
+            close={close}
+          />
+        ) : (
+          <form onSubmit={submit}>
+            <div className="mbody">
+              {v.intro && <p>{v.intro}</p>}
+              {v.body}
+              {shown.map((k, i) => {
+                const val = form[k] ?? v.base?.[k] ?? "";
+                return (
+                  <label key={k}>
+                    {fieldName(k)}
+                    {opts[k] ? (
+                      <select
+                        aria-label={fieldName(k)}
+                        autoFocus={i === 0}
+                        required
+                        value={val}
+                        onChange={(e) => change(k, e.target.value)}
+                      >
+                        <option value="">请选择</option>
+                        {Object.entries(opts[k]).map(([a, b]) => (
+                          <option value={a} key={a}>
+                            {String(b)}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (daily && k === "source") ||
+                      (v.base?.op === "revise_evidence" && k === "message") ||
+                      [
+                        "goal",
+                        "fact",
+                        "proof",
+                        "mission",
+                        "receipts",
+                        "position",
+                        "material",
+                        "evidence",
+                      ].includes(k) ? (
+                      <textarea
+                        aria-label={fieldName(k)}
+                        autoFocus={i === 0}
+                        required
+                        rows={2}
+                        maxLength={daily || k === "message" ? 1000 : undefined}
+                        placeholder={
+                          daily
+                            ? "用自己的话说明这个项目每天能投入多少时间"
+                            : undefined
+                        }
+                        value={val}
+                        onChange={(e) => change(k, e.target.value)}
+                      />
+                    ) : (
+                      <input
+                        aria-label={fieldName(k)}
+                        autoFocus={i === 0}
+                        required={k !== "project"}
+                        type={numeric.includes(k) ? "number" : "text"}
+                        min={daily ? 1 : undefined}
+                        max={daily ? (k === "minutes" ? 1440 : 730) : undefined}
+                        value={val}
+                        onChange={(e) => change(k, e.target.value)}
+                      />
+                    )}
+                  </label>
+                );
+              })}
+              {err && (
+                <p role="alert" className="error">
+                  {err}
+                </p>
+              )}
+            </div>
+            {(v.fields || v.action) && (
+              <footer>
+                <button type="button" onClick={close}>
+                  取消
+                </button>
+                <button className="primary" disabled={wait}>
+                  {wait
+                    ? "处理中"
+                    : personal
+                      ? "预览变更"
+                      : v.action || "保存记录"}
+                </button>
+              </footer>
             )}
-          </div>
-          {(v.fields || v.action) && (
-            <footer>
-              <button type="button" onClick={close}>
-                取消
-              </button>
-              <button className="primary" disabled={wait}>
-                {wait
-                  ? "处理中"
-                  : personal
-                    ? "预览变更"
-                    : v.action || "保存记录"}
-              </button>
-            </footer>
-          )}
-        </form>
+          </form>
+        )}
       </section>
     </div>
   );
@@ -1670,14 +1682,7 @@ function App() {
     base: Row = {},
     intro?: string,
   ) => modal({ title, fields, base: { op, ...base }, intro });
-  const newMember = () =>
-    form(
-      "添加智能体",
-      "member",
-      ["name", "lens"],
-      {},
-      "创建本地角色档案，不会启动模型。可重复使用同一专业视角。",
-    );
+  const newMember = () => modal({ title: "添加智能体", profile: {} });
   const retireMemory = (row: Row) =>
     form("保留历史并停用", "retire", ["why"], {
       role: row.role,
@@ -1782,6 +1787,11 @@ function App() {
       intro: x.mission,
       body: (
         <>
+          <Identity
+            person={x}
+            state={s}
+            edit={() => modal({ title: "选择执行方式", profile: x })}
+          />
           <FieldBook
             data={{
               question: x.question,
@@ -2450,6 +2460,12 @@ function App() {
             <h2>
               {m(x.role).name} · {x.version}
             </h2>
+            {x.binding_id != null && (
+              <p>
+                档案 #{x.member_id} · 绑定 #{x.binding_id} ·{" "}
+                {x.id === m(x.role).latest_grade?.id ? "本版登记" : "历史成绩"}
+              </p>
+            )}
             <p>
               {x.worse.length
                 ? "退化警告　" + x.worse.join("、")

@@ -133,7 +133,10 @@ with tempfile.TemporaryDirectory() as tmp:
             btn("添加第一个智能体")
             p.locator(".modal select").select_option("6")
             p.locator(".modal input").fill("New")
-            save()
+            btn("预览档案")
+            p.locator(".profileSummary").get_by_text("本机副本 · 未绑定").wait_for()
+            btn("确认创建")
+            p.locator(".modal").wait_for(state="hidden")
             p.locator(".rail").get_by_text("新建项目").click()
             for i, v in enumerate(["New project", "p1", "v1", "test"]):
                 p.locator(".modal input,.modal textarea").nth(i).fill(v)

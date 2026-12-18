@@ -16,6 +16,7 @@
 uv sync --frozen
 npm.cmd --prefix ui ci --ignore-scripts --no-audit --no-fund
 npm.cmd --prefix ui run build
+.venv\Scripts\python.exe -I -B -X utf8 nivri.py doctor
 .venv\Scripts\python.exe -I -B -X utf8 scripts/open.py
 ```
 
@@ -26,6 +27,10 @@ Windows 再次使用可双击 `Nivri.cmd`。macOS 或 Linux 把 npm.cmd 换成 n
 3. 点击左下角切换到个人区。添加一位成员并建立自己的项目。要完成独立复核，还需另一位未参与实现的成员。也可在**首次打开个人区之前**按 [命令手册](docs/commands.md) 的 init 示例预置团队。
 
 只体验无依赖的合成数据可运行 `python -I -B -X utf8 nivri.py demo`，不会创建个人数据库。
+
+## 创建、导入与连接成员
+
+从「添加成员」自行创建，或在「导入模板」填入合成示例。核对使命、边界、专业视角与验收要求后再确认。新档案默认未绑定，仍可离线建项目。点成员名称，打开「选择执行方式」，选定项目和本机领取、本机模型或已有助手。已有助手只登记接收人，不会主动联系对方。逐次共享、重考和撤销见[成员指南](docs/profiles.md)。
 
 ## 试一次只由你确认的更正
 
@@ -99,6 +104,7 @@ Windows 再次使用可双击 `Nivri.cmd`。macOS 或 Linux 把 npm.cmd 换成 n
 .venv\Scripts\python.exe -m pytest -q
 .venv\Scripts\ruff.exe check nivri.py nivri scripts tests
 .venv\Scripts\ruff.exe format --check nivri.py nivri scripts tests
+ui\node_modules\.bin\prettier.cmd --check ui/src/main.tsx ui/src/Handoff.tsx ui/src/ReviewTrace.tsx ui/src/Profiles.tsx ui/src/profiles.css
 python -X utf8 scripts/e2e.py
 python -X utf8 scripts/e2e_model.py
 python -X utf8 scripts/e2e_owner.py
@@ -111,9 +117,10 @@ python -X utf8 scripts/e2e_judgment.py
 python -X utf8 scripts/e2e_references.py
 python -X utf8 scripts/e2e_handoff.py
 python -X utf8 scripts/e2e_evolution.py
+python -X utf8 scripts/e2e_profiles.py
 ```
 
-最后十二项需当前 Python 环境安装 playwright 包及本机 Chrome。浏览器测试自动建立临时区并在退出时停止测试服务。通过 [25 项验收表](docs/acceptance.md) 追踪每项目标、反例及仍需真人和模型验证的部分。后续建设先读 [愿景](VISION.md)、[续建记录](STATUS.md) 和 [协作约定](AGENTS.md)。
+最后十三项需当前 Python 环境安装 playwright 包及本机 Chrome。浏览器测试自动建立临时区并在退出时停止测试服务。通过 [25 项验收表](docs/acceptance.md) 追踪每项目标、反例及仍需真人和模型验证的部分。后续建设先读 [愿景](VISION.md)、[续建记录](STATUS.md) 和 [协作约定](AGENTS.md)。
 
 ## 个人数据
 

@@ -103,12 +103,18 @@ export function Handoff(props: Props) {
           {active && (
             <span>
               {job.name} ·{" "}
+              {job.mode === "orca" && "仅限 Orca " + job.recipient + " · "}{" "}
               {new Date(job.deadline).toLocaleTimeString("zh-CN", {
                 hour12: false,
               })}{" "}
               截止
             </span>
           )}
+        </div>
+      )}
+      {job?.accepted && status === "stale" && (
+        <div className="metaLine">
+          曾由本人验收 · #{job.accepted}。历史回执仍在，不能直接复用。
         </div>
       )}
       {job?.awaiting_mail && (
@@ -218,6 +224,12 @@ export function Handoff(props: Props) {
                 #{j.id} · {j.parent ? "复核 #" + j.parent : "执行"} · {j.name} ·{" "}
                 {j.version} · {new Date(j.at).toLocaleString("zh-CN")}
               </small>
+              {j.binding_id && (
+                <small>
+                  档案 #{j.member_id} · 绑定 #{j.binding_id} ·{" "}
+                  {j.mode === "orca" ? "Orca " + j.recipient : "本机领取"}
+                </small>
+              )}
               {!!j.memory_ids.length && (
                 <small>
                   选入记录{" "}
@@ -441,6 +453,16 @@ export function Prepare({
       </small>
       {preview ? (
         <>
+          {preview.view.job.binding_id && (
+            <p>
+              绑定 #{preview.view.job.binding_id} ·{" "}
+              {preview.view.job.mode === "orca"
+                ? "仅限转交给 Orca " +
+                  preview.view.job.recipient +
+                  "，需另行核对，尚未发送"
+                : "仅限本机领取"}
+            </p>
+          )}
           <h3>本次可领取的完整内容</h3>
           <div className="jobText">{preview.view.message}</div>
           <div>
