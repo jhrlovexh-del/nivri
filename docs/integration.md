@@ -1,0 +1,64 @@
+# 在新目录试用、迁移和回退
+
+0.26 从 #23 的完整提交接续，0.27 接续 #24，0.28 接续 #25，0.29 接续 #26，0.30 接续 #27，0.31 接续 #28，0.32 接续 #29，0.33 接续 #30，0.34 接续 #31，0.35 接续 #32，0.36 接续 #33，0.37 接续 #34，0.38 接续 #35。下表的「前序」是 Git 祖先关系。35 个 PR 的目标分支都是 main，逐个审查可以用相邻提交做差异。无需逐个合并或重新拣选。0.12 的转交工作已在 #11 的历史里。此表记录候选建立时的版本，未代表维护者合并或验收。
+
+## 试用
+
+按 [README](../README.md) 在单独检出的候选目录安装构建。仅看演示时，在新终端把 `NIVRI_HOME` 指向新的空目录，再执行 `scripts/open.py --port 17326`。不要复用日常版端口或数据目录。启动器核对版本、目录和前端入口摘要，端口冲突或未能确认已有服务时停止。首次打开时，Windows 可能要约两秒才确认端口未监听。该摘要只用来识别安装，不能验证本机进程可信。升级前先保存重要草稿，跨版本不搬运浏览器草稿。
+
+需要带原数据试用时，使用可信的本人备份。先在原版目录按[操作说明](operations.md)导出到新文件，关闭原版写入。在候选目录新开 PowerShell，示例中的路径由自己选择。目标目录必须尚不存在。
+
+```powershell
+.venv\Scripts\python.exe -I -B -X utf8 nivri.py stage ../before.jsonl ../trial-home
+$env:NIVRI_HOME = (Resolve-Path ../trial-home).Path
+.venv\Scripts\python.exe -I -B -X utf8 scripts/open.py --personal --port 17326
+```
+
+`stage` 校验顺序、校验和及工作区可读性，在新目录保存原导出 `rollback.jsonl` 并再次核验。试用库停用未结授权和旧成员通道，包括旧版的隐式通道。个人区标明「试用副本」。继续前核对项目、证据与成员，确需执行时再单独绑定。正常 `restore` 的兼容行为保留。所有副本都含私有明文。磁盘写入失败请保留现场，使用原导出和另一个新目录重试。
+
+## 回到原版
+
+停止试用服务，保留副本。原安装未变时直接从原入口继续。需要从备份恢复时，在原版本另开终端，把 `NIVRI_HOME` 指向第三个空目录，执行原版本的 `nivri.py restore ../trial-home/rollback.jsonl`。比对返回的 verified 与原导出的 checksum，执行 `nivri.py status` 核对内容。试用期间新增内容仅留在试用库，不自动回写。不同版本恢复后均须核对旧任务状态，禁止凭旧凭据重发。
+
+## 复验依赖和回退
+
+可信完整 Git 副本内运行 `.venv\Scripts\python.exe -I -B -X utf8 scripts/check_upgrade.py`。脚本按下表核验历史，运行各历史版本的 CLI，逐一创建双成员单项目合成库，导出后由当前版迁入、追加成员，再用原程序恢复原导出，对比状态和校验和。脚本不连接账号。它不覆盖全部历史记录类型、跨机器迁移或真实用户数据。
+
+| 来源 | 提交 | 前序 | 范围 |
+| --- | --- | --- | --- |
+| main | `e3ea5cb6415d32b0d9cd1322e30b2658b5e0dde0` | — | 0.1 起点 |
+| #1 | `a94dced4b25d5022882db123c61ba438ef530cd1` | main | v0.2-inbox |
+| #2 | `8a1fc0c78bdbacaaf5e9d9646087f1cae4994815` | #1 | v0.3-local-model |
+| #3 | `f9ffacdb9869587b88baa52e039e0fc55a591832` | #2 | v0.4-owner-confirmation |
+| #4 | `8363fc3f56fca19ebdefa823ce1a35073bab2dda` | #3 | v0.5-evidence-revision |
+| #5 | `ac4b760d018cab4fb29e879945967a40f13578e7` | #4 | v0.6-conflicting-evidence |
+| #6 | `78a3adcae1daecc2c90b96dfa2e34928d7035b57` | #5 | v0.7-evidence-requests |
+| #7 | `f2b4b880076c4ed923504e680b149c4533de31b4` | #6 | v0.8-verification-plans |
+| #8 | `28b2ef9cdaca0762a18aef33a7b67fe6e3fef65e` | #7 | v0.9-verification-diagnostics |
+| #9 | `9d61e5e2a13aaef1bf8562b661a36a64a6ba0b07` | #8 | v0.10-value-decisions |
+| #10 | `1739ef898a4b3d294521a7030cee8e02cac42b68` | #9 | v0.11-learning-continuity |
+| #11 | `595ffc31bb5c2599d2274c7e6aa0fbbfee4f0fd7` | #10 | v0.13-learning-review（含 0.12） |
+| #12 | `dc392a7c32fdfc724e2ebfe5dc99e0dada7f7960` | #11 | v0.14-verified-delivery |
+| #13 | `577fc4a712837b3e03c764d0b88ea4d7879cfc37` | #12 | v0.15-member-bindings |
+| #14 | `a19ebef4e3a398bdfb187ea9e1d75573c7494148` | #13 | v0.16-execution-scope |
+| #15 | `4403260d9782f8e418d6221a107bbc919dd56069` | #14 | v0.17-evidence-scope |
+| #16 | `f942f0c076d801c684f0065c23c4168f13616133` | #15 | v0.18-attempt-ledger |
+| #17 | `9462aeccf196ae65bef3bab712c098bee274a981` | #16 | v0.19-skill-trials |
+| #18 | `ba91de33bd72e26bf3c60d3442b254c072907185` | #17 | v0.20-team-review |
+| #19 | `70d1920153af00bfb271f97ab7582bea5077194d` | #18 | v0.21-learning-evidence |
+| #20 | `b3e4a273896ef980938d7d9ef7b6b5cc6b4b7675` | #19 | v0.22-portable-templates |
+| #21 | `a183a80bdd0d903a3da970f7fc3a1957755436e8` | #20 | v0.23-assistant-drafts |
+| #22 | `6826d15da89c702e33a9e39e633f7517ccba5c8a` | #21 | v0.24-recovery-trials |
+| #23 | `24b05a4779603490b96ed303dee429c4ca651881` | #22 | v0.25-field-evidence |
+| #24 | `084e7db63d5c74ec24c43cfecbc1608d71496bd9` | #23 | v0.26-integration |
+| #25 | `85ee1375488eb0edced78d83a322b9c727f9b429` | #24 | v0.27-evidence-lab |
+| #26 | `21576c0946ea7f5a7486ff48760ace8d5cae0d0a` | #25 | v0.28-receipt-review |
+| #27 | `ef0a591f7f58b7e48a5011f6d996c5357be736df` | #26 | v0.29-evidence-impact |
+| #28 | `4eb50336093972001bc3d49182d5ca4a05637461` | #27 | v0.30-exact-handoff |
+| #29 | `1815f2cc302849bdcecc08974a470ec5c99b7dcf` | #28 | v0.31-evidence-linkage |
+| #30 | `eb2c36c953d01a4d7881b0f79620b089be8e12a0` | #29 | v0.32-private-chat |
+| #31 | `e33a884a742753daab7fd707ae6a76d5f1ee80a1` | #30 | v0.33-team-plugins |
+| #32 | `f595759795dcc75e13487ec5c53559ab030e33dc` | #31 | v0.34-discovery |
+| #33 | `88874768024ebade25cd2ba9b6e5743384bf2b67` | #32 | v0.35-independent-evidence |
+| #34 | `6b107777cdec490a6021b764cf7599b4e2fb3330` | #33 | v0.36-behavior-witnesses |
+| #35 | `fe90a7831f52157c31387f38469a13cdb002679e` | #34 | v0.37-cost-feedback |
