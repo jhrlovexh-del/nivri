@@ -24,6 +24,15 @@ SOURCES_FIRST = (
 )
 
 
+FULL_WIDTH_ASCII = {ord("！") + i: ord("!") + i for i in range(94)}
+
+
+def locator(value):
+    """Compare local evidence labels without rewriting the original or folding case."""
+    # A superscript, enclosed number or Roman numeral can identify a different record.
+    return value.translate(FULL_WIDTH_ASCII).strip()
+
+
 def comparison(old, other, evidence, ids):
     """Attach the roles of the sources, never their rank or a preferred answer."""
     other = integer(other, 1)

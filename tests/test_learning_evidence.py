@@ -162,3 +162,39 @@ def test_explanation_does_not_retest_debugging_and_project_revision_is_separate(
         )
         with pytest.raises(ValueError):
             task(s, **follow, level=4, counterexample="missing", fix="retry")
+
+
+@pytest.mark.parametrize("other", ["log-21", "ｌｏｇ-２１", " log-21 "])
+def test_same_artifact_can_have_many_uses_but_each_use_needs_evidence(other):
+    with database() as s:
+        seed(s)
+        p = s.last("project", "field")
+        data = dict(
+            op="route_review",
+            key=p["key"],
+            role=5,
+            expected=p["id"],
+            previous=0,
+            course="used",
+            course_basis="log-21",
+            research="possible",
+            research_basis="pending",
+            engineering="used",
+            engineering_basis=other,
+            competition="unsuitable",
+            competition_basis="pending",
+            displaced="reading",
+            next_check="next term",
+        )
+        with pytest.raises(ValueError):
+            execute(s, data)
+        assert not state(s)["route_reviews"]
+        item = execute(s, dict(data, engineering_basis="log-22"))
+        execute(s, dict(data, engineering_basis="log-22", previous=item["id"]))
+        assert len(state(s)["route_reviews"]) == 2
+        before = s.last("route_review", p["key"])
+        payload = {k: v for k, v in before.items() if k not in {"key", "id", "at"}}
+        s.put("route_review", p["key"], **dict(payload, engineering_basis=other))
+        row = state(s)["route_reviews"][-1]
+        assert row["shared_bases"] == ["course", "engineering"]
+        assert not row["used"] and row["engineering_basis"] == other

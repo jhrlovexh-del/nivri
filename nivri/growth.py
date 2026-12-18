@@ -3,6 +3,7 @@
 from datetime import datetime, timedelta
 
 from .attempts import family
+from .evidence import locator
 from .learning import independent, text
 from .store import integer, require
 
@@ -110,6 +111,11 @@ def review(s):
     return rows
 
 
+def shared_bases(row):
+    used = {u: locator(row[u + "_basis"]) for u in USES if row[u] == "used"}
+    return [u for u, label in used.items() if list(used.values()).count(label) > 1]
+
+
 def route(s, role, key, d):
     from .team import member
 
@@ -128,6 +134,9 @@ def route(s, role, key, d):
     require(integer(d["previous"]) == (old["id"] if old else 0), "路线记录已变，请刷新")
     data = text(d, "displaced next_check " + " ".join(sorted(fields)))
     require(all(data[u] in ("used", "possible", "unsuitable") for u in USES), "请逐一说明成果使用情况")
+    require(
+        not shared_bases(data), "请为每项已复用的用途分别填写依据。如为同一成果，请标出各自的记录位置"
+    )
     return s.put(
         "route_review",
         key,
@@ -152,9 +161,11 @@ def routes(s):
             "请检查路线依据",
         )
         historical = current[r["key"]] != r["id"] or now["id"] != p["id"]
+        disputed = shared_bases(r)
         r.update(
             artifact=p["artifact"],
-            used=[u for u in USES if r[u] == "used"],
+            shared_bases=disputed,
+            used=[u for u in USES if r[u] == "used" and u not in disputed],
             due=not historical and s.now >= datetime.fromisoformat(r["again"]),
             historical=historical,
         )

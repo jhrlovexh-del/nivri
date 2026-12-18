@@ -292,3 +292,24 @@ def test_concurrent_resume_produces_one_receipt(tmp_path, monkeypatch):
             == len(list(s.get("handoff_transport", str(job))))
             == 1
         )
+
+
+def test_inbox_recovery_wins_while_the_initial_poll_is_waiting(tmp_path, monkeypatch):
+    monkeypatch.setenv("ORCA_TERMINAL_HANDLE", TERMINAL)
+    db, job = ready(tmp_path)
+    mail = Mail("other")
+    inbox = LateMail()
+    result = []
+
+    def recover(_delay):
+        assert not result
+        inbox.sent = mail.sent.copy()
+        result.append(orca_handoff.resume(db, 1, job, "one", TERMINAL, call=inbox))
+
+    fp = relay(db, 1, job, "one", call=mail)["confirm"]
+    monkeypatch.setattr(orca_handoff.time, "sleep", recover)
+    receipt = relay(db, 1, job, "one", fp, call=mail, attempts=2)
+    assert receipt == dict(result[0], duplicate=True)
+    assert len(mail.sent) == 1
+    with database(db) as s:
+        assert len(list(s.get("handoff_reply"))) == len(list(s.get("handoff_transport"))) == 1

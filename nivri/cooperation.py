@@ -1,6 +1,9 @@
 """Read-only evidence for owner decisions. Never creates members or starts work."""
 
+from collections import Counter
+
 from . import attempts, profiles
+from .evidence import locator
 from .learning import text
 from .store import digest, integer, require
 
@@ -73,6 +76,7 @@ def pressure(answers, decision):
 
 def checks(s, jobs, lessons):
     by_id = {x["id"]: x for x in jobs}
+    counts = Counter(locator(c["proof"]) for c in s.get("reuse_cost"))
     approvals = {x["parent"]: x for x in jobs if x["parent"] and x["status"] == "accepted"}
     out = []
     for hint in lessons:
@@ -109,6 +113,10 @@ def checks(s, jobs, lessons):
             )
             cost = s.last("reuse_cost", str(trial["id"]))
             if cost and cost["context"] == digest(item):
+                if counts[locator(cost["proof"])] > 1:
+                    item.update(cost=cost, disputed=True)
+                    out.append(item)
+                    continue
                 delta = cost["minutes_before"] - cost["minutes_after"] - cost["adaptation"]
                 item.update(
                     net_minutes=delta,
@@ -143,6 +151,12 @@ def measure(s, d):
         None,
     )
     require(match and not s.last("reuse_cost", str(trial)), "对照、独立复核或验收已变，或已经登记")
+    data = text(d, "proof limits")
+    key = locator(data["proof"])
+    require(
+        not any(locator(c["proof"]) == key for c in s.get("reuse_cost")),
+        "此计时依据已用于其他试验，请核对独立记录",
+    )
     return s.put(
         "reuse_cost",
         str(trial),
@@ -150,5 +164,5 @@ def measure(s, d):
         role=d["role"],
         control=control,
         **{k: integer(d[k]) for k in fields},
-        **text(d, "proof limits"),
+        **data,
     )

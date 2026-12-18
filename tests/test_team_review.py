@@ -147,12 +147,22 @@ def test_reuse_needs_control_different_lens_and_receipt_ids(tmp_path):
             agent(s, 2, measure)
         with pytest.raises(ValueError):
             execute(s, dict(measure, control=source))
+        # A previously recorded observation remains spent after its pair leaves the view.
+        s.put("reuse_cost", "900", proof="timer-１２", context="old")
+        for proof in ("timer-１２", " timer-12 "):
+            with pytest.raises(ValueError):
+                execute(s, dict(measure, proof=proof))
+        assert not state(s)["cross_checks"][0].get("cost")
         execute(s, measure)
         result = state(s)["cross_checks"][0]
         assert result["net_minutes"] == -1 and result["improvement"] is False
         with pytest.raises(ValueError):
             execute(s, measure)
         assert not state(s)["adoptions"]
+        s.put("reuse_cost", "901", proof="observed", context="legacy")
+        (disputed,) = state(s)["cross_checks"]
+        assert disputed["disputed"] and disputed["cost"]["proof"] == "observed"
+        assert disputed["improvement"] is disputed["net_minutes"] is None
 
 
 def test_risk_and_cost_caps_cannot_be_treated_as_more_capacity():

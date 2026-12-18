@@ -365,6 +365,18 @@ def exercise(page, url, db):
         cost.scroll_into_view_if_needed()
         snap("cost-" + str(width))
     with database(db) as s:
+        # Simulate an older backup with two observations sharing one locator.
+        s.put("reuse_cost", "980", context="older", proof="ｅxample")
+    page.reload()
+    page.locator(".rail").get_by_text("实验室", exact=True).click()
+    expect(cost).to_contain_text("暂不计算节省时间")
+    expect(cost).not_to_contain_text("合计多用")
+    for width in (1440, 390, 320):
+        page.set_viewport_size(dict(width=width, height=890))
+        cost.scroll_into_view_if_needed()
+        assert page.evaluate("document.documentElement.scrollWidth") <= width
+        snap("cost-dispute-" + str(width))
+    with database(db) as s:
         s.now -= timedelta(days=8)
         execute(
             s,
@@ -401,6 +413,35 @@ def exercise(page, url, db):
         dialog.get_by_label(label, exact=True).fill(value, timeout=1700)
     click("保存记录")
     page.get_by_text("相隔 8 天的复测", exact=False).first.wait_for()
+    with database(db) as s:
+        p = s.last("project", "field")
+        s.put(
+            "route_review",
+            "field",
+            project_id=p["id"],
+            role=5,
+            version=p["version"],
+            course="used",
+            course_basis="archive-1",
+            research="used",
+            research_basis="archive-１",
+            engineering="possible",
+            engineering_basis="pending",
+            competition="unsuitable",
+            competition_basis="pending",
+            next_check="check archive",
+            displaced="reading",
+            again=s.now.isoformat(),
+        )
+    page.reload()
+    page.locator(".rail").get_by_text("个人成长", exact=True).click()
+    warning = page.get_by_text("依据重复，待复查", exact=False)
+    expect(warning).to_have_count(2)
+    for width in (1440, 390, 320):
+        page.set_viewport_size(dict(width=width, height=890))
+        warning.first.scroll_into_view_if_needed()
+        assert page.evaluate("document.documentElement.scrollWidth") <= width
+        snap("growth-dispute-" + str(width))
 
 
 def main():

@@ -221,3 +221,75 @@ def test_status_or_draft_is_not_a_receipt(tmp_path, invalid):
         with pytest.raises(ValueError):
             run(s, dict(event(packet, "ack"), proof=invalid))
         assert live(s, job)["status"] == "ready"
+
+
+@pytest.mark.parametrize("mode", ["muse", "grok"])
+def test_delayed_duplicate_never_changes_progress_or_unblocks_a_stopped_job(tmp_path, mode):
+    db, d = fixture(tmp_path)
+    with database(db) as s:
+        _, job, _ = start(s, d, mode)
+        packet = run(s, dict(op="channel_draft", job=job))
+        ack = event(packet, "ack")
+        first = run(s, ack)
+        running = run(s, event(packet, "running"))
+    with database(db) as s:
+        assert run(s, ack) == dict(id=first["id"], duplicate=True)
+        assert live(s, job)["channel"]["phase"] == "running"
+        with pytest.raises(ValueError):
+            run(s, dict(ack, proof="different-id"))
+        run(s, event(packet, "done", text="exact\nreply"))
+        assert run(s, event(packet, "running")) == dict(id=running["id"], duplicate=True)
+        assert len(live(s, job)["channel"]["events"]) == 4
+        assert live(s, job)["reply"]["text"] == "exact\nreply"
+        run(s, dict(op="handoff_stop", job=job))
+        with pytest.raises(ValueError):
+            run(s, ack)
+
+
+@pytest.mark.parametrize(
+    "proof",
+    [
+        "ＨＴＴＰ ２００",
+        "ＨＴＴＰ／２ ４０４ Not Found",
+        "２００ ＡＣＣＥＰＴＥＤ",
+        "https：／／example.org",
+        "ｍａｉｌｔｏ：a",
+    ],
+)
+def test_status_or_link_is_not_a_locator_even_in_compatibility_forms(tmp_path, proof):
+    db, d = fixture(tmp_path)
+    with database(db) as s:
+        _, job, _ = start(s, d, "muse")
+        packet = run(s, dict(op="channel_draft", job=job))
+        with pytest.raises(ValueError):
+            run(s, dict(event(packet, "ack"), proof=proof))
+        assert live(s, job)["channel"]["phase"] == "draft"
+        run(s, dict(event(packet, "ack"), proof="case-２００-Log"))
+        assert live(s, job)["channel"]["events"][-1]["proof"] == "case-２００-Log"
+        with pytest.raises(ValueError):
+            run(s, dict(event(packet, "running"), proof="case-200-Log"))
+        run(s, dict(event(packet, "running"), proof="case-200-log"))
+
+
+@pytest.mark.parametrize(
+    "proof",
+    [
+        "302 Found",
+        "418 I'm a teapot",
+        " 400 ",
+        "Status=409 Conflict",
+        "//example.org/item",
+        "www.example.invalid/p",
+        "sample.invalid/report",
+    ],
+)
+def test_common_response_phrases_and_links_are_not_receipt_numbers(tmp_path, proof):
+    db, d = fixture(tmp_path)
+    with database(db) as s:
+        _, job, _ = start(s, d, "grok")
+        packet = run(s, dict(op="channel_draft", job=job))
+        ack = event(packet, "ack")
+        with pytest.raises(ValueError):
+            run(s, dict(ack, proof=proof))
+        run(s, dict(ack, proof="http347-batch"))
+        run(s, dict(event(packet, "running"), proof="302 February export"))

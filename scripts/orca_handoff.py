@@ -190,12 +190,25 @@ def relay(path, role, job, bot, confirm_send=None, *, call=orca, attempts=60):
             request_hash=view["request_hash"],
         )
         s.put("handoff_sent", str(job), **binding)
+
+    def recovered(s):
+        # A concurrent inbox check may have finished this exact request.
+        # Recheck the full binding before returning any saved receipt.
+        row = live(s, job)
+        if row["reply"]:
+            original, _, duplicate = _binding(s, role, job, bot, terminal)
+            require(original["request"] == binding["request"], "原投递已变化")
+            return duplicate
+        require(row["status"] == "claimed", "任务已撤回或失效")
+        return None
+
     for attempt in range(attempts):
         if attempt:
             time.sleep(4)
         require(utc() < datetime.fromisoformat(packet["deadline"]), "已到领取期限")
         with database(path) as s:
-            require(live(s, job)["status"] == "claimed", "任务已撤回或失效")
+            if receipt := recovered(s):
+                return receipt
         result = verify(
             call("orchestration", "check", "--peek")["messages"],
             target,
@@ -217,6 +230,9 @@ def relay(path, role, job, bot, confirm_send=None, *, call=orca, attempts=60):
                 require(current["matched"], "已有其他回执")
                 return _receipt(current, duplicate=True)
             return _transport(s, job, saved["id"], session, binding, text, comparison)
+    with database(path) as s:
+        if receipt := recovered(s):
+            return receipt
     raise TimeoutError("未核实回信，请检查原会话，不要重发")
 
 

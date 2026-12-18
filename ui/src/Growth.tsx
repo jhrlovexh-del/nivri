@@ -127,7 +127,11 @@ export function Growth({
                 </p>
                 {Object.entries(lanes).map(([k, name]) => (
                   <p key={k}>
-                    {name} · {uses[last[k]]} · {last[k + "_basis"]}
+                    {name} ·{" "}
+                    {last.shared_bases?.includes(k)
+                      ? "依据重复，待复查"
+                      : uses[last[k]]}{" "}
+                    · {last[k + "_basis"]}
                   </p>
                 ))}
                 <p>
@@ -154,7 +158,7 @@ export function Growth({
                       expected: p.id,
                       previous: last?.id ?? 0,
                     },
-                    "课业优先。请分别核对理论或作业、实验数据、可复现实现与竞赛条件。记录只保存在本机，不发送给成员或改变长期目标。",
+                    "课业优先。请分别核对理论或作业、实验数据、可复现实现与竞赛条件。每项已复用的用途都要写出单独的依据，可标注同一成果的不同位置。记录只保存在本机，不发送给成员或改变长期目标。",
                   )
                 }
               >
