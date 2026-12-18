@@ -7,7 +7,12 @@ from .store import digest, fields, integer, require
 
 
 def members(s):
-    return {e["number"]: e for e in s.get("member")}
+    undone = {e["number"] for e in s.get("profile_undo")}
+    return {e["number"]: e for e in s.get("member") if e["number"] not in undone}
+
+
+def next_number(s):
+    return max((e["number"] for e in s.get("member")), default=0) + 1
 
 
 def member(s, number):
@@ -16,9 +21,18 @@ def member(s, number):
     return obj
 
 
-def configure(s, d):
+def configure(s, d, *, origin=None, preset=False):
     previous = members(s)
-    n = integer(d.get("role", max(previous, default=0) + 1), 1)
+    n = integer(d.get("role", next_number(s)), 1)
+    require(not s.last("profile_undo", str(n)), "已撤销的编号不能再用")
+    if n in previous:
+        extra = {
+            k: previous[n][k] for k in ("origin", "skills", "boundary", "managed") if k in previous[n]
+        }
+    else:
+        extra = {} if preset else dict(managed=True)
+        if origin:
+            extra.update(origin=origin, skills=d["skills"], boundary=d["boundary"])
     if n in previous:
         fields(d, "authority why")
         require(d.get("expected") == previous[n]["id"], "角色版本已变化，请重新检查")
@@ -39,6 +53,7 @@ def configure(s, d):
         number=n,
         lens=lens,
         **data,
+        **extra,
         **(text(d, "authority why") if n in previous else {}),
     ) | {"role": n}
 
@@ -48,7 +63,7 @@ def setup(s, names=(), goal=""):
         return
     s.put("start", "team", goal=goal)
     for i, name in enumerate(names):
-        configure(s, dict(lens=i % len(ROLES) + 1, name=name))
+        configure(s, dict(lens=i % len(ROLES) + 1, name=name), preset=True)
 
 
 def plan(s, d):

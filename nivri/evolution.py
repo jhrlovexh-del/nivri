@@ -98,6 +98,7 @@ def _pairs(s, rows, reviews):
             [
                 row["project_id"],
                 row["member_id"],
+                row.get("binding_id"),
                 s.by_id("note", row["note"])["message"],
                 row["memory_ids"],
                 row.get("json_object"),

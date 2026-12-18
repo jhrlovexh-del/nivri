@@ -3,7 +3,7 @@
 import secrets
 from datetime import datetime, timedelta
 
-from . import output, references
+from . import output, profiles, references
 from .budget_review import review_budget
 from .store import clean, digest, fields, integer, require
 from .team import member, resolve
@@ -63,6 +63,7 @@ def _current(s, job, cache):
         project
         and project["id"] == job["project_id"]
         and member(s, job["role"])["id"] == job["member_id"]
+        and profiles.current(s, job)
         and references.selected(s, job, cache) is not None
     )
 
@@ -208,6 +209,7 @@ def prepare(s, d, issued):
         parent=parent,
         role=role,
         member_id=m["id"],
+        **profiles.authorize(s, m, p, review=bool(parent)),
         project=p["key"],
         project_id=p["id"],
         version=p["version"],
@@ -257,7 +259,7 @@ def owner_action(s, cmd):
     return {"text": s.last("handoff_reply", str(row["parent"]))["text"]}
 
 
-def agent_action(s, role, cmd):
+def agent_action(s, role, cmd, *, relay_bot=None):
     """Called only from the cooperative local member adapter, under BEGIN IMMEDIATE."""
     clean(cmd)
     op = cmd["op"]
@@ -276,6 +278,10 @@ def agent_action(s, role, cmd):
     if op != "handoff_reply" or not row["reply"]:
         require(s.last("handoff", row["key"])["id"] == row["id"], "已有更新的派工")
     if op == "handoff_claim":
+        if row.get("mode") == "orca":
+            require(relay_bot == row["recipient"], "仅可由已选转交工具领取")
+        elif row.get("mode") == "adapter":
+            require(relay_bot is None, "仅开放本机领取")
         require(set(cmd) == {"op", "job"} and row["status"] == "ready", "本次授权已用或失效")
         item = _request(s, row["project"], row["note"])
         message = _message(s, item, row)

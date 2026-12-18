@@ -3,7 +3,7 @@
 from datetime import timedelta
 
 import pytest
-from test_evolution import owner, attempt
+from test_evolution import attempt, owner
 from test_handoff import confirm
 from test_model import fixture
 

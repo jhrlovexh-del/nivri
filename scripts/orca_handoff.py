@@ -126,14 +126,20 @@ def _transport(s, job, receipt, session, sent, text, comparison):
 
 def relay(path, role, job, bot, confirm_send=None, *, call=orca, attempts=60):
     require(path.is_file(), "找不到个人库")
-    target = _target(bot, call)
     with database(path) as s:
+        row = s.by_id("handoff", job)
+        require(
+            row and row.get("mode") != "adapter" and row.get("recipient", bot) == bot,
+            "本次未选择该外部接收人",
+        )
         available = agent(s, role, dict(op="handoff_list"))
         require(
             any(x["job"] == job and not x["review"] for x in available),
             "只能选择指定成员可领取的执行任务",
         )
-        row = s.by_id("handoff", job)
+    target = _target(bot, call)
+    with database(path) as s:
+        require(live(s, job)["status"] == "ready", "派工已失效")
         view = dict(
             job=job,
             role=role,
@@ -151,7 +157,7 @@ def relay(path, role, job, bot, confirm_send=None, *, call=orca, attempts=60):
     require(not call("orchestration", "check", "--peek")["messages"], "请使用没有未读消息的独立终端")
     with database(path) as s:
         require(s.by_id("handoff", job) == row, "派工记录已变化")
-        packet = agent(s, role, dict(op="handoff_claim", job=job))
+        packet = handoff.agent_action(s, role, dict(op="handoff_claim", job=job), relay_bot=bot)
         require(digest(packet["message"]) == view["request_hash"], "资料已变化")
     # A committed claim prevents resending, including after a lost CLI response.
     terminal = os.getenv("ORCA_TERMINAL_HANDLE", "")

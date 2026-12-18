@@ -3,7 +3,7 @@
 import secrets
 import time
 
-from . import dispatch, handoff
+from . import dispatch, handoff, profiles
 from .learning import apply_memory, current, prepare_memory
 from .store import clean, digest, fields, integer, require
 from .team import member
@@ -115,8 +115,10 @@ def _personal_change(s, d, issued):
     return dict(**change, role=role, key=k, latest=related[-1]["id"] if related else 0)
 
 
-def _prepare(s, d, issued):
+def _prepare(s, d, issued, config):
     require(type(d) is dict, "请重新填写")
+    if d["op"] in profiles.OPS:
+        return profiles.preview(s, d, config)
     if d["op"] == "handoff_draft":
         return dispatch.preview(s, d, issued)
     if d["op"] in handoff.CHANGES:
@@ -130,7 +132,8 @@ def _prepare(s, d, issued):
 class OwnerChanges:
     """One instance per app. Called inside the web lock and a single immediate transaction."""
 
-    def __init__(self):
+    def __init__(self, config=None):
+        self.config = config
         self.pending = {}
 
     def action(self, s, space, cmd):
@@ -157,7 +160,7 @@ class OwnerChanges:
         self.pending = {k: v for k, v in self.pending.items() if 0 <= now - v[0] < TTL}
         if op == "owner_preview":
             require(set(cmd) == {"op", "change"}, "请重新预览")
-            view = _prepare(s, cmd["change"], s.now)
+            view = _prepare(s, cmd["change"], s.now, self.config)
             permit = secrets.token_hex(32)
             if len(self.pending) >= 128:
                 self.pending.pop(next(iter(self.pending)))
@@ -170,8 +173,10 @@ class OwnerChanges:
         require(entry and set(cmd) == {"op", "permit", "change"}, "预览已失效，请重新核对")
         _, issued, expected = entry
         require(0 <= (s.now - issued).total_seconds() < TTL, "预览已过期，请重新核对")
-        view = _prepare(s, cmd["change"], issued)
+        view = _prepare(s, cmd["change"], issued, self.config)
         require(digest([cmd["change"], view]) == expected, "内容或成员有变，请重新核对")
+        if cmd["change"]["op"] in profiles.OPS:
+            return profiles.apply(s, cmd["change"]["op"], view)
         if cmd["change"]["op"] == "handoff_draft":
             return dispatch.commit(s, cmd["change"], issued, view)
         if cmd["change"]["op"] in handoff.CHANGES:

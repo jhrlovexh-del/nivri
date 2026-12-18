@@ -28,7 +28,7 @@ def app_for(root, port=7316, dist=DIST, runtime=None):
     nonce = secrets.token_urlsafe(32)
     allowed = {f"127.0.0.1:{port}", f"localhost:{port}"}
     lock = threading.Lock()
-    owner = OwnerChanges()
+    owner = OwnerChanges(runtime.config)
 
     @app.get("/api/health")
     def health():

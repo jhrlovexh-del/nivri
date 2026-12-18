@@ -1,6 +1,6 @@
 """Preview a draft without writing a note. Commit exactly one request and envelope."""
 
-from . import handoff, output
+from . import handoff, output, profiles
 from .learning import text
 from .store import digest, fields, integer, require
 from .team import member
@@ -31,6 +31,7 @@ def preview(s, d, issued):
     job = dict(
         role=role,
         member_id=person["id"],
+        **profiles.authorize(s, person, project),
         memory_ids=ids,
         deadline=(issued + handoff.WINDOW).isoformat(),
     )

@@ -2,7 +2,7 @@
 
 from datetime import datetime, timedelta
 
-from . import drills, evolution, exams, handoff
+from . import drills, evolution, exams, handoff, profiles
 from . import learning as l
 from . import team as t
 from .evidence import notes, revise
@@ -18,7 +18,8 @@ def execute(s, d):
     clean(d)
     op = d["op"]
     require(
-        op not in (*OWNER_OPS, *handoff.CHANGES, "handoff_draft", "budget", "budget_stop"),
+        op
+        not in (*OWNER_OPS, *profiles.OPS, *handoff.CHANGES, "handoff_draft", "budget", "budget_stop"),
         "请在工作台核对本人授权",
     )
     k = d.get("key", "")
@@ -210,15 +211,24 @@ def state(s):
     gaps = t.metrics(s)
     for n, m in by_id.items():
         lane, hint = t.exploration(s, n)
+        stamp = profiles.exam_stamp(s, n)
         team.append(
             dict(
                 **m,
+                binding=profiles.route(s, m),
                 lens_name=ROLES[m["lens"]].title,
                 explore=lane,
                 hint=hint,
                 due=t.due(s, n),
                 gaps=gaps[n],
-                latest_grade=next((r for r in reversed(list(s.get("grade"))) if r["role"] == n), None),
+                latest_grade=next(
+                    (
+                        r
+                        for r in reversed(list(s.get("grade")))
+                        if r["role"] == n and profiles.same_exam(r, stamp)
+                    ),
+                    None,
+                ),
             )
         )
     projects = latest(s, "project")
@@ -266,6 +276,7 @@ def state(s):
             {k: v for k, v in x.items() if k != "expected"}
             for x in s.get("exam")
             if not s.last("grade", x["key"])
+            and profiles.same_exam(x, profiles.exam_stamp(s, x["role"]))
         ],
         reviews=list(s.get("review")),
         notes=list(notes(s).values()),
