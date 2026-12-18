@@ -32,29 +32,27 @@ function rule(rows: string[][]) {
 function OpenCheck({ test, outcome }: { test: Row; outcome?: string }) {
   const display = (group: string[][][]) => group.map(rule).join(" 或 ");
   return (
-    <div className="budgetInfo">
-      <div>
-        <strong>两种预测 · 已有派工 #{test.job}</strong>
-        <p>
-          如果关键在于「{display(test.expected)}」，这次预计还会遇到同样的问题。
-        </p>
-        <p>如果关键在于「{display(test.alternative)}」，这次预计不会遇到。</p>
-        <p>
-          {!outcome
-            ? "选择「保留复查」后，只等这件任务出结果，不会加派。"
-            : outcome === "pending"
-              ? "等待原任务结果。"
-              : outcome === "expired"
-                ? "记录已过期，停止观察。"
-                : outcome === "observed"
-                  ? "原任务也出现了这个问题，第二种预测遇到反例。"
-                  : outcome === "other"
-                    ? "已收到提交，第一种预测遇到反例。提交质量仍需独立核实。"
-                    : "原任务无法比较，保留分歧。"}
-          单次结果不能确定原因。
-        </p>
-      </div>
-    </div>
+    <section className="budgetInfo">
+      <strong>两种预测 · 已有派工 #{test.job}</strong>
+      <p>
+        如果关键在于「{display(test.expected)}」，这次预计还会遇到同样的问题。
+      </p>
+      <p>如果关键在于「{display(test.alternative)}」，这次预计不会遇到。</p>
+      <p>
+        {!outcome
+          ? "选择「保留复查」后，只等这件任务出结果，不会加派。"
+          : outcome === "pending"
+            ? "等待原任务结果。"
+            : outcome === "expired"
+              ? "记录已过期，停止观察。"
+              : outcome === "observed"
+                ? "原任务也出现了这个问题，第二种预测遇到反例。"
+                : outcome === "other"
+                  ? "已收到提交，第一种预测遇到反例。提交质量仍需独立核实。"
+                  : "原任务无法比较，保留分歧。"}
+        单次结果不能确定原因。
+      </p>
+    </section>
   );
 }
 

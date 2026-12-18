@@ -657,6 +657,15 @@ def exercise(page, url, db):
         page.set_viewport_size(dict(width=width, height=910))
         lab.scroll_into_view_if_needed()
         assert page.evaluate("document.documentElement.scrollWidth") <= width
+        # No page overflow is not sufficient. Each prediction needs its own readable row.
+        box = lab.locator(".budgetInfo").filter(has_text="两种预测").first
+        assert box.evaluate(
+            """el => {
+             const parts = [...el.querySelectorAll("strong, p")].map(n => n.getBoundingClientRect());
+             return parts.length === 4 && parts.slice(1).every((rect, i) =>
+                 rect.width >= el.clientWidth * 0.75 && rect.top >= parts[i].bottom - 1);
+            }"""
+        )
         snap("offer-" + str(width))
     lab.get_by_role("button", name="这是误报").click()
     expect(lab).to_contain_text("未发起任务")
