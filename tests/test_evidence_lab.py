@@ -288,3 +288,43 @@ def test_restore_hook_failure_is_atomic_even_when_error_is_caught(s, tmp_path, m
                 restore_file(restored, path)
         assert restored.conn.execute("select count(*) from entries").fetchone() == (0,)
         assert restore_file(restored, path)["verified"]
+
+
+def test_same_interpreter_runs_after_withdrawal_without_answer_key(s, monkeypatch):
+    import json
+
+    from nivri import evidence_lab as lab
+
+    plan = discover(s)
+    calls = []
+    original = lab.subprocess.run
+
+    def inspect(args, **kwargs):
+        assert args[-1] == "--rollback" and kwargs["timeout"] == 4
+        rules, pairs = json.loads(kwargs["input"])
+        assert rules and all(len(row) == 2 and all(type(v) is str for v in row) for row in pairs)
+        response = original(args, **kwargs)
+        predicted, restored = json.loads(response.stdout)
+        assert predicted != restored
+        assert restored == [a == b for a, b in pairs]
+        calls.append(len(pairs))
+        return response
+
+    monkeypatch.setattr(lab.subprocess, "run", inspect)
+    assert evaluate(s, plan)["decision"] == "review"
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize("result", [[], [[]], [[True], [True]], [[0], [False]], [[False], []]])
+def test_incomplete_or_non_boolean_worker_output_is_a_fault(s, monkeypatch, result):
+    import json
+    from types import SimpleNamespace
+
+    from nivri import evidence_lab as lab
+
+    plan = discover(s)
+    monkeypatch.setattr(
+        lab.subprocess, "run", lambda *a, **kw: SimpleNamespace(stdout=json.dumps(result))
+    )
+    assert evaluate(s, plan)["decision"] == "fault"
+    assert not state(s)["proof_lab"]["available"]

@@ -81,7 +81,7 @@ def _worker(rules, pairs):
     payload = encode([rules, [[a, b] for a, b, _ in pairs]]).encode()
     try:
         p = subprocess.run(
-            [sys.executable, "-I", "-S", "-B", str(WORKER)],
+            [sys.executable, "-I", "-S", "-B", str(WORKER), "--rollback"],
             input=payload,
             capture_output=True,
             timeout=4,
@@ -91,7 +91,12 @@ def _worker(rules, pairs):
     except (OSError, subprocess.SubprocessError, ValueError) as error:
         raise ValueError("隔离检查失败，保留原判断") from error
     require(
-        type(results) is list and len(results) == len(pairs) and all(type(x) is bool for x in results),
+        type(results) is list
+        and len(results) == 2
+        and all(
+            type(row) is list and len(row) == len(pairs) and all(type(x) is bool for x in row)
+            for row in results
+        ),
         "工具输出不完整",
     )
     return results
@@ -128,8 +133,8 @@ def _evaluate(s, d):
     labels = [same for _, _, same in cases]
     before = {i for i, (a, b, same) in enumerate(cases) if (a == b) != same}
     try:
-        results = _worker(plan["rules"], cases)
-        rollback = _worker([], cases) == [a == b for a, b, _ in cases]
+        results, restored = _worker(plan["rules"], cases)
+        rollback = restored == [a == b for a, b, _ in cases]
     except ValueError:
         return s.put(
             "proof_report",

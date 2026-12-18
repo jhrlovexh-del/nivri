@@ -80,4 +80,9 @@ def induce(rows):
 
 if __name__ == "__main__":
     rules, cases = json.loads(sys.stdin.buffer.read(200000))
-    print(json.dumps([predict(rules, a, b) for a, b in cases]))
+    results = [predict(rules, a, b) for a, b in cases]
+    if sys.argv[1:] == ["--rollback"]:
+        # Test removal in the same runtime. Neither pass receives the answer key.
+        rules.clear()
+        results = [results, [predict(rules, a, b) for a, b in cases]]
+    print(json.dumps(results))
