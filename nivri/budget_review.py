@@ -8,6 +8,8 @@ import re
 from collections import defaultdict
 from fractions import Fraction
 
+from .clock_ranges import mentions_range
+
 _NUM = r"\d+(?:[.．]\d+)?|半|[零〇一二两三四五六七八九十百千]+"
 _AMOUNT = re.compile(
     rf"(?P<num>{_NUM})\s*(?P<unit>个?\s*半?\s*(?:小时|钟头)半?|时(?!间)|刻钟|分(?!析|贝|之|频|辨率)钟?|秒钟?|"
@@ -129,6 +131,19 @@ def _extract(text):
     example = False
     prefix = ""
     for pos, clause, stop in _clauses(text):
+        if mentions_range(clause):
+            spans.append(
+                dict(
+                    start=pos,
+                    end=pos + len(clause),
+                    text=clause,
+                    kind="ambiguous",
+                    minutes=None,
+                    day=day,
+                )
+            )
+            prefix, example = "", False
+            continue
         parts = _amounts(clause)
         if not parts:
             if _UNPARSED.search(clause):
@@ -269,6 +284,8 @@ def review_budget(text, reply, minutes):
     """Recompute on read, retaining the original independent labels even when they conflict."""
     spans, reasons = _extract(text), []
     stated, planned, ambiguous = _aggregate(spans, reasons)
+    if any(s["kind"] == "ambiguous" and mentions_range(s["text"]) for s in spans):
+        reasons.append("原文含起止时刻，不能只核对其余分钟数。请另核算同日时段，补齐用时后重新复核。")
     labels = {key: reply.get(key) for key in ("stated_limit", "planned_minutes")}
     invalid = [
         k

@@ -70,6 +70,7 @@ import { QuickCheck } from "./References";
 import { Handoff, Prepare } from "./Handoff";
 import type { Exercise } from "./Judgment";
 import { counterpart } from "./Verification";
+import { ClockSheet } from "./ClockSheet";
 import { BudgetHistory, OwnerReview, ownerRequest, type Review } from "./Owner";
 import "./folds.css";
 import { Identity, Profiles } from "./Profiles";
@@ -559,6 +560,7 @@ function Modal({
             <div className="mbody">
               {v.intro && <p>{v.intro}</p>}
               {v.body}
+              {daily && <ClockSheet session={session} />}
               {shown.map((k, i) => {
                 const val = form[k] ?? v.base?.[k] ?? "";
                 return (

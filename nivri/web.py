@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import __version__
+from .clock_ranges import sheet
 from .demo import seed
 from .engine import MODEL_OPS, Runtime, runs
 from .owner import OWNER_OPS, OwnerChanges
@@ -76,6 +77,10 @@ def app_for(root, port=7316, dist=DIST, runtime=None):
         if space not in ("personal", "demo"):
             return JSONResponse({"error": "无此工作区"}, 404)
         try:
+            if isinstance(cmd, dict) and cmd.get("op") == "clock_sheet":
+                if set(cmd) != {"op", "text"}:
+                    raise ValueError("时段核算只接受时段文本。")
+                return {"result": sheet(cmd["text"])}
             path = Path(root) / (space + ".sqlite3")
             model_action = isinstance(cmd, dict) and cmd.get("op") in MODEL_OPS
             if model_action:
