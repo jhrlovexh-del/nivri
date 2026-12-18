@@ -21,7 +21,9 @@ def looks_like_response(label):
     label = unicodedata.normalize("NFKC", label)
     if re.search(r"(?i)://|^(?:mailto:|//|www\.|(?:[\w-]+\.)+[a-z]{2,}(?::\d+)?/)", label):
         return True
-    if re.match(r"(?i)^(?:http(?:/[\d.]+)?|status|code)[\s:=]+\d{3}\b", label):
+    if re.match(r"(?i)^(?:http(?:/[\d.]+)?|status|code)[\s:=]+\d{3}\b", label) or re.match(
+        r"(?i)^http(?:/[\d.]+)?\d{3}(?:$|\s)", label
+    ):
         return True
     match = re.fullmatch(r"(\d{3})\s*(.*)", label)
     return bool(match and (not match[2] or " ".join(match[2].casefold().split()) in STATUS_WORDS))

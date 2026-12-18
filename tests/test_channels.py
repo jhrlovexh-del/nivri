@@ -275,6 +275,8 @@ def test_status_or_link_is_not_a_locator_even_in_compatibility_forms(tmp_path, p
     "proof",
     [
         "302 Found",
+        "HTTP200",
+        "HTTP204 No Content",
         "418 I'm a teapot",
         " 400 ",
         "Status=409 Conflict",

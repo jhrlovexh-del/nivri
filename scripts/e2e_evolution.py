@@ -367,6 +367,7 @@ def exercise(page, url, db):
     with database(db) as s:
         # Simulate an older backup with two observations sharing one locator.
         s.put("reuse_cost", "980", context="older", proof="ｅxample")
+    page.set_viewport_size(dict(width=1440, height=925))
     page.reload()
     page.locator(".rail").get_by_text("实验室", exact=True).click()
     expect(cost).to_contain_text("暂不计算节省时间")
@@ -439,7 +440,7 @@ def exercise(page, url, db):
     expect(warning).to_have_count(2)
     for width in (1440, 390, 320):
         page.set_viewport_size(dict(width=width, height=890))
-        warning.first.scroll_into_view_if_needed()
+        warning.first.evaluate("el => el.scrollIntoView({block: 'center'})")
         assert page.evaluate("document.documentElement.scrollWidth") <= width
         snap("growth-dispute-" + str(width))
 
