@@ -76,6 +76,64 @@ def annotate(rows, items):
     return list(rows.values())
 
 
+def _uses(s, source, affected):
+    """Project explicit links only. Keep other prompts, replies and targets out of the permit."""
+    from . import engine, handoff
+
+    note = source["id"]
+    ids = {x["id"] for x in affected}
+    uses = []
+    for run in engine.runs(s, project=source["key"]):
+        if run["version"] != source["version"]:
+            continue
+        claims = sorted(ids.intersection(run.get("memory_ids", [])))
+        direct = note in run["evidence"] or note in run.get("dependencies", [])
+        if direct or claims or note in run["current_evidence"]:
+            uses.append(
+                dict(
+                    kind="run",
+                    id=run["id"],
+                    state=run["status"],
+                    role=run["role"],
+                    claims=claims,
+                    historical=run["outdated"],
+                    direct=direct,
+                )
+            )
+
+    if ids:
+        for event in s.get("reuse"):
+            if event.get("entry") in ids:
+                uses.append(
+                    dict(kind="reuse", id=event["id"], role=event["role"], claims=[event["entry"]])
+                )
+        related = {}
+        # Jobs are in insertion order. A review points to the original job, even on retry.
+        for job in handoff.rows(s, project=source["key"]):
+            if job["version"] != source["version"]:
+                continue
+            parent = job["parent"]
+            claims = related.get(parent) if parent else sorted(ids.intersection(job["memory_ids"]))
+            if not claims:
+                continue
+            related[job["id"]] = claims
+            channel = job.get("channel", {})
+            uses.append(
+                dict(
+                    kind="review" if parent else "job",
+                    id=job["id"],
+                    state=job["status"],
+                    role=job["role"],
+                    claims=claims,
+                    parent=parent,
+                    sent=bool(s.last("handoff_sent", str(job["id"]))),
+                    phase=channel.get("phase"),
+                    opened=channel.get("opened", False),
+                )
+            )
+    return sorted(uses, key=lambda x: x["id"])
+
+
 def preview(s, d):
     from .evidence import notes
 
@@ -107,6 +165,7 @@ def preview(s, d):
         message=row["message"],
         why=d["why"].strip(),
         affected=affected,
+        uses=_uses(s, row, affected),
     )
 
 

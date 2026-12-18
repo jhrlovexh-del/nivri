@@ -1,3 +1,4 @@
+import { runLabels as label } from "./activityLabels";
 import React, { useEffect, useRef, useState } from "react";
 import {
   ArrowUpRight,
@@ -641,15 +642,7 @@ export function ModelReply({
   const judgment = row.inquiry === "judgment";
   const checking = row.inquiry === "check" || row.inquiry === "audit";
   const preparing = row.inquiry === "open" || row.inquiry === "plan";
-  const label: Row = {
-    running: "生成中",
-    succeeded: "待核实",
-    incomplete: "达到输出上限",
-    failed: "执行失败",
-    cancelled: "已取消",
-    stale: "版本已变更",
-    interrupted: "执行中断",
-  };
+
   return (
     <>
       <div className="bubble">{judgment ? "核查这次判断" : row.message}</div>

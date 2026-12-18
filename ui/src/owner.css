@@ -104,3 +104,31 @@
     padding: 10px 16px;
   }
 }
+
+.evidenceUses {
+  margin: 14px 0;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.evidenceUses h3 {
+  font-size: 14px;
+  margin: 0 0 6px;
+}
+.evidenceUses ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.evidenceUses li {
+  border-top: 1px solid var(--edge);
+  padding: 7px 0;
+}
+.evidenceUses li span {
+  display: block;
+  color: var(--sub);
+}
+.evidenceUses summary {
+  cursor: pointer;
+  color: var(--mint);
+  padding: 6px 0;
+}

@@ -33,12 +33,14 @@ ERRORS = {
 }
 
 
-def runs(s):
-    sources = notes(s)
+def runs(s, *, project=None):
+    sources = notes(s, project)
     ends = {r["run"]: r for r in s.get("run_end")}
     rows = []
     references_by_role = {}
     for row in s.get("run"):
+        if project is not None and row["project"] != project:
+            continue
         end = ends.get(row["id"])
         row["key"] = row["project"]
         row["status"] = "running"

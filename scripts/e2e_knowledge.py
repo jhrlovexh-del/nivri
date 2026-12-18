@@ -8,6 +8,41 @@ from pathlib import Path
 from e2e_model import ROOT, backend, workbench
 from playwright.sync_api import expect, sync_playwright
 
+from nivri.owner import OwnerChanges
+from nivri.service import execute
+from nivri.store import database
+
+
+def use_claim(home, *, assign=False):
+    with database(Path(home) / "demo.sqlite3") as s:
+        [fact] = [row for row in s.get("remember") if row.get("key") == "迁移试验"]
+        project = fact["project"]
+        execute(
+            s,
+            dict(
+                op="reuse",
+                role=fact["role"],
+                key=fact["key"],
+                project=project,
+                entry=fact["id"],
+                version=fact["version"],
+                target="未公开用途",
+                proof="另存的依据",
+            ),
+        )
+        if assign:
+            change = dict(
+                op="handoff_draft",
+                key=project,
+                expected=s.last("project", project)["id"],
+                role=fact["role"],
+                memory_ids=[fact["id"]],
+                message="单独保存的任务正文",
+            )
+            gate = OwnerChanges()
+            permit = gate.action(s, "demo", dict(op="owner_preview", change=change))["permit"]
+            gate.action(s, "demo", dict(op="owner_confirm", change=change, permit=permit))
+
 
 def session(pw, home, create):
     args = Namespace(server=None, dist=ROOT / "ui" / "dist")
@@ -63,19 +98,51 @@ def session(pw, home, create):
             card.locator(".claimLink").click()
             expect(dialog).to_contain_text("正确 71 次")
             snapshot("desktop")
+            dialog.get_by_role("button", name="关闭", exact=True).click()
+            use_claim(home, assign=True)
+            click("撤回证据")
+            dialog.get_by_label("撤回原因").fill("检查变动")
+            click("预览变更")
+            expect(dialog.get_by_role("region", name="关联使用")).to_contain_text("待领取")
+            snapshot("scope-1440")
+            click("取消")
+            expect(card.locator(".claimLink")).to_contain_text("有效")
         else:
             expect(card.locator(".claimLink")).to_contain_text("有效")
-            for cancel in (True, False):
+            for attempt in ("cancel", "changed", "confirm"):
                 click("撤回证据")
                 dialog.get_by_label("撤回原因").fill("有重复行")
                 click("预览变更")
                 expect(dialog).to_contain_text("M")
                 expect(dialog.get_by_role("button", name="确认撤回")).to_be_disabled()
-                if cancel:
+                uses = dialog.get_by_role("region", name="关联使用")
+                expect(uses).to_contain_text("复用 #")
+                expect(uses).to_contain_text("派工 #")
+                expect(uses).to_contain_text("待领取")
+                expect(uses).not_to_contain_text("未公开用途")
+                expect(uses).not_to_contain_text("单独保存的任务正文")
+                if attempt == "cancel":
                     snapshot("phone")
+                    for width in (320, 390):
+                        page.set_viewport_size(dict(width=width, height=840))
+                        expect(uses).to_be_visible()
+                        assert dialog.evaluate("e => e.scrollWidth <= e.clientWidth + 1")
+                        snapshot(f"scope-{width}")
+                    click("取消")
+                    expect(card.locator(".claimLink")).to_contain_text("有效")
+                elif attempt == "changed":
+                    use_claim(home)
+                    use_claim(home)
+                    dialog.get_by_role("checkbox").check()
+                    click("确认撤回")
+                    expect(dialog.get_by_role("alert")).to_contain_text("重新核对")
+                    expect(dialog.get_by_role("button", name="确认撤回")).to_be_disabled()
                     click("取消")
                     expect(card.locator(".claimLink")).to_contain_text("有效")
                 else:
+                    expect(uses).to_contain_text("关联使用 · 4 条")
+                    uses.locator("summary").click()
+                    expect(uses.locator("li:visible")).to_have_count(4)
                     dialog.get_by_role("checkbox").check()
                     click("确认撤回")
             expect(card.locator(".claimLink")).to_contain_text("待复查")

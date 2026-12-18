@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, ChevronRight, Clock3, X } from "lucide-react";
+import { jobLabels, phaseLabels, runLabels } from "./activityLabels";
 import "./owner.css";
 
 type Row = Record<string, any>;
@@ -28,6 +29,52 @@ const localTime = (date: string) =>
   new Date(date).toLocaleString("zh-CN", { hour12: false });
 const visibility = (row: Row, name: string) =>
   row.shared ? "团队所有成员" : "仅 " + name;
+
+const useLabels: Record<string, string> = {
+  run: "提问",
+  job: "派工",
+  review: "复核",
+  reuse: "复用",
+};
+
+function Uses({ rows }: { rows: Row[] }) {
+  if (!rows.length) return null;
+  const item = (x: Row) => {
+    const state = x.kind === "run" ? runLabels[x.state] : jobLabels[x.state];
+    const path = x.claims.map((id: number) => "M" + id);
+    if (x.direct) path.unshift("原证据");
+    if (x.parent) path.push("派工 #" + x.parent);
+    return (
+      <li key={x.id}>
+        <strong>
+          {useLabels[x.kind]} #{x.id}
+        </strong>
+        {" · 成员 "}
+        {x.role}
+        {state && " · " + state}
+        {x.historical && " · 旧依据"}
+        <span>
+          {path.length ? "经 " + path.join("、") : "经更正后的材料"}
+          {x.sent && " · 有发送记录"}
+          {x.phase && " · " + phaseLabels[x.phase]}
+          {x.opened && " · 已请求打开草稿"}
+        </span>
+      </li>
+    );
+  };
+  return (
+    <section className="evidenceUses" aria-label="关联使用">
+      <h3>关联使用 · {rows.length} 条</h3>
+      <ul>{rows.slice(0, 3).map(item)}</ul>
+      {rows.length > 3 && (
+        <details>
+          <summary>展开其余 {rows.length - 3} 条</summary>
+          <ul>{rows.slice(3).map(item)}</ul>
+        </details>
+      )}
+    </section>
+  );
+}
 
 export function BudgetHistory({
   snapshot,
@@ -207,8 +254,9 @@ export function OwnerReview({
                 </dd>
               </div>
             </dl>
+            <Uses rows={view.uses} />
             <p className="ownerHelp">
-              将保留原文和历史回答，停用关联结论与依赖它们的派工。已送出的内容无法收回。若要恢复使用，请补录新证据并重新核实结论。
+              原文和使用记录会保留。关联结论和回答需重新核实，依赖它们的派工将停用。已送出的内容无法收回。
             </p>
           </>
         ) : (

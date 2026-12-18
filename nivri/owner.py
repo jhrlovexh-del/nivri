@@ -209,7 +209,12 @@ class OwnerChanges:
         _, issued, expected = entry
         require(0 <= (s.now - issued).total_seconds() < TTL, "预览已过期，请重新核对")
         view = _prepare(s, cmd["change"], issued, self.config)
-        require(digest([cmd["change"], view]) == expected, "内容或成员有变，请重新核对")
+        require(
+            digest([cmd["change"], view]) == expected,
+            "证据或关联使用发生变化，请重新核对撤回范围"
+            if cmd["change"]["op"] == provenance.WITHDRAW
+            else "内容或成员有变，请重新核对",
+        )
         if cmd["change"]["op"] == provenance.WITHDRAW:
             return provenance.withdraw(s, view)
         if cmd["change"]["op"] in profiles.OPS:

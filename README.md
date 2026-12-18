@@ -4,9 +4,9 @@
 
 一个让人带着 AI 团队持续工作的本地工作台。项目换了版本，能查到哪条证据还有效。成员意见相左，能先独立回答，再面对同一个反例。助手交付了作品，还能单独检验使用者自己掌握了多少。
 
-**0.28.0 · 集成候选版**。Python 负责验收、记录和复查，React 提供工作区。内置六种专业视角，人数可调。核心不依赖特定助手、模型或 API 密钥。普通笔记保存在本机。可选的[本机模型](docs/model.md)支持在项目内向指定成员提问，预览后再发送。回答会留下来源与回执。
+**0.29.0 · 集成候选版**。Python 负责验收、记录和复查，React 提供工作区。内置六种专业视角，人数可调。核心不依赖特定助手、模型或 API 密钥。普通笔记保存在本机。可选的[本机模型](docs/model.md)支持在项目内向指定成员提问，预览后再发送。回答会留下来源与回执。
 
-工作区默认把空间留给项目正文。点正文中的证据编号可查看出处，点「项目详情」可核对历史和验收。手机上按需打开侧栏。可在证据卡上「记录结论」，通过编号追溯依据。更正或撤回证据会暂停关联结论。点击待复查的结论，用新证据重新核实。
+工作区默认把空间留给项目正文。点正文中的证据编号可查看出处，点「项目详情」可核对历史和验收。手机上按需打开侧栏。可在证据卡上「记录结论」，通过编号追溯依据。更正或撤回证据会暂停关联结论。撤回前可查看哪些提问、派工、复核和复用用了这份材料。核对期间发生变化时，原确认失效。点击待复查的结论，用新证据重新核实。
 
 收到 Orca 回信后，可[复核原件并比较两种工作方式](docs/receipt-review.md)，不会重新投递。遇到易混淆的凭据，可以在实验室[从正反例生成检查工具](docs/evidence-lab.md)。用其他领域复查，决定是否启用提示。
 
@@ -120,7 +120,7 @@ Windows 再次使用可双击 `Nivri.cmd`。macOS 或 Linux 把 npm.cmd 换成 n
 .venv\Scripts\python.exe -m pytest -q
 .venv\Scripts\ruff.exe check nivri.py nivri scripts tests
 .venv\Scripts\ruff.exe format --check nivri.py nivri scripts tests
-ui\node_modules\.bin\prettier.cmd --check ui/src/main.tsx ui/src/Handoff.tsx ui/src/ReviewTrace.tsx ui/src/Profiles.tsx ui/src/profiles.css ui/src/Owner.tsx ui/src/Model.tsx ui/src/model.css ui/src/handoff.css ui/src/SkillCheck.tsx ui/src/Growth.tsx ui/src/EvidenceLab.tsx ui/src/evidence-lab.css
+ui\node_modules\.bin\prettier.cmd --check ui/src/main.tsx ui/src/Handoff.tsx ui/src/ReviewTrace.tsx ui/src/Profiles.tsx ui/src/profiles.css ui/src/Owner.tsx ui/src/owner.css ui/src/activityLabels.ts ui/src/Model.tsx ui/src/model.css ui/src/handoff.css ui/src/SkillCheck.tsx ui/src/Growth.tsx ui/src/EvidenceLab.tsx ui/src/evidence-lab.css
 python -X utf8 scripts/e2e.py
 python -X utf8 scripts/e2e_model.py
 python -X utf8 scripts/e2e_owner.py

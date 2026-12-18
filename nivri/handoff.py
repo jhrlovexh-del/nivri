@@ -170,10 +170,14 @@ def _state(s, job, cache):
     )
 
 
-def rows(s):
+def rows(s, *, project=None):
     cache = {}
     names = {m["id"]: m["name"] for m in s.get("member")}
-    return [dict(_state(s, job, cache), name=names[job["member_id"]]) for job in s.get("handoff")]
+    return [
+        dict(_state(s, job, cache), name=names[job["member_id"]])
+        for job in s.get("handoff")
+        if project is None or job["project"] == project
+    ]
 
 
 def live(s, job):
