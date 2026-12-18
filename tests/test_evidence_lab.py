@@ -269,3 +269,22 @@ def test_later_groups_never_change_recorded_evidence(s):
     assert warning["domain"] == "growth" and s.last("route_review", "book") == before
     s.put("project", "book", artifact="changed", version="v2")
     assert not evidence_lab.snapshot(s)["warnings"]
+
+
+def test_restore_hook_failure_is_atomic_even_when_error_is_caught(s, tmp_path, monkeypatch):
+    from nivri import evidence_lab
+
+    path = tmp_path / "snapshot"
+    export_file(s, path)
+
+    def stop(db):
+        db.put("proof_choice", "evidence", enabled=False)
+        raise ValueError("interrupted")
+
+    with database() as restored:
+        with monkeypatch.context() as patch:
+            patch.setattr(evidence_lab, "on_restore", stop)
+            with pytest.raises(ValueError, match="interrupted"):
+                restore_file(restored, path)
+        assert restored.conn.execute("select count(*) from entries").fetchone() == (0,)
+        assert restore_file(restored, path)["verified"]

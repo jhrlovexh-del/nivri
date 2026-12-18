@@ -120,7 +120,10 @@ def restore_file(store, name):
     conn = store.conn
     conn.execute("SAVEPOINT nivri_restore")
     try:
+        from . import evidence_lab
+
         result = _restore_file(store, name)
+        evidence_lab.on_restore(store)
     except BaseException:
         conn.execute("ROLLBACK TO nivri_restore")
         conn.execute("RELEASE nivri_restore")
@@ -147,11 +150,9 @@ def _restore_file(store, name):
             chain = digest([chain, row])
             store.conn.execute("insert into entries values(?,?,?,?,?)", row)
     require(end, "missing footer")
-    from . import evidence_lab
     from .handoff import revoke_on_restore
     from .profiles import on_restore
 
     stopped = revoke_on_restore(store)
     on_restore(store)
-    evidence_lab.on_restore(store)
     return {"verified": chain, **({"stopped_handoffs": stopped} if stopped else {})}
