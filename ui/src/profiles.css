@@ -84,3 +84,20 @@
     padding: 14px;
   }
 }
+.profileForm .portableCopy {
+  margin-block: 12px;
+  padding: 14px;
+  background: var(--button);
+  border-radius: 12px;
+}
+.portableCopy textarea {
+  font-family: monospace;
+  font-size: 14px;
+  resize: vertical;
+}
+.portableCopy a {
+  color: inherit;
+  font-weight: 600;
+  text-underline-offset: 3px;
+  margin-inline-end: 14px;
+}

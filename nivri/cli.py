@@ -40,6 +40,9 @@ def run(argv=None):
     context = sub.add_parser("context")
     context.add_argument("role", type=int)
     context.add_argument("--project")
+    template = sub.add_parser("public-template", help="按内置视角生成无权限的通用模板")
+    template.add_argument("role", type=int)
+    template.add_argument("file")
     for what in ("export", "restore"):
         sub.add_parser(what).add_argument("file")
     serve = sub.add_parser("start")
@@ -81,6 +84,13 @@ def run(argv=None):
             setup(s, args.names, args.goal)
             return dict(initialized=True, members=len(args.names))
         require(s.last("start", "team"), "请先运行 init")
+        if args.cmd == "public-template":
+            from .profiles import public_template
+
+            data = public_template(s, args.role)
+            with Path(args.file).open("x", encoding="utf-8", newline="\n") as f:
+                f.write(encode(data) + "\n")
+            return dict(version=data["version"], lens=data["lens"], private=False)
         if args.cmd == "status":
             return state(s)
         if args.cmd == "tick":

@@ -116,6 +116,20 @@ def export_file(store, name):
 
 
 def restore_file(store, name):
+    """Keep a failed import atomic even if the caller handles the error and continues."""
+    conn = store.conn
+    conn.execute("SAVEPOINT nivri_restore")
+    try:
+        result = _restore_file(store, name)
+    except BaseException:
+        conn.execute("ROLLBACK TO nivri_restore")
+        conn.execute("RELEASE nivri_restore")
+        raise
+    conn.execute("RELEASE nivri_restore")
+    return result
+
+
+def _restore_file(store, name):
     require(not store.conn.execute("select 1 from entries").fetchone(), "restore only into empty state")
     chain = "nivri/1"
     end = False

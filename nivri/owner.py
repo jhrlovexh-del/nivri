@@ -13,6 +13,7 @@ OWNER_OPS = (
     "owner_cancel",
     "owner_confirm",
     "owner_list",
+    "owner_template",
     "owner_claim",
     "budget_view",
     "lesson_switch",
@@ -156,6 +157,9 @@ class OwnerChanges:
         if op == "budget_view":
             _, history, old = _budget(s, cmd)
             return dict(history=history, current=old)
+        if op == "owner_template":
+            require(set(cmd) == {"op", "role"}, "通用模板仅按成员视角生成")
+            return profiles.public_template(s, cmd["role"])
         if op == "owner_claim":
             require(set(cmd) == {"op", "key", "expected", "role", "entry"}, "请指定结论和范围")
             fields(cmd, "key")

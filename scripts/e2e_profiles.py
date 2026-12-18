@@ -126,6 +126,21 @@ def exercise(page, url, tmp):
     member.click()
     expect(dialog).to_contain_text("未绑定")
     click("选择执行方式")
+    click("预览通用模板")
+    box = page.get_by_label("通用模板 JSON")
+    raw = box.input_value()
+    assert box.is_editable() is False
+    assert "不应发送" not in raw and "本地样例" not in raw and "binding" not in raw
+    link = page.get_by_role("link", name="保存通用模板")
+    with page.expect_download() as download:
+        link.click()
+    assert json.loads(download.value.path().read_text(encoding="utf-8")) == json.loads(raw)
+    for width, tag in [(1440, "portable"), (320, "portable-small")]:
+        page.set_viewport_size(dict(width=width, height=760 if width == 320 else 900))
+        link.scroll_into_view_if_needed()
+        snap(width, tag)
+    click("收起模板")
+    page.set_viewport_size(dict(width=1440, height=900))
     page.get_by_label("适用项目").select_option(index=1)
     click("本机领取")
     click("预览绑定")

@@ -143,6 +143,7 @@ export function Profiles({ person: x, state: s, session, close, send }: Props) {
   const [tab, setTab] = useState(x.id ? "binding" : "create");
   const [form, change] = useState<Row>({});
   const [template, write] = useState("");
+  const [portable, setPortable] = useState("");
   const [skills, include] = useState(false);
   const [mode, select] = useState("adapter");
   const [project, choose] = useState("");
@@ -187,6 +188,22 @@ export function Profiles({ person: x, state: s, session, close, send }: Props) {
     show(undefined);
     warn("");
     scroll.current?.closest(".modal")?.scrollTo(0, 0);
+  }
+  async function prepareTemplate() {
+    if (busy) return;
+    lock(true);
+    warn("");
+    try {
+      const data = await ownerRequest(session, {
+        op: "owner_template",
+        role: x.number,
+      });
+      if (mounted.current) setPortable(JSON.stringify(data, null, 2));
+    } catch (err) {
+      if (mounted.current) warn((err as Error).message);
+    } finally {
+      if (mounted.current) lock(false);
+    }
   }
   function request() {
     if (undo) return { op: "profile_undo", role: x.number, expected: x.id };
@@ -427,6 +444,47 @@ export function Profiles({ person: x, state: s, session, close, send }: Props) {
                       解除绑定
                     </button>
                   )}
+                {portable ? (
+                  <section className="portableCopy">
+                    <label>
+                      通用模板 JSON
+                      <textarea
+                        rows={5}
+                        readOnly
+                        value={portable}
+                        spellCheck={false}
+                      />
+                    </label>
+                    <p>
+                      仅使用内置视角和对应技能名。自填内容、记忆和绑定都留在本机。请核对后再分享。
+                    </p>
+                    <a
+                      download="nivri-template.json"
+                      href={
+                        "data:application/json;charset=utf-8," +
+                        encodeURIComponent(portable)
+                      }
+                    >
+                      保存通用模板
+                    </a>
+                    <button
+                      type="button"
+                      className="small"
+                      onClick={() => setPortable("")}
+                    >
+                      收起模板
+                    </button>
+                  </section>
+                ) : (
+                  <button
+                    type="button"
+                    className="small"
+                    disabled={busy}
+                    onClick={prepareTemplate}
+                  >
+                    预览通用模板
+                  </button>
+                )}
                 {x.origin && x.binding.mode === "off" && (
                   <button
                     type="button"

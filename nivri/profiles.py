@@ -15,6 +15,22 @@ COPY_FIELDS = {"version", "name", "lens", "mission", "question", "test", "bounda
 DEFAULT_BOUNDARY = "只处理本次明确提供的材料，不代替本人决定。"
 
 
+def public_template(s, role):
+    """Build from the public preset. Never filter a copy of the private record."""
+    lens = template_id(team.member(s, role)["lens"])
+    preset = ROLES[lens]
+    return dict(
+        version=1,
+        name="示例 · " + preset.title,
+        lens=lens,
+        mission=preset.mission,
+        question=preset.question,
+        test=preset.test,
+        boundary=DEFAULT_BOUNDARY,
+        skills=["nivri-" + preset.code],
+    )
+
+
 def _unique(pairs):
     require(len(dict(pairs)) == len(pairs), "模板有重复字段")
     return dict(pairs)
