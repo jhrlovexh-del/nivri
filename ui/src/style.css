@@ -149,7 +149,6 @@ aside {
 }
 .wordmark,
 .bottom,
-.roomtitle,
 .infoRow,
 .entry header,
 .controls,
@@ -167,7 +166,6 @@ aside {
 }
 .wordmark,
 .bottom,
-.roomtitle,
 .infoRow,
 .title,
 .groupName {
@@ -262,7 +260,6 @@ kbd {
 }
 .rail button span,
 .tab span,
-.roomtitle > span,
 .member small {
   overflow: hidden;
   white-space: nowrap;
@@ -415,30 +412,6 @@ main {
   display: flex;
   flex-direction: column;
 }
-.roomtitle {
-  height: 57px;
-  flex-shrink: 0;
-  padding: 0 24px;
-  gap: 10px;
-}
-.roomtitle > span {
-  font-size: 14px;
-  font-weight: 600;
-}
-.roomtitle button {
-  font-size: 12px;
-  white-space: nowrap;
-  gap: 5px;
-  color: var(--sub);
-  border-radius: 6px;
-  padding: 5px;
-}
-.roomtitle button:hover {
-  background: var(--button);
-}
-.rbtn {
-  margin-left: auto;
-}
 .stageDot {
   display: inline-block;
   width: 7px;
@@ -460,22 +433,6 @@ main {
 }
 .paper {
   padding: 14px 0 22px;
-}
-.separator {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 12px;
-  color: var(--muted);
-  gap: 12px;
-  margin: 4px 0 26px;
-}
-.separator:before,
-.separator:after {
-  content: "";
-  height: 1px;
-  background: var(--edge);
-  flex: 1;
 }
 .bubble {
   border-radius: 17px 17px 5px 17px;
@@ -557,9 +514,6 @@ main {
   background: #508c83;
   height: 100%;
   border-radius: 3px;
-}
-.compare > div:nth-child(2) i {
-  background: #d48c66;
 }
 .compare b {
   text-align: right;
@@ -1179,9 +1133,6 @@ dd {
     z-index: 10;
     display: block;
     background: #15161b44;
-  }
-  .roomtitle {
-    padding: 0 13px;
   }
   .tab {
     max-width: 160px;

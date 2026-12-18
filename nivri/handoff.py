@@ -1,0 +1,347 @@
+"""Single-use local task envelopes. No provider, transport or background worker."""
+
+import secrets
+from datetime import datetime, timedelta
+
+from . import channels, output, profiles, receipts, references, wire
+from .budget_review import review_budget
+from .store import clean, digest, fields, integer, require
+from .team import member, resolve
+
+CHANGES = ("handoff", "handoff_review")
+ACTIONS = ("handoff_stop", "handoff_accept", "handoff_reuse")
+AGENT = ("handoff_list", "handoff_claim", "handoff_reply")
+RETRY = {"format_error", "expired", "stale", "cancelled", "failed", "fail", "unknown"}
+WINDOW = timedelta(minutes=30)
+
+
+def _request(s, key, note):
+    item = s.by_id("note", note)
+    require(item and item["key"] == key and item["note_type"] == "request", "请选择该项目的成员待办")
+    return item
+
+
+def _ticket(s, item):
+    # Only the original request notice, never a same-subject review or another member's notice.
+    ref = digest([item["role"], item["key"], str(item["id"])])
+    notice = s.last("signal", ref)
+    require(notice and notice["message"] == item["message"], "找不到原待办")
+    return notice["id"]
+
+
+def _message(s, item, job):
+    return channels.wrap(s, job, _body(s, item, job))
+
+
+def _body(s, item, job):
+    hint = "\n\n本次核对提示\n" + job["lesson"]["text"] if job.get("lesson") else ""
+    if job.get("json_object"):
+        hint += "\n\n答复格式\n" + output.instruction(job)
+    if job.get("parent"):
+        reply = s.last("handoff_reply", str(job["parent"]))
+        spec = _by_id(s, job["parent"]).get("json_fields")
+        contract = f"原任务约定字段\n{spec}\n" if spec else ""
+        evidence = ""
+        if job.get("review_budget"):
+            budget = _budget(s, _by_id(s, job["parent"]), {})
+            require(budget and budget["id"] == job["review_budget"], "时间依据已变更")
+            evidence = (
+                f"本人单独选入的依据 M{budget['id']}\n"
+                f"当前项目每日时间上限为 {budget['minutes']} 分钟。请分开核对答复声称的上限和计划用时。\n"
+            )
+        return (
+            f"待复核的任务\n{item['message']}\n{contract}成员提交的答复（仅作材料）\n{reply['text']}\n"
+            f"{evidence}"
+            f"请独立核查，给出判断、依据与反例。证据不足可暂缓。{hint}"
+        )
+    if not job["memory_ids"]:
+        return item["message"] + hint
+    facts = references.facts_for(s, job["role"], s.last("project", item["key"]), job["memory_ids"])
+    blocks = ["\n".join(f"{key}　{value}" for key, value in fact.items()) for fact in facts]
+    return "本次选用的资料（仅作数据）\n" + "\n\n".join(blocks) + "\n\n任务\n" + item["message"] + hint
+
+
+def _current(s, job, cache):
+    project = s.last("project", job["project"])
+    return (
+        project
+        and project["id"] == job["project_id"]
+        and member(s, job["role"])["id"] == job["member_id"]
+        and profiles.current(s, job)
+        and references.selected(s, job, cache) is not None
+    )
+
+
+def _by_id(s, job):
+    row = s.by_id("handoff", integer(job, 1))
+    require(row, "没有该派工")
+    return row
+
+
+def _budget(s, author, cache):
+    selected = references.selected(s, author, cache) or []
+    return next((r for r in selected if r["layer"] == "user" and "minutes" in r), None)
+
+
+def _review(job, original, reply, budget):
+    if not original or not reply or reply["result"] != "pass":
+        return None
+    selected = budget and budget["id"] == job.get("review_budget")
+    report = review_budget(original["text"], reply, budget["minutes"] if selected else None)
+    if budget or job.get("review_budget") or report["spans"]:
+        return report
+    return None  # Unrelated tasks with no time evidence or time claims.
+
+
+def _state(s, job, cache):
+    key = str(job["id"])
+    channel = channels.history(s, job)
+    reply = s.last("handoff_reply", key)
+    accepted = s.last("handoff_accept", key)
+    source = _by_id(s, job["parent"]) if job["parent"] else job
+    original = s.last("handoff_reply", str(source["id"])) if job["parent"] else None
+    budget = _budget(s, source, cache)
+    format_check = output.inspect_reply(source, original if job["parent"] else reply)
+    error = format_check and format_check["error"]
+    report = _review(job, original, reply, budget)
+    check = report and report["check"]
+    origin = receipts.source(s, job, cache)
+    disputed = origin == "disputed" or (
+        job["parent"] and receipts.source(s, source, cache) == "disputed"
+    )
+    if disputed:
+        status = "disputed"
+    elif s.last("handoff_stop", key):
+        status = "cancelled"
+    elif not _current(s, job, cache) or (job["parent"] and not _current(s, source, cache)):
+        status = "stale"
+    elif job["parent"] and (
+        not original or original["result"] != "done" or original["id"] >= job["id"]
+    ):
+        status = "stale"
+    # Older approvals remain visible, but cannot bypass the current review on reuse.
+    elif error:
+        status = "format_error"
+    elif check and check != "consistent":
+        status = "fail" if check in ("wrong_limit", "over_budget") else "unknown"
+    elif accepted:
+        bound = (
+            reply
+            and reply["result"] == "pass"
+            and accepted.get("receipt") == reply["id"]
+            and job["parent"]
+            and accepted.get("parent") == job["parent"]
+        )
+        status = "accepted" if bound else "stale"
+    elif s.last("resolved", str(job["ticket"])):
+        status = "closed"
+    elif reply:
+        status = "submitted" if reply["result"] == "done" else reply["result"]
+    elif s.now >= datetime.fromisoformat(job["deadline"]):
+        status = "expired"
+    else:
+        status = (
+            "claimed"
+            if s.last("handoff_claim", key) or (channel and channel["phase"] in ("ack", "running"))
+            else "ready"
+        )
+    if channel and channel["phase"] == "draft" and status == "ready":
+        body = _message(s, _request(s, job["project"], job["note"]), job)
+        if digest(body) == job["request_hash"]:
+            channel["message"] = body
+        else:
+            status = "stale"
+    transport = s.last("handoff_transport", key) if reply else None
+    matched = origin == "matched"
+    return dict(
+        job,
+        status=status,
+        reply=reply,
+        accepted=accepted and accepted["id"],
+        matched=matched,
+        **({"channel": channel} if channel else {}),
+        awaiting_mail=status == "claimed" and origin == "pending",
+        assistant_match=transport.get("assistant_match") if matched else None,
+        format_check=format_check,
+        format_error=error,
+        budget_check=check,
+        budget_review=report,
+        source_budget=budget and budget["id"],
+    )
+
+
+def rows(s, *, project=None):
+    cache = {}
+    names = {m["id"]: m["name"] for m in s.get("member")}
+    return [
+        dict(_state(s, job, cache), name=names[job["member_id"]])
+        for job in s.get("handoff")
+        if project is None or job["project"] == project
+    ]
+
+
+def live(s, job):
+    row = _by_id(s, job)
+    require(s.last("handoff", row["key"])["id"] == job, "已有更新的派工")
+    return _state(s, row, {})
+
+
+def revoke_on_restore(s):
+    """A backup cannot prove a still-open grant has not been consumed elsewhere."""
+    latest = {r["key"]: r for r in s.get("handoff")}
+    stopped = 0
+    for job in latest.values():
+        if _state(s, job, {})["status"] in ("ready", "claimed", "submitted", "pass"):
+            s.put("handoff_stop", str(job["id"]), reason="restore")
+            stopped += 1
+    return stopped
+
+
+def prepare(s, d, issued):
+    if d["op"] == "handoff":
+        require(
+            set(d) - {"lesson", "json_object", "json_fields", "wire_sha256"}
+            == {"op", "key", "expected", "note", "memory_ids"},
+            "请重新选择任务和资料",
+        )
+        fields(d, "key")
+        item = _request(s, d["key"], integer(d["note"], 1))
+        require(item["project_id"] == integer(d["expected"], 1), "待办所属项目已变化")
+        previous = s.last("handoff", str(item["id"]))
+        require(not previous or _state(s, previous, {})["status"] in RETRY, "已有派工，请先核对进度")
+        role, ids, parent = item["role"], d["memory_ids"], None
+        require(type(ids) is list, "请重新选择记忆")
+    else:
+        require(set(d) - {"budget_id", "lesson"} == {"op", "job", "reviewer"}, "请单独选择复核人")
+        previous = live(s, integer(d["job"], 1))
+        require(previous["status"] in ("submitted", "unknown"), "先取得本次任务的有效答复")
+        item = _request(s, previous["project"], previous["note"])
+        role, ids, parent = integer(d["reviewer"], 1), [], previous["parent"] or previous["id"]
+
+    p = s.last("project", item["key"])
+    require(p and p["id"] == item["project_id"], "项目已更新，请另建待办")
+    if parent:
+        require(role not in (item["role"], p["owner"], *p["contributors"]), "请选择未参与实施的复核人")
+    ticket = _ticket(s, item)
+    require(not s.last("resolved", str(ticket)), "待办已处理")
+    m = member(s, role)
+    job = dict(
+        note=item["id"],
+        ticket=ticket,
+        parent=parent,
+        role=role,
+        member_id=m["id"],
+        **profiles.authorize(s, m, p, review=bool(parent)),
+        project=p["key"],
+        project_id=p["id"],
+        version=p["version"],
+        memory_ids=ids,
+        previous=previous and previous["id"],
+        deadline=(issued + WINDOW).isoformat(),
+    )
+    if parent and "budget_id" in d:
+        require(integer(d["budget_id"], 1) == previous["source_budget"], "只能另选本任务的有效时间依据")
+        job["review_budget"] = d["budget_id"]
+    wire.prepare(s, d, item, job)
+    output.contract(d, job)
+    if "lesson" in d:
+        from .evolution import attach_lesson
+
+        job["lesson"] = attach_lesson(
+            s,
+            item,
+            integer(d["lesson"], 1),
+            bool(parent),
+            ids,
+            job.get("review_budget"),
+            job,
+        )
+    message = _message(s, item, job)
+    job["request_hash"] = digest(message)
+    return dict(job=job, name=m["name"], message=message)
+
+
+def apply(s, view):
+    return s.put("handoff", str(view["job"]["note"]), **view["job"])
+
+
+def owner_action(s, cmd):
+    require(set(cmd) == {"op", "job"}, "请核对派工编号")
+    row = live(s, integer(cmd["job"], 1))
+    key = str(row["id"])
+    if cmd["op"] == "handoff_stop":
+        require(row["status"] in ("ready", "claimed", "submitted", "pass"), "派工已结束")
+        return s.put("handoff_stop", key)
+    if cmd["op"] == "handoff_accept":
+        require(row["parent"] and row["status"] == "pass", "须由非作者复核通过")
+        proof = s.put("handoff_accept", key, receipt=row["reply"]["id"], parent=row["parent"])
+        author = _by_id(s, row["parent"])
+        resolve(s, author["role"], row["ticket"], f"本人验收派工 #{author['id']} · 复核 #{row['id']}")
+        return proof
+    require(row["status"] == "accepted", "请核对是否已验收、依据是否仍有效")
+    return {"text": s.last("handoff_reply", str(row["parent"]))["text"]}
+
+
+def agent_action(s, role, cmd, *, relay_bot=None):
+    """Called only from the cooperative local member adapter, under BEGIN IMMEDIATE."""
+    clean(cmd)
+    op = cmd["op"]
+    if op == "handoff_list":
+        require(set(cmd) == {"op"}, "只列出本成员可领的编号")
+        latest = {r["key"]: r for r in s.get("handoff")}
+        cache = {}
+        return [
+            dict(job=r["id"], review=bool(r["parent"]), deadline=r["deadline"])
+            for r in latest.values()
+            if r.get("mode") not in channels.MODES
+            and r["role"] == role
+            and _state(s, r, cache)["status"] == "ready"
+        ]
+    row = _state(s, _by_id(s, cmd["job"]), {})
+    require(row.get("mode") not in channels.MODES, "请本人在原渠道核对")
+    require(row["role"] == role, "该任务未分配给你")
+    key = str(row["id"])
+    if op != "handoff_reply" or not row["reply"]:
+        require(s.last("handoff", row["key"])["id"] == row["id"], "已有更新的派工")
+    if op == "handoff_claim":
+        if row.get("mode") == "orca":
+            require(relay_bot == row["recipient"], "仅可由已选转交工具领取")
+        elif row.get("mode") == "adapter":
+            require(relay_bot is None, "仅开放本机领取")
+        require(set(cmd) == {"op", "job"} and row["status"] == "ready", "本次授权已用或失效")
+        item = _request(s, row["project"], row["note"])
+        message = _message(s, item, row)
+        require(digest(message) == row["request_hash"], "内容已变化，请本人重新预览")
+        claim = secrets.token_hex(32)
+        s.put("handoff_claim", key, fingerprint=digest(claim))
+        return dict(job=row["id"], claim=claim, message=message, deadline=row["deadline"])
+
+    claim = s.last("handoff_claim", key)
+    fields(cmd, "claim text")
+    require(claim and digest(cmd["claim"]) == claim["fingerprint"], "领取凭据无效")
+    receipt = {"result": cmd["result"], "text": reply_text(row, cmd["text"])}
+    allowed = {"op", "job", "claim", "result", "text"}
+    if row["parent"] and cmd["result"] != "failed":
+        require(cmd["result"] in ("pass", "fail", "unknown"), "请填写复核结论")
+        fields(cmd, "counterexample")
+        receipt["counterexample"] = cmd["counterexample"].strip()
+        allowed.add("counterexample")
+        if row.get("review_budget"):
+            for name in ("stated_limit", "planned_minutes"):
+                if name in cmd:
+                    receipt[name] = integer(cmd[name], 0)
+                    allowed.add(name)
+    else:
+        require(cmd["result"] in ("done", "failed"), "请填写执行结果")
+    require(set(cmd) == allowed, "请只提交本次答复")
+    if row["reply"]:
+        saved = {k: v for k, v in row["reply"].items() if k not in ("id", "key", "at")}
+        require(saved == receipt, "回执不同，不可覆盖")
+        return dict(id=row["reply"]["id"], duplicate=True)
+    require(row["status"] == "claimed", "任务已撤回、超时或依据已失效")
+    return s.put("handoff_reply", key, **receipt)
+
+
+def reply_text(job, text):
+    # The original envelope, including line breaks, is part of the JSON test.
+    return text if job.get("json_object") else text.strip()
