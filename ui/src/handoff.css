@@ -688,3 +688,24 @@
   justify-self: start;
   min-height: 34px;
 }
+
+.wireHash,
+.wirePin small {
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.wireHash code {
+  display: block;
+  color: var(--sub);
+  white-space: normal;
+  font-size: 12px;
+  margin: 4px 0;
+}
+.wirePin .fieldContract {
+  display: block;
+}
+.wirePin .fieldContract > input {
+  width: 100%;
+  min-width: 0;
+  font-family: monospace;
+}

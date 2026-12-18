@@ -1,5 +1,6 @@
 """Chrome to local CLI and back, using only a disposable synthetic workspace."""
 
+import hashlib
 import json
 import os
 import subprocess
@@ -222,6 +223,34 @@ def exercise(page, url, tmp):
         expect(dialog).to_contain_text(target)
         click("确认绑定")
         expect(dialog).to_have_count(0)
+        fixed = "Case-4142 逐字核对 + ? # % " + route
+        draft.fill(fixed)
+        click("安排任务")
+        page.get_by_label("任务成员").select_option("3")
+        page.get_by_label("核对已编号的任务原文").check()
+        expect(page.get_by_label("任务成员")).to_be_disabled()
+        expect(page.get_by_text("要求单行 JSON 对象", exact=False)).to_have_count(0)
+        key = page.get_by_label("原文 SHA-256")
+        key.fill("0" * 64)
+        click("预览派工")
+        expect(page.locator(".jobDialog [role=alert]")).to_contain_text("SHA-256")
+        key.fill(hashlib.sha256(fixed.encode()).hexdigest())
+        expect(page.locator(".jobDialog [role=alert]")).to_have_count(0)
+        snap(320, "wire-edit-" + route)
+        assert page.locator(".wirePin").evaluate("""e => {
+            const [label, body] = e.querySelectorAll("label");
+            const hint = body.querySelector("small").getBoundingClientRect();
+            return label.getBoundingClientRect().bottom <= body.getBoundingClientRect().top &&
+              hint.bottom <= e.getBoundingClientRect().bottom + 1;
+        }""")
+        click("预览派工")
+        expect(page.locator(".jobText")).to_have_text(fixed)
+        expect(page.locator(".wireHash")).to_contain_text("原文已核对")
+        snap(390, "wire-preview-" + route)
+        snap(1440, "wire-wide-" + route)
+        click("返回修改")
+        click("取消")
+        expect(draft).to_have_value(fixed)
         draft.fill("合成渠道测试 " + route)
         click("安排任务")
         page.get_by_label("任务成员").select_option("3")

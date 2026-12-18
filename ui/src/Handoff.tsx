@@ -544,6 +544,11 @@ export function Prepare({
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [recipient, setRecipient] = useState<number>(note.role);
+  const [pinned, pin] = useState(false);
+  const [hash, setHash] = useState("");
+  const external = ["muse", "grok", "orca"].includes(
+    people.find((m) => m.number === recipient)?.binding?.mode,
+  );
   const [lesson, selectLesson] = useState<number>();
   const [reviewer, choose] = useState(0);
   const [jsonObject, setJSON] = useState(!!previousJSON && !source);
@@ -611,6 +616,7 @@ export function Prepare({
             }
           : {
               ...chosen,
+              ...(pinned ? { wire_sha256: hash } : {}),
               ...(jsonObject ? { json_object: true } : {}),
               ...(jsonObject && fields.trim()
                 ? { json_fields: fields.trim() }
@@ -619,7 +625,7 @@ export function Prepare({
                 ? {
                     op: "handoff_draft",
                     role: recipient,
-                    message: note.message.trim(),
+                    message: pinned ? note.message : note.message.trim(),
                   }
                 : { op: "handoff", note: note.id }),
               key: project.key,
@@ -691,6 +697,13 @@ export function Prepare({
                   : "仅限本机领取"}
             </p>
           )}
+          {preview.view.job.wire_sha256 && (
+            <p className="wireHash">
+              原文已核对 · {preview.view.job.wire_ref}
+              <code>{preview.view.job.wire_sha256}</code>
+              标识和正文保持原样。尚未核实平台身份、额度或投递结果。
+            </p>
+          )}
           <h3>本次可领取的完整内容</h3>
           <div className="jobText">{preview.view.message}</div>
           <div>
@@ -708,7 +721,7 @@ export function Prepare({
                 <select
                   aria-label="任务成员"
                   value={recipient}
-                  disabled={busy}
+                  disabled={busy || pinned}
                   onChange={(e) => {
                     setRecipient(Number(e.target.value));
                     select([]);
@@ -737,6 +750,47 @@ export function Prepare({
             </div>
           ) : (
             <div className="jobText">{note.message}</div>
+          )}
+          {!source && (external || pinned) && (
+            <section className="wirePin">
+              <label className="answerFormat">
+                <input
+                  type="checkbox"
+                  checked={pinned}
+                  disabled={busy}
+                  onChange={(e) => {
+                    pin(e.target.checked);
+                    select([]);
+                    selectLesson(undefined);
+                    setJSON(false);
+                    setFields("");
+                    setHash("");
+                    warn("");
+                  }}
+                />
+                核对已编号的任务原文
+              </label>
+              {pinned && (
+                <label className="fieldContract">
+                  原文 SHA-256
+                  <input
+                    aria-label="原文 SHA-256"
+                    autoComplete="off"
+                    spellCheck={false}
+                    value={hash}
+                    disabled={busy}
+                    onChange={(e) => {
+                      setHash(e.target.value);
+                      warn("");
+                    }}
+                  />
+                  <small>
+                    粘贴原始摘要。开头用 8 至 64
+                    位英文编号，至少含一位数字，空格后写正文。不附加资料。
+                  </small>
+                </label>
+              )}
+            </section>
           )}
           {source ? (
             <>
@@ -785,7 +839,7 @@ export function Prepare({
                 </section>
               )}
             </>
-          ) : (
+          ) : pinned ? null : (
             <MemoryPicker
               space={space}
               token={token}
@@ -802,7 +856,7 @@ export function Prepare({
           )}
         </>
       )}
-      {!preview && !source && (
+      {!preview && !source && !pinned && (
         <label className="answerFormat">
           <input
             type="checkbox"
@@ -840,7 +894,7 @@ export function Prepare({
           </small>
         </div>
       )}
-      {!preview && (
+      {!preview && !pinned && (
         <Suggestions
           hints={eligible}
           picked={lesson}
@@ -851,7 +905,9 @@ export function Prepare({
       <div className="jobNotice">
         {preview?.view.job.reference
           ? "确认只保存本机任务。须另行打开草稿、人工发送、按原编号核实来源与回信。"
-          : "只开放一次本机领取。不会自动唤醒 Bot 或向外发送。"}
+          : external && !source
+            ? "仅在本机准备任务。不会自动唤醒助手或向外发送。"
+            : "只开放一次本机领取。不会自动唤醒 Bot 或向外发送。"}
       </div>
       {error && <div role="alert">{error}</div>}
       <div className="jobFooter">

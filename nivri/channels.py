@@ -5,6 +5,7 @@ import unicodedata
 from http import HTTPStatus
 from urllib.parse import quote, urlencode
 
+from . import wire
 from .evidence import locator
 from .store import digest, fields, integer, require
 
@@ -36,13 +37,14 @@ def target(mode, recipient):
 
 
 def wrap(s, job, body):
+    pinned = wire.verify(job, body)
     if job.get("mode") not in MODES:
         return body
     if "reference" not in job:
         last = s.last("handoff", None)
         stamp = [job["binding_id"], job["deadline"], last and last["id"], body]
         job["reference"] = "Nivri-" + digest(stamp)[:20]
-    message = job["reference"] + " " + body
+    message = body if pinned else job["reference"] + " " + body
     if job["mode"] == "grok":
         require(
             len(message.encode("utf-16-le")) <= 2000 and "\n" not in message and "\r" not in message,
@@ -60,6 +62,17 @@ def history(s, job):
         events=events,
         opened=bool(s.last("channel_open", str(job["id"]))),
     )
+
+
+def draft_uri(mode, recipient, reference, text):
+    """Encode for the selected application. This function never opens the URL."""
+    require(mode in MODES, "未知草稿渠道")
+    target(mode, recipient)
+    if mode == "muse":
+        return (
+            "mailto:" + recipient + "?" + urlencode(dict(subject=reference, body=text), quote_via=quote)
+        )
+    return "grokbot://app/v1/prompt?" + urlencode(dict(id=recipient, text=text), quote_via=quote)
 
 
 def _draft(s, job, cmd):
@@ -87,15 +100,7 @@ def _draft(s, job, cmd):
     if not opening:
         s.put("channel_event", str(job["id"]), phase="draft", mode=job["mode"])
         return packet
-    if job["mode"] == "muse":
-        uri = (
-            "mailto:"
-            + recipient
-            + "?"
-            + urlencode(dict(subject=job["reference"], body=text), quote_via=quote)
-        )
-    else:
-        uri = "grokbot://app/v1/prompt?" + urlencode(dict(id=recipient, text=text), quote_via=quote)
+    uri = draft_uri(job["mode"], recipient, job["reference"], text)
     s.put("channel_open", str(job["id"]), mode=job["mode"])
     return dict(packet, uri=uri)
 

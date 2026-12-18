@@ -3,7 +3,7 @@
 import secrets
 from datetime import datetime, timedelta
 
-from . import channels, output, profiles, receipts, references
+from . import channels, output, profiles, receipts, references, wire
 from .budget_review import review_budget
 from .store import clean, digest, fields, integer, require
 from .team import member, resolve
@@ -200,7 +200,7 @@ def revoke_on_restore(s):
 def prepare(s, d, issued):
     if d["op"] == "handoff":
         require(
-            set(d) - {"lesson", "json_object", "json_fields"}
+            set(d) - {"lesson", "json_object", "json_fields", "wire_sha256"}
             == {"op", "key", "expected", "note", "memory_ids"},
             "请重新选择任务和资料",
         )
@@ -242,6 +242,7 @@ def prepare(s, d, issued):
     if parent and "budget_id" in d:
         require(integer(d["budget_id"], 1) == previous["source_budget"], "只能另选本任务的有效时间依据")
         job["review_budget"] = d["budget_id"]
+    wire.prepare(s, d, item, job)
     output.contract(d, job)
     if "lesson" in d:
         from .evolution import attach_lesson

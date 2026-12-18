@@ -1,6 +1,6 @@
 """Preview a draft without writing a note. Commit exactly one request and envelope."""
 
-from . import handoff, output, profiles
+from . import handoff, output, profiles, wire
 from .learning import text
 from .store import digest, fields, integer, require
 from .team import member
@@ -8,7 +8,7 @@ from .team import member
 
 def preview(s, d, issued):
     require(
-        set(d) - {"lesson", "json_object", "json_fields"}
+        set(d) - {"lesson", "json_object", "json_fields", "wire_sha256"}
         == {"op", "role", "key", "expected", "message", "memory_ids"},
         "请重新核对派工",
     )
@@ -21,7 +21,7 @@ def preview(s, d, issued):
     require(isinstance(ids, list), "请重新选择记忆")
     item = dict(key=d["key"], role=role, project_id=project["id"], **text(d, "message"))
     # Two open previews for the same draft cannot both create a ticket. A new
-    # deliberate preview can still repeat an assignment after it is closed.
+    # deliberate preview may repeat an ordinary, unpinned assignment after closure.
     previous = 0
     for note in s.get("note", item["key"]):
         if note["note_type"] == "request" and all(note[k] == v for k, v in item.items()):
@@ -35,6 +35,7 @@ def preview(s, d, issued):
         memory_ids=ids,
         deadline=(issued + handoff.WINDOW).isoformat(),
     )
+    wire.prepare(s, d, item, job)
     output.contract(d, job)
     if "lesson" in d:
         from .evolution import attach_lesson
