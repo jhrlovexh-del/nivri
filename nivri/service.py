@@ -2,7 +2,7 @@
 
 from datetime import datetime, timedelta
 
-from . import drills, evolution, exams, handoff, profiles, provenance
+from . import bench, drills, evolution, exams, handoff, profiles, provenance
 from . import learning as l
 from . import team as t
 from .evidence import notes, revise
@@ -174,6 +174,10 @@ def execute(s, d):
         if d.get("project"):
             require(s.last("project", d["project"]), "项目不存在")
         return l.practice(s, n, k, d)
+    if op == "skill_freeze":
+        return bench.freeze(s, n, k, d)
+    if op == "skill_trial":
+        return bench.trial(s, n, k, d)
     if op == "skill":
         return l.skill(s, n, k, d)
     if op == "experiment":
@@ -213,6 +217,7 @@ def execute(s, d):
                 for v in s.get(kind, k)
                 if v.get("role", v.get("owner")) == n or (kind == "review" and v["owner"] == n)
             ]
+        bench.report(s, out["skill"])
         if out["check_case"]:
             from .regression import active_lessons
 
@@ -280,7 +285,7 @@ def state(s):
         meetings=[discussion(s, None, v["key"], "meeting", {}) for v in s.get("council")],
         memories=list(facts.values()),
         practice=list(practice.values()),
-        skills=list(s.get("skill")),
+        **bench.snapshot(s, jobs),
         experiments=list(s.get("experiment")),
         adoptions=list(s.get("adoption")),
         weights=(s.last("weights", "team") or {}).get("values", [60, 25, 15]),

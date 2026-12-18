@@ -9,6 +9,7 @@ from e2e_model import ROOT, backend, workbench
 from playwright.sync_api import expect, sync_playwright
 
 from nivri.connect import agent
+from nivri.service import execute
 from nivri.store import database
 
 
@@ -277,6 +278,45 @@ def exercise(page, url, db):
     expect(fields).to_have_count(0)
     expect(dialog.locator(".jobSuggestions")).to_have_count(0)
     click("关闭派工")
+    with database(db) as s:
+        before = len(list(s.get("handoff")))
+        for step in range(5):
+            execute(
+                s,
+                dict(
+                    op="skill",
+                    role=actor,
+                    key="sample-check",
+                    version="test",
+                    proof="synthetic",
+                    stage=step,
+                    method="check",
+                    procedure="parse",
+                    limits="json",
+                    tool="nivri.output.inspect_reply",
+                    tests="test",
+                    passed=True,
+                    rollback="manual",
+                    receipts=[dict(task=t, evidence=t, real=True, passed=True) for t in ["a", "b"]],
+                ),
+            )
+    page.set_viewport_size(dict(width=1440, height=925))
+    page.reload()
+    page.locator(".rail").get_by_text("技能", exact=True).click()
+    card = page.locator(".card").filter(has_text="申报 S4").filter(has_text="sample-check")
+    expect(card).to_contain_text("尚无可复核")
+    card.get_by_role("button", name="固定反例").click()
+    card.get_by_role("button", name="运行本机对照").click()
+    expect(card).to_contain_text("程序核验 S3")
+    expect(card).to_contain_text("真实任务原件尚未核实")
+    expect(card.locator(".trialResult")).to_contain_text("待独立复核")
+    card.locator(".trialResult summary").click()
+    for width in (1440, 390, 320):
+        page.set_viewport_size(dict(width=width, height=925))
+        card.locator(".trialResult").scroll_into_view_if_needed()
+        snap("bench-" + str(width))
+    with database(db) as s:
+        assert len(list(s.get("handoff"))) == before and not list(s.get("adoption"))
 
 
 def main():

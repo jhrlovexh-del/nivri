@@ -74,6 +74,8 @@ import { BudgetHistory, OwnerReview, ownerRequest, type Review } from "./Owner";
 import "./folds.css";
 import { Identity, Profiles } from "./Profiles";
 
+import { SkillCheck } from "./SkillCheck";
+
 type Row = Record<string, any>;
 type View = {
   title: string;
@@ -133,8 +135,8 @@ const stageNames = [
   "临时解法",
   "可重复方法",
   "标准流程",
-  "工具通过测试",
-  "真实任务验证",
+  "工具测试申报",
+  "真实任务申报",
 ];
 const levels = [
   "未接触",
@@ -2434,7 +2436,7 @@ function App() {
           "skill",
           ["role", "key", "version", "stage", "proof"],
           { version: "v1" },
-          "同一名称、版本与成员沿用历史，新版本从 S0 开始。",
+          "这里登记申报，实跑核验另列。新版本从 S0 开始。内置字段检查器的工具名为 nivri.output.inspect_reply。",
         ),
     ],
     [
@@ -2822,35 +2824,87 @@ function App() {
           </>
         );
       case 5:
-        return cards(s.skills, (x) => (
+        return (
           <>
-            <h2>{x.key}</h2>
-            <p>
-              {m(x.role).name} · {x.version}
-            </p>
-            <h3>
-              S{x.stage}　{stageNames[x.stage]}
-            </h3>
-            <p>{x.proof}</p>
-            <div className="actions">
-              {read("记录详情", x)}
-              {x.stage > 0 && (
-                <button
-                  onClick={() =>
-                    form("回退到验证前", "skill", ["reason", "proof"], {
-                      role: x.role,
-                      key: x.key,
-                      version: x.version,
-                      stage: 0,
-                    })
-                  }
-                >
-                  回退到 S0
-                </button>
-              )}
-            </div>
+            {s.skill_candidates.map((c: Row) => (
+              <section className="panel examReserve" key={c.sources[0]}>
+                <strong>{m(c.role).name} · 可整理成字段检查流程</strong>
+                <p>
+                  项目 #{c.project_id} 的任务 #{c.sources.join("、#")}{" "}
+                  使用同一字段约定并已验收。可以先整理检查步骤和例外条件。尚未创建技能。
+                </p>
+              </section>
+            ))}
+            {cards(
+              s.skills.filter((x: Row) => x.current),
+              (x) => (
+                <>
+                  <h2>{x.key}</h2>
+                  <p>
+                    {m(x.role).name} · {x.version}
+                  </p>
+                  <SkillCheck
+                    skill={x}
+                    state={s}
+                    act={(cmd) => send(cmd).catch((e) => say(e.message))}
+                  />
+                  <p>{x.proof}</p>
+                  <div className="actions">
+                    {read("记录详情", x)}
+                    {s.skills.some(
+                      (old: Row) =>
+                        !old.current &&
+                        old.role === x.role &&
+                        old.key === x.key,
+                    ) && (
+                      <button
+                        onClick={() =>
+                          modal({
+                            title: "申报历史",
+                            body: s.skills
+                              .filter(
+                                (old: Row) =>
+                                  !old.current &&
+                                  old.role === x.role &&
+                                  old.key === x.key,
+                              )
+                              .reverse()
+                              .map((old: Row) => (
+                                <section className="budgetInfo" key={old.id}>
+                                  <strong>
+                                    历史申报 S{old.reported_stage} ·{" "}
+                                    {old.version}
+                                  </strong>
+                                  <p>{old.proof}</p>
+                                  {read("历史详情", old)}
+                                </section>
+                              )),
+                          })
+                        }
+                      >
+                        申报历史
+                      </button>
+                    )}
+                    {x.current && x.stage > 0 && (
+                      <button
+                        onClick={() =>
+                          form("回退到验证前", "skill", ["reason", "proof"], {
+                            role: x.role,
+                            key: x.key,
+                            version: x.version,
+                            stage: 0,
+                          })
+                        }
+                      >
+                        回退到 S0
+                      </button>
+                    )}
+                  </div>
+                </>
+              ),
+            )}
           </>
-        ));
+        );
       case 6:
         return cards(s.practice, (x) => (
           <>

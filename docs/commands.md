@@ -53,7 +53,7 @@ run 接收一个 UTF-8 JSON 文件或标准输入，返回一份 JSON。成功�
 - 工作台的 owner_preview 返回五分钟内有效的单次凭据。owner_confirm 需原变更和凭据，owner_cancel 会使凭据失效。服务只暂存校验摘要和时间，重启即失效。收到确认时重新检查工作区、字段、成员版本、原记录和关联项目版本。未收到保存结果时先查当前记录，避免重复更正。网页只适合可信的本机单用户环境，同一账号下能直接访问应用或数据库的程序仍有操作能力。
 - case 由本人给出错误经验编号 entry、prompt、expected、basis。check_case 省略答案可取题，另带 answer、version、proof 可重复判定并留存每次失败。只比较去掉首尾空格的文本，不运行任意脚本。取题与交卷均会重新检查原经验。更正、过期或冲突后，原成绩标为 historical，新依据需要用另一个 key 建题。
 - practice 带 actor 为 human、level（0 至 5）、exercise、proof、help、bottleneck、method，可选复习间隔 days 和关联项目 project。独立解释 L2 和 L4 以上要求 help 为 none。L4 另带 counterexample、fix。L5 再加 improvement、teaching。只存实际练习，不拿代理的产物代替个人成绩。
-- skill 的每一版都从 stage 0 开始，带 version、proof。1 增加 method，2 增加 procedure、limits，3 增加 tool、tests、rollback、passed 为 true。4 带 receipts 数组，至少两项，每项 task 与 evidence 需分别不同，real 与 passed 均为 true。降级带 reason。工具仅存定位，脚本执行与核查在工作目录另行完成。
+- skill 的每一版都从 stage 0 开始，带 version、proof。1 增加 method，2 增加 procedure、limits，3 增加 tool、tests、rollback、passed 为 true。4 带 receipts 数组，至少两项，每项 task 与 evidence 需分别不同，real 与 passed 均为 true。降级带 reason。所有这些字段仅构成申报。仅内置字段检查器可按[本机对照步骤](skill-check.md)单独核验。其他工具只存定位，不执行提供的命令。
 - experiment 带 candidate、baseline、sample、metric、source、risk、rollback、old_ms、new_ms、old_errors、new_errors、cases、safe。只有相同样本下至少 3 例、安全确认、无退步且至少一项改善才建议试点。adoption 必须带最新 experiment 编号、choice（adopt / decline / revert）、authority、evidence、followup。复用后再测同 key 新一轮，不自动安装。
 
 ## 项目

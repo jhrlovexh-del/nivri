@@ -145,7 +145,7 @@ def profile(s, role):
 
 
 def skill(s, role, k, d):
-    """S3 requires the tool, test and rollback. S4 requires two separate field receipts."""
+    """Declarations only. Verification is derived separately from the local checker."""
     prev = next((e for e in reversed(list(s.get("skill", k))) if e["role"] == role), None)
     if prev:
         require(prev["role"] == role, "different maintainer")
@@ -180,7 +180,13 @@ def skill(s, role, k, d):
         )
         for receipt in data["receipts"]:
             receipt.update(real=True, passed=True)
-    return s.put("skill", k, role=role, stage=n, **data)
+    require(
+        not ({"verified_stage", "reported_stage", "verification", "run"} & d.keys()),
+        "不能自行指定核验结果",
+    )
+    return s.put("skill", k, role=role, stage=n, **data) | dict(
+        reported_stage=n, verified_stage=None, verification="declared"
+    )
 
 
 def experiment(s, role, k, d):
