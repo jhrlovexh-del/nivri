@@ -64,6 +64,7 @@ const reasons: Record<string, string> = {
   retain: "重复核查没有稳定节省，继续用原方法",
   expensive: "候选开销过高，当前规模继续用原方法",
   quality: "出现错误或遗漏，停止建议",
+  source_size: "代码量和查询数会分别变化，不能按查询数估计遍历耗时",
   unmeasured: "缺少可用的执行计时",
   repeated: "同一提交或同一批关系重复出现，暂停估算",
   shared: "多份报告共用同一批关系，暂停估算",
@@ -137,6 +138,15 @@ function Outcome({ row }: { row: Row }) {
           组后，剩余配对不再支持节时。原始计时全部保留。
         </p>
       )}
+      {row.scan_mode && (
+        <p>
+          {row.scan_mode === "derived"
+            ? "按当前语法生成遍历范围，保留逐项查询。"
+            : "当前运行时退回通用遍历，不能据此判定新方法有效。"}
+          报告中的导入位置与依赖边摘要一致。实际测试仍须完整运行。
+        </p>
+      )}
+      {row.new_method && <p>方法已变。保留以前的结果，不沿用旧估算。</p>}
       {row.forecast && <Forecast value={row.forecast} />}
       <details>
         <summary>逐对耗时差与来源</summary>
@@ -160,6 +170,13 @@ function Outcome({ row }: { row: Row }) {
               </p>
             ))}
           </>
+        )}
+        {row.scan_mode && (
+          <p style={{ overflowWrap: "anywhere" }}>
+            导入与位置 {row.import_digest}
+            <br />
+            依赖关系 {row.edge_digest}
+          </p>
         )}
         <p style={{ overflowWrap: "anywhere" }}>判据摘要 {row.frozen}</p>
       </details>

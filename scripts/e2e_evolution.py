@@ -417,6 +417,35 @@ def exercise(page, url, db):
     lab = page.locator(".discovery")
     lab.get_by_text("核对工程实验", exact=True).click()
     file = lab.get_by_label("选择本机报告")
+    extraction = dict(import_digest="1" * 64, edge_digest="2" * 64)
+    import_report = dict(
+        report,
+        task="imports",
+        version=2,
+        implementation="3" * 64,
+        extraction=extraction,
+        pairs=[
+            dict(
+                first=p["first"],
+                baseline=dict(p["baseline"], scan_mode="walk", **extraction),
+                candidate=dict(p["candidate"], scan_mode="derived", **extraction),
+            )
+            for p in pairs
+        ],
+    )
+    file.set_input_files(
+        dict(
+            name="imports.json", mimeType="application/json", buffer=json.dumps(import_report).encode()
+        )
+    )
+    expect(lab).to_contain_text("导入位置与依赖边摘要一致")
+    lab.get_by_text("逐对耗时差与来源", exact=True).click()
+    expect(lab).to_contain_text("导入与位置")
+    for width in (1440, 390, 320):
+        page.set_viewport_size(dict(width=width, height=900))
+        assert page.evaluate("document.documentElement.scrollWidth") <= width
+    page.set_viewport_size(dict(width=1440, height=925))
+    lab.get_by_text("逐对耗时差与来源", exact=True).click()
     file.set_input_files(
         dict(name="sample.json", mimeType="application/json", buffer=json.dumps(report).encode())
     )

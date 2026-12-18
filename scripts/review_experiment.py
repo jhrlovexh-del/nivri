@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 import time
@@ -29,6 +30,11 @@ def run(task, method, truth=None):
                 task,
                 method,
             ],
+            env={
+                k: os.environ[k]
+                for k in ("SystemRoot", "WINDIR", "ProgramFiles", "PATH", "TMP", "TEMP")
+                if k in os.environ
+            },
             capture_output=True,
             timeout=60,
             check=True,
@@ -39,6 +45,8 @@ def run(task, method, truth=None):
         if truth is None:
             return row
         need(row["queries"] == truth["queries"] and row["revision"] == truth["revision"])
+        if task == "imports":
+            verify_extraction(row, truth)
         check = compare(truth["answers"], row["answers"])
         times = [row[key] for key in ("load_ns", "prepare_ns", "execute_ns")]
         rest = completed - start - sum(times)
@@ -54,6 +62,9 @@ def run(task, method, truth=None):
             program=row.get("program"),
             traversals=row.get("traversals"),
         )
+        if task == "imports":
+            for key in ("import_digest", "edge_digest", "scan_mode"):
+                record[key] = row[key]
         end = CLOCK()
         record.update(verify_ns=end - completed, total_ns=end - start)
         return record
@@ -61,6 +72,12 @@ def run(task, method, truth=None):
         if truth is None:
             raise ValueError("独立参考不可用，不开展比较") from exc
         return dict(method=method, error=type(exc).__name__, total_ns=CLOCK() - start)
+
+
+def verify_extraction(candidate, truth):
+    for key in ("import_digest", "edge_digest"):
+        need(candidate[key] == truth[key] and len(candidate[key]) == 64)
+    need(truth["scan_mode"] == "walk" and candidate["scan_mode"] in ("walk", "derived"))
 
 
 def implementation():
@@ -73,8 +90,12 @@ def implementation():
         "scripts/review_experiment.py",
         "nivri/relations.py",
         "nivri/relation_plan.py",
+        "nivri/import_scan.py",
     ]
-    return stamp({p: hashlib.sha256((root / p).read_bytes()).hexdigest() for p in paths})
+    from nivri.import_scan import derive
+
+    files = {p: hashlib.sha256((root / p).read_bytes()).hexdigest() for p in paths}
+    return stamp([files, sys.version_info[:2], derive().describe()])
 
 
 def measure(task):
@@ -90,7 +111,12 @@ def measure(task):
         pairs.append(dict(first=first, **results))
     need(fingerprint == implementation())
     return dict(
-        version=1,
+        version=2 if task == "imports" else 1,
+        **(
+            {"extraction": {k: truth[k] for k in ("edge_digest", "import_digest")}}
+            if task == "imports"
+            else {}
+        ),
         implementation=fingerprint,
         task=task,
         revision=truth["revision"],

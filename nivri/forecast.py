@@ -53,6 +53,9 @@ def derive(rows, now):
         return closed("quality")
     if len(items) < 2:
         return closed("cold")
+    # Source walking scales with syntax size, not with the number of queries.
+    if any(r.get("scan_mode") for r in items):
+        return closed("source_size")
     values = [_cost(r) for r in items]
     unit = min(u for u, t in values)
     tax = max(t for u, t in values)

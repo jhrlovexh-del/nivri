@@ -255,10 +255,22 @@ def inspect(report):
     require(
         type(report) is dict
         and type(report["version"]) is int
-        and report["version"] == 1
+        and report["version"] in (1, 2)
         and report["task"] in TASKS,
         fail,
     )
+    if report["version"] == 2:
+        require(
+            report["task"] == "imports"
+            and type(report.get("extraction")) is dict
+            and set(report["extraction"]) == {"edge_digest", "import_digest"}
+            and "implementation" in report,
+            fail,
+        )
+        for value in report["extraction"].values():
+            _hash(value)
+    else:
+        require("extraction" not in report, fail)
     rev = _hash(report["revision"], 40)
     frozen = _hash(report["frozen"])
     count = report["questions"]
@@ -272,6 +284,7 @@ def inspect(report):
     pairs = report["pairs"]
     require(type(pairs) is list and len(pairs) == 4, fail)
     answers = set()
+    scans = []
     for pair, first in zip(pairs, ("baseline", "candidate", "candidate", "baseline")):
         require(pair["first"] == first, fail)
         for arm in ("baseline", "candidate"):
@@ -296,11 +309,40 @@ def inspect(report):
             )
             require((q["state"] == "pending") == (not q["false_positive"] and not q["missed"]), fail)
             answers.add(_hash(row["answer"]))
+            if report["version"] == 2:
+                require(
+                    report["task"] == "imports"
+                    and {"scan_mode", "import_digest", "edge_digest"} <= row.keys(),
+                    fail,
+                )
+                require(
+                    row["scan_mode"] == "walk" or arm == "candidate" and row["scan_mode"] == "derived",
+                    fail,
+                )
+                require(
+                    all(
+                        _hash(row[k]) == _hash(report["extraction"][k])
+                        for k in ("import_digest", "edge_digest")
+                    ),
+                    "导入位置或关系与参考不符",
+                )
+                if arm == "candidate":
+                    scans.append(row["scan_mode"])
+            else:
+                require(not {"scan_mode", "import_digest", "edge_digest"}.intersection(row), fail)
             if arm == "candidate":
                 _hash(row["program"])
     summary = summarize(pairs)
     require(summary == report["summary"], "汇总与分项不符")
     require(summary["failed"] or len(answers) == 1, "不同方法或不同轮次的答案有冲突")
+    evidence = {}
+    if report["version"] == 2 and not summary["failed"]:
+        require(len(scans) == 4 and len(set(scans)) == 1, "各轮遍历方式不一致")
+        evidence = dict(
+            scan_mode=scans[0],
+            import_digest=report["extraction"]["import_digest"],
+            edge_digest=report["extraction"]["edge_digest"],
+        )
     name = TASKS[report["task"]]
     identity = _hash(report["implementation"]) if "implementation" in report else None
     source = digest([report["task"], rev, frozen, identity])
@@ -315,6 +357,7 @@ def inspect(report):
         source=source,
         implementation=identity,
         label=name,
+        **evidence,
         revision=rev,
         questions=count,
         failed=summary["failed"],
@@ -339,7 +382,11 @@ def influence(report):
             rest = values[:i] + values[i + 1 :]
             if sum(rest) <= 0 or sorted(rest)[1] <= 0:
                 pivots.append(i + 1)
-    return dict(report, pivots=pivots, decision="stop" if pivots else report["verdict"])
+    return dict(
+        report,
+        pivots=pivots,
+        decision="stop" if pivots or report.get("scan_mode") == "walk" else report["verdict"],
+    )
 
 
 def history(s):
@@ -355,6 +402,8 @@ def history(s):
         view = dict(influence(r), expired=expired or earlier, earlier=earlier and not expired)
         if not earlier and not expired:
             group = [x for x in archive if x["label"] == label]
+            if len(group) > 1 and group[-2].get("implementation") != r.get("implementation"):
+                view["new_method"] = True
             if hint := feedback(group, s.now):
                 view["forecast"] = hint
         rows.append(view)
