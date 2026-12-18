@@ -29,6 +29,17 @@ function term(t: any): string {
 }
 function display(p: any) {
   if (!p) return "暂时无法归纳";
+  if (Array.isArray(p[1])) {
+    const [condition, k] = p[1];
+    return (
+      term(p[0]) +
+      "，仅在 C " +
+      (condition === "C=" ? "等于" : "不等于") +
+      " " +
+      k +
+      " 时采用读数"
+    );
+  }
   return term(p[0]) + (p[1] ? "，仅保留结果 " + p[1] + " C 的读数" : "");
 }
 const inputs = (v: number[]) =>
@@ -37,7 +48,7 @@ const inputs = (v: number[]) =>
     .map((n, i) => "ABC"[i] + "=" + n)
     .join("、");
 const value = (v: number | null) => (v === null ? "拒绝" : String(v));
-function parse(s: string, n: number) {
+function parse(s: string, n: number, predict: boolean, measure: boolean) {
   if (!s.trim()) throw Error("请先输入观测行。");
   return s
     .trim()
@@ -47,14 +58,20 @@ function parse(s: string, n: number) {
       if (n === 0 ? ![4, 5].includes(a.length) : a.length !== n)
         throw Error("第 " + (i + 1) + " 行的列数不对。");
       return a.map((t, j) => {
-        if (t === "-" && j >= a.length - 2) return null;
+        const input = predict || j < a.length - 2;
+        if (t === "-" && !input) return null;
         if (
           !/^\d{1,10}$/.test(t) ||
           Number(t) > 1000000000 ||
-          (j > 0 && j < a.length - 2 && !Number(t))
+          (!measure && j > 0 && input && !Number(t))
         )
           throw Error(
-            "第 " + (i + 1) + " 行需非负整数，B 和可选的 C 必须大于零。",
+            "第 " +
+              (i + 1) +
+              " 行需十亿以内的非负整数。" +
+              (measure
+                ? "缺失的输入不能填减号。"
+                : "B 和可选的 C 必须大于零。"),
           );
         return Number(t);
       });
@@ -73,12 +90,14 @@ export function QuantityLab({
   const [error, fail] = useState(""),
     [busy, lock] = useState(false);
   const [extra, change] = useState("");
+  const [enabled, enable] = useState(false);
   const state = lab?.state,
     m = lab?.model,
     probe = m?.probe;
   const fit = !lab || lab.closed,
     predict = state === "frozen" || state === "reviewed",
     review = state === "sealed";
+  const measure = fit ? enabled : lab?.measure === true;
   const count = lab?.counts,
     problem = lab?.problem?.[0];
   const columns = fit
@@ -92,12 +111,21 @@ export function QuantityLab({
     try {
       const expected = lab?.id || 0;
       if (refine) {
-        const values = extra
-          .trim()
-          .split(/[\s,，]+/)
-          .map(Number);
-        if (values.some((n) => !Number.isSafeInteger(n) || n <= 0))
-          throw Error("每行补一个正整数。");
+        const raw = extra.trim().split(/[\s,，]+/);
+        if (
+          raw.some(
+            (v) =>
+              !/^\d{1,10}$/.test(v) ||
+              Number(v) > 1e9 ||
+              (!lab?.measure && !Number(v)),
+          )
+        )
+          throw Error(
+            lab?.measure
+              ? "每行补一个非负整数，不知道时请暂停。"
+              : "每行补一个正整数。",
+          );
+        const values = raw.map(Number);
         await run({ op: "quantity_refine", expected, values });
         change("");
       } else if (stop) await run({ op: "quantity_stop", expected });
@@ -117,15 +145,23 @@ export function QuantityLab({
               : review
                 ? lab!.inputs[0].length + 2
                 : m.width + 2,
+          predict,
+          measure,
         );
         const data = fit
-          ? { op: "quantity_fit", source: Number(batch), rows }
+          ? {
+              op: "quantity_fit",
+              source: Number(batch),
+              rows,
+              ...(measure ? { measure: true } : {}),
+            }
           : predict
             ? { op: "quantity_predict", source: Number(batch), inputs: rows }
             : review
               ? { op: "quantity_review", basis, checked: true, rows }
               : { op: "quantity_probe", rows };
         await run({ ...data, expected });
+        if (fit) enable(false);
       }
       set("");
       setBatch("");
@@ -146,6 +182,7 @@ export function QuantityLab({
         <div className="quantityResult" role="status">
           <strong>
             {title[state]} · #{lab.id}
+            {lab.measure ? " · 计量模式" : ""}
           </strong>
           {m && (
             <>
@@ -155,7 +192,7 @@ export function QuantityLab({
               </p>
               <p>
                 原有差异 {m.mistakes.length}{" "}
-                行。整除遇到余数就拒绝。只在有限算式中查找，不能据此确定因果。
+                行。只在有限算式中查找，不能据此确定因果。
               </p>
               {probe && (
                 <p>
@@ -191,10 +228,14 @@ export function QuantityLab({
       <fieldset disabled={busy}>
         {lab?.missing && (
           <div className="quantityRefine">
-            <strong>整除也会漏掉整行</strong>
+            <strong>
+              {lab.measure ? "为什么有些读数不能用？" : "整除也会漏掉整行"}
+            </strong>
             <p>
-              核对文件头或原始记录里是否还有已知总数。可以只补
-              C，把这一批改作开发材料。重验须另取新材料。
+              {lab.measure
+                ? "用同一标准为每行补上事先可知的计量值 C，例如原始时段里最多同时有几项。不能用事后结论代替。"
+                : "核对文件头或原始记录里是否还有已知总数。可以只补 C。"}
+              这一批将改作开发材料。重验须另取新材料。
             </p>
             <label>
               按以下 A / B 的顺序补 C
@@ -210,6 +251,19 @@ export function QuantityLab({
             </label>
             <button onClick={() => send(false, true)}>用失败记录重推</button>
           </div>
+        )}
+        {fit && (
+          <label className="measureChoice">
+            <input
+              type="checkbox"
+              checked={enabled}
+              onChange={(e) => {
+                enable(e.target.checked);
+                fail("");
+              }}
+            />
+            <span>使用计量模式，允许 B 和 C 为零</span>
+          </label>
         )}
         {(fit || predict) && (
           <label>
@@ -241,9 +295,14 @@ export function QuantityLab({
         </label>
         <p>
           {fit
-            ? "例如 A 是总字节，B 是每行字节。如果还知道头部声明的行数，可加一列 C。请勿将事后答案填入 C。"
+            ? measure
+              ? "例如 A 是全部时长，B 是其中不计入的时长。只填事先已有的读数。"
+              : "例如 A 是总字节，B 是每行字节。如果还知道头部声明的行数，可加一列 C。请勿将事后答案填入 C。"
             : ""}
-          每批最多 48 行。B 和可选的 C 必须为正。
+          每批最多 48 行。
+          {measure
+            ? "零表示确实没有，不能用来代替未知。除数为零仍会停用。"
+            : "B 和可选的 C 必须为正。"}
           {predict
             ? "已看过的来源和输入不能重复验证。"
             : "用 - 表示拒绝。只填单独核对过的参考值。"}

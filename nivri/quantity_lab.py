@@ -47,17 +47,15 @@ def _run(request):
         require(len(out.stdout) <= 16000, "返回过长")
         return json.loads(out.stdout)
     except (ValueError, OSError, subprocess.SubprocessError) as exc:
-        raise ValueError(
-            "计数实验未完成，请检查非负整数、正数 B 和可选正数 C 和重复行。沿用原法。"
-        ) from exc
+        raise ValueError("计数实验未完成，请检查模式、整数范围和重复行。沿用原法。") from exc
 
 
-def _rows(rows, width):
+def _rows(rows, width, measure=False):
     try:
-        arithmetic.validate(rows, width - 2)
+        arithmetic.validate(rows, width - 2, measure=measure)
     except ValueError as exc:
         raise ValueError(
-            "输入 1 至 48 行，A 为非负整数，B 和可选的 C 为正整数，上限十亿，不重复。"
+            "输入 1 至 48 行不重复的非负整数，上限十亿。未选择计量模式时，B 和可选的 C 必须为正。"
         ) from exc
     return rows
 
@@ -90,12 +88,21 @@ def snapshot(s):
     if _can_refine(row):
         view["missing"] = [r[:2] for r in row["rows"]]
     view["closed"] = row["state"] in CLOSED
+    view["measure"] = row.get("measure", False)
     return view
 
 
 def _can_refine(row):
     # A valid whole count was rejected by the reference. Divisibility cannot
     # disambiguate an externally declared limit or a missing complete unit.
+    if row.get("measure"):
+        return (
+            row["state"] == "regressed"
+            and row["model"]["width"] == 2
+            and len(row["rows"]) >= 3
+            and any(r[-1] is None for r in row["rows"])
+            and any(r[-1] is not None for r in row["rows"])
+        )
     return (
         row["state"] == "regressed"
         and row["model"]["width"] == 2
@@ -106,10 +113,10 @@ def _can_refine(row):
     )
 
 
-def _fit(s, rows, source, parent):
-    _rows(rows, 4)
+def _fit(s, rows, source, parent, measure=False):
+    _rows(rows, 4, measure)
     require(len(rows) >= 3 and any(r[-1] is not None for r in rows), "至少三组不同输入和一组有效参考")
-    model = _run(dict(learn=rows))
+    model = _run(dict(learn=rows, measure=True) if measure else dict(learn=rows))
     require(
         type(model) is dict
         and model.get("state") in {"frozen", "ambiguous", "unexplained", "unchanged"},
@@ -119,6 +126,7 @@ def _fit(s, rows, source, parent):
         s,
         engine=engine(),
         state=model["state"],
+        measure=measure,
         training=rows,
         source=source,
         model=model,
@@ -130,7 +138,8 @@ def _fit(s, rows, source, parent):
 def _predict(s, d, current):
     require(current["state"] in ("frozen", "reviewed"), "先归纳并区分现有解释")
     require(set(d) == {"op", "expected", "source", "inputs"}, "预测时不接收答案")
-    rows = _rows(d["inputs"], 2)
+    measure = current.get("measure", False)
+    rows = _rows(d["inputs"], 2, measure)
     source = integer(d["source"], 1)
     plan = current.get("plan", current["id"])
     past = s.by_id(KEY, plan)
@@ -150,9 +159,13 @@ def _predict(s, d, current):
     )
     require(current["round"] < 8, "达到八批上限，请先停用并复盘")
     model = past["model"]
+    require(past.get("measure", False) is measure, "实验模式已改变")
     require(len(rows[0]) == model["width"], "请保持归纳时的列数")
     try:
-        predictions = _run(dict(program=model["candidate"], inputs=rows))
+        packet = dict(program=model["candidate"], inputs=rows)
+        if measure:
+            packet["measure"] = True
+        predictions = _run(packet)
         require(
             type(predictions) is list
             and len(predictions) == len(rows)
@@ -164,6 +177,7 @@ def _predict(s, d, current):
             s,
             engine=engine(),
             state="unsupported",
+            measure=measure,
             plan=plan,
             source=source,
             inputs=rows,
@@ -173,6 +187,7 @@ def _predict(s, d, current):
         s,
         engine=engine(),
         state="sealed",
+        measure=measure,
         plan=plan,
         source=source,
         inputs=rows,
@@ -191,7 +206,8 @@ def _review(s, d, current):
         d["checked"] is True and d["basis"] in ("spec", "reader", "measurement"),
         "需单独核对原件、独立程序或实测读数",
     )
-    rows = _rows(d["rows"], 4)
+    measure = current.get("measure", False)
+    rows = _rows(d["rows"], 4, measure)
     require([r[:-2] for r in rows] == current["inputs"], "核验行与封存输入或顺序不同")
     bad, old, miss, fix = [], 0, 0, 0
     for (*point, before, expected), now in zip(rows, current["predictions"], strict=True):
@@ -207,6 +223,7 @@ def _review(s, d, current):
         s,
         engine=engine(),
         state="regressed" if bad else "reviewed",
+        measure=measure,
         plan=plan,
         source=current["source"],
         counts=counts,
@@ -230,15 +247,20 @@ def action(s, d):
         )
         values = d["values"]
         require(type(values) is list and len(values) == len(current["rows"]), "请逐行补上独立条件")
+        measure = current.get("measure", False)
         rows = [
-            [a, b, integer(c, 1), old, goal]
+            [a, b, integer(c, 0 if measure else 1), old, goal]
             for (a, b, old, goal), c in zip(current["rows"], values, strict=True)
         ]
-        return _fit(s, rows, current["source"], expected)
+        return _fit(s, rows, current["source"], expected, measure)
     if d["op"] == "quantity_fit":
         require(not current or current["state"] in CLOSED, "先核完或停用现有实验")
-        require(set(d) == {"op", "expected", "source", "rows"}, "只接收本机数字对照")
-        return _fit(s, d["rows"], integer(d["source"], 1), expected)
+        measure = d.get("measure", False)
+        require(
+            type(measure) is bool and set(d) - {"measure"} == {"op", "expected", "source", "rows"},
+            "只接收本机数字对照",
+        )
+        return _fit(s, d["rows"], integer(d["source"], 1), expected, measure)
     require(current and current["state"] not in CLOSED, "已停止，请沿用原法")
     if d["op"] == "quantity_stop":
         require(set(d) == {"op", "expected"}, "请确认当前实验")
@@ -247,9 +269,10 @@ def action(s, d):
         require(
             current["state"] == "ambiguous" and set(d) == {"op", "expected", "rows"}, "没有待区分的解释"
         )
-        rows = _rows(d["rows"], 4)
+        measure = current.get("measure", False)
+        rows = _rows(d["rows"], 4, measure)
         require(len(rows) == 1 and rows[0][:-2] == current["model"]["probe"][:-2], "只核对建议的输入")
-        return _fit(s, current["training"] + rows, current["source"], expected)
+        return _fit(s, current["training"] + rows, current["source"], expected, measure)
     if d["op"] == "quantity_predict":
         return _predict(s, d, current)
     require(d["op"] == "quantity_review", "未知实验步骤")
