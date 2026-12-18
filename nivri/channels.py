@@ -1,0 +1,165 @@
+"""Owner-mediated drafts and observations. No transport, account or credential access."""
+
+import re
+import unicodedata
+from http import HTTPStatus
+from urllib.parse import quote, urlencode
+
+from . import wire
+from .evidence import locator
+from .store import digest, fields, integer, require
+
+MODES = ("muse", "grok")
+OPS = ("channel_draft", "channel_open", "channel_record")
+NEXT = {"draft": ("ack", "failed"), "ack": ("running", "failed"), "running": ("done", "failed")}
+
+
+STATUS_WORDS = {item.phrase.casefold() for item in HTTPStatus} | {"success", "done"}
+
+
+def looks_like_response(label):
+    """Reject recognizable status lines and links. This cannot authenticate an ID."""
+    label = unicodedata.normalize("NFKC", label)
+    if re.search(r"(?i)://|^(?:mailto:|//|www\.|(?:[\w-]+\.)+[a-z]{2,}(?::\d+)?/)", label):
+        return True
+    if re.match(r"(?i)^(?:http(?:/[\d.]+)?|status|code)[\s:=]+\d{3}\b", label) or re.match(
+        r"(?i)^http(?:/[\d.]+)?\d{3}(?:$|\s)", label
+    ):
+        return True
+    match = re.fullmatch(r"(\d{3})\s*(.*)", label)
+    return bool(match and (not match[2] or " ".join(match[2].casefold().split()) in STATUS_WORDS))
+
+
+def target(mode, recipient):
+    pattern = r"[a-zA-Z0-9_.+-]{1,64}@muse\.ai" if mode == "muse" else r"[A-Za-z0-9_-]{1,100}"
+    require(re.fullmatch(pattern, recipient), "请核对助手专属地址或 Bot 编号")
+    return dict(recipient=recipient)
+
+
+def wrap(s, job, body):
+    pinned = wire.verify(job, body)
+    if job.get("mode") not in MODES:
+        return body
+    if "reference" not in job:
+        last = s.last("handoff", None)
+        stamp = [job["binding_id"], job["deadline"], last and last["id"], body]
+        job["reference"] = "Nivri-" + digest(stamp)[:20]
+    message = body if pinned else job["reference"] + " " + body
+    if job["mode"] == "grok":
+        require(
+            len(message.encode("utf-16-le")) <= 2000 and "\n" not in message and "\r" not in message,
+            "Grok Bot 草稿只接受单行，含编号最多 1000 个字符。请缩短或移除换行，不能截断",
+        )
+    return message
+
+
+def history(s, job):
+    if job.get("mode") not in MODES:
+        return None
+    events = list(s.get("channel_event", str(job["id"])))
+    return dict(
+        phase=events[-1]["phase"] if events else "ready",
+        events=events,
+        opened=bool(s.last("channel_open", str(job["id"]))),
+    )
+
+
+def draft_uri(mode, recipient, reference, text):
+    """Encode for the selected application. This function never opens the URL."""
+    require(mode in MODES, "未知草稿渠道")
+    target(mode, recipient)
+    if mode == "muse":
+        return (
+            "mailto:" + recipient + "?" + urlencode(dict(subject=reference, body=text), quote_via=quote)
+        )
+    return "grokbot://app/v1/prompt?" + urlencode(dict(id=recipient, text=text), quote_via=quote)
+
+
+def _draft(s, job, cmd):
+    from .handoff import _message, _request
+
+    opening = cmd["op"] == "channel_open"
+    if opening:
+        require(
+            set(cmd) == {"op", "job", "reference", "checked"}
+            and cmd["checked"] is True
+            and cmd["reference"] == job["reference"]
+            and job["channel"]["phase"] == "draft"
+            and not job["channel"]["opened"],
+            "请核对原任务，不能重复打开",
+        )
+    else:
+        require(
+            set(cmd) == {"op", "job"} and job["channel"]["phase"] == "ready", "草稿已取过，请核对原任务"
+        )
+    text = _message(s, _request(s, job["project"], job["note"]), job)
+    require(digest(text) == job["request_hash"], "内容已变化，请重新预览")
+    recipient = job["recipient"]
+    target(job["mode"], recipient)
+    packet = dict(job=job["id"], reference=job["reference"], recipient=recipient, message=text)
+    if not opening:
+        s.put("channel_event", str(job["id"]), phase="draft", mode=job["mode"])
+        return packet
+    uri = draft_uri(job["mode"], recipient, job["reference"], text)
+    s.put("channel_open", str(job["id"]), mode=job["mode"])
+    return dict(packet, uri=uri)
+
+
+def action(s, space, cmd):
+    from .handoff import live
+
+    require(space == "personal", "外部助手仅限个人区")
+    job = live(s, integer(cmd["job"], 1))
+    require(
+        job.get("mode") in MODES
+        and job["status"] in ("ready", "claimed", "submitted", "failed", "format_error"),
+        "请核对原任务，授权已失效或渠道不符",
+    )
+    if cmd["op"] in ("channel_draft", "channel_open"):
+        return _draft(s, job, cmd)
+    fields(cmd, "phase proof recipient reference")
+    phase = cmd["phase"]
+    final = phase in ("done", "failed")
+    keys = {"op", "job", "recipient", "reference", "phase", "proof", "checked"}
+    require(set(cmd) == (keys | {"text"} if final else keys), "请仅登记本步骤的凭据")
+    require(
+        cmd["checked"] is True
+        and cmd["recipient"] == job["recipient"]
+        and cmd["reference"] == job["reference"],
+        "请在原渠道核对接收人、来源和任务编号",
+    )
+    proof = cmd["proof"]
+    label = locator(proof)
+    require(
+        6 <= len(proof) <= 180
+        and proof == proof.strip()
+        and proof.isprintable()
+        and 6 <= len(label) <= 180
+        and label.isprintable()
+        and not looks_like_response(label),
+        "请记录原渠道中可重新定位的唯一事件编号，不能只填状态码",
+    )
+    if final:
+        fields(cmd, "text")
+        require(len(cmd["text"]) <= 1000, "请保留原文，超长结果暂不支持")
+    key = str(job["id"])
+    fingerprint = digest(cmd)
+    # A delayed retransmission may arrive after subsequent steps. Check the
+    # current grant above before disclosing even an existing receipt number.
+    for prior in job["channel"]["events"]:
+        if prior.get("fingerprint") == fingerprint:
+            return dict(id=prior["id"], duplicate=True)
+    require(phase in NEXT.get(job["channel"]["phase"], ()), "请按原任务顺序登记，不可重放或覆盖")
+    require(
+        not any(
+            e["mode"] == job["mode"] and locator(e.get("proof", "")) == label
+            for e in s.get("channel_event")
+        ),
+        "此凭据已登记，不能用于另一事件",
+    )
+    result = s.put(
+        "channel_event", key, phase=phase, mode=job["mode"], proof=proof, fingerprint=fingerprint
+    )
+    if final:
+        s.put("handoff_reply", key, result=phase, text=cmd["text"])
+    return result
