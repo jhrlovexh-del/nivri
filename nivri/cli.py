@@ -26,6 +26,9 @@ def run(argv=None):
     p = argparse.ArgumentParser(prog="nivri")
     p.add_argument("--version", action="version", version=__version__)
     sub = p.add_subparsers(dest="cmd", required=True)
+    trial = sub.add_parser("recovery-trial", help="固定或重放隔离恢复对照")
+    trial.add_argument("--seed", type=int, required=True)
+    trial.add_argument("--expect", help="已固定方案的指纹")
     sub.add_parser("demo")
     sub.add_parser("status")
     sub.add_parser("tick")
@@ -37,13 +40,24 @@ def run(argv=None):
     actor = sub.add_parser("agent")
     actor.add_argument("role", type=int)
     actor.add_argument("file", nargs="?")
-    sub.add_parser("context").add_argument("role", type=int)
+    context = sub.add_parser("context")
+    context.add_argument("role", type=int)
+    context.add_argument("--project")
+    template = sub.add_parser("public-template", help="按内置视角生成无权限的通用模板")
+    template.add_argument("role", type=int)
+    template.add_argument("file")
     for what in ("export", "restore"):
         sub.add_parser(what).add_argument("file")
     serve = sub.add_parser("start")
     serve.add_argument("--port", type=int, default=7316)
     serve.add_argument("--open", action="store_true")
     args = p.parse_args(argv)
+    if args.cmd == "recovery-trial":
+        from . import recovery_trial
+
+        if args.expect is None:
+            return recovery_trial.prepare(args.seed)
+        return recovery_trial.replay(args.seed, args.expect)
     if args.cmd == "demo":
         with database() as s:
             seed(s)
@@ -79,12 +93,19 @@ def run(argv=None):
             setup(s, args.names, args.goal)
             return dict(initialized=True, members=len(args.names))
         require(s.last("start", "team"), "请先运行 init")
+        if args.cmd == "public-template":
+            from .profiles import public_template
+
+            data = public_template(s, args.role)
+            with Path(args.file).open("x", encoding="utf-8", newline="\n") as f:
+                f.write(encode(data) + "\n")
+            return dict(version=data["version"], lens=data["lens"], private=False)
         if args.cmd == "status":
             return state(s)
         if args.cmd == "tick":
             return tick(s)
         if args.cmd == "context":
-            return execute(s, dict(op="context", role=args.role))
+            return execute(s, dict(op="context", role=args.role, project=args.project))
         content = Path(args.file).read_bytes() if args.file else sys.stdin.buffer.read(65536)
         d = json.loads(content.decode("utf-8-sig"))
         if args.cmd == "agent":
