@@ -47,6 +47,7 @@ run 接收一个 UTF-8 JSON 文件或标准输入，返回一份 JSON。成功�
 以下均需要 role 和 key，recall 可省 key。
 
 - remember 使用 layer、scope、fact、source、confidence（low / medium / high）、recheck、days（1 至 730）。通用命令的 layer 取 identity / project / knowledge / experience / skill。身份需 intent 为 confirmed，并说明 authority。讨论与举例不写。默认私有，shared 为 true 要注明 authority。知识另加 version、limitation。经验另加 cause、correction、regression。纠正同一条时传 replaces 旧编号和 why。retire 同样提供 replaces、why。recall 的 history 为 true 可查旧记录。reuse 带 entry、target、proof，知识记录的 version 必须一致。
+- 本机记录关联证据的知识时，在 remember 中同时传 project（项目键）、project_version、evidence_ids（同版本有效证据编号一至八个，不能重复）、intent 为 confirmed、shared 为 false。version 为来源版本。更正时保留项目和范围，重新指定有效依据，并提供 replaces 和 why。recall 和 reuse 要显式给出 project。旧成员命令不读取或修改这些记录。本人可在证据卡打开结论，单份依据可直接复核，多份依据请逐一核对后用本机命令替换。
 - 第六种记忆层 user 从 0.4 起仅接受工作台内的本人确认。用「记忆 → 添加记忆」选择「用户」，核对来源、范围、共享对象和复查条件。相同成员、名称与范围已有一条记录时会预览替换。通过「管理个人记忆」可指定原记录更正或停用。导入 JSON、成员命令、项目证据和模型输出中的 confirmed 都不能授权。
 - 项目「每日可用时间」单独填写原句、分钟数（1 至 1440）与复查间隔，默认 7 天。按预览时刻计算复查时间。仅负责人查询对应项目的 context 或 recall 时可见，例如 `python -I -B -X utf8 nivri.py context 1 --project p1`。JSON 查询传 `project` 项目标识。到期后转为待复查。旧值可通过带 project 和 history 的 recall 查询。这项设置跨该项目的阶段保留，不能通过 reuse 转到其他项目。
 - 工作台的 owner_preview 返回五分钟内有效的单次凭据。owner_confirm 需原变更和凭据，owner_cancel 会使凭据失效。服务只暂存校验摘要和时间，重启即失效。收到确认时重新检查工作区、字段、成员版本、原记录和关联项目版本。未收到保存结果时先查当前记录，避免重复更正。网页只适合可信的本机单用户环境，同一账号下能直接访问应用或数据库的程序仍有操作能力。
@@ -78,7 +79,7 @@ run 接收一个 UTF-8 JSON 文件或标准输入，返回一份 JSON。成功�
 - addition 为本轮一条证据的正整数编号，0 表示不增加。evidence 是上一轮完整有序编号列表，若 addition 非零再将其追加到末尾。复核时新增编号必须晚于补证前的回执。发送前仍会检查成员修订、模型标识、项目、版本、问题和材料是否有效。
 - 结果里的 anchor 和 anchor_receipt 指向首次回答及回执，revisit 和 prior_receipt 指向上一步。judgment 只读取完成复核的首行。prompt_fragment 提示命中追问模板中的原句或材料标题，可能是合理引用。不会据此自动判分。见[验证办法](inquiry.md)。
 
-更正已采用的项目证据使用 `revise_evidence`。携带原证据的关联成员 role、项目 key、当前项目记录编号 expected、待替代的证据编号 replaces、新正文 message、来源 source 和原因 why。只接受同一项目当前版本内仍有效的证据。新记录用 replaces 指回原文，查询时原记录给出 superseded_by 和 latest。单独写入一条 note 不改变任何旧材料的效力。另见[复问](revision.md)。
+更正已采用的项目证据使用 `revise_evidence`。携带原证据的关联成员 role、项目 key、当前项目记录编号 expected、待替代的证据编号 replaces、新正文 message、来源 source 和原因 why。只接受同一项目当前版本内仍有效的证据。新记录用 replaces 指回原文，查询时原记录给出 superseded_by 和 latest。单独写入一条 note 不改变任何旧材料的效力。另见[复问](revision.md)。撤回需在工作台用 owner_preview 预览 withdraw_evidence，给出 key、expected、note 和 why。核对受影响的编号，owner_confirm 会再次检查依赖。取消或过期不写入。旧结论、旧回答仍可追溯。
 
 | 目标阶段 | 额外要求 |
 | --- | --- |

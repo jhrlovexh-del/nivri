@@ -2,6 +2,7 @@
 
 from datetime import datetime, timedelta
 
+from . import provenance
 from .store import fields, integer, require
 
 LAYERS = ("identity", "user", "project", "knowledge", "experience", "skill")
@@ -34,13 +35,16 @@ def current(s, role):
             if "inactive" in v
             else ("recheck" if datetime.fromisoformat(v["until"]) <= s.now else "active")
         )
+    shown = [v for v in items.values() if "state" in v]
+    provenance.check_links(s, shown)
+    for v in shown:
         if v["state"] == "active":
             groups.setdefault((v["layer"], v["key"], v["scope"], v.get("project")), []).append(v)
     for group in groups.values():
         if len({v["fact"] for v in group}) > 1:
             for v in group:
                 v["state"] = "conflict"
-    return [v for v in items.values() if "state" in v]
+    return shown
 
 
 def visible(s, role, project=None):
@@ -90,6 +94,7 @@ def prepare_memory(s, role, k, op, d, issued):
         data.update(text(d, "cause correction regression"))
     if data["layer"] == "knowledge":
         data.update(text(d, "version limitation"))
+    provenance.bind(s, d, prev, data)
     ttl = integer(d["days"], 1, 730)
     data.update(shared=shared, until=(issued + timedelta(days=ttl)).isoformat(), replaces=old)
     return dict(before=prev, after=data, why=why)

@@ -63,6 +63,18 @@ def notes(s, key=None):
             "证据修订链不完整，请核对备份",
         )
         old.update(superseded_by=row["id"], latest=row.get("latest", row["id"]))
+    for event in s.get("withdrawal", key):
+        row = rows.get(event["note"])
+        require(
+            row
+            and row["key"] == event["key"]
+            and row["id"] < event["id"]
+            and row["note_type"] == "evidence"
+            and "superseded_by" not in row
+            and "withdrawn" not in row,
+            "请核对撤回记录与原始证据",
+        )
+        row.update(withdrawn=event["id"], withdrawal_reason=event["why"])
     return rows
 
 
@@ -79,7 +91,8 @@ def revise(s, role, key, d):
         and old["note_type"] == "evidence"
         and old["version"] == p["version"]
         and old["role"] == role
-        and "superseded_by" not in old,
+        and "superseded_by" not in old
+        and "withdrawn" not in old,
         "只能更正同一项目、版本和关联成员下尚未替代的证据",
     )
     data = text(d, "message source why")
@@ -107,6 +120,7 @@ def annotate(row, sources):
             or note["key"] != row["project"]
             or note["version"] != row["version"]
             or note["note_type"] != "evidence"
+            or "withdrawn" in sources[note.get("latest", i)]
         ):
             row["missing_evidence"] = True
             continue

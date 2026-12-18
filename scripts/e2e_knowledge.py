@@ -1,0 +1,118 @@
+"""Synthetic project claims across two isolated workbench and browser sessions."""
+
+import os
+import tempfile
+from argparse import Namespace
+from pathlib import Path
+
+from e2e_model import ROOT, backend, workbench
+from playwright.sync_api import expect, sync_playwright
+
+
+def session(pw, home, create):
+    args = Namespace(server=None, dist=ROOT / "ui" / "dist")
+    with backend(args) as (port, model, calls), workbench(args, port, model, home=home) as url:
+        browser = pw.chromium.launch(channel="chrome", headless=True)
+        page = browser.new_page(
+            viewport=dict(width=1440 if create else 390, height=930), reduced_motion="reduce"
+        )
+        page.set_default_timeout(6000)
+        errors = []
+        page.on("pageerror", lambda err: errors.append(str(err)))
+        page.goto(url + "?space=demo")
+        page.wait_for_selector(".thread")
+        draft = page.get_by_label("项目记录", exact=True)
+        draft.fill("保留这份草稿")
+        original = page.locator(".entry.evidence").filter(has_text="71 次").first
+        card = page.locator(".evi.chosen")
+        dialog = page.get_by_role("dialog")
+
+        def click(name):
+            page.get_by_role("button", name=name, exact=True).first.click()
+
+        def snapshot(name):
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            if os.getenv("NIVRI_SCREENSHOTS"):
+                page.screenshot(
+                    path=str(Path(os.environ["NIVRI_SCREENSHOTS"]) / ("knowledge-" + name + ".png"))
+                )
+
+        def write_claim(new):
+            if new:
+                dialog.get_by_label("修订原因").fill("已排除重复")
+            else:
+                dialog.get_by_label("记录名称").fill("迁移试验")
+            for title, value in (
+                ("内容", "正确 63 次" if new else "正确 71 次"),
+                ("来源", "人工复点"),
+                ("来源版本", "v2" if new else "v1"),
+                ("结论边界", "只限本次样本"),
+                ("复查条件", "更换设备"),
+                ("几天后复查", "12"),
+            ):
+                dialog.get_by_label(title, exact=True).fill(value)
+            dialog.get_by_label("可信程度").select_option("medium")
+            click("确认替换" if new else "确认记录")
+            expect(dialog).to_have_count(0)
+
+        original.locator(".ticket").click()
+        if create:
+            click("记录结论")
+            write_claim(False)
+            expect(card.locator(".claimLink")).to_contain_text("有效")
+            card.locator(".claimLink").click()
+            expect(dialog).to_contain_text("正确 71 次")
+            snapshot("desktop")
+        else:
+            expect(card.locator(".claimLink")).to_contain_text("有效")
+            for cancel in (True, False):
+                click("撤回证据")
+                dialog.get_by_label("撤回原因").fill("有重复行")
+                click("预览变更")
+                expect(dialog).to_contain_text("M")
+                expect(dialog.get_by_role("button", name="确认撤回")).to_be_disabled()
+                if cancel:
+                    snapshot("phone")
+                    click("取消")
+                    expect(card.locator(".claimLink")).to_contain_text("有效")
+                else:
+                    dialog.get_by_role("checkbox").check()
+                    click("确认撤回")
+            expect(card.locator(".claimLink")).to_contain_text("待复查")
+            expect(card).to_contain_text("已撤回")
+            expect(card.get_by_text("更正证据")).to_have_count(0)
+            snapshot("withdrawn")
+            card.get_by_text("回到原文").click()
+            expect(draft).to_have_value("保留这份草稿")
+            click("问成员")
+            expect(dialog.locator(".modelSources label")).to_have_count(0)
+            click("返回编辑")
+            # A fresh source does not restore the old conclusion automatically.
+            draft.fill("重新计数得到 63 次。")
+            page.get_by_label("类型", exact=True).select_option("evidence")
+            click("保存到项目")
+            expect(draft).to_have_value("")
+            original.locator(".ticket").click()
+            expect(card.locator(".claimLink")).to_contain_text("待复查")
+            card.locator(".claimLink").click()
+            expect(dialog).to_contain_text("已失效")
+            button = dialog.locator("button").filter(has_text="复核").first
+            assert button.evaluate("b=>b.offsetHeight<45 && b.scrollWidth<=b.clientWidth+1")
+            button.click()
+            write_claim(True)
+            expect(card.locator(".claimLink")).to_contain_text("已停用")
+            current = page.locator(".evi.evidence").filter(has_text="重新计数得到")
+            expect(current.locator(".claimLink")).to_contain_text("有效")
+            current.locator(".claimLink").click()
+            expect(dialog).to_contain_text("正确 63 次")
+            page.set_viewport_size(dict(width=320, height=750))
+            snapshot("compact")
+        assert not errors and not calls, errors
+        browser.close()
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as home, sync_playwright() as pw:
+        session(pw, home, True)
+        session(pw, home, False)
+    print("Claim review, withdrawal and replacement passed. No inference.")

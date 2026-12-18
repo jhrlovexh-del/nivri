@@ -110,6 +110,8 @@ export function OwnerReview({
   const [checked, check] = useState(false);
   const { permit, change, view, seconds } = review;
   const { before, after } = view;
+  const withdrawing = change.op === "withdraw_evidence";
+  const heading = withdrawing ? "核对撤回影响" : "核对个人记忆";
   const { space, token } = session;
   const consumed = useRef(false);
   useEffect(() => {
@@ -161,7 +163,7 @@ export function OwnerReview({
     <dialog
       ref={ref}
       className="modal ownerDialog"
-      aria-label="核对个人记忆"
+      aria-label={heading}
       onKeyDown={(e) => e.stopPropagation()}
       onCancel={(e) => {
         e.preventDefault();
@@ -172,7 +174,7 @@ export function OwnerReview({
       }}
     >
       <header>
-        <h2>核对个人记忆</h2>
+        <h2>{heading}</h2>
         <button
           aria-label="关闭"
           disabled={busy}
@@ -186,65 +188,94 @@ export function OwnerReview({
           {space === "demo" ? "演示区" : "个人区"} <ChevronRight size={13} />
           {view.project ? view.title + " · " + view.version : view.key}
         </p>
-        <div className="ownerDiff">
-          <div>
-            原值<strong>{before?.fact || "未设置"}</strong>
-            {before && (
-              <small>
-                #{before.id} ·{" "}
-                {before.state === "recheck"
-                  ? "已到期"
-                  : before.state === "conflict"
-                    ? "有冲突"
-                    : visibility(before, view.name)}
-              </small>
-            )}
-          </div>
-          <ArrowRight size={17} />
-          <div>
-            确认后<strong>{after?.fact || "停用并保留历史"}</strong>
-            {after && <small>{visibility(after, view.name)}</small>}
-          </div>
-        </div>
-        <dl>
-          <div>
-            <dt>{view.project && after ? "本人原句" : "来源"}</dt>
-            <dd>{(after || before).source}</dd>
-          </div>
-          {view.why && (
-            <div>
-              <dt>{after ? "更正原因" : "停用原因"}</dt>
-              <dd>{view.why}</dd>
+        {withdrawing ? (
+          <>
+            <div className="budgetInfo">
+              <strong>证据 [{view.id}]</strong>
+              <p>{view.message}</p>
+              <p>撤回原因 · {view.why}</p>
             </div>
-          )}
-          <div>
-            <dt>范围</dt>
-            <dd>
-              {(after || before).scope} · {view.name}（成员 {view.role}）
-            </dd>
-          </div>
-          {after && (
-            <div>
-              <dt>复查时间</dt>
-              <dd>
-                {localTime(after.until)}
-                <br />
-                {after.recheck}
-              </dd>
+            <dl>
+              <div>
+                <dt>待复查</dt>
+                <dd>
+                  {view.affected.length
+                    ? view.affected
+                        .map((c: Row) => "M" + c.id + " · 成员 " + c.role)
+                        .join("，")
+                    : "没有直接关联的在用结论"}
+                </dd>
+              </div>
+            </dl>
+            <p className="ownerHelp">
+              将保留原文和历史回答，停用关联结论与依赖它们的派工。已送出的内容无法收回。若要恢复使用，请补录新证据并重新核实结论。
+            </p>
+          </>
+        ) : (
+          <>
+            <div className="ownerDiff">
+              <div>
+                原值<strong>{before?.fact || "未设置"}</strong>
+                {before && (
+                  <small>
+                    #{before.id} ·{" "}
+                    {before.state === "recheck"
+                      ? "已到期"
+                      : before.state === "conflict"
+                        ? "有冲突"
+                        : visibility(before, view.name)}
+                  </small>
+                )}
+              </div>
+              <ArrowRight size={17} />
+              <div>
+                确认后<strong>{after?.fact || "停用并保留历史"}</strong>
+                {after && <small>{visibility(after, view.name)}</small>}
+              </div>
             </div>
-          )}
-          {!view.project && after && (
-            <div>
-              <dt>确认依据</dt>
-              <dd>{after.authority}</dd>
-            </div>
-          )}
-        </dl>
-        <p className="ownerHelp">
-          预览 {seconds / 60} 分钟内有效。
-          {after ? "到期未复查的记忆将暂停使用。" : "停用后不再用于上下文。"}
-          保存不发送给模型，也不调整排程。提问时可另行选择引用。
-        </p>
+            <dl>
+              <div>
+                <dt>{view.project && after ? "本人原句" : "来源"}</dt>
+                <dd>{(after || before).source}</dd>
+              </div>
+              {view.why && (
+                <div>
+                  <dt>{after ? "更正原因" : "停用原因"}</dt>
+                  <dd>{view.why}</dd>
+                </div>
+              )}
+              <div>
+                <dt>范围</dt>
+                <dd>
+                  {(after || before).scope} · {view.name}（成员 {view.role}）
+                </dd>
+              </div>
+              {after && (
+                <div>
+                  <dt>复查时间</dt>
+                  <dd>
+                    {localTime(after.until)}
+                    <br />
+                    {after.recheck}
+                  </dd>
+                </div>
+              )}
+              {!view.project && after && (
+                <div>
+                  <dt>确认依据</dt>
+                  <dd>{after.authority}</dd>
+                </div>
+              )}
+            </dl>
+            <p className="ownerHelp">
+              预览 {seconds / 60} 分钟内有效。
+              {after
+                ? "到期未复查的记忆将暂停使用。"
+                : "停用后不再用于上下文。"}
+              保存不发送给模型，也不调整排程。提问时可另行选择引用。
+            </p>
+          </>
+        )}
         <label className="ownerConsent">
           <input
             type="checkbox"
@@ -272,7 +303,7 @@ export function OwnerReview({
           disabled={!checked || busy || expired || !!error}
           onClick={confirm}
         >
-          {after ? "确认保存" : "确认停用"}
+          {withdrawing ? "确认撤回" : after ? "确认保存" : "确认停用"}
         </button>
       </footer>
     </dialog>

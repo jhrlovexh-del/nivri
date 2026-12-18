@@ -11,7 +11,7 @@ def choices(s, role, project):
     for v in visible(s, role, project["key"]):
         if v["state"] != "active" or v["layer"] not in LAYERS:
             continue
-        if "project" in v and v.get("version") != project["version"]:
+        if "project" in v and v.get("project_version", v.get("version")) != project["version"]:
             continue
         out.append(
             {

@@ -849,7 +849,7 @@ export function ModelReply({
               {row.memory_outdated ? (
                 "引用的记忆已失效，请重新选择有效记录。"
               ) : row.missing_evidence ? (
-                "原证据缺失，请核对历史记录。"
+                "原证据缺失或已撤回，请核对历史记录。"
               ) : (
                 <>
                   依据已更正，请勿直接沿用上面的旧答。

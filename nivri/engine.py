@@ -126,9 +126,10 @@ def _prepare(s, d, config):
             and sources[i]["version"] == p["version"]
             and sources[i]["note_type"] == "evidence"
             and "superseded_by" not in sources[i]
+            and "withdrawn" not in sources[i]
             for i in ids
         ),
-        "只能带上同项目、同版本且未被更正的证据",
+        "只能带上同项目、同版本且未被更正或撤回的证据",
     )
     evidence = [
         {
@@ -381,7 +382,7 @@ class Runtime:
                     or not profiles.current(s, basis)
                     or member(s, basis["role"])["id"] != basis["member_id"]
                     or any(
-                        i not in sources or "superseded_by" in sources[i]
+                        i not in sources or "superseded_by" in sources[i] or "withdrawn" in sources[i]
                         for i in basis.get("dependencies", basis["evidence"])
                     )
                 ):

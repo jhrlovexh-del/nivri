@@ -546,6 +546,27 @@
   font-size: 13px;
   padding: 3px 0;
 }
+.budgetInfo > div.claimSource {
+  display: block;
+  padding-top: 6px;
+}
+.budgetInfo .claimSource button {
+  padding: 5px 0;
+  white-space: nowrap;
+}
+.claimActions {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+.evi .claimLink {
+  display: block;
+  margin: 6px 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+  color: var(--mint);
+}
 .evi .reviseButton {
   margin-left: 14px;
 }

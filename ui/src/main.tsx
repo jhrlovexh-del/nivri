@@ -379,17 +379,22 @@ function Modal({
   const daily = v.base?.op === "budget";
   const personal =
     daily ||
+    v.base?.op === "withdraw_evidence" ||
     v.base?.op === "budget_stop" ||
     (v.base?.op === "remember" && (form.layer ?? v.base.layer) === "user") ||
     (v.base?.op === "retire" && v.base.intent === "confirmed");
   const fieldName = (k: string) =>
-    v.base?.op === "revise_evidence" && k === "message"
-      ? "新证据全文"
-      : daily && k === "source"
-        ? "本人原句"
-        : daily && k === "minutes"
-          ? "每天可用的分钟数"
-          : labels[k] || k;
+    v.base?.op === "withdraw_evidence" && k === "why"
+      ? "撤回原因"
+      : v.base?.evidence_ids && k === "version"
+        ? "来源版本"
+        : v.base?.op === "revise_evidence" && k === "message"
+          ? "新证据全文"
+          : daily && k === "source"
+            ? "本人原句"
+            : daily && k === "minutes"
+              ? "每天可用的分钟数"
+              : labels[k] || k;
   if (review)
     return (
       <OwnerReview
@@ -622,6 +627,7 @@ type ThreadProps = {
   openProject: (p: Row) => void;
   openBudget: (p: Row) => void;
   revise: (p: Row, evidence: Row) => void;
+  modal: (v: View) => void;
   openMember: (x: Row) => void;
   openTask: (x: Row) => void;
   fold: boolean;
@@ -639,6 +645,7 @@ function Thread({
   openProject,
   openBudget,
   revise,
+  modal,
   openMember,
   openTask,
   fold,
@@ -728,6 +735,143 @@ function Thread({
   const evidence = notes.filter((x: Row) =>
     ["evidence", "question", "proposal", "decision"].includes(x.note_type),
   );
+  function recordClaim(source: Row, old?: Row) {
+    const role = old?.role ?? source.role;
+    modal({
+      title: old ? "复核结论" : "记录项目结论",
+      intro:
+        "仅在本项目中供 " +
+        m(role).name +
+        " 使用。保存不会发送给模型。举例和未核实的猜测请留在草稿里。",
+      body: (
+        <div className="budgetInfo">
+          {p.title} · {p.version} · 证据 [{source.id}]<p>{source.message}</p>
+          {old && (
+            <p>
+              将替换 M{old.id} · {old.key}。请按新材料重写结论。
+            </p>
+          )}
+        </div>
+      ),
+      base: {
+        op: "remember",
+        layer: "knowledge",
+        role,
+        scope: old?.scope ?? "项目 " + p.key,
+        project: p.key,
+        project_version: p.version,
+        evidence_ids: [source.id],
+        shared: false,
+        intent: "confirmed",
+        ...(old ? { replaces: old.id, key: old.key } : {}),
+      },
+      fields: [
+        ...(old ? ["why"] : ["key"]),
+        "fact",
+        "source",
+        "version",
+        "limitation",
+        "confidence",
+        "recheck",
+        "days",
+      ],
+      action: old ? "确认替换" : "确认记录",
+    });
+  }
+  const inspecting = useRef(0);
+  useEffect(
+    () => () => {
+      inspecting.current += 1;
+    },
+    [space, p.id],
+  );
+  async function inspectClaim(link: Row) {
+    const request = ++inspecting.current;
+    try {
+      const claim = await ownerRequest(
+        { space, token },
+        {
+          op: "owner_claim",
+          key: p.key,
+          expected: p.id,
+          role: link.role,
+          entry: link.id,
+        },
+      );
+      if (
+        request !== inspecting.current ||
+        !document.getElementById("ref-" + claim.evidence_ids[0])
+      )
+        return;
+      const candidates = evidence.filter(
+        (n: Row) =>
+          n.note_type === "evidence" &&
+          !n.withdrawn &&
+          !n.superseded_by &&
+          n.version === p.version,
+      );
+      modal({
+        title: "结论 M" + claim.id,
+        body: (
+          <section className="budgetInfo">
+            <strong>
+              {claim.key} · {status(claim.state)}
+            </strong>
+            <p>
+              {p.title} · {claim.project_version} · {m(claim.role).name}
+            </p>
+            <p>{claim.fact}</p>
+            <p>
+              来源 · {claim.source} · {claim.version}
+            </p>
+            <p>
+              依据 ·{" "}
+              {claim.evidence_ids.map((i: number) => "[" + i + "]").join(" ")}
+              {claim.invalid_sources?.length
+                ? "（已失效 " +
+                  claim.invalid_sources
+                    .map((i: number) => "[" + i + "]")
+                    .join(" ") +
+                  "）"
+                : ""}
+            </p>
+            <p>结论边界 · {claim.limitation}</p>
+            <p>
+              复查 · {claim.until.slice(0, 10)} · {claim.recheck}
+            </p>
+            {claim.state === "archived" ? (
+              <p>停用原因 · {claim.inactive}</p>
+            ) : claim.evidence_ids.length !== 1 ? (
+              <p>多份证据请使用本地命令逐一核对后替换。</p>
+            ) : (
+              <>
+                <strong>选择证据重新核实</strong>
+                {candidates.length ? (
+                  candidates.map((n: Row) => (
+                    <div className="claimSource" key={n.id}>
+                      <p>
+                        [{n.id}] {n.message}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => recordClaim(n, claim)}
+                      >
+                        根据 [{n.id}] 复核
+                      </button>
+                    </div>
+                  ))
+                ) : (
+                  <p>请先补录有效证据。</p>
+                )}
+              </>
+            )}
+          </section>
+        ),
+      });
+    } catch (e) {
+      say((e as Error).message);
+    }
+  }
   const tasks = s.pending.filter((x: Row) => x.subject === p.key);
   function edit(val: string) {
     write(val);
@@ -970,7 +1114,18 @@ function Thread({
                         <ArrowUpRight size={13} />
                       </button>
                     )}
-                    <p className={n.superseded_by ? "oldMaterial" : undefined}>
+                    {n.withdrawn && (
+                      <div className="revisionMeta">
+                        已撤回 · {n.withdrawal_reason}
+                      </div>
+                    )}
+                    <p
+                      className={
+                        n.superseded_by || n.withdrawn
+                          ? "oldMaterial"
+                          : undefined
+                      }
+                    >
                       {n.message}
                     </p>
                     {n.note_type === "request" && (
@@ -1009,6 +1164,7 @@ function Thread({
                     )}
                     {mode &&
                       !n.superseded_by &&
+                      !n.withdrawn &&
                       p.key === "field" &&
                       i === 1 &&
                       n.message.startsWith("固定同一设备") && (
@@ -1221,6 +1377,7 @@ function Thread({
                 n.note_type === "evidence" &&
                 n.version === p.version &&
                 !n.superseded_by &&
+                !n.withdrawn &&
                 (!previous ||
                   reviewing?.mode !== "repeat" ||
                   previous.current_evidence.includes(n.id)),
@@ -1378,10 +1535,29 @@ function Thread({
                     </label>
                     {x.note_type === "evidence" && (
                       <span className="sourceKey">
-                        记录 [{x.id}] {x.superseded_by ? "· 已被替代" : ""}
+                        记录 [{x.id}]{" "}
+                        {x.withdrawn
+                          ? "· 已撤回"
+                          : x.superseded_by
+                            ? "· 已被替代"
+                            : ""}
                       </span>
                     )}
                     <p>{x.message}</p>
+                    {x.withdrawn && (
+                      <div className="revisionMeta">
+                        撤回原因 · {x.withdrawal_reason}
+                      </div>
+                    )}
+                    {x.claims?.map((c: Row) => (
+                      <button
+                        key={c.id}
+                        className="claimLink"
+                        onClick={() => inspectClaim(c)}
+                      >
+                        结论 M{c.id} · {m(c.role).name} · {status(c.state)}
+                      </button>
+                    ))}
                     {x.replaces && (
                       <div className="revisionMeta">
                         来源 · {x.source}
@@ -1405,13 +1581,45 @@ function Thread({
                     </button>
                     {x.note_type === "evidence" &&
                       !x.superseded_by &&
+                      !x.withdrawn &&
                       x.version === p.version && (
-                        <button
-                          className="reviseButton"
-                          onClick={() => revise(p, x)}
-                        >
-                          <Pencil size={13} /> 更正证据
-                        </button>
+                        <>
+                          <button
+                            className="reviseButton"
+                            onClick={() => revise(p, x)}
+                          >
+                            <Pencil size={13} /> 更正证据
+                          </button>
+                          <div className="claimActions">
+                            <button onClick={() => recordClaim(x)}>
+                              记录结论
+                            </button>
+                            <button
+                              onClick={() =>
+                                modal({
+                                  title: "撤回证据",
+                                  intro:
+                                    "先预览会受到影响的结论，再决定是否撤回。",
+                                  body: (
+                                    <div className="budgetInfo">
+                                      证据 [{x.id}] · {p.title}
+                                      <p>{x.message}</p>
+                                    </div>
+                                  ),
+                                  fields: ["why"],
+                                  base: {
+                                    op: "withdraw_evidence",
+                                    key: p.key,
+                                    expected: p.id,
+                                    note: x.id,
+                                  },
+                                })
+                              }
+                            >
+                              撤回证据
+                            </button>
+                          </div>
+                        </>
                       )}
                   </div>
                 ))}
@@ -3007,6 +3215,7 @@ function App() {
             say={say}
             openProject={openProject}
             openBudget={openBudget}
+            modal={modal}
             revise={(project, entry) =>
               modal({
                 title: "更正证据",

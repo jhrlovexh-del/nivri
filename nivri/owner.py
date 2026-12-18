@@ -3,7 +3,7 @@
 import secrets
 import time
 
-from . import dispatch, handoff, profiles
+from . import dispatch, handoff, profiles, provenance
 from .learning import apply_memory, current, prepare_memory
 from .store import clean, digest, fields, integer, require
 from .team import member
@@ -13,6 +13,7 @@ OWNER_OPS = (
     "owner_cancel",
     "owner_confirm",
     "owner_list",
+    "owner_claim",
     "budget_view",
     "lesson_switch",
     "lesson_drill",
@@ -117,6 +118,8 @@ def _personal_change(s, d, issued):
 
 def _prepare(s, d, issued, config):
     require(type(d) is dict, "请重新填写")
+    if d["op"] == provenance.WITHDRAW:
+        return provenance.preview(s, d)
     if d["op"] in profiles.OPS:
         return profiles.preview(s, d, config)
     if d["op"] == "handoff_draft":
@@ -153,6 +156,23 @@ class OwnerChanges:
         if op == "budget_view":
             _, history, old = _budget(s, cmd)
             return dict(history=history, current=old)
+        if op == "owner_claim":
+            require(set(cmd) == {"op", "key", "expected", "role", "entry"}, "请指定结论和范围")
+            fields(cmd, "key")
+            p = s.last("project", cmd["key"])
+            require(p and p["id"] == integer(cmd["expected"], 1), "项目已更新")
+            role = integer(cmd["role"], 1)
+            member(s, role)
+            target = integer(cmd["entry"], 1)
+            item = next((e for e in current(s, role) if e["id"] == target), None)
+            require(
+                item
+                and item["role"] == role
+                and item.get("project") == p["key"]
+                and item.get("evidence_ids"),
+                "请核对项目结论",
+            )
+            return item
         if op == "owner_list":
             member(s, cmd["role"])
             return _personal_records(s, cmd["role"])
@@ -175,6 +195,8 @@ class OwnerChanges:
         require(0 <= (s.now - issued).total_seconds() < TTL, "预览已过期，请重新核对")
         view = _prepare(s, cmd["change"], issued, self.config)
         require(digest([cmd["change"], view]) == expected, "内容或成员有变，请重新核对")
+        if cmd["change"]["op"] == provenance.WITHDRAW:
+            return provenance.withdraw(s, view)
         if cmd["change"]["op"] in profiles.OPS:
             return profiles.apply(s, cmd["change"]["op"], view)
         if cmd["change"]["op"] == "handoff_draft":

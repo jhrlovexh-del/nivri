@@ -2,7 +2,7 @@
 
 from datetime import datetime, timedelta
 
-from . import drills, evolution, exams, handoff, profiles
+from . import drills, evolution, exams, handoff, profiles, provenance
 from . import learning as l
 from . import team as t
 from .evidence import notes, revise
@@ -19,7 +19,15 @@ def execute(s, d):
     op = d["op"]
     require(
         op
-        not in (*OWNER_OPS, *profiles.OPS, *handoff.CHANGES, "handoff_draft", "budget", "budget_stop"),
+        not in (
+            *OWNER_OPS,
+            provenance.WITHDRAW,
+            *profiles.OPS,
+            *handoff.CHANGES,
+            "handoff_draft",
+            "budget",
+            "budget_stop",
+        ),
         "请在工作台核对本人授权",
     )
     k = d.get("key", "")
@@ -87,7 +95,12 @@ def execute(s, d):
         return l.memory(s, n, k, op, d)
     if op == "reuse":
         entry = next(
-            (v for v in l.visible(s, n) if v["id"] == d["entry"] and v["state"] == "active"), None
+            (
+                v
+                for v in l.visible(s, n, d.get("project"))
+                if v["id"] == d["entry"] and v["state"] == "active"
+            ),
+            None,
         )
         require(
             entry and entry["key"] == k and entry.get("version") == d.get("version"),
@@ -120,7 +133,11 @@ def execute(s, d):
         return revise(s, n, k, d)
     if op == "note":
         require("memory_ids" not in d, "记录不发送记忆，请先保存待办，再单独预览派工")
-        require(not {"replaces", "superseded_by", "latest"} & d.keys(), "请本人使用证据更正入口")
+        require(
+            not {"replaces", "superseded_by", "latest", "withdrawn", "withdrawal_reason", "claims"}
+            & d.keys(),
+            "请本人使用证据更正入口",
+        )
         current = s.last("project", k)
         require(current and current["id"] == d["expected"], "项目已更新，请先刷新")
         require(
@@ -245,12 +262,8 @@ def state(s):
         rev = s.last("review", p["key"])
         p["review"] = rev if rev and rev["round"] == p["id"] else None
         p["stalled"] = p["stage"] != 7 and s.now - datetime.fromisoformat(p["at"]) >= timedelta(days=14)
-    facts = {
-        e["id"]: e
-        for n in by_id
-        for e in l.current(s, n)
-        if e["shared"] and e["state"] != "archived" and e["role"] == n
-    }
+    owned = [e for n in by_id for e in l.current(s, n) if e["role"] == n]
+    facts = {e["id"]: e for e in owned if e["shared"] and e["state"] != "archived"}
     return dict(
         members=team,
         projects=projects,
@@ -279,7 +292,7 @@ def state(s):
             and profiles.same_exam(x, profiles.exam_stamp(s, x["role"]))
         ],
         reviews=list(s.get("review")),
-        notes=list(notes(s).values()),
+        notes=provenance.annotate(notes(s), owned),
         handoffs=jobs,
         lessons=[*evolution.lessons(s, jobs), *drills.retests(s)],
         timeline=list(s.get("project")),
