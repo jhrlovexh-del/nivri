@@ -36,9 +36,11 @@ def prepare(s, d, item, job):
     if job.get("parent"):
         return
     pin = "wire_sha256" in d
+    require(job.get("mode") != "grok_hook" or pin, "例行任务仅接受已核对的编号原文")
     if pin:
         require(
-            job.get("mode") in ("muse", "grok", "grok_chat", "orca"), "原文核对仅用于已绑定的外部助手"
+            job.get("mode") in ("muse", "grok", "grok_chat", "grok_hook", "orca"),
+            "原文核对仅用于已绑定的外部助手",
         )
         require(
             not job["memory_ids"] and not {"lesson", "json_object", "json_fields"}.intersection(d),
@@ -84,7 +86,7 @@ def verify(job, body):
     ref = _check(body, job["wire_sha256"])
     require(
         job.get("wire_ref") == ref
-        and job.get("mode") in ("muse", "grok", "grok_chat", "orca")
+        and job.get("mode") in ("muse", "grok", "grok_chat", "grok_hook", "orca")
         and (job["mode"] == "orca" or job.get("reference") == ref),
         "原文编号或接收渠道不一致",
     )

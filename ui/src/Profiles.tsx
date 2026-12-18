@@ -22,6 +22,7 @@ const modes: Record<string, string> = {
   muse: "Muse 邮件",
   grok: "Grok Bot 草稿",
   grok_chat: "Grok Bot 私聊核对",
+  grok_hook: "Grok Bot 例行任务",
 };
 const affectedLabels: Record<string, string> = {
   ready: "待领取",
@@ -39,6 +40,8 @@ const guidance: Record<string, string> = {
   orca: "仅登记 Orca 接收人。连接未核实。单次转交还须在个人区用本机工具核对收件人和正文，另行确认。超时只查原投递，不自动重发。",
   muse: "请先在 Muse 核对专属邮箱和已验证的发件地址。由本人用邮件应用发送、在原邮件核对后登记，不会读取收件箱。",
   grok: "仅填写专属 Bot 编号，不能用显示名或对话 ID。无法获取时选「私聊核对」。应用草稿需空输入框，单行最多 1000 字符。",
+  grok_hook:
+    "仅适用于已有例行任务。只填本机工具显示的入口指纹，绝不粘贴网址或密钥。只接受已核对原文，发送须另行用命令确认。",
   grok_chat:
     "只核对同一对话，不能证明收件人、上下文隔离或费用。不打开应用，不发送。",
   off: "未完成的执行和旧预览将失效。保留档案与历史，已被读取的内容无法收回。",
@@ -64,9 +67,14 @@ function describe(route: Row) {
     modes[route.mode],
     target?.model && target.model + " · 127.0.0.1:" + target.port,
     target?.recipient &&
-      (route.mode === "grok_chat"
-        ? fingerprintLabel(target.recipient)
-        : (route.mode === "orca" ? "Orca · " : "") + target.recipient),
+      (route.mode === "grok_hook"
+        ? "入口指纹 " +
+          target.recipient.slice(0, 6) +
+          "…" +
+          target.recipient.slice(-6)
+        : route.mode === "grok_chat"
+          ? fingerprintLabel(target.recipient)
+          : (route.mode === "orca" ? "Orca · " : "") + target.recipient),
     route.project,
     route.version,
   ]
@@ -120,7 +128,10 @@ export function Identity({
             : "接收人已登记，连接未核实。"}
         </p>
       )}
-      {(b.mode === "grok" || b.mode === "muse" || b.mode === "grok_chat") && (
+      {(b.mode === "grok" ||
+        b.mode === "muse" ||
+        b.mode === "grok_chat" ||
+        b.mode === "grok_hook") && (
         <p>
           {received
             ? "已人工登记结果。平台身份与执行情况未自动核实。"
@@ -166,7 +177,9 @@ export function Profiles({ person: x, state: s, session, close, send }: Props) {
   const [mode, select] = useState("adapter");
   const [project, choose] = useState("");
   const [recipient, address] = useState("");
-  const external = ["orca", "muse", "grok", "grok_chat"].includes(mode);
+  const external = ["orca", "muse", "grok", "grok_chat", "grok_hook"].includes(
+    mode,
+  );
   const [preview, show] = useState<Review>();
   const [busy, lock] = useState(false);
   const [error, warn] = useState("");
@@ -444,6 +457,9 @@ export function Profiles({ person: x, state: s, session, close, send }: Props) {
                         {session.space === "personal" && (
                           <>
                             <option value="muse">Muse 邮件 · 人工</option>
+                            <option value="grok_hook">
+                              Grok Bot 例行任务 · 另行确认
+                            </option>
                             <option value="grok_chat">
                               Grok Bot 私聊核对 · 本机
                             </option>
@@ -460,7 +476,9 @@ export function Profiles({ person: x, state: s, session, close, send }: Props) {
                           ? "Muse 专属邮箱"
                           : mode === "grok"
                             ? "Grok Bot 编号"
-                            : "Orca 接收人编号"}
+                            : mode === "grok_hook"
+                              ? "例行任务入口指纹"
+                              : "Orca 接收人编号"}
                         <input
                           required
                           autoComplete="off"
@@ -699,6 +717,9 @@ export function Profiles({ person: x, state: s, session, close, send }: Props) {
             busy ||
             !!v?.conflict ||
             (binding && external && (!recipient || recipient.length > 100)) ||
+            (binding &&
+              mode === "grok_hook" &&
+              !/^[a-f0-9]{64}$/.test(recipient)) ||
             (binding && mode === "model" && !s.local_model)
           }
         >

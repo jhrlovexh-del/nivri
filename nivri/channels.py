@@ -10,7 +10,7 @@ from . import wire
 from .evidence import locator
 from .store import digest, fields, integer, require
 
-MODES = ("muse", "grok", "grok_chat")
+MODES = ("muse", "grok", "grok_chat", "grok_hook")
 OPS = ("channel_draft", "channel_open", "channel_record")
 NEXT = {"draft": ("ack", "failed"), "ack": ("running", "failed"), "running": ("done", "failed")}
 
@@ -33,6 +33,12 @@ def looks_like_response(label):
 
 def target(mode, recipient):
     require(mode in MODES and type(recipient) is str, "未知草稿渠道或接收人")
+    if mode == "grok_hook":
+        require(
+            re.fullmatch("[0-9a-f]{64}", recipient),
+            "请只填例行任务地址的本机 SHA-256，不要填链接或密钥",
+        )
+        return dict(recipient=recipient)
     if mode == "grok_chat":
         require(re.fullmatch("[0-9a-f]{64}", recipient), "请从私聊重新复制对话 ID 核对本机摘要")
         return dict(recipient=recipient)
@@ -75,10 +81,16 @@ def history(s, job):
     if job.get("mode") not in MODES:
         return None
     events = list(s.get("channel_event", str(job["id"])))
+    result = s.last("routine_result", str(job["id"])) if job["mode"] == "grok_hook" else None
     return dict(
         phase=events[-1]["phase"] if events else "ready",
         events=events,
         opened=bool(s.last("channel_open", str(job["id"]))),
+        **(
+            {"transport": result["outcome"] if result else "unconfirmed"}
+            if job["mode"] == "grok_hook" and events
+            else {}
+        ),
     )
 
 
@@ -143,6 +155,7 @@ def action(s, space, cmd):
         "请核对原任务，授权已失效或渠道不符",
     )
     if cmd["op"] in ("channel_draft", "channel_open"):
+        require(job["mode"] != "grok_hook", "仅供本人用命令行单次确认。不能打开应用或手工另取草稿")
         return _draft(s, job, cmd)
     fields(cmd, "phase proof recipient reference")
     phase = cmd["phase"]

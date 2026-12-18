@@ -21,14 +21,27 @@ type Props = {
   refresh: () => Promise<void>;
   reuse: (text: string) => void;
 };
+const channelLabel = (job: Row, phase: string) => {
+  if (job.mode === "grok_hook") {
+    if (phase === "ready") return "待本人确认";
+    if (phase === "draft") return "请求已占用，待核对";
+  }
+  return phaseLabels[phase];
+};
 const provider = (j: Row) =>
-  j.mode === "grok_chat"
-    ? "Grok Bot 私聊"
-    : j.mode === "grok"
-      ? "Grok Bot"
-      : "Muse 邮件";
+  j.mode === "grok_hook"
+    ? "Grok Bot 例行任务"
+    : j.mode === "grok_chat"
+      ? "Grok Bot 私聊"
+      : j.mode === "grok"
+        ? "Grok Bot"
+        : "Muse 邮件";
 const destination = (j: Row) =>
-  j.mode === "grok_chat" ? fingerprintLabel(j.recipient) : j.recipient;
+  j.mode === "grok_hook"
+    ? "入口指纹 " + j.recipient.slice(0, 6) + "…" + j.recipient.slice(-6)
+    : j.mode === "grok_chat"
+      ? fingerprintLabel(j.recipient)
+      : j.recipient;
 
 function ManualChannel({
   job,
@@ -48,6 +61,7 @@ function ManualChannel({
   const [failure, fail] = useState(false);
   const [conversation, compare] = useState("");
   const privateChat = job.mode === "grok_chat";
+  const routine = job.mode === "grok_hook";
   const body = job.channel.message;
   const phase = job.channel.phase;
   const step = failure
@@ -120,7 +134,9 @@ function ManualChannel({
       <small>
         {job.reference} · 来源由本人核对。平台身份与执行未自动验证。
       </small>
-      {phase === "ready" ? (
+      {routine && phase === "ready" ? (
+        <p>已保存原文。只可由本人通过本机命令确认一次。未联系例行任务。</p>
+      ) : phase === "ready" ? (
         <>
           {privateChat && (
             <ConversationCheck
@@ -149,25 +165,38 @@ function ManualChannel({
               仅在本机显示。已核对对话指纹，不打开应用。费用或私聊上下文不符合任务要求时，请保留草稿。
             </p>
           )}
-          {!privateChat && phase === "draft" && !job.channel.opened && (
-            <>
-              <p>
-                {job.mode === "grok"
-                  ? "先核对登录账号、目标 Bot 和空输入框，确认按量付费与超额设置符合预算。"
-                  : "请核对 Muse 专属邮箱、已验证的发件地址和用量。主聊天与分支可能共享上下文。"}
-                打开会把完整草稿交给本机应用，可能同步到平台。请在应用内复查目标和原文，再决定是否发送。
-              </p>
-              <button
-                type="button"
-                className="small"
-                disabled={busy || !checked}
-                onClick={() => perform(launch)}
-              >
-                打开 {provider(job)} 草稿
-              </button>
-            </>
+          {!routine &&
+            !privateChat &&
+            phase === "draft" &&
+            !job.channel.opened && (
+              <>
+                <p>
+                  {job.mode === "grok"
+                    ? "先核对登录账号、目标 Bot 和空输入框，确认按量付费与超额设置符合预算。"
+                    : "请核对 Muse 专属邮箱、已验证的发件地址和用量。主聊天与分支可能共享上下文。"}
+                  打开会把完整草稿交给本机应用，可能同步到平台。请在应用内复查目标和原文，再决定是否发送。
+                </p>
+                <button
+                  type="button"
+                  className="small"
+                  disabled={busy || !checked}
+                  onClick={() => perform(launch)}
+                >
+                  打开 {provider(job)} 草稿
+                </button>
+              </>
+            )}
+          {routine && phase === "draft" && (
+            <p>
+              {job.channel.transport === "accepted"
+                ? "接口已接收，尚未核实运行。"
+                : job.channel.transport === "rejected"
+                  ? "请求未获接收。"
+                  : "结果未知。"}
+              请到原私聊核对，不要重发。
+            </p>
           )}
-          {phase === "draft" && job.channel.opened && (
+          {!routine && phase === "draft" && job.channel.opened && (
             <small>已请求打开草稿。尚未确认受理，先查原任务，避免重发。</small>
           )}
           <details>
@@ -303,7 +332,7 @@ export function Handoff(props: Props) {
             {status === "format_error" && job.format_check?.fields === false
               ? "回信字段未通过"
               : active && job.channel
-                ? phaseLabels[job.channel.phase]
+                ? channelLabel(job, job.channel.phase)
                 : labels[status]}
           </span>
           {active && (
@@ -463,12 +492,12 @@ export function Handoff(props: Props) {
                 <>
                   <small>
                     {j.reference} · {destination(j)} ·{" "}
-                    {phaseLabels[j.channel.phase]} · 平台身份未自动核实
+                    {channelLabel(j, j.channel.phase)} · 平台身份未自动核实
                   </small>
                   {j.channel.events.map((e: Row) => (
                     <small key={e.id}>
                       {new Date(e.at).toLocaleString("zh-CN")} ·{" "}
-                      {phaseLabels[e.phase]} {e.proof}
+                      {channelLabel(j, e.phase)} {e.proof}
                     </small>
                   ))}
                 </>
@@ -572,8 +601,10 @@ export function Prepare({
   const [recipient, setRecipient] = useState<number>(note.role);
   const [pinned, pin] = useState(false);
   const [hash, setHash] = useState("");
-  const external = ["muse", "grok", "grok_chat", "orca"].includes(
-    people.find((m) => m.number === recipient)?.binding?.mode,
+  const mode = people.find((m) => m.number === recipient)?.binding?.mode;
+  const routine = mode === "grok_hook" && !source;
+  const external = ["muse", "grok", "grok_chat", "grok_hook", "orca"].includes(
+    mode,
   );
   const [lesson, selectLesson] = useState<number>();
   const [reviewer, choose] = useState(0);
@@ -598,6 +629,7 @@ export function Prepare({
   const chosen = eligible.some((h) => h.source === lesson) ? { lesson } : {};
   const available = people.filter(
     (m) =>
+      m.binding?.mode !== "grok_hook" &&
       ![note.role, project.owner, ...project.contributors].includes(m.number),
   );
   const permit = useRef<string | undefined>(undefined);
@@ -715,9 +747,11 @@ export function Prepare({
                 ? provider(preview.view.job) +
                   " · " +
                   destination(preview.view.job) +
-                  (preview.view.job.mode === "grok_chat"
-                    ? " · 仅本机核对，不会发送"
-                    : " · 待本人打开草稿，尚未发送")
+                  (preview.view.job.mode === "grok_hook"
+                    ? " · 本机保存，仍需命令确认"
+                    : preview.view.job.mode === "grok_chat"
+                      ? " · 仅本机核对，不会发送"
+                      : " · 待本人打开草稿，尚未发送")
                 : preview.view.job.mode === "orca"
                   ? "仅限转交给 Orca " +
                     preview.view.job.recipient +
@@ -931,11 +965,15 @@ export function Prepare({
         />
       )}
       <div className="jobNotice">
-        {preview?.view.job.reference
-          ? "确认只保存本机任务。须另行打开草稿、人工发送、按原编号核实来源与回信。"
-          : external && !source
-            ? "仅在本机准备任务。不会自动唤醒助手或向外发送。"
-            : "只开放一次本机领取。不会自动唤醒 Bot 或向外发送。"}
+        {routine
+          ? pinned
+            ? "只保存在本机。另行确认入口、公开范围和费用后才可调用。"
+            : "此渠道需要勾选「核对已编号的任务原文」并填入原文摘要。"
+          : preview?.view.job.reference
+            ? "确认只保存本机任务。须另行打开草稿、人工发送、按原编号核实来源与回信。"
+            : external && !source
+              ? "仅在本机准备任务。不会自动唤醒助手或向外发送。"
+              : "只开放一次本机领取。不会自动唤醒 Bot 或向外发送。"}
       </div>
       {error && <div role="alert">{error}</div>}
       <div className="jobFooter">
@@ -953,6 +991,7 @@ export function Prepare({
         <button
           disabled={
             busy ||
+            (routine && !pinned) ||
             (!!source && !reviewer) ||
             (!!compose && !note.message.trim())
           }

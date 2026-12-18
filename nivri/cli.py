@@ -26,6 +26,8 @@ def run(argv=None):
     p = argparse.ArgumentParser(prog="nivri")
     p.add_argument("--version", action="version", version=__version__)
     sub = p.add_subparsers(dest="cmd", required=True)
+    plugin = sub.add_parser("plugin", help="列出插件、处理选定记录或启动本机标准输入输出工具服务")
+    plugin.add_argument("operation", nargs="?", default="list")
     sub.add_parser("link-evidence", help="从标准输入学习或独立复核两组证据的对应关系")
     trial = sub.add_parser("recovery-trial", help="固定或重放隔离恢复对照")
     trial.add_argument("--seed", type=int, required=True)
@@ -56,6 +58,22 @@ def run(argv=None):
     serve.add_argument("--port", type=int, default=7316)
     serve.add_argument("--open", action="store_true")
     args = p.parse_args(argv)
+    if args.cmd == "plugin":
+        from . import plugins
+        from .plugin_stdio import LIMIT, _object, serve
+
+        if args.operation == "list":
+            return plugins.catalog()
+        if args.operation == "serve":
+            return serve()
+        content = sys.stdin.buffer.read(LIMIT + 1)
+        require(len(content) <= LIMIT, "插件输入过大")
+        try:
+            values = json.loads(content.decode("utf8"), object_pairs_hook=_object)
+            encode(values).encode()
+        except (ValueError, RecursionError):
+            raise ValueError("插件输入格式无效") from None
+        return plugins.call(args.operation, values)
     if args.cmd == "link-evidence":
         from .link_review import command
 
