@@ -11,20 +11,34 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
+from . import __version__
 from .demo import seed
 from .engine import MODEL_OPS, Runtime, runs
 from .owner import OWNER_OPS, OwnerChanges
 from .provider import LocalModel
 from .service import execute, state
-from .store import database
+from .store import database, digest
 from .team import setup, tick
 
 DIST = Path(__file__).resolve().parents[1] / "ui" / "dist"
 
 
+def instance_id(root, dist=DIST):
+    """Distinguish local installations. This is not an authentication token."""
+    page = Path(dist) / "index.html"
+    return digest(
+        [
+            str(Path(root).resolve()),
+            str(page.resolve()),
+            page.read_text(encoding="utf-8") if page.is_file() else None,
+        ]
+    )
+
+
 def app_for(root, port=7316, dist=DIST, runtime=None):
     runtime = runtime if runtime is not None else Runtime(LocalModel.configured())
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+    instance = instance_id(root, dist)
     nonce = secrets.token_urlsafe(32)
     allowed = {f"127.0.0.1:{port}", f"localhost:{port}"}
     lock = threading.Lock()
@@ -32,7 +46,9 @@ def app_for(root, port=7316, dist=DIST, runtime=None):
 
     @app.get("/api/health")
     def health():
-        return {"app": "nivri", "ready": (dist / "index.html").is_file()}
+        return dict(
+            app="nivri", ready=(dist / "index.html").is_file(), instance=instance, version=__version__
+        )
 
     @app.middleware("http")
     async def local(request: Request, call_next):
@@ -77,7 +93,13 @@ def app_for(root, port=7316, dist=DIST, runtime=None):
                     tick(s)
                     out = None
                 data = state(s)
-                data.update(runs=runs(s), local_model=runtime.config.info() if runtime.config else None)
+                data.update(
+                    instance=instance,
+                    version=__version__,
+                    preview=bool(s.last("preview", "upgrade")),
+                    runs=runs(s),
+                    local_model=runtime.config.info() if runtime.config else None,
+                )
                 return {"space": space, "token": nonce, "state": data, "result": out}
         except (ValueError, KeyError, TypeError, AttributeError, sqlite3.Error) as e:
             msg = str(e) if isinstance(e, ValueError) else "请检查字段或本地数据库"
@@ -114,6 +136,16 @@ def serve_local(root, port, open_browser):
         raise ValueError("请先运行 npm --prefix ui ci 和 npm --prefix ui run build")
     if not 1024 <= port <= 65535:
         raise ValueError("端口范围 1024–65535")
-    if open_browser:
-        threading.Timer(1.3, lambda: webbrowser.open(f"http://127.0.0.1:{port}/")).start()
-    uvicorn.run(app_for(root, port), host="127.0.0.1", port=port, access_log=False, proxy_headers=False)
+
+    class LocalServer(uvicorn.Server):
+        async def startup(self, sockets=None):
+            await super().startup(sockets)
+            if self.started and open_browser:
+                threading.Thread(
+                    target=webbrowser.open, args=(f"http://127.0.0.1:{port}/",), daemon=True
+                ).start()
+
+    config = uvicorn.Config(
+        app_for(root, port), host="127.0.0.1", port=port, access_log=False, proxy_headers=False
+    )
+    LocalServer(config).run()

@@ -29,6 +29,9 @@ def run(argv=None):
     trial = sub.add_parser("recovery-trial", help="固定或重放隔离恢复对照")
     trial.add_argument("--seed", type=int, required=True)
     trial.add_argument("--expect", help="已固定方案的指纹")
+    stage = sub.add_parser("stage", help="从备份建立隔离试用副本，保留回退文件")
+    stage.add_argument("source")
+    stage.add_argument("target")
     sub.add_parser("demo")
     sub.add_parser("status")
     sub.add_parser("tick")
@@ -58,6 +61,10 @@ def run(argv=None):
         if args.expect is None:
             return recovery_trial.prepare(args.seed)
         return recovery_trial.replay(args.seed, args.expect)
+    if args.cmd == "stage":
+        from .staging import stage
+
+        return stage(args.source, args.target)
     if args.cmd == "demo":
         with database() as s:
             seed(s)

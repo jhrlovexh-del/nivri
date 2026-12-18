@@ -681,7 +681,7 @@ function Thread({
   say,
 }: ThreadProps) {
   const ms: Row[] = s.members;
-  const id = "nivri:" + space + ":" + p.key;
+  const id = "nivri:" + s.instance + ":" + space + ":" + p.key;
   const [draft, write] = useState(() => sessionStorage.getItem(id) || "");
   const [kind, setKind] = useState("note");
   const [assigning, setAssigning] = useState(false);
@@ -3374,12 +3374,18 @@ function App() {
         </div>
         <div className="bottom">
           <button
-            title="切换演示与个人工作区"
+            title={`Nivri ${s.version} · 切换演示与个人工作区`}
             className="switcher"
             onClick={another}
           >
             <i>{space === "demo" ? "D" : "P"}</i>
-            <span>{space === "demo" ? "演示工作区" : "个人工作区"}</span>
+            <span>
+              {space === "demo"
+                ? "演示工作区"
+                : s.preview
+                  ? "试用副本"
+                  : "个人工作区"}
+            </span>
             <ChevronsUpDown size={14} />
           </button>
           <button onClick={() => go(9)} title="团队设置" className="icon">
@@ -3474,7 +3480,7 @@ function App() {
           <Thread
             refresh={() => load()}
             token={data.token}
-            key={space + activeP.key}
+            key={s.instance + space + activeP.key}
             p={activeP}
             space={space}
             say={say}

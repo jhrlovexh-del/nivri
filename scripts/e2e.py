@@ -107,6 +107,21 @@ with tempfile.TemporaryDirectory() as tmp:
             p.locator(".modal").get_by_role("button", name="独立复核", exact=True).click()
             btn("关闭")
             p.locator("textarea").fill("first draft")
+
+            # Simulate reusing this origin for a different installation.
+            def different_home(route):
+                original = route.fetch()
+                other = original.json()
+                other["state"]["instance"] = "other"
+                route.fulfill(response=original, json=other)
+
+            p.route("**/api/demo", different_home)
+            p.reload()
+            assert p.locator("textarea").input_value() == ""
+            p.locator("textarea").fill("isolated")
+            p.unroute("**/api/demo", different_home)
+            p.reload()
+            assert p.locator("textarea").input_value() == "first draft"
             p.locator(".tab").nth(1).locator("button").first.click()
             assert not p.locator("textarea").input_value()
             p.locator(".tab").first.locator("button").first.click()
