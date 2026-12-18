@@ -23,16 +23,71 @@ function rule(rows: string[][]) {
 }
 const seconds = (ns: number) => (ns / 1e9).toFixed(3) + " 秒";
 
+const reasons: Record<string, string> = {
+  shadow: "可安排一次独立对照",
+  mixed_results: "早期和近期结果不一致，继续用原方法",
+  retain: "重复核查没有稳定节省，继续用原方法",
+  expensive: "候选开销过高，当前规模继续用原方法",
+  quality: "出现错误或遗漏，停止建议",
+  unmeasured: "缺少可用的执行计时",
+  repeated: "同一提交或同一批关系重复出现，暂停估算",
+  shared: "多份报告共用同一批关系，暂停估算",
+  clock: "有记录晚于当前时间，请核实",
+  mixed: "任务类型不同，分别复查",
+};
+const replay: Record<string, string> = {
+  supported: "上一批资料支持对照，本批仍有节省。",
+  regressed: "上一批资料支持对照，但本批未通过，已停止建议。",
+  missed: "按之前的资料会沿用原法，本批却有节省。",
+  retained: "之前的资料和这次结果都支持保留原法。",
+};
+function Forecast({ value }: { value: Row }) {
+  return (
+    <section className="budgetInfo">
+      <strong>{reasons[value.state] || "请复核依据"}</strong>
+      {value.state === "shadow" && (
+        <p>
+          仅限相同工具与任务，下一批有 {value.minimum} 至 {value.maximum}{" "}
+          个关系时可比较两种方法。
+        </p>
+      )}
+      {value.replay && <p>按导入顺序回看。{replay[value.replay]}</p>}
+      {value.review && (
+        <p>最近两批均有节省。可另做独立复查，早期退化仍保留。</p>
+      )}
+      <details>
+        <summary>这项建议依据什么</summary>
+        <p>
+          只看近七天在本机保留的同类摘要，按提交和问题摘要核对。版本间可能有共同问题。尚未独立核实原件或启用新方法。
+        </p>
+        {value.floor != null && (
+          <p>
+            已比较 {value.batches}{" "}
+            批。按原法每条执行耗时的最低批均值和候选每批开销的最高观察值估算。
+            {value.floor > value.maximum
+              ? "估算的起点超过邻近规模。"
+              : `估算起点为 ${value.floor} 条，还要限制在邻近规模。`}
+          </p>
+        )}
+      </details>
+    </section>
+  );
+}
+
 function Outcome({ row }: { row: Row }) {
   return (
     <section>
       <strong>
         {row.label} · {row.revision.slice(0, 8)} ·{" "}
-        {row.expired
-          ? "记录已过期"
-          : (row.decision || row.verdict) === "stop"
-            ? "停止试用"
-            : "待独立复查"}
+        {row.earlier
+          ? "先前批次，仅供对照"
+          : row.expired
+            ? "记录已过期"
+            : (row.decision || row.verdict) === "stop"
+              ? "停止试用"
+              : row.forecast
+                ? "本批待独立复查"
+                : "待独立复查"}
       </strong>
       <p>
         {row.questions} 个关系，四次交叉对照。原方法累计{" "}
@@ -47,6 +102,7 @@ function Outcome({ row }: { row: Row }) {
           组后，剩余配对不再支持节时。原始计时全部保留。
         </p>
       )}
+      {row.forecast && <Forecast value={row.forecast} />}
       <details>
         <summary>逐对耗时差与来源</summary>
         <p style={{ overflowWrap: "anywhere" }}>

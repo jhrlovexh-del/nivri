@@ -255,16 +255,21 @@ def influence(report):
 
 
 def history(s):
+    from .forecast import feedback
+
+    archive = list(s.get("probe_report"))
     rows = []
     newer = set()
-    for r in reversed(list(s.get("probe_report"))[-8:]):
+    for r in reversed(archive[-8:]):
         label = r["label"]
-        rows.append(
-            dict(
-                influence(r),
-                expired=label in newer or s.now - datetime.fromisoformat(r["at"]) >= timedelta(days=7),
-            )
-        )
+        expired = s.now - datetime.fromisoformat(r["at"]) >= timedelta(days=7)
+        earlier = label in newer
+        view = dict(influence(r), expired=expired or earlier, earlier=earlier and not expired)
+        if not earlier and not expired:
+            group = [x for x in archive if x["label"] == label]
+            if hint := feedback(group, s.now):
+                view["forecast"] = hint
+        rows.append(view)
         newer.add(label)
     return rows
 

@@ -436,6 +436,42 @@ def exercise(page, url, db):
         assert len(list(s.get("probe_report"))) == 1 and not list(s.get("adoption"))
         assert len(list(s.get("handoff"))) == handoffs_before
     page.set_viewport_size(dict(width=1440, height=925))
+    # A hypothetical early regression and later improvements. Do not award credit.
+    with database(db) as s:
+        for k, duration in enumerate([200000000, 50000000, 50000000], 1):
+            observations = [
+                dict(
+                    first=first,
+                    baseline=sample("baseline", 100000000),
+                    candidate=sample("candidate", duration),
+                )
+                for first in ("baseline", "candidate", "candidate", "baseline")
+            ]
+            source = dict(
+                report,
+                task="integration",
+                revision=str(k) * 40,
+                implementation="f" * 64,
+                frozen=str(k) * 64,
+                pairs=observations,
+                summary=summarize(observations),
+            )
+            execute(s, dict(op="keep_report", report=source))
+    page.reload()
+    page.locator(".rail").get_by_text("实验室", exact=True).click()
+    lab.get_by_text("核对工程实验", exact=True).click()
+    note = lab.locator(".budgetInfo").filter(has_text="最近两批均有节省")
+    expect(note).to_contain_text("继续用原方法")
+    expect(note).to_contain_text("本批却有节省")
+    note.locator("summary").click()
+    for width in (1440, 390, 320):
+        page.set_viewport_size(dict(width=width, height=900))
+        note.scroll_into_view_if_needed()
+        assert page.evaluate("document.documentElement.scrollWidth") <= width
+        snap("forecast-" + str(width))
+    with database(db) as s:
+        assert len(list(s.get("handoff"))) == handoffs_before and not list(s.get("adoption"))
+    page.set_viewport_size(dict(width=1440, height=925))
     click("核对复用成本")
     for i, value in enumerate(["8", "5", "4", "1", "0", "example", "only field checks"]):
         page.locator(".modal input,.modal textarea").nth(i).fill(value)
