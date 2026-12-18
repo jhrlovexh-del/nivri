@@ -864,6 +864,12 @@ function Thread({
                   "）"
                 : ""}
             </p>
+            {claim.conflict_with && claim.state !== "archived" && (
+              <p>
+                这条结论曾与 M{claim.conflict_with}{" "}
+                冲突。即使另一条已失效，也需重新核实。旧派工不会恢复。
+              </p>
+            )}
             <p>结论边界 · {claim.limitation}</p>
             <p>
               复查 · {claim.until.slice(0, 10)} · {claim.recheck}

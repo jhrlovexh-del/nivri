@@ -1,5 +1,8 @@
 """Explicit project scope and source links for knowledge. Never infer a link from prose."""
 
+from collections import defaultdict
+from datetime import datetime
+
 from .store import fields, integer, require
 
 SCOPE = {"project", "project_version", "evidence_ids"}
@@ -48,6 +51,39 @@ def bind(s, d, previous, data):
     )
 
 
+def _past_conflicts(s, items, sources):
+    """Recover overlapping project disagreements from the event log, including old exports."""
+    groups = defaultdict(list)
+    for item in items:
+        if item.get("evidence_ids"):
+            groups[
+                (item["role"], item["project"], item["project_version"], item["scope"], item["key"])
+            ].append(item)
+    retired = {x["target"]: x["id"] for x in s.get("retire")}
+    for group in groups.values():
+        if len({x["fact"] for x in group}) < 2:
+            continue
+        # Two writes may share a timestamp. Retirements and source changes use event order.
+        active = []
+        for new in group:
+            start = datetime.fromisoformat(new["at"])
+            active = [
+                (row, end, until) for row, end, until in active if new["id"] < end and start < until
+            ]
+            for old, _, _ in active:
+                if old["fact"] != new["fact"]:
+                    old.setdefault("conflict_with", new["id"])
+                    new.setdefault("conflict_with", old["id"])
+            ends = [retired.get(new["id"], float("inf"))]
+            for i in new["evidence_ids"]:
+                source = sources.get(i)
+                if not source:
+                    ends.append(new["id"])
+                    break
+                ends.extend(source[k] for k in ("superseded_by", "withdrawn") if k in source)
+            active.append((new, min(ends), datetime.fromisoformat(new["until"])))
+
+
 def check_links(s, items):
     from .evidence import notes
 
@@ -64,6 +100,8 @@ def check_links(s, items):
         outdated = invalid(item, projects[key], sources)
         if outdated:
             item.update(state="recheck", invalid_sources=outdated)
+    if sources is not None:
+        _past_conflicts(s, items, sources)
 
 
 def annotate(rows, items):

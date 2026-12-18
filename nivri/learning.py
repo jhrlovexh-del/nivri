@@ -44,6 +44,10 @@ def current(s, role):
         if len({v["fact"] for v in group}) > 1:
             for v in group:
                 v["state"] = "conflict"
+        else:
+            for v in group:
+                if "conflict_with" in v:
+                    v["state"] = "recheck"
     return shown
 
 

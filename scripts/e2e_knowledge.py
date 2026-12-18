@@ -44,6 +44,45 @@ def use_claim(home, *, assign=False):
             gate.action(s, "demo", dict(op="owner_confirm", change=change, permit=permit))
 
 
+def retire_rival(home):
+    with database(Path(home) / "demo.sqlite3") as s:
+        current = s.last("remember", "迁移试验")
+        fields = (
+            "key",
+            "project",
+            "project_version",
+            "evidence_ids",
+            "scope",
+            "role",
+            "layer",
+            "confidence",
+            "version",
+            "limitation",
+            "recheck",
+        )
+        rival = execute(
+            s,
+            dict(
+                op="remember",
+                intent="confirmed",
+                fact="另一结论",
+                days=1,
+                source="异议",
+                **{k: current[k] for k in fields},
+            ),
+        )
+        execute(
+            s,
+            dict(
+                op="retire",
+                key=current["key"],
+                role=current["role"],
+                replaces=rival["id"],
+                why="停止使用",
+            ),
+        )
+
+
 def session(pw, home, create):
     args = Namespace(server=None, dist=ROOT / "ui" / "dist")
     with backend(args) as (port, model, calls), workbench(args, port, model, home=home) as url:
@@ -174,6 +213,21 @@ def session(pw, home, create):
             expect(dialog).to_contain_text("正确 63 次")
             page.set_viewport_size(dict(width=320, height=750))
             snapshot("compact")
+            retire_rival(home)
+            page.reload()
+            page.locator(".entry.evidence").filter(has_text="重新计数得到").first.locator(
+                ".ticket"
+            ).click()
+            links = current.locator(".claimLink")
+            expect(links).to_have_count(2)
+            expect(links.filter(has_text="已停用")).to_be_visible()
+            links.filter(has_text="待复查").click()
+            expect(dialog).to_contain_text("旧派工不会恢复")
+            for width in (320, 1440):
+                page.set_viewport_size(dict(width=width, height=840))
+                expect(dialog).to_contain_text("需重新核实")
+                assert dialog.evaluate("e => e.scrollWidth <= e.clientWidth + 1")
+                snapshot(f"conflict-{width}")
         assert not errors and not calls, errors
         browser.close()
 
