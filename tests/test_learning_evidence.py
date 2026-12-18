@@ -1,0 +1,164 @@
+"""An owner-entered exercise or project link never establishes a learning gain by itself."""
+
+from datetime import timedelta
+
+import pytest
+
+from nivri.connect import agent
+from nivri.demo import seed
+from nivri.service import execute, state
+from nivri.store import database, encode
+from nivri.team import setup
+
+
+def task(s, **kw):
+    return execute(
+        s,
+        dict(
+            op="practice",
+            role=1,
+            key="boundary",
+            project="a",
+            level=2,
+            actor="human",
+            help="none",
+            exercise="explain input A",
+            proof="paper A",
+            method="derive",
+            bottleneck="missing condition",
+        )
+        | kw,
+    )
+
+
+def projects(s):
+    setup(s, ["A", "B"])
+    for name in ("a", "b"):
+        execute(s, dict(op="project", key=name, role=1, version="v1", title=name, goal="early goal"))
+
+
+def test_history_is_owner_only_and_has_no_fabricated_growth(tmp_path):
+    db = tmp_path / "owner.sqlite3"
+    with database(db) as s:
+        projects(s)
+        assert not state(s)["learning_review"]
+        first = task(s)["id"]
+        now = s.now
+        assert "paper A" not in encode(agent(s, 1, dict(op="context", project="b")))
+        assert "paper A" not in encode(agent(s, 1, dict(op="context")))
+        assert "paper A" not in encode(agent(s, 1, dict(op="history", key="boundary")))
+        assert state(s)["learning_review"][0]["retention"] == "unknown"
+        execute(s, dict(op="goal", goal="later", authority="demo"))
+    with database(db, now=now + timedelta(days=7, minutes=1)) as s:
+        second = task(s, retest_of=first, exercise="derive input B", proof="paper B")["id"]
+        (row,) = state(s)["learning_review"]
+        assert row["first"] == first and row["retest"] == second and row["days"] == 7
+        assert row["retention"] == "reported" and row["then"] == "early goal"
+        assert not row["verified_gain"]
+        assert not row["due"]
+        with pytest.raises(ValueError):
+            task(s, retest_of=first, exercise="other", proof="paper C")
+        s.now += timedelta(days=8)
+        assert state(s)["learning_review"][0]["due"]
+        s.now += timedelta(days=181)
+        assert not state(s)["learning_review"]
+        assert len(state(s)["practice"]) == 2
+
+
+@pytest.mark.parametrize(
+    "days,bad",
+    [
+        (6, {}),
+        (7, dict(exercise="EXPLAIN input A!")),
+        (8, dict(proof="paper A.")),
+        (7, dict(project="b")),
+        (7, dict(role=2)),
+        (8, dict(level=3)),
+        (7, dict(help="hint", level=3)),
+        (7, dict(retest_of=True)),
+    ],
+)
+def test_do_not_upgrade_assistance_replay_or_wrong_scope(days, bad):
+    with database() as s:
+        projects(s)
+        first = task(s)["id"]
+        s.now += timedelta(days=days)
+        with pytest.raises(ValueError):
+            task(s, **(dict(retest_of=first, proof="paper B", exercise="unseen") | bad))
+        assert len(list(s.get("practice"))) == 1
+
+
+def test_route_requires_artifact_and_bases_at_each_use():
+    with database() as s:
+        seed(s)
+        before = state(s).get("learning_review", [])
+        p = s.last("project", "field")
+        assert p["artifact"] and not state(s)["route_reviews"]
+        data = dict(
+            op="route_review",
+            key=p["key"],
+            role=5,
+            expected=p["id"],
+            previous=0,
+            course="used",
+            course_basis="lab report A",
+            research="possible",
+            research_basis="needs control group",
+            engineering="used",
+            engineering_basis="replay log",
+            competition="unsuitable",
+            competition_basis="rules exclude",
+            displaced="optional reading",
+            next_check="review capacity",
+        )
+        for bad in (
+            dict(role=3),
+            dict(expected=1),
+            dict(project="wrong"),
+            dict(research="auto"),
+            dict(course_basis=""),
+            dict(competition_basis=" "),
+        ):
+            with pytest.raises(ValueError):
+                execute(s, data | bad)
+        with pytest.raises(ValueError):
+            agent(s, 5, data)
+        receipt = execute(s, data)
+        (row,) = state(s)["route_reviews"]
+        assert row["used"] == ["course", "engineering"] and row["artifact"] == p["artifact"]
+        assert not row["due"] and not row["historical"]
+        assert state(s)["learning_review"] == before
+        with pytest.raises(ValueError):
+            execute(s, data)
+        s.now += timedelta(days=180)
+        assert state(s)["route_reviews"][0]["due"]
+        execute(s, dict(data, previous=receipt["id"], research="used", research_basis="replication"))
+        views = state(s)["route_reviews"]
+        assert views[0]["historical"] and not views[1]["due"]
+        assert len(state(s)["members"]) == 6
+
+
+def test_explanation_does_not_retest_debugging_and_project_revision_is_separate():
+    with database() as s:
+        projects(s)
+        first = task(s, level=4, counterexample="empty", fix="guard")["id"]
+        s.now += timedelta(days=10)
+        follow = dict(retest_of=first, exercise="check B", proof="paper B")
+        with pytest.raises(ValueError):
+            task(s, **follow)
+        p = s.last("project", "a")
+        execute(
+            s,
+            dict(
+                op="advance",
+                role=1,
+                expected=p["id"],
+                proof="new",
+                stage=0,
+                reason="reframe",
+                key="a",
+                version="v2",
+            ),
+        )
+        with pytest.raises(ValueError):
+            task(s, **follow, level=4, counterexample="missing", fix="retry")

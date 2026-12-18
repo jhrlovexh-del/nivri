@@ -1,0 +1,428 @@
+"""A real browser, synthetic receipts and a blank temporary workspace. No provider calls."""
+
+import os
+import tempfile
+from argparse import Namespace
+from datetime import timedelta
+from pathlib import Path
+
+from e2e_model import ROOT, backend, workbench
+from playwright.sync_api import expect, sync_playwright
+
+from nivri.connect import agent
+from nivri.owner import OwnerChanges
+from nivri.service import execute
+from nivri.store import database
+
+
+def submit(db, role, *, example=False, review=False, trial=False):
+    with database(db) as s:
+        [row] = agent(s, role, dict(op="handoff_list"))
+        packet = agent(s, role, dict(op="handoff_claim", job=row["job"]))
+        assert ("本次核对提示" in packet["message"]) == trial
+        cmd = dict(op="handoff_reply", claim=packet["claim"], job=row["job"])
+        if review:
+            cmd.update(
+                result="pass",
+                text="按采样阶段估计，当天可以完成。" if example else "两段已按同一天合计，预算足够。",
+                planned_minutes=25 if example else 37,
+                counterexample="如果还要补录一轮，就需要重新计时。",
+            )
+        else:
+            cmd.update(
+                result="done",
+                text="今天采集 25 分钟，再分析 25 分钟。"
+                if example
+                else "今天核对 21 分钟，再记录 16 分钟。",
+            )
+        agent(s, role, cmd)
+
+
+def paired_receipts(s):
+    gate = OwnerChanges()
+    project = execute(
+        s, dict(op="project", key="check", role=1, title="Trial", version="v1", goal="synthetic")
+    )
+
+    def confirm(change):
+        plan = gate.action(s, "demo", dict(op="owner_preview", change=change))
+        return gate.action(s, "demo", dict(op="owner_confirm", change=change, permit=plan["permit"]))[
+            "id"
+        ]
+
+    def reply(n, job, text, **args):
+        packet = agent(s, n, dict(op="handoff_claim", job=job))
+        cmd = dict(op="handoff_reply", job=job, claim=packet["claim"], text=text, result="done")
+        agent(s, n, cmd | args)
+
+    common = dict(
+        key="check", expected=project["id"], json_object=True, json_fields="total:int", memory_ids=[]
+    )
+    first = confirm(dict(common, op="handoff_draft", role=1, message="source"))
+    reply(1, first, '{"total":"3"}')
+    base = confirm(dict(common, op="handoff_draft", role=2, message="target"))
+    reply(2, base, '{"total":"2"}')
+    trial = confirm(dict(common, op="handoff", note=s.by_id("handoff", base)["note"], lesson=first))
+    reply(2, trial, '{"total":2}')
+    review = confirm(dict(op="handoff_review", job=trial, reviewer=3))
+    reply(3, review, "checked", result="pass", counterexample="check duplicates")
+    gate.action(s, "demo", dict(op="handoff_accept", job=review))
+
+
+def exercise(page, url, db):
+    page.goto(url + "?space=demo")
+    draft = page.get_by_label("项目记录", exact=True)
+    draft.wait_for()
+
+    def click(name):
+        page.get_by_role("button", name=name, exact=True).click()
+
+    def snap(name):
+        page.wait_for_timeout(250)
+        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+        for el in page.locator(
+            ".jobDialog[open],.handoff,.jobText,.receiptAnalysis,.composer,.controls,.jobSuggestions,"
+            ".formatTrace,.fieldContract,.lessonPairs"
+        ).all():
+            assert el.evaluate("e=>e.scrollWidth<=e.clientWidth+1"), name
+        if out := os.getenv("NIVRI_SCREENSHOTS"):
+            page.screenshot(path=str(Path(out) / ("evolution-" + name + ".png")))
+
+    def bottom():
+        page.locator(".thread").evaluate("e=>e.scrollTop=e.scrollHeight")
+
+    click("切换详情")
+    click("设置每日可用时间")
+    page.get_by_label("本人原句").fill("仅用于合成试验")
+    page.get_by_label("每天可用的分钟数").fill("43")
+    click("预览变更")
+    page.get_by_role("dialog", name="核对个人记忆").get_by_role("checkbox").check()
+    click("确认保存")
+    expect(page.get_by_role("dialog")).to_have_count(0)
+    click("切换详情")
+    dialog = page.get_by_role("dialog", name="核对派工")
+    task = "把今天的采样和分析排进可用时间，写清每一段。"
+    draft.fill(task)
+    snap("workspace")
+    click("安排任务")
+    expect(dialog.get_by_label("任务与验收要求")).to_have_value(task)
+    click("预览派工")
+    click("关闭派工")
+    expect(draft).to_have_value(task)
+    with database(db) as s:
+        assert not list(s.get("handoff"))
+    for i in range(2):
+        if i:
+            draft.fill("另排一轮数据核对和记录。")
+        click("安排任务")
+        owner = int(dialog.get_by_label("任务成员").input_value())
+        click("选择本次参考记忆")
+        dialog.locator(".memoryOption").filter(has_text="43 分钟").get_by_role("checkbox").check()
+        if i:
+            option = dialog.locator(".jobSuggestions input")
+            expect(option).not_to_be_checked()
+            option.check()
+            snap("suggestion")
+        else:
+            snap("compose")
+        click("预览派工")
+        expect(dialog.locator(".jobText")).to_contain_text("43 分钟")
+        if i:
+            expect(dialog.locator(".jobText")).to_contain_text("本次核对提示")
+            expect(dialog.locator(".jobText")).not_to_contain_text("采样")
+        click("确认开放领取")
+        jobs = page.locator(".handoff")
+        expect(jobs).to_have_count(i + 1)
+        box = jobs.last
+        expect(box).to_contain_text("待领取")
+        expect(draft).to_have_value("")
+        submit(db, owner, example=not i, trial=bool(i))
+        click("刷新进度")
+        box.get_by_role("button", name="选择复核人").click()
+        reviewer = dialog.get_by_label("复核人", exact=True)
+        reviewer.select_option(index=1)
+        n = int(reviewer.input_value())
+        dialog.get_by_role("checkbox", name="本次另选项目时间上限").check()
+        click("预览派工")
+        click("确认开放领取")
+        expect(box).to_contain_text("待领取")
+        submit(db, n, example=not i, review=True)
+        click("刷新进度")
+        if not i:
+            expect(box).to_contain_text("超出 7 分钟")
+            expect(box.get_by_role("button", name="本人验收并完成待办")).to_have_count(0)
+            box.locator(".numberDetail summary").click()
+            expect(box.locator(".numberDetail")).to_contain_text("25 + 25")
+            box.locator(".numberDetail summary").click()
+            bottom()
+            snap("review")
+            box.locator(".keepLesson summary").click()
+            click("暂停提示")
+            expect(box).to_contain_text("提示已暂停")
+            click("恢复试用")
+            expect(box).to_contain_text("下次核对")
+            click("亲手练一道变式")
+            answer = box.get_by_label("我的答案（分钟）")
+            expect(answer).to_be_visible()
+            box.get_by_label("作答方式").select_option("help")
+            answer.fill("1")
+            bottom()
+            snap("drill")
+            click("核对答案")
+            expect(box.locator(".miniDrill")).to_contain_text("借助了提示")
+            expect(box.locator(".miniDrill")).to_contain_text("独立答对 0")
+            box.locator(".keepLesson summary").click()
+            for width in (390, 320):
+                page.set_viewport_size(dict(width=width, height=844))
+                box.locator(".receiptAnalysis").scroll_into_view_if_needed()
+                snap("mobile-" + str(width))
+            page.set_viewport_size(dict(width=1440, height=960))
+        else:
+            expect(box).to_contain_text("剩余 6 分钟")
+            click("本人验收并完成待办")
+            expect(box).to_contain_text("本人已验收")
+            box.locator(".keepLesson summary").click()
+            expect(box.locator(".lessonScore")).to_contain_text("异题验收 1")
+            bottom()
+            snap("transfer")
+    page.reload()
+    page.locator(".resumeTask").click()
+    expect(page.locator(".handoff").first).to_be_in_viewport()
+    expect(page.locator(".handoff").last).to_contain_text("本人已验收")
+    draft.fill("从样本中提取总数。")
+    click("安排任务")
+    actor = int(dialog.get_by_label("任务成员").input_value())
+    contract = dialog.get_by_role("checkbox", name="要求单行 JSON 对象")
+    expect(contract).not_to_be_checked()
+    contract.check()
+    fields = dialog.get_by_label("约定字段和类型")
+    fields.fill("total:int, total:text")
+    click("预览派工")
+    expect(dialog.get_by_role("alert")).to_contain_text("不重复")
+    fields.fill("total:int")
+    expect(dialog.get_by_role("alert")).to_have_count(0)
+    for width in (390, 320, 1440):
+        page.set_viewport_size(dict(width=width, height=844))
+        fields.scroll_into_view_if_needed()
+        snap(f"schema-{width}")
+    click("预览派工")
+    expect(dialog.locator(".jobText")).to_contain_text("单行 JSON 对象")
+    expect(dialog.locator(".jobText")).to_contain_text("total:int")
+    expect(dialog.locator(".jobText")).to_contain_text("--body-file -")
+    click("确认开放领取")
+    box = page.locator(".handoff").last
+    expect(box).to_contain_text("待领取")
+    with database(db) as s:
+        [row] = agent(s, actor, dict(op="handoff_list"))
+        packet = agent(s, actor, dict(op="handoff_claim", job=row["job"]))
+        assert "单行 JSON 对象" in packet["message"]
+        agent(
+            s,
+            actor,
+            dict(
+                op="handoff_reply",
+                job=row["job"],
+                claim=packet["claim"],
+                text="{total:32}",
+                result="done",
+            ),
+        )
+    click("刷新进度")
+    expect(box).to_contain_text("回信格式未通过")
+    expect(box).to_contain_text("{total:32}")
+    box.get_by_role("button", name="重新派工").click()
+    expect(contract).to_be_checked()
+    expect(fields).to_have_value("total:int")
+    expect(dialog.locator(".jobSuggestions")).to_contain_text("双引号")
+    dialog.locator(".jobSuggestions input").check()
+    click("预览派工")
+    click("确认开放领取")
+    expect(box).to_contain_text("待领取")
+    with database(db) as s:
+        [row] = agent(s, actor, dict(op="handoff_list"))
+        packet = agent(s, actor, dict(op="handoff_claim", job=row["job"]))
+        assert "本次核对提示" in packet["message"]
+        s.put("handoff_sent", str(row["job"]), request="synthetic")
+    click("刷新进度")
+    expect(box).to_contain_text("尚未核实回信")
+    expect(box.get_by_role("button", name="重新派工")).to_have_count(0)
+    with database(db) as s:
+        agent(
+            s,
+            actor,
+            dict(
+                op="handoff_reply",
+                job=row["job"],
+                claim=packet["claim"],
+                result="failed",
+                text="synthetic worker stopped",
+            ),
+        )
+    click("刷新进度")
+    expect(box).to_contain_text("执行失败")
+    counted = box.locator(".keepLesson").filter(has_text="回信未满足")
+    counted.locator("summary").click()
+    expect(counted.locator(".lessonScore")).to_contain_text("已试 1 次")
+    expect(counted.locator(".lessonScore")).to_contain_text("执行失败 1")
+    expect(counted.locator(".lessonScore")).to_contain_text("方法未通过 0")
+    for width in (1440, 390, 320):
+        page.set_viewport_size(dict(width=width, height=880))
+        counted.locator(".lessonScore").scroll_into_view_if_needed()
+        snap("attempt-" + str(width))
+    page.set_viewport_size(dict(width=1440, height=950))
+    counted.locator("summary").click()
+    box.get_by_role("button", name="重新派工").click()
+    dialog.locator(".jobSuggestions input").check()
+    click("预览派工")
+    click("确认开放领取")
+    expect(box).to_contain_text("待领取")
+    with database(db) as s:
+        [row] = agent(s, actor, dict(op="handoff_list"))
+        packet = agent(s, actor, dict(op="handoff_claim", job=row["job"]))
+        agent(
+            s,
+            actor,
+            dict(
+                op="handoff_reply",
+                job=row["job"],
+                claim=packet["claim"],
+                text='{"total":"32"}',
+                result="done",
+            ),
+        )
+    click("刷新进度")
+    expect(box).to_contain_text("字段 total 不符合 int")
+    expect(box).to_contain_text("回信字段未通过")
+    expect(box).not_to_contain_text("尚未核实回信")
+    expect(box.get_by_role("button", name="选择复核人")).to_have_count(0)
+    box.locator(".formatTrace summary").click()
+    expect(box.locator(".formatTrace")).to_contain_text("JSON 格式通过 · 字段不符")
+    method = box.locator(".keepLesson").filter(has_text="回信未满足")
+    method.locator("summary").click()
+    expect(method).to_contain_text("已暂停推荐")
+    expect(method.locator(".lessonPairs")).to_contain_text("未通过")
+    for width in (1440, 390, 320):
+        page.set_viewport_size(dict(width=width, height=844))
+        box.locator(".formatTrace").scroll_into_view_if_needed()
+        snap(f"fields-{width}")
+    box.get_by_role("button", name="重新派工").click()
+    expect(dialog.locator(".jobSuggestions")).to_contain_text("字段不符合约定")
+    contract.uncheck()
+    expect(fields).to_have_count(0)
+    expect(dialog.locator(".jobSuggestions")).to_have_count(0)
+    click("关闭派工")
+    with database(db) as s:
+        before = len(list(s.get("handoff")))
+        for step in range(5):
+            execute(
+                s,
+                dict(
+                    op="skill",
+                    role=actor,
+                    key="sample-check",
+                    version="test",
+                    proof="synthetic",
+                    stage=step,
+                    method="check",
+                    procedure="parse",
+                    limits="json",
+                    tool="nivri.output.inspect_reply",
+                    tests="test",
+                    passed=True,
+                    rollback="manual",
+                    receipts=[dict(task=t, evidence=t, real=True, passed=True) for t in ["a", "b"]],
+                ),
+            )
+    page.set_viewport_size(dict(width=1440, height=925))
+    page.reload()
+    page.locator(".rail").get_by_text("技能", exact=True).click()
+    card = page.locator(".card").filter(has_text="申报 S4").filter(has_text="sample-check")
+    expect(card).to_contain_text("尚无可复核")
+    card.get_by_role("button", name="固定反例").click()
+    card.get_by_role("button", name="运行本机对照").click()
+    expect(card).to_contain_text("程序核验 S3")
+    expect(card).to_contain_text("真实任务原件尚未核实")
+    expect(card.locator(".trialResult")).to_contain_text("待独立复核")
+    card.locator(".trialResult summary").click()
+    for width in (1440, 390, 320):
+        page.set_viewport_size(dict(width=width, height=925))
+        card.locator(".trialResult").scroll_into_view_if_needed()
+        snap("bench-" + str(width))
+    with database(db) as s:
+        assert len(list(s.get("handoff"))) == before and not list(s.get("adoption"))
+        paired_receipts(s)
+    page.set_viewport_size(dict(width=1440, height=925))
+    page.reload()
+    page.locator(".rail").get_by_text("实验室", exact=True).click()
+    click("核对复用成本")
+    for i, value in enumerate(["8", "5", "4", "1", "0", "example", "only field checks"]):
+        page.locator(".modal input,.modal textarea").nth(i).fill(value)
+    click("保存记录")
+    cost = page.locator(".examReserve").filter(has_text="跨成员复用")
+    expect(cost).to_contain_text("合计多用 1 分钟")
+    for width in (1440, 390, 320):
+        page.set_viewport_size(dict(width=width, height=890))
+        cost.scroll_into_view_if_needed()
+        snap("cost-" + str(width))
+    with database(db) as s:
+        s.now -= timedelta(days=8)
+        execute(
+            s,
+            dict(
+                op="practice",
+                role=4,
+                key="boundary",
+                actor="human",
+                help="none",
+                level=4,
+                project="field",
+                exercise="sample A",
+                proof="proof A",
+                method="test",
+                bottleneck="empty",
+                counterexample="null",
+                fix="reject",
+            ),
+        )
+    page.set_viewport_size(dict(width=1440, height=950))
+    page.reload()
+    page.locator(".rail").get_by_text("个人成长", exact=True).click()
+    click("记录延迟变式")
+    dialog = page.get_by_role("dialog", name="记录延迟变式")
+    for label, value in [
+        ("题目", "sample B"),
+        ("辅助情况（完全独立填 none）", "none"),
+        ("可核对的依据或本地记录位置", "proof B"),
+        ("卡点或常犯错误", "type"),
+        ("有效方法", "guard"),
+        ("反例", "extra key"),
+        ("如何修正", "reject"),
+    ]:
+        dialog.get_by_label(label, exact=True).fill(value, timeout=1700)
+    click("保存记录")
+    page.get_by_text("相隔 8 天的复测", exact=False).first.wait_for()
+
+
+def main():
+    args = Namespace(server=None, dist=ROOT / "ui/dist")
+    with (
+        tempfile.TemporaryDirectory() as tmp,
+        backend(args) as (port, model, calls),
+        workbench(args, port, model, home=tmp) as url,
+        sync_playwright() as pw,
+    ):
+        browser = pw.chromium.launch(channel="chrome", headless=True)
+        page = browser.new_page(viewport=dict(width=1440, height=960), reduced_motion="reduce")
+        page.set_default_timeout(8000)
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        try:
+            exercise(page, url, Path(tmp) / "demo.sqlite3")
+            assert not errors and not calls
+            print("Draft, split time, pause, transfer and reload OK at 1440 / 390 / 320")
+        finally:
+            browser.close()
+
+
+if __name__ == "__main__":
+    main()
