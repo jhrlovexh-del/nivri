@@ -240,8 +240,7 @@ function Drill({
           </button>
         ) : (
           <span className="metaLine">
-            参考依据仍有效时，{new Date(q.again).toLocaleDateString("zh-CN")}{" "}
-            可复测
+            {new Date(q.again).toLocaleDateString("zh-CN")} 可复测
           </span>
         )}
       </div>
@@ -307,6 +306,19 @@ export function Lesson({
   busy: boolean;
   change: () => void;
 }) {
+  if (hint.practice_only)
+    return (
+      <details className="keepLesson">
+        <summary>
+          <BookOpenCheck size={15} />
+          独立练习 · {hint.drill.due ? "可复测" : "复测安排"}
+        </summary>
+        <p>
+          原时间依据已到期。换题仅使用新生成的数字，不会恢复派工或引用原资料。
+        </p>
+        <Drill key={hint.drill.id} hint={hint} busy={busy} act={act} />
+      </details>
+    );
   return (
     <details className="keepLesson">
       <summary>

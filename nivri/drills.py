@@ -48,17 +48,57 @@ def _issue(s, lesson):
     return s.put(
         "lesson_drill",
         key,
+        standalone=bool(lesson.get("practice_only")),
         question=prefix + task + "计划中最忙的一天共用多少分钟？",
         expected=expected,
         explanation=f"分段用时为 {x} + {y} = {x + y} 分钟，另一天为 {other} 分钟。取较大值 {expected} 分钟。示例、旧值和上限不计入用时。",
     )
 
 
+def retests(s):
+    """After expiry keep the schedule only. Never make an old hint or a grant live."""
+    retired = {x["target"] for x in s.get("retire")}
+    for key in dict.fromkeys(x["key"] for x in s.get("lesson_answer")):
+        source = int(key)
+        job = s.by_id("handoff", source)
+        if not job or not job.get("review_budget") or job["review_budget"] in retired:
+            continue
+        budget = s.by_id("remember", job["review_budget"])
+        project = s.last("project", job["project"])
+        switch = s.last("lesson_switch", key)
+        if (
+            not budget
+            or s.now < datetime.fromisoformat(budget["until"])
+            or not project
+            or project["id"] != job["project_id"]
+            or (switch and not switch["enabled"])
+        ):
+            continue
+        drill = public(s, source)
+        # An unfinished old question cannot become a new standalone one.
+        if "correct" not in drill and not s.by_id("lesson_drill", drill["id"]).get("standalone"):
+            continue
+        yield dict(
+            source=source,
+            project_id=job["project_id"],
+            note=job["note"],
+            failures=[],
+            budget=None,
+            enabled=False,
+            practice_only=True,
+            drill=drill,
+            code="standalone",
+        )
+
+
 def action(s, d):
     from .evolution import _find
 
-    lesson = _find(s, d["source"])
-    require(lesson["budget"] and lesson["enabled"], "这条提示暂不可练习")
+    source = integer(d["source"], 1)
+    lesson = next((x for x in retests(s) if x["source"] == source), None)
+    if lesson is None:
+        lesson = _find(s, source)
+        require(lesson["budget"] and lesson["enabled"], "这条提示暂不可练习")
     if d["op"] == "lesson_drill":
         require(set(d) == {"op", "source"}, "请核对提示")
         return _issue(s, lesson)

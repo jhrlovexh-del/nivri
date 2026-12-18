@@ -10,7 +10,7 @@ from fractions import Fraction
 
 _NUM = r"\d+(?:[.．]\d+)?|半|[零〇一二两三四五六七八九十百千]+"
 _AMOUNT = re.compile(
-    rf"(?P<num>{_NUM})\s*(?P<unit>个?半?小时半?|钟头|时(?!间)|刻钟|分(?!析|贝|之|频|辨率)钟?|秒钟?|"
+    rf"(?P<num>{_NUM})\s*(?P<unit>个?\s*半?\s*(?:小时|钟头)半?|时(?!间)|刻钟|分(?!析|贝|之|频|辨率)钟?|秒钟?|"
     r"hours?|hrs?|h|minutes?|mins?|seconds?|secs?|s)(?![a-z])",
     re.I,
 )

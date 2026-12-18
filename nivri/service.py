@@ -2,7 +2,7 @@
 
 from datetime import datetime, timedelta
 
-from . import evolution, exams, handoff
+from . import drills, evolution, exams, handoff
 from . import learning as l
 from . import team as t
 from .evidence import notes, revise
@@ -270,7 +270,7 @@ def state(s):
         reviews=list(s.get("review")),
         notes=list(notes(s).values()),
         handoffs=jobs,
-        lessons=evolution.lessons(s, jobs),
+        lessons=[*evolution.lessons(s, jobs), *drills.retests(s)],
         timeline=list(s.get("project")),
         reflections=list(s.get("reflect")),
     )
