@@ -1,5 +1,6 @@
 """Provider-neutral local hand-off. No network requests or execution of saved content."""
 
+from . import handoff, profiles
 from .service import execute
 from .store import integer, require
 from .team import member, notify, pending, resolve, tick
@@ -8,13 +9,17 @@ from .team import member, notify, pending, resolve, tick
 AGENT_OPS = frozenset(
     """
     context plan recall reuse remember retire signal explore reflect note project advance
-    review meeting opinion challenge skill experiment history check_case
+    review meeting opinion challenge skill experiment history check_case check_values
 """.split()
 )
 
 
 def agent(s, n, d):
-    member(s, n)
+    person = member(s, n)
+    if isinstance(d, dict) and d.get("op") in handoff.AGENT:
+        require(integer(d.get("role", n), 1) == n, "不能代替其他成员")
+        return handoff.agent_action(s, n, {k: v for k, v in d.items() if k != "role"})
+    require(profiles.route(s, person)["mode"] == "legacy", "已选择执行方式的档案仅开放逐次派工")
     require(isinstance(d, dict) and d.get("op") in AGENT_OPS, "请本人操作")
     require(d.get("role", n) == n, "不能代替其他成员")
     if d["op"] == "meeting":

@@ -2,6 +2,7 @@
 
 from secrets import randbelow, token_hex
 
+from . import profiles
 from .learning import text
 from .store import integer, require
 from .team import member
@@ -47,6 +48,8 @@ def make(lens):
 def grade(s, n, key, d):
     task = s.last("exam", key)
     require(task and task["role"] == n and not s.last("grade", key), "考题无效或已提交")
+    stamp = profiles.exam_stamp(s, n)
+    require(profiles.same_exam(task, stamp), "执行方式或档案已变化，请重新出题")
     resp = d["answers"]
     require(type(resp) is list and len(resp) <= 2 and all(type(r) is str for r in resp), "answers")
     answers = [r.strip() for r in resp] + [""] * (2 - len(resp))
@@ -83,6 +86,7 @@ def grade(s, n, key, d):
         values=values,
         answers=answers,
         worse=worse,
+        **stamp,
         **data,
     ) | dict(values=values, worse=worse, reference=task["expected"])
 
@@ -93,7 +97,16 @@ def issue(s, n, d):
     question, expected = make(lens)
     # Reuse neither an answer key nor the seed in the public part of this response.
     item = text(d, "version")
-    s.put("exam", key, role=n, expected=expected, suite=lens, question=question, **item)
+    s.put(
+        "exam",
+        key,
+        role=n,
+        expected=expected,
+        suite=lens,
+        question=question,
+        **profiles.exam_stamp(s, n),
+        **item,
+    )
     return dict(
         key=key, role=n, question=question, format="有序提交两个短答案，数字用阿拉伯数字，否定答不能。"
     )
