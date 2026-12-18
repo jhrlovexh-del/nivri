@@ -19,8 +19,45 @@ const values: Record<string, string> = {
   grok_chat: "私聊核对",
 };
 function rule(rows: string[][]) {
-  return rows.map(([k, v]) => fields[k] + " " + (values[v] || v)).join("，");
+  return rows
+    .map(([k, v]) => {
+      if (k === "memory")
+        return v === "without" ? "没有附带记忆" : "附带了记忆";
+      if (k === "role") return "由成员 #" + v + " 处理";
+      if (k === "stage") return "处于" + (values[v] || v) + "阶段";
+      return "通过" + (values[v] || v) + "执行";
+    })
+    .join("且");
 }
+function OpenCheck({ test, outcome }: { test: Row; outcome?: string }) {
+  const display = (group: string[][][]) => group.map(rule).join(" 或 ");
+  return (
+    <div className="budgetInfo">
+      <div>
+        <strong>两种预测 · 已有派工 #{test.job}</strong>
+        <p>
+          如果关键在于「{display(test.expected)}」，这次预计还会遇到同样的问题。
+        </p>
+        <p>如果关键在于「{display(test.alternative)}」，这次预计不会遇到。</p>
+        <p>
+          {!outcome
+            ? "选择「保留复查」后，只等这件任务出结果，不会加派。"
+            : outcome === "pending"
+              ? "等待原任务结果。"
+              : outcome === "expired"
+                ? "记录已过期，停止观察。"
+                : outcome === "observed"
+                  ? "原任务也出现了这个问题，第二种预测遇到反例。"
+                  : outcome === "other"
+                    ? "已收到提交，第一种预测遇到反例。提交质量仍需独立核实。"
+                    : "原任务无法比较，保留分歧。"}
+          单次结果不能确定原因。
+        </p>
+      </div>
+    </div>
+  );
+}
+
 const seconds = (ns: number) => (ns / 1e9).toFixed(3) + " 秒";
 
 const reasons: Record<string, string> = {
@@ -162,19 +199,24 @@ export function Discovery({
             {item.title} · {item.project}
           </h3>
           <p>
-            近七天有 {item.count} 项。派工{" "}
-            {item.ids.map((i: number) => "#" + i).join("、")}。本次线索到{" "}
-            {item.until} 复查。
+            近七天有 {item.observations} 次，涉及 {item.count}{" "}
+            份不同输入。示例派工{" "}
+            {item.ids.map((i: number) => "#" + i).join("、")}。请在 {item.until}{" "}
+            前复查。
           </p>
-          <p>
-            {item.rule.length
-              ? "与 " +
-                item.controls +
-                " 个正常样例相比，可先查这个条件。" +
-                rule(item.rule) +
-                "。尚不能认定因果。"
-              : "缺少能区分失败和正常情况的唯一条件，先核对原件。"}
-          </p>
+          {item.challenge ? (
+            <OpenCheck test={item.challenge} />
+          ) : (
+            <p>
+              {item.rule.length
+                ? "与 " +
+                  item.controls +
+                  " 份其他输入的提交记录相比，可先查这个条件。" +
+                  rule(item.rule) +
+                  "。尚不能认定因果。"
+                : "缺少能区分失败和正常情况的唯一条件，先核对原件。"}
+            </p>
+          )}
           <p>{item.check}只复查这一组，暂缓其他探索。后续出现反例就停止。</p>
           <div className="jobActions">
             {[
@@ -202,17 +244,29 @@ export function Discovery({
           </div>
         </article>
       )}
-      {data.tracking.map((r: Row, i: number) => (
-        <p key={i}>
-          {r.project} · {rule(r.rule)} ·{" "}
-          {r.state === "expired"
-            ? "已过期"
-            : r.state === "stop"
-              ? "出现反例，已停止"
-              : "等待独立复核"}
-          。后续 {r.checked} 项，误报 {r.wrong.length}，漏报 {r.missed.length}。
-        </p>
-      ))}
+      {data.tracking.map((r: Row, i: number) =>
+        r.challenge ? (
+          <article key={i}>
+            <h3>
+              {r.title} · {r.project}
+            </h3>
+            <OpenCheck test={r.challenge} outcome={r.state} />
+          </article>
+        ) : (
+          <p key={i}>
+            {r.project} · {rule(r.rule)} ·{" "}
+            {r.state === "expired"
+              ? "已过期"
+              : r.state === "stop"
+                ? "出现反例，已停止"
+                : "等待独立复核"}
+            。后续 {r.observations} 次，
+            {r.state !== "expired" && <>新输入 {r.checked} 份，</>}误报{" "}
+            {r.wrong.length} 次，漏报 {r.missed.length}{" "}
+            次。重复输入也会触发停止。
+          </p>
+        ),
+      )}
       <details>
         <summary>核对工程实验</summary>
         <p>

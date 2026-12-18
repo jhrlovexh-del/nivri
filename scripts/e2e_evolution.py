@@ -609,23 +609,50 @@ def exercise(page, url, db):
                 goal="Example",
             ),
         )
-        for number in (1, 2):
+
+        def prepare(change):
             gate = OwnerChanges()
-            change = dict(
-                op="handoff_draft",
-                key="delayed",
-                expected=project["id"],
-                role=1,
-                message=f"Delayed sample {number}",
-                memory_ids=[],
-            )
             view = gate.action(s, "demo", dict(op="owner_preview", change=change))
-            gate.action(s, "demo", dict(op="owner_confirm", change=change, permit=view["permit"]))
+            ok = gate.action(s, "demo", dict(op="owner_confirm", change=change, permit=view["permit"]))
+            return ok["id"]
+
+        scope = dict(key="delayed", expected=project["id"])
+        for number in (1, 2):
+            prepare(
+                dict(
+                    scope, op="handoff_draft", role=2, message=f"Delayed sample {number}", memory_ids=[]
+                )
+            )
+        s.now += timedelta(hours=2)
+        memo = prepare(
+            dict(scope, op="budget", previous=0, minutes=42, days=5, source="Synthetic example")
+        )
+        for name in ("Submitted one", "Submitted two", "Delayed sample 1"):
+            job = prepare(dict(scope, op="handoff_draft", role=1, message=name, memory_ids=[memo]))
+            packet = agent(s, 1, dict(op="handoff_claim", job=job))
+            agent(
+                s,
+                1,
+                dict(
+                    op="handoff_reply",
+                    job=job,
+                    claim=packet["claim"],
+                    result="done",
+                    text="Synthetic submission",
+                ),
+            )
+        waiting = prepare(
+            dict(scope, op="handoff_draft", role=1, message="Distinct question", memory_ids=[])
+        )
     page.set_viewport_size(dict(width=1440, height=925))
     page.reload()
     page.locator(".rail").get_by_text("实验室", exact=True).click()
     lab = page.locator(".discovery")
     expect(lab).to_contain_text("反复超时")
+    expect(lab).to_contain_text("2 次，涉及 2 份不同输入")
+    expect(lab).to_contain_text(f"两种预测 · 已有派工 #{waiting}")
+    expect(lab).to_contain_text("没有附带记忆")
+    expect(lab).to_contain_text("由成员 #2 处理")
     for width in (1440, 390, 320):
         page.set_viewport_size(dict(width=width, height=910))
         lab.scroll_into_view_if_needed()

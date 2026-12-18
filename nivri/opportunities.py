@@ -4,6 +4,7 @@ import re
 from collections import defaultdict
 from datetime import datetime, timedelta
 
+from .replication import materials
 from .store import digest, require
 
 OPS = ("probe_report", "keep_report", "probe_feedback", "probe_missed")
@@ -40,7 +41,7 @@ def _predicate(rule, row):
 
 
 def distinguish(failures, controls):
-    """Find a minimal conjunction excluding all known controls. No claim of causation."""
+    """Keep all shortest explanations that exclude the known controls."""
     if len(failures) < 2 or len(controls) < 2:
         return []
     from itertools import combinations
@@ -51,33 +52,93 @@ def distinguish(failures, controls):
             c for c in combinations(common, size) if not any(_predicate(c, r) for r in controls)
         ]
         if candidates:
-            return [list(part) for part in candidates[0]] if len(candidates) == 1 else []
+            return [[list(part) for part in group] for group in candidates]
     return []
 
 
+def _context(row, sample):
+    return digest([row["id"], row["project_id"], sample, _features(row), row["deadline"]])
+
+
+def separate(hypotheses, jobs, samples):
+    """Find an existing unopened outcome on which the surviving explanations disagree."""
+    from collections import Counter
+
+    if len(hypotheses) < 2:
+        return None
+    counts = Counter(samples[row["note"]] for row in jobs)
+    best = None
+    score = 0
+    for row in jobs:
+        sample = samples[row["note"]]
+        if row["status"] not in ("ready", "claimed") or counts[sample] != 1:
+            continue
+        yes = [h for h in hypotheses if _predicate(h, row)]
+        no = [h for h in hypotheses if h not in yes]
+        # The smaller side is how many rules either comparable observation would eliminate.
+        separation = min(len(yes), len(no))
+        if separation > score:
+            score = separation
+            best = dict(job=row["id"], context=_context(row, sample), expected=yes, alternative=no)
+    return best
+
+
+def revisit(s, item, jobs, samples, expired):
+    test = item["challenge"]
+    row = next((j for j in jobs if j["id"] == test["job"]), None)
+    outcome = "unavailable"
+    if expired:
+        outcome = "expired"
+    elif row and _context(row, samples[row["note"]]) == test["context"]:
+        status = row["status"]
+        if status in ("ready", "claimed"):
+            outcome = "pending"
+        elif status == item["state"] == "expired" and (
+            datetime.fromisoformat(item["at"]) < datetime.fromisoformat(row["deadline"]) <= s.now
+        ):
+            outcome = "observed"
+        elif (row.get("reply") or {}).get("id", 0) > item["id"]:
+            if status in CONTROLS:
+                outcome = "other"
+            elif status == item["state"]:
+                outcome = "observed"
+    return dict(
+        project=item["project"], title=FAILURES[item["state"]][0], challenge=test, state=outcome
+    )
+
+
 def tracking(s, jobs):
-    """Only later, distinct tasks from the same revision can challenge the frozen rule."""
+    """Old material cannot validate the rule. Even a repeat can still contradict it."""
     entries = {}
     for row in s.get("probe_feedback"):
-        if row["decision"] == "review" and row.get("rule"):
+        if row["decision"] != "missed":
             entries[row["key"]] = row
+    watched = [
+        r
+        for r in entries.values()
+        if r["decision"] == "review" and (r.get("rule") or r.get("challenge"))
+    ][-5:]
+    if not watched:
+        return []
     results = []
-    latest = {j["key"]: j for j in jobs}
-    for item in list(entries.values())[-5:]:
+    revisions = {item["revision"] for item in watched}
+    relevant = [j for j in jobs if j["project_id"] in revisions]
+    samples = materials(s, relevant)
+    for item in watched:
         current = s.last("project", item["project"])
+        scoped = [j for j in relevant if j["project_id"] == item["revision"]]
         expired = (
             not current
             or item["revision"] != current["id"]
             or s.now - datetime.fromisoformat(item["at"]) >= timedelta(days=7)
+            or any(j["note"] not in samples for j in scoped)
         )
-        rows = [
-            j
-            for j in latest.values()
-            if j["project_id"] == item["revision"]
-            and j["id"] > item["id"]
-            and j["note"] > item["id"]
-            and j["status"] in (item["state"], *CONTROLS)
-        ]
+        if item.get("challenge"):
+            results.append(revisit(s, item, scoped, samples, expired))
+            continue
+        known = {samples.get(j["note"]) for j in scoped if j["note"] <= item["id"]}
+        rows = [j for j in scoped if j["id"] > item["id"] and j["status"] in (item["state"], *CONTROLS)]
+        fresh = {samples.get(j["note"]) for j in rows} - known - {None}
         wrong = [r["id"] for r in rows if _predicate(item["rule"], r) and r["status"] != item["state"]]
         missed = [
             r["id"] for r in rows if not _predicate(item["rule"], r) and r["status"] == item["state"]
@@ -85,7 +146,8 @@ def tracking(s, jobs):
         results.append(
             dict(
                 project=item["project"],
-                checked=len(rows),
+                checked=0 if expired else len(fresh),
+                observations=len(rows),
                 wrong=wrong,
                 missed=missed,
                 rule=item["rule"],
@@ -118,6 +180,17 @@ def scan(s, jobs):
         prior = s.last("probe_feedback", token)
         if prior and datetime.fromisoformat(prior["at"]) >= cutoff:
             continue
+        current = s.last("project", project)
+        if not current or current["id"] != revision:
+            continue
+        relevant = [j for j in jobs if j["project_id"] == revision]
+        samples = materials(s, relevant)
+        if any(j["note"] not in samples for j in relevant):
+            continue
+        # Count each input once, but keep all rows in the search for contradictions.
+        examples = {samples[j["note"]]: j["id"] for j in group}
+        if len(examples) < 2:
+            continue
         ids = sorted(row["id"] for row in group)
         expires = min(datetime.fromisoformat(r["at"]) for r in group) + timedelta(days=7)
         controls = [
@@ -127,7 +200,10 @@ def scan(s, jobs):
             and j["status"] in CONTROLS
             and datetime.fromisoformat(j["at"]) >= cutoff
         ]
-        rule = distinguish(group, controls)
+        other = {samples[j["note"]] for j in controls} - examples.keys()
+        hypotheses = distinguish(group, controls) if len(other) >= 2 else []
+        rule = hypotheses[0] if len(hypotheses) == 1 else []
+        challenge = separate(hypotheses, relevant, samples)
         title, question = FAILURES[state]
         offers.append(
             dict(
@@ -135,14 +211,26 @@ def scan(s, jobs):
                 revision=revision,
                 project=project,
                 title=title,
-                ids=ids[-5:],
-                count=len(ids),
+                ids=sorted(examples.values())[-5:],
+                count=len(examples),
+                observations=len(ids),
                 until=expires.date().isoformat(),
                 check=question,
                 rule=rule,
-                controls=len(controls),
+                controls=len(other),
+                challenge=challenge,
                 state=state,
-                snapshot=digest([token, ids, rule, [c["id"] for c in controls]]),
+                snapshot=digest(
+                    [
+                        token,
+                        ids,
+                        rule,
+                        challenge,
+                        sorted(examples),
+                        sorted(other),
+                        [c["id"] for c in controls],
+                    ]
+                ),
             )
         )
     # One visible opportunity, stable on refresh. No notifications or notes.
@@ -294,7 +382,13 @@ def action(s, d):
         key = digest([job["id"], "missed"])
         require(not s.last("probe_feedback", key), "已登记此例")
         current = scan(s, rows(s))
-        require(not current or job["id"] not in current["ids"], "该项已有线索")
+        require(
+            not current
+            or current["revision"] != job["project_id"]
+            or current["state"] != job["status"]
+            or s.now - datetime.fromisoformat(job["at"]) > timedelta(days=7),
+            "该项已有线索",
+        )
         return s.put("probe_feedback", key, decision="missed", ids=[job["id"]])
     from .handoff import rows
 
@@ -315,4 +409,5 @@ def action(s, d):
         project=current["project"],
         revision=current["revision"],
         rule=current["rule"],
+        challenge=current["challenge"] if d["decision"] == "review" else None,
     )

@@ -16,6 +16,7 @@ if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from nivri import handoff
+from nivri.replication import sensitivity
 from nivri.store import Store, digest, encode, fields, integer, require, utc
 
 ARMS = ("baseline", "candidate")
@@ -141,6 +142,7 @@ def compare(data):
         rework_ms=None,
         fees=None,
         owner_learning=None,
+        sensitivity=sensitivity(pairs) if pairs else None,
     )
     if not pairs:
         return result
@@ -161,16 +163,66 @@ def compare(data):
     before, after = result["elapsed_ms"]
     if result["regressions"] or after >= before:
         result["decision"] = "retain"
+    elif result["sensitivity"]["time_direction_stable"] is False:
+        result["decision"] = "retain"
     elif not any(missing) and not result["unpaired"]:
         result["decision"] = "review"
     return result
+
+
+def explain(report):
+    """Summarize only verified comparisons. Keep missing data and losses visible."""
+    pairs = report["pairs"]
+    heading = f"历史任务复查 · 清单列出投递 {report['issued']} 次，原件 {report['verified']} 份，配成 {pairs} 对。"
+    if not pairs:
+        return heading + "缺少可比较的原件，保持现状。"
+    detail = report["sensitivity"]
+    changes = detail["all_pairs"]
+    before, after = report["elapsed_ms"]
+    first, last = report["quality"]
+    title = {
+        "retain": "保留通常流程。",
+        "insufficient": "证据不足，保留通常流程。",
+        "review": "只供独立复核，尚未采用。",
+    }[report["decision"]]
+    lines = [
+        title + heading,
+        f"覆盖 {detail['materials']} 份不同材料。总耗时 {before / 1000:.3f} → {after / 1000:.3f} 秒，"
+        f"满足项 {first}/{pairs * 6} → {last}/{pairs * 6}。",
+    ]
+    if detail["time_direction_stable"] is None:
+        lines.append("只有一种材料，无法检查换题后是否重现。")
+    elif not detail["time_direction_stable"]:
+        lines.append("逐种移除材料后，耗时方向不稳定，先检查是否依赖单题。")
+    else:
+        direction = "慢" if after > before else "快"
+        lines.append(f"逐种移除材料后，候选累计耗时仍更{direction}。")
+    labels = ("行为", "反例", "正常对照", "依据定位", "可执行性", "适用范围")
+    gaps = [
+        f"{labels[i]}少满足 {n} 次，涉及 {detail['affected'][i]} 种材料"
+        for i, n in enumerate(changes["losses"])
+        if n
+    ]
+    if gaps:
+        lines.append("。".join(gaps) + "。先查已有原件，逐种材料各复现一个失败和一个正常对照。")
+    if changes["errors_added"]:
+        lines.append(f"逐对检查发现新增错误 {changes['errors_added']} 个，其他题目的改善不抵扣。")
+    if after > before:
+        early, late = changes["before_ack_ms"], changes["after_ack_ms"]
+        lines.append(
+            f"受理前 {early / 1000:+.3f} 秒，受理后 {late / 1000:+.3f} 秒。"
+            + ("先区分排队与执行，不能据此归因于推理。" if late > early else "先查启动和受理记录。")
+        )
+    return "\n".join(lines + ["旧材料离线复算。未投递，独立性、人工返工与本人掌握程度仍待核实。"])
 
 
 if __name__ == "__main__":
     try:
         raw = sys.stdin.buffer.read(8_000_001)
         require(len(raw) <= 8_000_000, "oversize")
-        print(encode(compare(json.loads(raw))))
+        require(sys.argv[1:] in ([], ["--explain"]), "unexpected arguments")
+        report = compare(json.loads(raw))
+        print(explain(report) if sys.argv[1:] else encode(report))
     except (
         ValueError,
         KeyError,

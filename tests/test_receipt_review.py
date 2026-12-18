@@ -249,3 +249,19 @@ def test_missing_envelope_only_preserves_explicit_worker_failure(tmp_path):
             "update entries set payload=json_set(payload,'$.result','done') where kind='handoff_reply'"
         )
         assert live(s, job)["status"] == "disputed"
+
+
+def test_local_explanation_uses_verified_totals_only(manifest):
+    from scripts.review_receipts import compare, explain
+
+    left, right = manifest["entries"]
+    left["mail"]["created_at"] = "2026-01-01T00:00:08Z"
+    right["criteria"][-1] = 0
+    right["errors"] = 1
+    text = explain(compare(manifest))
+    assert "保留通常流程" in text and "8.000 → 10.000" in text
+    assert "适用范围少满足 1 次" in text and "受理后 +2.000" in text and "新增错误 1 个" in text
+    assert "只有一种材料" in text and "未投递" in text
+    assert all(v not in text for v in (left["ref"], right["db"], left["prompt"], "sample reply"))
+    manifest["entries"].pop()
+    assert "缺少可比较" in explain(compare(manifest))
