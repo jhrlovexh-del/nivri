@@ -26,6 +26,16 @@ def run(argv=None):
     p = argparse.ArgumentParser(prog="nivri")
     p.add_argument("--version", action="version", version=__version__)
     sub = p.add_subparsers(dest="cmd", required=True)
+    plugin = sub.add_parser("plugin", help="列出插件、处理选定记录或启动本机标准输入输出工具服务")
+    plugin.add_argument("operation", nargs="?", default="list")
+    linking = sub.add_parser("link-evidence", help="从标准输入学习或独立复核两组证据的对应关系")
+    linking.add_argument("--explain", action="store_true", help="用行号和列名说明多项凭据的核对结果")
+    trial = sub.add_parser("recovery-trial", help="固定或重放隔离恢复对照")
+    trial.add_argument("--seed", type=int, required=True)
+    trial.add_argument("--expect", help="已固定方案的指纹")
+    stage = sub.add_parser("stage", help="从备份建立隔离试用副本，保留回退文件")
+    stage.add_argument("source")
+    stage.add_argument("target")
     sub.add_parser("demo")
     sub.add_parser("status")
     sub.add_parser("tick")
@@ -37,13 +47,54 @@ def run(argv=None):
     actor = sub.add_parser("agent")
     actor.add_argument("role", type=int)
     actor.add_argument("file", nargs="?")
-    sub.add_parser("context").add_argument("role", type=int)
+    context = sub.add_parser("context")
+    context.add_argument("role", type=int)
+    context.add_argument("--project")
+    template = sub.add_parser("public-template", help="按内置视角生成无权限的通用模板")
+    template.add_argument("role", type=int)
+    template.add_argument("file")
     for what in ("export", "restore"):
         sub.add_parser(what).add_argument("file")
     serve = sub.add_parser("start")
     serve.add_argument("--port", type=int, default=7316)
     serve.add_argument("--open", action="store_true")
     args = p.parse_args(argv)
+    if args.cmd == "plugin":
+        from . import plugins
+        from .plugin_stdio import LIMIT, _object, serve
+
+        if args.operation == "list":
+            return plugins.catalog()
+        if args.operation == "serve":
+            return serve()
+        content = sys.stdin.buffer.read(LIMIT + 1)
+        require(len(content) <= LIMIT, "插件输入过大")
+        try:
+            values = json.loads(content.decode("utf8"), object_pairs_hook=_object)
+            encode(values).encode()
+        except (ValueError, RecursionError):
+            raise ValueError("插件输入格式无效") from None
+        return plugins.call(args.operation, values)
+    if args.cmd == "link-evidence":
+        from .link_review import command
+
+        result = command(sys.stdin.buffer.read(4_000_001))
+        if args.explain:
+            from .witnesses import explain
+
+            print(explain(result))
+            return None
+        return result
+    if args.cmd == "recovery-trial":
+        from . import recovery_trial
+
+        if args.expect is None:
+            return recovery_trial.prepare(args.seed)
+        return recovery_trial.replay(args.seed, args.expect)
+    if args.cmd == "stage":
+        from .staging import stage
+
+        return stage(args.source, args.target)
     if args.cmd == "demo":
         with database() as s:
             seed(s)
@@ -79,12 +130,19 @@ def run(argv=None):
             setup(s, args.names, args.goal)
             return dict(initialized=True, members=len(args.names))
         require(s.last("start", "team"), "请先运行 init")
+        if args.cmd == "public-template":
+            from .profiles import public_template
+
+            data = public_template(s, args.role)
+            with Path(args.file).open("x", encoding="utf-8", newline="\n") as f:
+                f.write(encode(data) + "\n")
+            return dict(version=data["version"], lens=data["lens"], private=False)
         if args.cmd == "status":
             return state(s)
         if args.cmd == "tick":
             return tick(s)
         if args.cmd == "context":
-            return execute(s, dict(op="context", role=args.role))
+            return execute(s, dict(op="context", role=args.role, project=args.project))
         content = Path(args.file).read_bytes() if args.file else sys.stdin.buffer.read(65536)
         d = json.loads(content.decode("utf-8-sig"))
         if args.cmd == "agent":
