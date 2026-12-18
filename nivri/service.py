@@ -14,6 +14,7 @@ from . import (
     opportunities,
     profiles,
     provenance,
+    quantity_lab,
 )
 from . import learning as l
 from . import team as t
@@ -43,6 +44,8 @@ def execute(s, d):
         "请在工作台核对本人授权",
     )
     k = d.get("key", "")
+    if op in quantity_lab.OPS:
+        return quantity_lab.action(s, d)
     if op in opportunities.OPS:
         return opportunities.action(s, d)
     if op in evidence_lab.OPS:
@@ -322,6 +325,7 @@ def state(s):
             tracking=opportunities.tracking(s, jobs),
         ),
         proof_lab=evidence_lab.snapshot(s),
+        quantity_lab=quantity_lab.snapshot(s),
         **skills,
         experiments=list(s.get("experiment")),
         adoptions=list(s.get("adoption")),

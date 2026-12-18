@@ -25,7 +25,7 @@ def verify(dest):
         (work / "docs/integration.md").read_text("utf-8"),
         re.M,
     )
-    assert len(history) == len(set(history)) == 37
+    assert len(history) == len(set(history)) == 38
     for older, newer in zip(history, history[1:] + ["HEAD"]):
         assert git("merge-base", older, newer) == older, (
             "Use a full clone containing the integration chain"

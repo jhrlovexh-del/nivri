@@ -75,6 +75,7 @@ import "./folds.css";
 import { Identity, Profiles } from "./Profiles";
 
 import { Growth, useOptions, useLabels, useNames } from "./Growth";
+import { QuantityLab } from "./QuantityLab";
 import { EvidenceLab } from "./EvidenceLab";
 import { Discovery } from "./Discovery";
 import { ClaimReview, SkillCheck } from "./SkillCheck";
@@ -2984,6 +2985,11 @@ function App() {
           <>
             <Discovery key={space} data={s.discovery} run={load} />
             <EvidenceLab lab={s.proof_lab} people={ms} run={load} />
+            <QuantityLab
+              key={space + "-quantity"}
+              lab={s.quantity_lab}
+              run={load}
+            />
             {s.cross_checks.map((r: Row) => (
               <section key={r.trial} className="panel examReserve">
                 <h3>跨成员复用 · {r.project}</h3>
