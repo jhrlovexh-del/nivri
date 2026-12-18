@@ -1,0 +1,646 @@
+import { useEffect, useRef, useState } from "react";
+import { ownerRequest, type Review } from "./Owner";
+import "./profiles.css";
+
+type Row = Record<string, any>;
+const labels: Record<string, string> = {
+  name: "名称",
+  lens: "专业视角",
+  mission: "使命",
+  question: "判断问题",
+  boundary: "工作边界",
+  test: "验收标准",
+  skills: "技能引用",
+};
+const modes: Record<string, string> = {
+  off: "未绑定",
+  legacy: "沿用逐次确认",
+  adapter: "本机领取",
+  model: "本机模型",
+  orca: "已有助手",
+};
+const affectedLabels: Record<string, string> = {
+  ready: "待领取",
+  claimed: "已领取",
+  submitted: "已提交",
+  pass: "待验收",
+  unknown: "待核实",
+  running: "模型运行中",
+};
+const guidance: Record<string, string> = {
+  adapter:
+    "成员用本机命令领取一次，按原编号提交答复。仅限可信的本机协作，无法核实操作者身份。",
+  model:
+    "使用「问成员」向工作台已配置的本机端口提问。配置不代表已经连通，确认请求前可检查完整内容。",
+  orca: "仅登记 Orca 接收人。连接未核实。单次转交还须在个人区用本机工具核对收件人和正文，另行确认。超时只查原投递，不自动重发。",
+  off: "未完成的执行和旧预览将失效。保留档案与历史，已被读取的内容无法收回。",
+};
+const example = JSON.stringify(
+  {
+    version: 1,
+    name: "样例核验员",
+    lens: 4,
+    mission: "核对样本和原始条件。",
+    question: "少一个样本，结论会变吗？",
+    boundary: "只使用本次所选材料。",
+    test: "标明来源，列出能够推翻结论的反例。",
+    skills: ["nivri-research"],
+  },
+  null,
+  2,
+);
+
+function describe(route: Row) {
+  const target = route.target;
+  return [
+    modes[route.mode],
+    target?.model && target.model + " · 127.0.0.1:" + target.port,
+    target?.recipient && "Orca · " + target.recipient,
+    route.project,
+    route.version,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+export function Identity({
+  person: x,
+  state: s,
+  edit,
+}: {
+  person: Row;
+  state: Row;
+  edit: () => void;
+}) {
+  const b = x.binding;
+  const current = (r: Row) => r.binding_id === b.id;
+  const received = s.handoffs.filter((j: Row) => current(j) && j.reply).at(-1);
+  const run = s.runs.filter((j: Row) => current(j) && j.receipt).at(-1);
+  const configured =
+    b.mode === "model" &&
+    ["model", "port", "tokens", "timeout"].every(
+      (k) => b.target[k] === s.local_model?.[k],
+    );
+  return (
+    <section className="profileSummary">
+      <small>
+        成员 #{x.number} · 档案 #{x.id}
+        {b.id > 0 && " · 绑定记录 #" + b.id}
+      </small>
+      <strong>{describe(b)}</strong>
+      {b.outdated && <p>档案或项目已变化，请重新绑定。</p>}
+      {x.boundary && <p>{x.boundary}</p>}
+      {!!x.skills?.length && <p>仅引用 · {x.skills.join("、")}</p>}
+      {b.mode === "model" && (
+        <p>
+          {!configured
+            ? "启动配置已变化，请重新绑定。"
+            : run?.status === "succeeded"
+              ? "已收到模型答复 · 回执 #" + run.receipt
+              : run
+                ? "上次未完成 · 回执 #" + run.receipt
+                : "已配置，尚无成功回执。"}
+        </p>
+      )}
+      {b.mode === "orca" && (
+        <p>
+          {received?.matched
+            ? "已核对原会话来信 · #" + received.reply.id
+            : "接收人已登记，连接未核实。"}
+        </p>
+      )}
+      {b.mode === "adapter" && (
+        <p>
+          {received
+            ? "本机已收件 · #" + received.reply.id + "，来源由本机协作者申报。"
+            : "等待本机领取，未联系外部助手。"}
+        </p>
+      )}
+      {b.mode !== "legacy" && (
+        <p>
+          {x.latest_grade
+            ? "本版有登记成绩 · #" +
+              x.latest_grade.id +
+              "，未独立验证实际作答者。"
+            : "本版未考核，换绑后需重新出题。"}
+        </p>
+      )}
+      <button className="small" onClick={edit} type="button">
+        选择执行方式
+      </button>
+    </section>
+  );
+}
+
+type Props = {
+  person: Row;
+  state: Row;
+  session: { space: string; token: string };
+  close: () => void;
+  send: (d: Row) => Promise<void>;
+};
+export function Profiles({ person: x, state: s, session, close, send }: Props) {
+  const [tab, setTab] = useState(x.id ? "binding" : "create");
+  const [form, change] = useState<Row>({});
+  const [template, write] = useState("");
+  const [portable, setPortable] = useState("");
+  const [skills, include] = useState(false);
+  const [mode, select] = useState("adapter");
+  const [project, choose] = useState("");
+  const [recipient, address] = useState("");
+  const [preview, show] = useState<Review>();
+  const [busy, lock] = useState(false);
+  const [error, warn] = useState("");
+  const permit = useRef("");
+  const mounted = useRef(true);
+  const cancel = () => {
+    const id = permit.current;
+    permit.current = "";
+    if (id)
+      void ownerRequest(session, { op: "owner_cancel", permit: id }).catch(
+        () => {},
+      );
+  };
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      cancel();
+    };
+  }, []);
+  const v = preview?.view;
+  const candidate = v?.candidate;
+  const undo = tab === "undo";
+  const binding = tab === "binding";
+  const importing = tab === "import";
+  const projectRow = s.projects.find((p: Row) => String(p.id) === project);
+  const title = undo
+    ? "撤销建档"
+    : binding
+      ? mode === "off"
+        ? "解绑"
+        : "绑定"
+      : "档案";
+  const scroll = useRef<HTMLFormElement>(null);
+  function reset(next: string) {
+    cancel();
+    setTab(next);
+    show(undefined);
+    warn("");
+    scroll.current?.closest(".modal")?.scrollTo(0, 0);
+  }
+  async function prepareTemplate() {
+    if (busy) return;
+    lock(true);
+    warn("");
+    try {
+      const data = await ownerRequest(session, {
+        op: "owner_template",
+        role: x.number,
+      });
+      if (mounted.current) setPortable(JSON.stringify(data, null, 2));
+    } catch (err) {
+      if (mounted.current) warn((err as Error).message);
+    } finally {
+      if (mounted.current) lock(false);
+    }
+  }
+  function request() {
+    if (undo) return { op: "profile_undo", role: x.number, expected: x.id };
+    if (binding)
+      return {
+        op: "binding",
+        role: x.number,
+        expected: x.id,
+        mode,
+        ...(mode === "off"
+          ? {}
+          : { key: projectRow?.key, project_id: projectRow?.id }),
+        ...(mode === "orca" ? { recipient } : {}),
+      };
+    if (importing)
+      return { op: "profile_import", template, include_skills: skills };
+    return {
+      op: "profile_create",
+      ...Object.fromEntries(
+        Object.entries(form).filter(([, value]) => value !== ""),
+      ),
+    };
+  }
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (busy) return;
+    lock(true);
+    warn("");
+    try {
+      if (preview) {
+        permit.current = "";
+        await send({
+          op: "owner_confirm",
+          permit: preview.permit,
+          change: preview.change,
+        });
+      } else {
+        const change = request();
+        const p = await ownerRequest(session, { op: "owner_preview", change });
+        permit.current = p.permit;
+        if (!mounted.current) {
+          cancel();
+          return;
+        }
+        show({ ...p, change });
+      }
+    } catch (err) {
+      cancel();
+      show(undefined);
+      warn((err as Error).message);
+    } finally {
+      lock(false);
+      scroll.current?.closest(".modal")?.scrollTo(0, 0);
+    }
+  }
+  return (
+    <form ref={scroll} className="profileForm" onSubmit={submit}>
+      <div className="mbody">
+        {error && (
+          <p role="alert" className="error">
+            {error}
+          </p>
+        )}
+        {v ? (
+          <>
+            <div className="profileSummary">
+              {candidate ? (
+                <>
+                  <small>本机副本 · 未绑定</small>
+                  <strong>
+                    {candidate.name} · {s.lenses[candidate.lens - 1]}
+                  </strong>
+                  {v.conflict && (
+                    <p role="alert" className="error">
+                      与成员 #{v.conflict} 重名。
+                      {v.differences.length
+                        ? "不同字段为" +
+                          v.differences
+                            .map((k: string) => labels[k])
+                            .join("、") +
+                          "。"
+                        : "内容相同。"}
+                      请返回改名，不会覆盖原档案。
+                    </p>
+                  )}
+                  {["mission", "question", "boundary", "test"].map((k) => (
+                    <div key={k}>
+                      <small>{labels[k]}</small>
+                      <div>{candidate[k]}</div>
+                    </div>
+                  ))}
+                  {!!v.references.length && (
+                    <div>
+                      <small>
+                        {candidate.skills.length
+                          ? "保留名称，未安装"
+                          : "已排除技能引用"}
+                      </small>
+                      <div>{v.references.join("、")}</div>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <>
+                  <strong>
+                    {v.name} · 档案 #{v.member_id}
+                  </strong>
+                  <small>当前 · {describe(v.before)}</small>
+                  {undo ? (
+                    <p>从成员列表撤销这份未使用的档案，保留历史编号。</p>
+                  ) : (
+                    <>
+                      <strong>变更为{describe(v)}</strong>
+                      {v.title && (
+                        <p>
+                          仅限「{v.title}
+                          」当前项目版本。每次任务须单独预览，默认不共享记忆。
+                        </p>
+                      )}
+                      {v.mode === "model" && (
+                        <p>
+                          最多 {v.target.tokens} 个输出 token，
+                          {v.target.timeout} 秒超时。
+                        </p>
+                      )}
+                      <p>{guidance[v.mode]}</p>
+                      {v.before.mode === "legacy" && (
+                        <p>
+                          首次绑定后，这个成员的命令行接口仅保留逐次派工，不能再直接调取历史。解绑后仍保持此限制。
+                        </p>
+                      )}
+                      {!!v.affected?.length && (
+                        <div role="status">
+                          <strong>换绑后失效的任务</strong>
+                          <ul>
+                            {v.affected.map((r: Row) => (
+                              <li key={r.id}>
+                                #{r.id} · {affectedLabels[r.status]}
+                              </li>
+                            ))}
+                          </ul>
+                          <p>已领取的内容无法收回。请先核对原任务进度。</p>
+                        </div>
+                      )}
+                      {v.mode !== "off" && (
+                        <p>原绑定与未完成任务会失效。先前成绩仅保留为历史。</p>
+                      )}
+                    </>
+                  )}
+                </>
+              )}
+            </div>
+            <p>
+              {candidate
+                ? "仅保存上述档案。不会启动模型、安装技能、转移记忆或授权执行。"
+                : "此操作不发消息，不改变外部账号或权限。"}
+              请在 5 分钟内确认。
+            </p>
+          </>
+        ) : x.id ? (
+          <>
+            <p>
+              {x.name} · 当前{describe(x.binding)}
+            </p>
+            {undo ? (
+              <p>仅能撤销未使用的档案。将保留历史，不再复用该编号。</p>
+            ) : (
+              <>
+                <div className="routeChoices">
+                  {["adapter", "model", "orca"].map((k) => (
+                    <button
+                      type="button"
+                      key={k}
+                      aria-pressed={mode === k}
+                      disabled={busy}
+                      onClick={() => {
+                        select(k);
+                        warn("");
+                      }}
+                    >
+                      {modes[k]}
+                    </button>
+                  ))}
+                </div>
+                {mode !== "off" && (
+                  <label>
+                    适用项目
+                    <select
+                      required
+                      value={project}
+                      onChange={(e) => choose(e.target.value)}
+                    >
+                      <option value="">选择一个项目版本</option>
+                      {s.projects.map((p: Row) => (
+                        <option key={p.id} value={p.id}>
+                          {p.title} · {p.version} · {p.key}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                {!s.projects.length && mode !== "off" && (
+                  <p>请先创建项目。档案可继续保留。</p>
+                )}
+                {mode === "orca" && (
+                  <label>
+                    Orca 接收人编号
+                    <input
+                      required
+                      autoComplete="off"
+                      value={recipient}
+                      maxLength={100}
+                      onChange={(e) => address(e.target.value)}
+                    />
+                  </label>
+                )}
+                {mode === "model" && (
+                  <p>
+                    {s.local_model
+                      ? s.local_model.model +
+                        " · 127.0.0.1:" +
+                        s.local_model.port
+                      : "未配置本机模型。请先按本机模型指南配置并重启工作台。"}
+                  </p>
+                )}
+                <p>{guidance[mode]}</p>
+                {x.binding.mode !== "off" &&
+                  x.binding.mode !== "legacy" &&
+                  mode !== "off" && (
+                    <button
+                      className="small"
+                      type="button"
+                      onClick={() => {
+                        select("off");
+                        warn("");
+                      }}
+                    >
+                      解除绑定
+                    </button>
+                  )}
+                {portable ? (
+                  <section className="portableCopy">
+                    <label>
+                      通用模板 JSON
+                      <textarea
+                        rows={5}
+                        readOnly
+                        value={portable}
+                        spellCheck={false}
+                      />
+                    </label>
+                    <p>
+                      仅使用内置视角和对应技能名。自填内容、记忆和绑定都留在本机。请核对后再分享。
+                    </p>
+                    <a
+                      download="nivri-template.json"
+                      href={
+                        "data:application/json;charset=utf-8," +
+                        encodeURIComponent(portable)
+                      }
+                    >
+                      保存通用模板
+                    </a>
+                    <button
+                      type="button"
+                      className="small"
+                      onClick={() => setPortable("")}
+                    >
+                      收起模板
+                    </button>
+                  </section>
+                ) : (
+                  <button
+                    type="button"
+                    className="small"
+                    disabled={busy}
+                    onClick={prepareTemplate}
+                  >
+                    预览通用模板
+                  </button>
+                )}
+                {x.origin && x.binding.mode === "off" && (
+                  <button
+                    type="button"
+                    className="small"
+                    onClick={() => reset("undo")}
+                  >
+                    撤销未使用的档案
+                  </button>
+                )}
+              </>
+            )}
+          </>
+        ) : (
+          <>
+            <div className="routeChoices">
+              <button
+                type="button"
+                disabled={busy}
+                aria-pressed={!importing}
+                onClick={() => reset("create")}
+              >
+                自行创建
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                aria-pressed={importing}
+                onClick={() => reset("import")}
+              >
+                导入模板
+              </button>
+            </div>
+            {importing ? (
+              <>
+                <p>
+                  请仅粘贴可公开的 v1 通用档案。不要填写密钥、路径或私人记录。
+                </p>
+                <button
+                  type="button"
+                  className="small"
+                  onClick={() => write(example)}
+                  disabled={!!template}
+                >
+                  填入示例
+                </button>
+                <label>
+                  模板 JSON
+                  <textarea
+                    rows={9}
+                    value={template}
+                    onChange={(e) => write(e.target.value)}
+                    required
+                    maxLength={6000}
+                    spellCheck={false}
+                  />
+                </label>
+                <label className="skillChoice">
+                  <input
+                    type="checkbox"
+                    checked={skills}
+                    onChange={(e) => include(e.target.checked)}
+                  />
+                  保留内置技能名称，不安装工具
+                </label>
+              </>
+            ) : (
+              <>
+                <p>
+                  先建立未绑定档案。以后可在成员详情选择本机模型、领取方式或已有助手。
+                </p>
+                <label>
+                  名称
+                  <input
+                    required
+                    maxLength={36}
+                    value={form.name ?? ""}
+                    onChange={(e) => change({ ...form, name: e.target.value })}
+                  />
+                </label>
+                <label>
+                  专业视角
+                  <select
+                    required
+                    value={form.lens ?? ""}
+                    onChange={(e) =>
+                      change({ ...form, lens: Number(e.target.value) })
+                    }
+                  >
+                    <option value="">选择起始视角</option>
+                    {s.lenses.map((l: string, i: number) => (
+                      <option key={l} value={i + 1}>
+                        {l}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <details>
+                  <summary>自定义使命、判断问题、边界与验收</summary>
+                  {["mission", "question", "boundary", "test"].map((k) => (
+                    <label key={k}>
+                      {labels[k]}
+                      <textarea
+                        placeholder="留空使用默认内容，预览时可核对"
+                        maxLength={500}
+                        rows={2}
+                        value={form[k] ?? ""}
+                        onChange={(e) =>
+                          change({ ...form, [k]: e.target.value })
+                        }
+                      />
+                    </label>
+                  ))}
+                </details>
+              </>
+            )}
+          </>
+        )}
+      </div>
+      <footer>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => {
+            cancel();
+            close();
+          }}
+        >
+          取消
+        </button>
+        {(preview || undo) && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => reset(!preview && undo ? "binding" : tab)}
+          >
+            返回修改
+          </button>
+        )}
+        <button
+          type="submit"
+          className="primary"
+          disabled={
+            busy ||
+            !!v?.conflict ||
+            (binding && mode === "model" && !s.local_model)
+          }
+        >
+          {busy
+            ? "核对中"
+            : preview
+              ? candidate
+                ? "确认创建"
+                : "确认" + title
+              : "预览" + title}
+        </button>
+      </footer>
+    </form>
+  );
+}
