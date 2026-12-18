@@ -48,17 +48,23 @@ class Store:
         self.conn = conn
         self.now = now
 
-    def get(self, kind, key=None):
+    def get(self, kind, key=None, *, entry_id=None):
         sql = "select id,stamp,ref,payload from entries where kind=?"
         params = (kind,)
         if key is not None:
             sql += " and ref=?"
             params += (key,)
+        if entry_id is not None:
+            sql += " and id=?"
+            params += (entry_id,)
         for i, stamp, ref, raw in self.conn.execute(sql + " order by id", params):
             yield {**json.loads(raw), "id": i, "at": stamp, "key": ref}
 
     def last(self, kind, key):
         return next(reversed(list(self.get(kind, key))), None)
+
+    def by_id(self, kind, entry_id):
+        return next(self.get(kind, entry_id=integer(entry_id, 1)), None)
 
     def put(self, kind, key, **data):
         fields({"key": key}, "key")
@@ -127,4 +133,9 @@ def restore_file(store, name):
             chain = digest([chain, row])
             store.conn.execute("insert into entries values(?,?,?,?,?)", row)
     require(end, "missing footer")
-    return {"verified": chain}
+    from .handoff import revoke_on_restore
+    from .profiles import on_restore
+
+    stopped = revoke_on_restore(store)
+    on_restore(store)
+    return {"verified": chain, **({"stopped_handoffs": stopped} if stopped else {})}
