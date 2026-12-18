@@ -1,0 +1,267 @@
+"""A cached answer alone does not prove which request the adapter completed."""
+
+import json
+
+import pytest
+from test_handoff import confirm
+from test_orca_handoff import Mail, ready
+
+from nivri.handoff import live
+from nivri.store import database, digest
+from scripts.orca_handoff import relay
+
+
+def delivered(tmp_path):
+    db, job = ready(tmp_path)
+    mail = Mail()
+    preview = relay(db, 1, job, "one", call=mail)
+    relay(db, 1, job, "one", preview["confirm"], call=mail, attempts=1)
+    assert len(mail.sent) == 1
+    return db, job
+
+
+@pytest.mark.parametrize(
+    "table,field",
+    [
+        ("handoff_transport", "request"),
+        ("handoff_transport", "recipient"),
+        ("handoff_sent", "request_hash"),
+        ("handoff_sent", "claim"),
+        ("handoff_transport", "session"),
+        ("handoff_transport", "envelope"),
+    ],
+)
+def test_invalid_source_cannot_be_reviewed_or_reissued(tmp_path, table, field):
+    db, job = delivered(tmp_path)
+    with database(db) as s:
+        change = "bad" if field in ("session", "envelope") else digest("other")
+        s.conn.execute(
+            "update entries set payload=json_patch(payload,?) where kind=?",
+            (json.dumps({field: change}), table),
+        )
+        row = live(s, job)
+        assert row["status"] == "disputed" and not row["matched"] and row["reply"]
+        with pytest.raises(ValueError):
+            confirm(s, dict(op="handoff_review", job=job, reviewer=3))
+        with pytest.raises(ValueError):
+            confirm(
+                s,
+                dict(
+                    op="handoff",
+                    key=row["project"],
+                    expected=row["project_id"],
+                    note=row["note"],
+                    memory_ids=[],
+                ),
+            )
+
+
+@pytest.mark.parametrize(
+    "kind", ["handoff_sent", "handoff_transport", "handoff_reply", "handoff_claim"]
+)
+def test_ambiguous_chain_is_disputed(tmp_path, kind):
+    db, job = delivered(tmp_path)
+    with database(db) as s:
+        s.conn.execute(
+            "insert into entries(stamp,kind,ref,payload) select stamp,kind,ref,payload from entries where kind=?",
+            (kind,),
+        )
+        assert not live(s, job)["matched"]
+
+
+def test_unique_original_receipt(tmp_path):
+    db, job = delivered(tmp_path)
+    with database(db) as s:
+        assert live(s, job)["matched"]
+
+
+def test_duplicate_session_from_another_job_blocks_cached_proof(tmp_path):
+    db, job = delivered(tmp_path)
+    with database(db) as s:
+        t = s.last("handoff_transport", str(job))
+        s.put("handoff_transport", "other", session=t["session"], request=digest("new"))
+        assert live(s, job)["status"] == "disputed"
+
+
+def sample(folder, arm, marker, method, prompt=None):
+    from test_model import fixture
+
+    from nivri.service import execute
+
+    folder.mkdir()
+    db, opts = fixture(folder)
+    text = prompt or f"Inspect {marker}. {method} Keep evidence."
+    with database(db) as s:
+        note = execute(
+            s,
+            dict(
+                op="note", role=1, key="demo", expected=opts["expected"], kind="request", message=text
+            ),
+        )
+        job = confirm(
+            s, dict(op="handoff", key="demo", expected=opts["expected"], note=note["id"], memory_ids=[])
+        )["id"]
+    mail = Mail()
+    req = "message_" + marker
+    sender = "orca_session_id:" + ("d" if arm == "baseline" else "e") * 36
+
+    def respond(*args, body=None):
+        r = mail(*args, body=body)
+        if "messageId" in r:
+            r["messageId"] = req
+        for msg in r.get("messages", []):
+            msg["from"] = sender
+            msg["payload"]["requestId"] = req
+        if r.get("entries"):
+            r["orcaSessionId"] = sender.split(":")[1]
+            r["entries"][0]["text"] = req + "\n" + text
+        return r
+
+    fp = relay(db, 1, job, "one", call=respond)["confirm"]
+    relay(db, 1, job, "one", fp, call=respond, attempts=1)
+    with database(db) as s:
+        assert live(s, job)["matched"]
+    original = dict(
+        thread_id=req,
+        from_handle=sender,
+        to_handle="terminal",
+        body="sample reply",
+        type="status",
+        payload=json.dumps({"requestId": req, "botAnswer": {"from": "X"}}),
+        created_at="2026-01-01T00:00:10Z",
+    )
+    return dict(
+        db=str(db),
+        arm=arm,
+        job=job,
+        prompt=text,
+        ref=marker,
+        mail=original,
+        started="2026-01-01T00:00:00Z",
+        ack="2026-01-01T00:00:01Z",
+        criteria=[1] * 6,
+        errors=0,
+    )
+
+
+@pytest.fixture
+def manifest(tmp_path, monkeypatch):
+    monkeypatch.setenv("ORCA_TERMINAL_HANDLE", "terminal")
+    return dict(
+        methods={"baseline": "usual", "candidate": "alternate"},
+        entries=[
+            sample(tmp_path / "left", "baseline", "m001", "usual"),
+            sample(tmp_path / "right", "candidate", "m002", "alternate"),
+        ],
+    )
+
+
+def test_private_comparison_is_read_only_and_cannot_adopt(manifest):
+    from pathlib import Path
+
+    from scripts.review_receipts import compare
+
+    a, b = manifest["entries"]
+    db = Path(b["db"])
+    original = db.read_bytes()
+    b["mail"]["created_at"] = "2026-01-01T00:00:08Z"
+    report = compare(manifest)
+    assert report["elapsed_ms"] == [10000, 8000] and report["ack_ms"] == [1000, 1000]
+    assert report["decision"] == "review" and not report["adopted"]
+    b["criteria"][-1] = 0
+    manifest["entries"].append(dict(arm="candidate", missing=True))
+    failed = compare(manifest)
+    assert failed["decision"] == "retain" and failed["quality"] == [6, 5]
+    assert failed["issued"] == 3 and failed["verified"] == 2 and failed["missing"] == [0, 1]
+    assert failed["fees"] is None and failed["rework_ms"] is None
+    assert all(x not in json.dumps(failed) for x in (a["ref"], b["db"], b["prompt"], "sample reply"))
+    assert db.read_bytes() == original
+
+
+@pytest.mark.parametrize(
+    "key,value",
+    [
+        ("thread_id", "unrelated"),
+        ("from_handle", "other"),
+        ("to_handle", "another"),
+        ("body", "sample reply "),
+        ("created_at", "2025-01-01T00:00:00Z"),
+    ],
+)
+def test_mail_mismatch_is_not_a_valid_pair(manifest, key, value):
+    from scripts.review_receipts import compare
+
+    manifest["entries"][0]["mail"][key] = value
+    with pytest.raises(ValueError):
+        compare(manifest)
+
+
+def test_changed_method_reused_receipt_and_material_mismatch(manifest):
+    from scripts.review_receipts import compare
+
+    a, b = manifest["entries"]
+    with pytest.raises(ValueError):
+        compare({**manifest, "entries": [a, a]})
+    with pytest.raises(ValueError):
+        compare({**manifest, "methods": dict(baseline="wrong", candidate="alternate")})
+    b["prompt"] += " extra material"
+    with pytest.raises(ValueError):
+        compare(manifest)
+
+
+def test_different_scope_unpaired(tmp_path, manifest):
+    from scripts.review_receipts import compare
+
+    manifest["entries"][1] = sample(
+        tmp_path / "more", "candidate", "m003", "alternate", "m003 alternate another task"
+    )
+    report = compare(manifest)
+    assert report["pairs"] == 0 and report["unpaired"] == 2 and report["decision"] == "insufficient"
+
+
+def test_missing_envelope_only_preserves_explicit_worker_failure(tmp_path):
+    from nivri.connect import agent
+
+    db, job = ready(tmp_path)
+    with database(db) as s:
+        key = str(job)
+        packet = agent(s, 1, dict(op="handoff_claim", job=job))
+        s.put(
+            "handoff_sent",
+            key,
+            request=digest("synthetic"),
+            terminal=digest("local"),
+            claim=s.last("handoff_claim", key)["id"],
+            request_hash=digest(packet["message"]),
+            recipient=digest("recipient"),
+            provider=digest("worker"),
+            name=digest("fixture"),
+        )
+        assert live(s, job)["awaiting_mail"]
+        agent(
+            s,
+            1,
+            dict(op="handoff_reply", job=job, claim=packet["claim"], text="stopped", result="failed"),
+        )
+        row = live(s, job)
+        assert row["status"] == "failed" and not row["matched"]
+        s.conn.execute(
+            "update entries set payload=json_set(payload,'$.result','done') where kind='handoff_reply'"
+        )
+        assert live(s, job)["status"] == "disputed"
+
+
+def test_local_explanation_uses_verified_totals_only(manifest):
+    from scripts.review_receipts import compare, explain
+
+    left, right = manifest["entries"]
+    left["mail"]["created_at"] = "2026-01-01T00:00:08Z"
+    right["criteria"][-1] = 0
+    right["errors"] = 1
+    text = explain(compare(manifest))
+    assert "保留通常流程" in text and "8.000 → 10.000" in text
+    assert "适用范围少满足 1 次" in text and "受理后 +2.000" in text and "新增错误 1 个" in text
+    assert "只有一种材料" in text and "未投递" in text
+    assert all(v not in text for v in (left["ref"], right["db"], left["prompt"], "sample reply"))
+    manifest["entries"].pop()
+    assert "缺少可比较" in explain(compare(manifest))
