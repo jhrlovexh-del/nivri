@@ -217,3 +217,35 @@ def test_different_scope_unpaired(tmp_path, manifest):
     )
     report = compare(manifest)
     assert report["pairs"] == 0 and report["unpaired"] == 2 and report["decision"] == "insufficient"
+
+
+def test_missing_envelope_only_preserves_explicit_worker_failure(tmp_path):
+    from nivri.connect import agent
+
+    db, job = ready(tmp_path)
+    with database(db) as s:
+        key = str(job)
+        packet = agent(s, 1, dict(op="handoff_claim", job=job))
+        s.put(
+            "handoff_sent",
+            key,
+            request=digest("synthetic"),
+            terminal=digest("local"),
+            claim=s.last("handoff_claim", key)["id"],
+            request_hash=digest(packet["message"]),
+            recipient=digest("recipient"),
+            provider=digest("worker"),
+            name=digest("fixture"),
+        )
+        assert live(s, job)["awaiting_mail"]
+        agent(
+            s,
+            1,
+            dict(op="handoff_reply", job=job, claim=packet["claim"], text="stopped", result="failed"),
+        )
+        row = live(s, job)
+        assert row["status"] == "failed" and not row["matched"]
+        s.conn.execute(
+            "update entries set payload=json_set(payload,'$.result','done') where kind='handoff_reply'"
+        )
+        assert live(s, job)["status"] == "disputed"

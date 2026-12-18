@@ -12,7 +12,7 @@ from playwright.sync_api import expect, sync_playwright
 from nivri.connect import agent
 from nivri.owner import OwnerChanges
 from nivri.service import execute
-from nivri.store import database
+from nivri.store import database, digest
 
 
 def submit(db, role, *, example=False, review=False, trial=False):
@@ -242,7 +242,18 @@ def exercise(page, url, db):
         [row] = agent(s, actor, dict(op="handoff_list"))
         packet = agent(s, actor, dict(op="handoff_claim", job=row["job"]))
         assert "本次核对提示" in packet["message"]
-        s.put("handoff_sent", str(row["job"]), request="synthetic")
+        key = str(row["job"])
+        s.put(
+            "handoff_sent",
+            key,
+            request=digest("synthetic"),
+            terminal=digest("local"),
+            claim=s.last("handoff_claim", key)["id"],
+            request_hash=digest(packet["message"]),
+            recipient=digest("recipient"),
+            provider=digest("worker"),
+            name=digest("fixture"),
+        )
     click("刷新进度")
     expect(box).to_contain_text("尚未核实回信")
     expect(box.get_by_role("button", name="重新派工")).to_have_count(0)

@@ -47,6 +47,15 @@ def source(s, job, cache):
         return "disputed"
     if not rows["reply"] and not rows["transport"]:
         return "pending"
+    # A local worker may report that it stopped before an envelope arrived.
+    # Preserve the failed attempt; this never establishes a matched answer.
+    if (
+        not rows["transport"]
+        and len(rows["reply"]) == 1
+        and rows["reply"][0]["id"] > sent["id"]
+        and rows["reply"][0].get("result") == "failed"
+    ):
+        return "failed"
     if len(rows["reply"]) != 1 or len(rows["transport"]) != 1:
         return "disputed"
     reply, proof = rows["reply"][0], rows["transport"][0]
