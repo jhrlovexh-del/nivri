@@ -129,6 +129,10 @@ def execute(s, d):
     if op == "signal":
         require(not k.startswith(("external.", "review.", "memory.")), "保留的事件名")
         return t.notify(s, n, k, d["revision"], d["message"], d.get("urgent") is True)
+    if op == "outcome_exclude":
+        from .allocation import exclude
+
+        return exclude(s, n, k, d)
     if op == "outcome":
         return l.outcome(s, n, k, d)
     if op == "explore":

@@ -147,7 +147,7 @@ def test_exploration_feedback():
                     key=key,
                     used=lane != "core",
                     spent=10 if lane == "open" else 20,
-                    proof="test",
+                    proof="test-" + key,
                 )
                 execute(s, result)
                 execute(s, result)

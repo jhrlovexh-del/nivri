@@ -238,6 +238,22 @@ def inspect(report):
     )
 
 
+def influence(report):
+    """Check if a single observed pair accounts for an otherwise favorable result."""
+    values = report["saved_ns"]
+    require(
+        type(values) is list and len(values) == 4 and all(type(x) is int for x in values),
+        "缺少四组原始差值",
+    )
+    pivots = []
+    if report["verdict"] == "recheck":
+        for i in range(len(values)):
+            rest = values[:i] + values[i + 1 :]
+            if sum(rest) <= 0 or sorted(rest)[1] <= 0:
+                pivots.append(i + 1)
+    return dict(report, pivots=pivots, decision="stop" if pivots else report["verdict"])
+
+
 def history(s):
     rows = []
     newer = set()
@@ -245,7 +261,7 @@ def history(s):
         label = r["label"]
         rows.append(
             dict(
-                r,
+                influence(r),
                 expired=label in newer or s.now - datetime.fromisoformat(r["at"]) >= timedelta(days=7),
             )
         )
@@ -259,7 +275,7 @@ def action(s, d):
         require(set(d) == {"op", "report"}, "仅接受本地实验报告")
         review = inspect(d["report"])
         if op == "probe_report":
-            return review
+            return influence(review)
         old = s.last("probe_report", review["source"])
         if old:
             require(all(old[k] == v for k, v in review.items()), "同一来源已有不同结果，请复查原报告")

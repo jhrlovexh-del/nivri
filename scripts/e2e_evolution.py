@@ -586,6 +586,54 @@ def exercise(page, url, db):
     with database(db) as s:
         assert list(s.get("probe_feedback"))[-1]["decision"] == "false_positive"
 
+    # Identical evidence registered in separate entries should not shift allocation.
+    with database(db) as s:
+        for i in range(2):
+            key = f"repeat-{i}"
+            item = execute(
+                s,
+                dict(
+                    op="explore",
+                    role=1,
+                    lane="open",
+                    key=key,
+                    source="local",
+                    version="1",
+                    observation="Repeated sample",
+                    impact="review",
+                    check="compare",
+                ),
+            )
+            execute(
+                s,
+                dict(
+                    op="outcome",
+                    role=1,
+                    entry=item["id"],
+                    key=key,
+                    used=True,
+                    spent=10,
+                    proof="sample-receipt",
+                ),
+            )
+        prior = s.last("weights", "team")
+    page.set_viewport_size(dict(width=1440, height=920))
+    page.reload()
+    page.locator('[title="团队设置"]').first.click()
+    notice = page.get_by_text("条依据重复", exact=False)
+    expect(notice).to_be_visible()
+    for width in (1440, 390, 320):
+        page.set_viewport_size(dict(width=width, height=920))
+        notice.scroll_into_view_if_needed()
+        assert page.evaluate("document.documentElement.scrollWidth") <= width
+        snap("evidence-allocation-" + str(width))
+    page.get_by_role("button", name="排除本次计分").first.click()
+    page.locator(".modal input,.modal textarea").first.fill("held duplicate")
+    click("保存记录")
+    expect(page.get_by_text("本次核对留档", exact=False)).to_be_visible()
+    with database(db) as s:
+        assert s.last("weights", "team") == prior and len(list(s.get("outcome_exclude"))) == 1
+
 
 def main():
     args = Namespace(server=None, dist=ROOT / "ui/dist")

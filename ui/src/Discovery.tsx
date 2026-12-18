@@ -30,7 +30,7 @@ function Outcome({ row }: { row: Row }) {
         {row.label} · {row.revision.slice(0, 8)} ·{" "}
         {row.expired
           ? "记录已过期"
-          : row.verdict === "stop"
+          : (row.decision || row.verdict) === "stop"
             ? "停止试用"
             : "待独立复查"}
       </strong>
@@ -41,6 +41,12 @@ function Outcome({ row }: { row: Row }) {
           ? row.failed + " 次失败，耗时不能判优。"
           : "报告内两种答案一致，原始材料仍需核实。"}
       </p>
+      {row.pivots?.length > 0 && (
+        <p>
+          结果依赖单组。去掉第 {row.pivots.join("、")}{" "}
+          组后，剩余配对不再支持节时。原始计时全部保留。
+        </p>
+      )}
       <details>
         <summary>逐对耗时差与来源</summary>
         <p style={{ overflowWrap: "anywhere" }}>

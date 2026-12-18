@@ -3107,11 +3107,26 @@ function App() {
                 <h3>探索比例</h3>
                 <p>核心 / 相邻 / 未知　{s.weights.join(" · ")}</p>
                 <p>
-                  已采用 / 已核对　
+                  已采用 / 已核对{"　"}
                   {s.balance.counts
                     .map((c: Row) => c.used + "/" + c.total)
                     .join(" · ")}
                 </p>
+                {s.balance.held.length > 0 && (
+                  <p>
+                    有 {s.balance.held.length}{" "}
+                    条依据重复、已过期或无法识别。暂不调整，请在下方核对原始记录。
+                  </p>
+                )}
+                {s.balance.sensitivity.length > 0 && (
+                  <p>建议依赖单条结果。暂时保留现有比例，等待独立的新任务。</p>
+                )}
+                {s.balance.checked > 0 && (
+                  <p>
+                    逐条去掉一份结果，已重算 {s.balance.checked}{" "}
+                    次。原件和实际分配未改动。
+                  </p>
+                )}
                 {s.balance.changed && (
                   <p>
                     按每小时采用数，建议调整至{" "}
@@ -3178,7 +3193,39 @@ function App() {
                 <>
                   <h3>{x.key}</h3>
                   <p>{x.observation}</p>
+                  {s.balance.held.includes(x.id) && (
+                    <p>
+                      本条暂不计入。复用同一成果请只保留一份有效依据，不能靠改写编号增加成绩。
+                    </p>
+                  )}
+                  {s.balance.sensitivity.includes(x.id) && (
+                    <p>少了本条，建议会变化。请复查实际使用及所用时间。</p>
+                  )}
                   {read(x.key, x)}
+                  {s.balance.excluded.includes(x.id) && (
+                    <p>本次核对留档，未参与分配。重新核对后可恢复。</p>
+                  )}
+                  {s.balance.held.includes(x.id) && (
+                    <button
+                      className="small"
+                      onClick={() =>
+                        form(
+                          "仅保留这份记录",
+                          "outcome_exclude",
+                          ["reason"],
+                          {
+                            role: x.role,
+                            key: x.key,
+                            entry: x.id,
+                            result_id: s.balance.current[x.id],
+                          },
+                          "保留记录和原件，排除本次核对对比例的影响。重新核对可恢复。",
+                        )
+                      }
+                    >
+                      排除本次计分
+                    </button>
+                  )}
                   <button
                     className="small"
                     onClick={() =>
@@ -3187,7 +3234,7 @@ function App() {
                         "outcome",
                         ["used", "spent", "proof"],
                         { role: x.role, key: x.key, entry: x.id },
-                        "只记录实际使用情况，重复核对时按最后一条结果计算。",
+                        "按最后一次核对计算。请用可复查的唯一依据（含来源和原始编号）。同份证据不能重复计分。",
                       )
                     }
                   >
