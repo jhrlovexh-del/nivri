@@ -2,7 +2,7 @@
 
 from datetime import datetime, timedelta
 
-from . import bench, drills, evolution, exams, handoff, profiles, provenance
+from . import bench, cooperation, drills, evolution, exams, handoff, profiles, provenance
 from . import learning as l
 from . import team as t
 from .evidence import notes, revise
@@ -49,8 +49,9 @@ def execute(s, d):
             type(w) is list
             and len(w) == 3
             and all(type(n) is int and n >= 0 and n % 5 == 0 for n in w)
-            and sum(w) == 100,
-            "比例必须为5的倍数且合计100",
+            and sum(w) == 100
+            and w[2] >= 5,
+            "比例须为 5 的倍数且合计 100，未知机会至少留 5",
         )
         return s.put("weights", "team", values=w, **l.text(d, "evidence"))
     if op in ("meeting", "reveal", "decide"):
@@ -93,6 +94,8 @@ def execute(s, d):
         if op == "remember" and d["layer"] in ("identity", "user"):
             require(d.get("intent") == "confirmed", "请核对本人意图")
         return l.memory(s, n, k, op, d)
+    if op == "reuse_cost":
+        return cooperation.measure(s, d)
     if op == "reuse":
         entry = next(
             (
@@ -271,6 +274,7 @@ def state(s):
         rev = s.last("review", p["key"])
         p["review"] = rev if rev and rev["round"] == p["id"] else None
         p["stalled"] = p["stage"] != 7 and s.now - datetime.fromisoformat(p["at"]) >= timedelta(days=14)
+    lessons = evolution.lessons(s, jobs)
     owned = [e for n in by_id for e in l.current(s, n) if e["role"] == n]
     facts = {e["id"]: e for e in owned if e["shared"] and e["state"] != "archived"}
     return dict(
@@ -299,7 +303,9 @@ def state(s):
         reviews=list(s.get("review")),
         notes=provenance.annotate(notes(s), owned),
         handoffs=jobs,
-        lessons=[*evolution.lessons(s, jobs), *drills.retests(s)],
+        lessons=[*lessons, *drills.retests(s)],
+        cross_checks=cooperation.checks(s, jobs, lessons),
+        coverage_gaps=cooperation.gaps(s, projects, by_id),
         timeline=list(s.get("project")),
         reflections=list(s.get("reflect")),
     )

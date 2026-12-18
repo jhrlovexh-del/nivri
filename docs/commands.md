@@ -31,9 +31,9 @@ run 接收一个 UTF-8 JSON 文件或标准输入，返回一份 JSON。成功�
 | op | 需要的字段和效果 |
 | --- | --- |
 | member | name、lens（1 至 6 为视角模板，可重复）。改已有成员时加 role、expected、authority、why，并传完整 mission、question、test 以保留自定义内容。 |
-| goal / weights | goal 与 authority。比例用 values 数组如 [60,25,15] 与 evidence，每项是 5 的倍数，和为 100。 |
+| goal / weights | goal 与 authority。比例用 values 数组如 [60,25,15] 与 evidence，每项是 5 的倍数，和为 100。每 20 次机会给未知方向至少保留一次。 |
 | context / soul | role。查看有效记录、待查编号、到期项、建议探索方向与本人练习，或导出该角色的通用职责。 |
-| plan | role、kind 取 routine / explain / project / critical / strategy。dispute、consequential 可提高级别，contributors 排除实施者。mode 取 core / collab / routine。返回建议，不派发。附 project（项目键）时仅为本版项目主责返回唯一有效的本人时间预算 available_minutes。 |
+| plan | role、kind 取 routine / explain / project / critical / strategy。dispute、consequential 可提高级别，contributors 排除实施者。mode 取 core / collab / routine。返回建议，不派发。附 project（项目键）时仅为本版项目主责返回唯一有效的本人时间预算 available_minutes。可选 max_reviewers 限人数。总时长 max_minutes 和单人预估 review_minutes、总费用 max_cost_milli 和单人预估 review_cost_milli 分别成对传入，费用用统一币种的千分单位。保留原风险等级和缺口，不自动投递。 |
 | check_values | 例如 `{"op":"check_values","exercise":{"stage":"both","old":"37","new":"37","mismatch":true}}` 返回无法确定、暂缓。缺值填 null。两值都齐全时，用 mismatch 为 true 标记不可比，只有已确认可比时才省略该标记。按原文逐字核对，不调用模型，不改项目。 |
 | signal / resolve | 通知用 role、key、revision、message，可选 urgent 布尔值。结清用 role、ticket、proof。重复版本不再提醒。 |
 | reflect | role、period 取 daily / weekly / monthly / term，observation、evidence、next_check。非 daily 补 gap、change、test。 |
@@ -104,3 +104,9 @@ run 接收一个 UTF-8 JSON 文件或标准输入，返回一份 JSON。成功�
 - 项目提示的 attempts 提供任务、回执、复核编号及原题或近似改写标记。counts 分列发起、领取、执行失败、可判定、方法未通过、复核和验收。部分计数重叠。例如已验收的试用也属于已复核。仅同条件原文配对，常规试用不提供盲测迁移成绩。
 - tick 留下最近巡检日期、无记录天数与提醒编号。每日首次静默检查留档，新增提醒另存。按 UTC 日期计算空窗，不代表已观测到真实漏报。工作台与手动命令才触发检查。
 - 可执行样例见 tests/test_flow.py、tests/test_learning.py、tests/test_connect.py。对外公开的合成试题只用于验证评分代码。
+
+## 跨成员核对
+
+同一项目中，一位成员的错误可生成通用提示。本人给另一种视角的成员同一份任务，先留无提示结果，再明确选择提示试用。输入、资料、执行版本与字段格式须一致。来源成员和实施者均不能充当这份对照的独立复核人。完成复核和本人验收后，可在实验室查看原任务、试用、来源和复核编号。
+
+本人用 reuse_cost 填写项目 key、试用成员 role、trial 与 control 编号、原耗时 minutes_before、复用耗时 minutes_after、适配耗时 adaptation、原错误数 errors_before、复用后错误数 errors_after、依据 proof 和不适用条件 limits。总节时为原耗时减复用耗时再减适配时间，重复登记会被拒绝。只观察同一任务的差异，不能据此证明跨领域迁移。后续授权失效时，配对不再出现在当前对照中。历史仍在本机。

@@ -2,6 +2,8 @@
 
 from secrets import token_hex
 
+from . import profiles
+from .cooperation import pressure
 from .learning import independent, text
 from .store import digest, integer, require
 from .team import member, notify, plan
@@ -100,7 +102,7 @@ def project(s, role, key, op, d):
     new.update(data)
     result = s.put("project", key, stage=j, version=version, previous=old["id"], **new)
     if j == 5:
-        route = plan(s, dict(role=role, kind="critical", contributors=old["contributors"]))
+        route = plan(s, dict(role=role, kind="critical", project=key, contributors=old["contributors"]))
         if route["candidates"]:
             notify(
                 s,
@@ -134,6 +136,9 @@ def discussion(s, n, k, op, d):
         require(n in panel and n not in answered, "不在名单内或已经提交")
         entry = dict(role=n, salt=token_hex(16), **text(d, "position evidence falsifier unknowns"))
         commitment = digest(entry)
+        route = profiles.route(s, member(s, n))
+        if route["mode"] == "model":
+            entry["configuration"] = digest([meeting["id"], route["target"]])
         return s.put("opinion", k, **entry, commitment=commitment) | {"commitment": commitment}
     revealed = s.last("reveal", k)
     if op == "reveal":
@@ -160,6 +165,9 @@ def discussion(s, n, k, op, d):
                 "提交摘要不符",
             )
         result.update(
-            opinions=answers, challenges=list(s.get("challenge", k)), decision=s.last("decide", k)
+            opinions=[{k: v for k, v in r.items() if k != "configuration"} for r in answers],
+            challenges=list(s.get("challenge", k)),
+            decision=s.last("decide", k),
+            pressure=pressure(answers, s.last("decide", k)),
         )
     return result

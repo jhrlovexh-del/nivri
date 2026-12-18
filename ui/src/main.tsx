@@ -190,6 +190,11 @@ const labels: Row = {
   decision: "本人决定",
   dissent: "保留的分歧",
   reopen: "重新考虑的条件",
+  minutes_before: "原方法耗时（分钟）",
+  minutes_after: "复用耗时（分钟）",
+  adaptation: "适配耗时（分钟）",
+  errors_before: "原方法错误数",
+  errors_after: "复用后错误数",
   scope: "适用范围",
   fact: "内容",
   source: "来源",
@@ -249,6 +254,11 @@ const labels: Row = {
   intent: "本人意图",
 };
 const numeric = [
+  "minutes_before",
+  "minutes_after",
+  "adaptation",
+  "errors_before",
+  "errors_after",
   "role",
   "lens",
   "minutes",
@@ -2584,6 +2594,28 @@ function App() {
                   </p>
                 ))}
               </div>
+              <section className="budgetInfo pressure">
+                <strong>决定前先看反证</strong>
+                {x.pressure.same_evidence.map((ids: number[]) => (
+                  <p key={ids.join()}>
+                    可能同源 · 成员 {ids.join("、")}{" "}
+                    的依据文本相近，不要重复计票。
+                  </p>
+                ))}
+                {x.pressure.same_backend.map((ids: number[]) => (
+                  <p key={ids.join()}>
+                    成员 {ids.join("、")}{" "}
+                    在提交时绑定相同模型配置，实际运行来源仍需核实。
+                  </p>
+                ))}
+                {x.pressure.counterexamples.map((r: Row) => (
+                  <p key={r.role}>
+                    {m(r.role).name} 提出的推翻条件 · {r.test}。仍未知 ·{" "}
+                    {r.unknown}
+                  </p>
+                ))}
+                <p>{x.pressure.alternative}</p>
+              </section>
               {x.challenges.map((c: Row) => (
                 <p key={c.id}>
                   {m(c.role).name} → {m(c.target).name} · {c.reason} /{" "}
@@ -2920,43 +2952,104 @@ function App() {
           </>
         ));
       case 7:
-        return cards(s.experiments, (x) => (
+        return (
           <>
-            <h2>
-              {x.key} <em>{status(x.decision)}</em>
-            </h2>
-            <p>
-              {x.baseline} → {x.candidate}
-            </p>
-            <p>
-              {x.old_ms} ms → {x.new_ms} ms　·　错误 {x.old_errors} →{" "}
-              {x.new_errors}
-            </p>
-            {s.adoptions
-              .filter((a: Row) => a.experiment === x.id)
-              .map((a: Row) => (
-                <p key={a.id}>
-                  {status(a.choice)} · {a.followup}
+            {s.cross_checks.map((r: Row) => (
+              <section key={r.trial} className="panel examReserve">
+                <h3>跨成员复用 · {r.project}</h3>
+                <p>
+                  {m(r.from_role).name} 的提示 #{r.source} → {m(r.to_role).name}{" "}
+                  · 原任务 #{r.control} · 试用 #{r.trial} · 复核 #{r.review}
                 </p>
-              ))}
-            <div className="actions">
-              {read(x.key, x)}
-              <button
-                onClick={() =>
-                  form(
-                    "评估后决定",
-                    "adoption",
-                    ["choice", "authority", "evidence", "followup"],
-                    { key: x.key, role: x.role, experiment: x.id },
-                    "只记录决定，不安装新工具。",
-                  )
-                }
-              >
-                跟踪决定
-              </button>
-            </div>
+                <p>用同一输入复核。不同成员的专业视角不等于独立任务迁移。</p>
+                {r.cost ? (
+                  <>
+                    <p>
+                      原方法 {r.cost.minutes_before} 分钟，复用{" "}
+                      {r.cost.minutes_after} 分钟，适配 {r.cost.adaptation}{" "}
+                      分钟。
+                      {r.net_minutes < 0
+                        ? "合计多用 " + -r.net_minutes + " 分钟。"
+                        : r.net_minutes > 0
+                          ? "合计节省 " + r.net_minutes + " 分钟。"
+                          : "总耗时持平。"}
+                      错误 {r.cost.errors_before} → {r.cost.errors_after}。
+                      {r.improvement
+                        ? "耗时降低且错误未增加。"
+                        : "未同时满足节时与质量条件。"}
+                    </p>
+                    {read("查看投入记录", r.cost)}
+                  </>
+                ) : (
+                  <button
+                    className="small"
+                    onClick={() =>
+                      form(
+                        "核对复用成本",
+                        "reuse_cost",
+                        [
+                          "minutes_before",
+                          "minutes_after",
+                          "adaptation",
+                          "errors_before",
+                          "errors_after",
+                          "proof",
+                          "limits",
+                        ],
+                        {
+                          key: r.project,
+                          role: r.to_role,
+                          trial: r.trial,
+                          control: r.control,
+                        },
+                        "按相同口径计时，包含返工和等待。适配耗时单列，写明不适用的反例。结果只登记一次。",
+                      )
+                    }
+                  >
+                    核对复用成本
+                  </button>
+                )}
+              </section>
+            ))}
+            {cards(s.experiments, (x) => (
+              <>
+                <h2>
+                  {x.key} <em>{status(x.decision)}</em>
+                </h2>
+                <p>
+                  {x.baseline} → {x.candidate}
+                </p>
+                <p>
+                  {x.old_ms} ms → {x.new_ms} ms　·　错误 {x.old_errors} →{" "}
+                  {x.new_errors}
+                </p>
+                {s.adoptions
+                  .filter((a: Row) => a.experiment === x.id)
+                  .map((a: Row) => (
+                    <p key={a.id}>
+                      {status(a.choice)} · {a.followup}
+                    </p>
+                  ))}
+                <div className="actions">
+                  {read(x.key, x)}
+                  <button
+                    onClick={() =>
+                      form(
+                        "评估后决定",
+                        "adoption",
+                        ["choice", "authority", "evidence", "followup"],
+                        { key: x.key, role: x.role, experiment: x.id },
+                        "只记录决定，不安装新工具。",
+                      )
+                    }
+                  >
+                    跟踪决定
+                  </button>
+                </div>
+              </>
+            ))}
           </>
-        ));
+        );
       case 8:
         return tests();
       case 9:
@@ -2964,6 +3057,15 @@ function App() {
           <>
             <div className="cards">
               <section className="panel card">
+                {s.coverage_gaps.map((g: Row) => (
+                  <div className="budgetInfo" key={g.projects.join()}>
+                    <strong>独立复核人选不足</strong>
+                    <p>涉及 {g.projects.join("、")}。暂不自动安排。</p>
+                    {g.alternatives.map((t: string) => (
+                      <p key={t}>{t}</p>
+                    ))}
+                  </div>
+                ))}
                 <h2>长期目标</h2>
                 <p>{s.goal || "暂无目标"}</p>
                 <h3>探索比例</h3>

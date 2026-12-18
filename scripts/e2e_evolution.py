@@ -9,6 +9,7 @@ from e2e_model import ROOT, backend, workbench
 from playwright.sync_api import expect, sync_playwright
 
 from nivri.connect import agent
+from nivri.owner import OwnerChanges
 from nivri.service import execute
 from nivri.store import database
 
@@ -34,6 +35,37 @@ def submit(db, role, *, example=False, review=False, trial=False):
                 else "今天核对 21 分钟，再记录 16 分钟。",
             )
         agent(s, role, cmd)
+
+
+def paired_receipts(s):
+    gate = OwnerChanges()
+    project = execute(
+        s, dict(op="project", key="check", role=1, title="Trial", version="v1", goal="synthetic")
+    )
+
+    def confirm(change):
+        plan = gate.action(s, "demo", dict(op="owner_preview", change=change))
+        return gate.action(s, "demo", dict(op="owner_confirm", change=change, permit=plan["permit"]))[
+            "id"
+        ]
+
+    def reply(n, job, text, **args):
+        packet = agent(s, n, dict(op="handoff_claim", job=job))
+        cmd = dict(op="handoff_reply", job=job, claim=packet["claim"], text=text, result="done")
+        agent(s, n, cmd | args)
+
+    common = dict(
+        key="check", expected=project["id"], json_object=True, json_fields="total:int", memory_ids=[]
+    )
+    first = confirm(dict(common, op="handoff_draft", role=1, message="source"))
+    reply(1, first, '{"total":"3"}')
+    base = confirm(dict(common, op="handoff_draft", role=2, message="target"))
+    reply(2, base, '{"total":"2"}')
+    trial = confirm(dict(common, op="handoff", note=s.by_id("handoff", base)["note"], lesson=first))
+    reply(2, trial, '{"total":2}')
+    review = confirm(dict(op="handoff_review", job=trial, reviewer=3))
+    reply(3, review, "checked", result="pass", counterexample="check duplicates")
+    gate.action(s, "demo", dict(op="handoff_accept", job=review))
 
 
 def exercise(page, url, db):
@@ -317,6 +349,20 @@ def exercise(page, url, db):
         snap("bench-" + str(width))
     with database(db) as s:
         assert len(list(s.get("handoff"))) == before and not list(s.get("adoption"))
+        paired_receipts(s)
+    page.set_viewport_size(dict(width=1440, height=925))
+    page.reload()
+    page.locator(".rail").get_by_text("实验室", exact=True).click()
+    click("核对复用成本")
+    for i, value in enumerate(["8", "5", "4", "1", "0", "example", "only field checks"]):
+        page.locator(".modal input,.modal textarea").nth(i).fill(value)
+    click("保存记录")
+    cost = page.locator(".examReserve").filter(has_text="跨成员复用")
+    expect(cost).to_contain_text("合计多用 1 分钟")
+    for width in (1440, 390, 320):
+        page.set_viewport_size(dict(width=width, height=890))
+        cost.scroll_into_view_if_needed()
+        snap("cost-" + str(width))
 
 
 def main():

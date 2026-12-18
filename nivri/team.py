@@ -73,15 +73,23 @@ def plan(s, d):
     level = tier(d["kind"], consequential=d.get("consequential"), dispute=d.get("dispute"))
     mode = d.get("mode", "collab")
     excluded = {agent["number"], *d.get("contributors", [])}
-    available = [m for n, m in members(s).items() if n not in excluded]
+    from .cooperation import capacity, eligible
+
+    project = s.last("project", d["project"]) if d.get("project") else None
+    if project:
+        excluded.update([project["owner"], *project["contributors"]])
+    available = [m for n, m in members(s).items() if n not in excluded and eligible(s, m, project)]
     prefs = ROLES[agent["lens"]].peers
     available.sort(key=lambda m: prefs.index(m["lens"]) if m["lens"] in prefs else len(prefs))
     count = 0 if level < 3 else 1 if level == 3 else 2
+    cap, estimates = capacity(d, count)
+    chosen = available[:cap]
     result = {
+        **{k: per * len(chosen) for k, per in estimates.items()},
         "tier": level,
         "guidance": brief(agent["lens"], level, mode),
-        "candidates": [a["number"] for a in available[:count]],
-        "missing": max(0, count - len(available)),
+        "candidates": [a["number"] for a in chosen],
+        "missing": count - len(chosen),
         "mode": MODES[mode],
         "launch": False,
     }
