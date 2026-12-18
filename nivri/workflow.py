@@ -2,7 +2,9 @@
 
 from secrets import token_hex
 
-from .learning import text
+from . import profiles
+from .cooperation import pressure
+from .learning import independent, text
 from .store import digest, integer, require
 from .team import member, notify, plan
 
@@ -40,13 +42,15 @@ def project(s, role, key, op, d):
         require(d["result"] in ("pass", "fail", "unknown"), "result")
         data = text(d, "claim counterexample proof result version")
         receipt = s.put("review", key, role=role, owner=old["owner"], round=old["id"], **data)
+        verdict = {"pass": "通过", "fail": "未通过", "unknown": "证据不足"}[d["result"]]
         notify(
             s,
             old["owner"],
             key,
             str(receipt["id"]),
-            f"{old['title']} · 复核结果 {d['result']}",
+            f"{old['title']} · 复核{verdict}",
             d["result"] == "fail",
+            origin="review_result",
         )
         return receipt
     require(role == old["owner"], "只有主责可以推进阶段")
@@ -83,20 +87,31 @@ def project(s, role, key, op, d):
             data["review_id"] = rev["id"]
         else:
             exam = next(
-                (x for x in s.get("practice") if x["id"] == d.get("ability") and x["id"] > old["id"]),
+                (
+                    x
+                    for x in s.get("practice")
+                    if x["id"] == integer(d.get("ability"), 1) and x["id"] > old["id"]
+                ),
                 None,
             )
             require(
-                exam and exam.get("project") == key and exam["level"] >= 2,
-                "需要交付后关联本项目的本人练习",
+                independent(exam) and exam.get("project") == key,
+                "需要交付后本项目无提示的独立解释、排错或教学凭据（L2、L4、L5），L3 跟做只计练习",
             )
             data.update(ability=exam["id"], review_id=old["review_id"])
     new.update(data)
     result = s.put("project", key, stage=j, version=version, previous=old["id"], **new)
     if j == 5:
-        route = plan(s, dict(role=role, kind="critical", contributors=old["contributors"]))
+        route = plan(s, dict(role=role, kind="critical", project=key, contributors=old["contributors"]))
         if route["candidates"]:
-            notify(s, route["candidates"][0], key, str(result["id"]), old["title"] + " · 待独立复核")
+            notify(
+                s,
+                route["candidates"][0],
+                key,
+                str(result["id"]),
+                old["title"] + " · 待独立复核",
+                origin="review_request",
+            )
         result.update(route=route)
     return result
 
@@ -121,6 +136,9 @@ def discussion(s, n, k, op, d):
         require(n in panel and n not in answered, "不在名单内或已经提交")
         entry = dict(role=n, salt=token_hex(16), **text(d, "position evidence falsifier unknowns"))
         commitment = digest(entry)
+        route = profiles.route(s, member(s, n))
+        if route["mode"] == "model":
+            entry["configuration"] = digest([meeting["id"], route["target"]])
         return s.put("opinion", k, **entry, commitment=commitment) | {"commitment": commitment}
     revealed = s.last("reveal", k)
     if op == "reveal":
@@ -147,6 +165,9 @@ def discussion(s, n, k, op, d):
                 "提交摘要不符",
             )
         result.update(
-            opinions=answers, challenges=list(s.get("challenge", k)), decision=s.last("decide", k)
+            opinions=[{k: v for k, v in r.items() if k != "configuration"} for r in answers],
+            challenges=list(s.get("challenge", k)),
+            decision=s.last("decide", k),
+            pressure=pressure(answers, s.last("decide", k)),
         )
     return result
