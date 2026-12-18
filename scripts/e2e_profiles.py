@@ -142,7 +142,23 @@ def exercise(page, url, tmp):
     click("确认开放领取")
     box = page.locator(".handoff")
     expect(box).to_contain_text("待领取")
+    page.set_viewport_size(dict(width=1440, height=900))
+    member.click()
+    click("选择执行方式")
+    click("本机模型")
+    page.get_by_label("适用项目").select_option(index=1)
+    click("预览绑定")
+    expect(dialog).to_contain_text("换绑后失效的任务")
+    expect(dialog).to_contain_text("待领取")
+    expect(dialog).not_to_contain_text("核对样例")
+    snap(1440, "pending")
+    snap(320, "pending-small")
     respond(3)
+    click("确认绑定")
+    expect(dialog.get_by_role("alert")).to_contain_text("重新核对")
+    click("预览绑定")
+    expect(dialog).to_contain_text("已提交")
+    click("取消")
     click("刷新进度")
     click("选择复核人")
     page.get_by_label("复核人", exact=True).select_option("2")
@@ -211,6 +227,40 @@ def exercise(page, url, tmp):
     snap(320, "retest")
 
 
+def race_servers(client, first, second):
+    """Two independent workbench processes and two separate confirmation stores."""
+
+    def action(url, op, status=200, **kwargs):
+        token = client.get(url + "api/personal").json()["token"]
+        res = client.post(
+            url + "api/personal",
+            headers={"origin": url.rstrip("/"), "x-nivri": token},
+            data=dict(op=op, **kwargs),
+        )
+        assert res.status == status, (op, res.status)
+        return res.json().get("result")
+
+    ch = dict(op="profile_create", lens=3, name="并发样例")
+    permit = action(first, "owner_preview", change=ch)["permit"]
+    member = action(first, "owner_confirm", change=ch, permit=permit)
+    p = client.get(first + "api/personal").json()["state"]["projects"][0]
+    target = dict(
+        op="binding",
+        role=member["role"],
+        expected=member["id"],
+        mode="adapter",
+        key=p["key"],
+        project_id=p["id"],
+    )
+    other = dict(target, mode="model")
+    a = action(first, "owner_preview", change=target)
+    b = action(second, "owner_preview", change=other)
+    action(first, "owner_confirm", change=target, permit=a["permit"])
+    action(second, "owner_confirm", 422, change=other, permit=b["permit"])
+    after = client.get(second + "api/personal").json()["state"]["members"][-1]
+    assert after["binding"]["mode"] == "adapter"
+
+
 def main():
     args = Namespace(server=None, dist=ROOT / "ui/dist")
     with (
@@ -226,6 +276,8 @@ def main():
         page.on("pageerror", lambda e: errors.append(str(e)))
         try:
             exercise(page, url, tmp)
+            with workbench(args, port, model, home=tmp) as other:
+                race_servers(page.request, url, other)
             assert not errors and not calls
             print("Profile, import, CLI pickup, review and revocation OK at 1440 / 390 / 320")
         finally:

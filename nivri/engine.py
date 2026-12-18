@@ -278,7 +278,7 @@ class Runtime:
                 fields(d, "key")
                 p = s.last("project", d["key"])
                 require(p and p["id"] == integer(d["expected"], 1), "项目已变化")
-                member(s, integer(d["role"], 1))
+                profiles.scoped(s, member(s, integer(d["role"], 1)), p)
                 return {"choices": references.choices(s, d["role"], p)}
         if d["op"] == "model_cancel":
             return self._cancel(path, integer(d["run"], 1))

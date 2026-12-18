@@ -129,6 +129,28 @@ def _unused(s, person):
     return True
 
 
+def _affected(s, person):
+    """Only versioned task IDs and states enter the replacement preview."""
+    from .engine import runs
+    from .handoff import rows
+
+    items = rows(s)
+    latest = {row["note"]: row["id"] for row in items}
+    direct = {row["id"] for row in items if row["member_id"] == person["id"]}
+    outstanding = [
+        dict(id=row["id"], status=row["status"])
+        for row in items
+        if latest[row["note"]] == row["id"]
+        and (row["id"] in direct or row["parent"] in direct)
+        and row["status"] in ("ready", "claimed", "submitted", "pass", "unknown")
+    ]
+    return outstanding + [
+        dict(id=row["id"], status="running")
+        for row in runs(s)
+        if row["member_id"] == person["id"] and row["status"] == "running"
+    ]
+
+
 def preview(s, d, config):
     if d["op"] in ("profile_create", "profile_import"):
         return _copy(s, d)
@@ -168,6 +190,10 @@ def preview(s, d, config):
         or view.get("project_id") != before.get("project_id"),
         "执行方式未变",
     )
+    # A replacement must reflect claims that arrived during preview. Stopping
+    # the same binding remains possible even when the job has just been claimed.
+    if mode != "off":
+        view["affected"] = _affected(s, m)
     return dict(view, mode=mode, target=target)
 
 
@@ -179,17 +205,25 @@ def apply(s, op, view):
         return s.put(
             "profile_undo", str(view["role"]), number=view["role"], member_id=view["member_id"]
         )
-    data = {k: v for k, v in view.items() if k not in ("name", "title", "before", "role")}
+    data = {k: v for k, v in view.items() if k not in ("name", "title", "before", "role", "affected")}
     return s.put("binding", str(view["role"]), previous=view["before"]["id"], **data)
 
 
-def authorize(s, person, p, *, config=None, review=False):
+def scoped(s, person, p):
     binding = route(s, person)
     mode = binding["mode"]
     if mode == "legacy":
-        return {}
+        return binding
     require(mode != "off", "该档案尚未绑定，请在智能体详情选择执行方式")
     require(binding["project_id"] == p["id"] and binding["project"] == p["key"], "执行方式仅限已选项目")
+    return binding
+
+
+def authorize(s, person, p, *, config=None, review=False):
+    binding = scoped(s, person, p)
+    mode = binding["mode"]
+    if mode == "legacy":
+        return {}
     if config is not None:
         require(
             mode == "model" and binding["target"] == config.info(),

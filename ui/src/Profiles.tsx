@@ -19,6 +19,14 @@ const modes: Record<string, string> = {
   model: "本机模型",
   orca: "已有助手",
 };
+const affectedLabels: Record<string, string> = {
+  ready: "待领取",
+  claimed: "已领取",
+  submitted: "已提交",
+  pass: "待验收",
+  unknown: "待核实",
+  running: "模型运行中",
+};
 const guidance: Record<string, string> = {
   adapter:
     "成员用本机命令领取一次，按原编号提交答复。仅限可信的本机协作，无法核实操作者身份。",
@@ -305,6 +313,24 @@ export function Profiles({ person: x, state: s, session, close, send }: Props) {
                         </p>
                       )}
                       <p>{guidance[v.mode]}</p>
+                      {v.before.mode === "legacy" && (
+                        <p>
+                          首次绑定后，这个成员的命令行接口仅保留逐次派工，不能再直接调取历史。解绑后仍保持此限制。
+                        </p>
+                      )}
+                      {!!v.affected?.length && (
+                        <div role="status">
+                          <strong>换绑后失效的任务</strong>
+                          <ul>
+                            {v.affected.map((r: Row) => (
+                              <li key={r.id}>
+                                #{r.id} · {affectedLabels[r.status]}
+                              </li>
+                            ))}
+                          </ul>
+                          <p>已领取的内容无法收回。请先核对原任务进度。</p>
+                        </div>
+                      )}
                       {v.mode !== "off" && (
                         <p>原绑定与未完成任务会失效。先前成绩仅保留为历史。</p>
                       )}
