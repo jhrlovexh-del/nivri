@@ -9,7 +9,6 @@ import sys
 import tempfile
 import threading
 import time
-import urllib.request
 from contextlib import contextmanager, nullcontext
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -82,19 +81,26 @@ def backend(args):
 
 @contextmanager
 def workbench(args, port, model, *, home=None):
-    web = free_port()
-    url = f"http://127.0.0.1:{web}/"
-    with tempfile.TemporaryDirectory() if home is None else nullcontext(home) as tmp:
+    from scripts.browser_server import endpoint
+
+    with (
+        tempfile.TemporaryDirectory() if home is None else nullcontext(home) as tmp,
+        tempfile.TemporaryDirectory() as control,
+    ):
+        marker = Path(control) / "port"
         exe = ROOT / (".venv/Scripts/python.exe" if os.name == "nt" else ".venv/bin/python")
-        code = """import sys,uvicorn
-from pathlib import Path
-sys.path.insert(0,str(Path.cwd()))
-from nivri.web import app_for
-port=int(sys.argv[1])
-uvicorn.run(app_for(Path(sys.argv[2]),port,Path(sys.argv[3])),host='127.0.0.1',port=port,log_level='error')
-"""
         app = subprocess.Popen(
-            [str(exe), "-I", "-B", "-X", "utf8", "-c", code, str(web), tmp, str(args.dist.resolve())],
+            [
+                str(exe),
+                "-I",
+                "-B",
+                "-X",
+                "utf8",
+                str(ROOT / "scripts/browser_server.py"),
+                str(tmp),
+                str(args.dist.resolve()),
+                str(marker),
+            ],
             cwd=ROOT,
             env={
                 **os.environ,
@@ -106,13 +112,7 @@ uvicorn.run(app_for(Path(sys.argv[2]),port,Path(sys.argv[3])),host='127.0.0.1',p
             },
         )
         try:
-            for _ in range(100):
-                try:
-                    with urllib.request.urlopen(url, timeout=0.8):
-                        break
-                except OSError:
-                    time.sleep(0.15)
-            yield url
+            yield endpoint(app, marker)
         finally:
             app.terminate()
             app.wait(8)
