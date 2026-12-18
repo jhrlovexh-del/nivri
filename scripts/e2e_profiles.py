@@ -207,6 +207,72 @@ def exercise(page, url, tmp):
     click("取消")
     assert cmd(3, "handoff_list") == []
     page.set_viewport_size(dict(width=1440, height=900))
+    # Neither operating-system handler is launched. All observations are synthetic.
+    for route, label, target in [
+        ("muse", "Muse 专属邮箱", "sample" + "@muse.ai"),
+        ("grok", "Grok Bot 编号", "demo-bot"),
+    ]:
+        member.click()
+        click("选择执行方式")
+        click("已有助手")
+        page.get_by_label("适用项目").select_option(index=1)
+        page.get_by_label("助手渠道").select_option(route)
+        page.get_by_label(label).fill(target)
+        click("预览绑定")
+        expect(dialog).to_contain_text(target)
+        click("确认绑定")
+        expect(dialog).to_have_count(0)
+        draft.fill("合成渠道测试 " + route)
+        click("安排任务")
+        page.get_by_label("任务成员").select_option("3")
+        click("预览派工")
+        expect(page.locator(".jobText")).to_contain_text("Nivri-")
+        expect(page.locator(".jobText")).not_to_contain_text("不应发送")
+        click("确认保留草稿")
+        click("生成一次草稿")
+        panel = page.locator(".manualChannel")
+        expect(panel).to_contain_text(target)
+        expect(panel.get_by_role("button", name="打开", exact=False)).to_be_disabled()
+        assert cmd(3, "handoff_list") == []
+        if route == "muse":
+            page.locator(".thread").evaluate("e=>e.scrollTop=e.scrollHeight")
+            snap(390, "muse")
+            click("撤回派工")
+            expect(panel).to_have_count(0)
+            page.set_viewport_size(dict(width=1440, height=900))
+            continue
+        page.reload()
+        expect(panel.locator(".channelText")).to_contain_text("合成渠道测试 grok")
+        panel.locator("summary").click()
+        page.locator(".thread").evaluate("e=>e.scrollTop=e.scrollHeight")
+        snap(1440, "grok")
+        for step, (field, title, result) in enumerate(
+            [
+                ("受理凭据编号", "登记受理", "已登记受理"),
+                ("运行凭据编号", "登记运行", "已登记运行"),
+                ("回信凭据编号", "登记原始回信", "已答复，待独立复核"),
+            ]
+        ):
+            if not panel.locator("details[open]").count():
+                panel.locator("summary").click()
+            panel.get_by_label(field).fill(f"synthetic-{step}")
+            if step == 2:
+                panel.get_by_label("原始回信").fill("合成回信，需独立复核。")
+                panel.get_by_label("原始回信").scroll_into_view_if_needed()
+                page.set_viewport_size(dict(width=320, height=760))
+                page.locator(".thread").evaluate("e=>e.scrollTop=e.scrollHeight")
+                snap(320, "grok-small")
+            panel.get_by_label("我已核对", exact=False).check()
+            panel.get_by_role("button", name=title, exact=True).click()
+            expect(page.locator(".jobState").filter(has_text=result)).to_have_count(1)
+        page.set_viewport_size(dict(width=1440, height=900))
+        expect(panel).to_have_count(0)
+        external = page.locator(".handoff").filter(has_text="已答复，待独立复核")
+        external.locator(".jobLog summary").click()
+        expect(external).to_contain_text("人工登记")
+        expect(external).not_to_contain_text("Orca 会话已匹配")
+        external.get_by_role("button", name="撤回派工").click()
+        expect(external).to_have_count(0)
     click("添加成员")
     click("导入模板")
     click("填入示例")

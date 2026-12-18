@@ -3,7 +3,7 @@
 import secrets
 from datetime import datetime, timedelta
 
-from . import output, profiles, references
+from . import channels, output, profiles, references
 from .budget_review import review_budget
 from .store import clean, digest, fields, integer, require
 from .team import member, resolve
@@ -30,6 +30,10 @@ def _ticket(s, item):
 
 
 def _message(s, item, job):
+    return channels.wrap(s, job, _body(s, item, job))
+
+
+def _body(s, item, job):
     hint = "\n\n本次核对提示\n" + job["lesson"]["text"] if job.get("lesson") else ""
     if job.get("json_object"):
         hint += "\n\n答复格式\n" + output.instruction(job)
@@ -91,6 +95,7 @@ def _review(job, original, reply, budget):
 
 def _state(s, job, cache):
     key = str(job["id"])
+    channel = channels.history(s, job)
     reply = s.last("handoff_reply", key)
     accepted = s.last("handoff_accept", key)
     source = _by_id(s, job["parent"]) if job["parent"] else job
@@ -129,7 +134,17 @@ def _state(s, job, cache):
     elif s.now >= datetime.fromisoformat(job["deadline"]):
         status = "expired"
     else:
-        status = "claimed" if s.last("handoff_claim", key) else "ready"
+        status = (
+            "claimed"
+            if s.last("handoff_claim", key) or (channel and channel["phase"] in ("ack", "running"))
+            else "ready"
+        )
+    if channel and channel["phase"] == "draft" and status == "ready":
+        body = _message(s, _request(s, job["project"], job["note"]), job)
+        if digest(body) == job["request_hash"]:
+            channel["message"] = body
+        else:
+            status = "stale"
     transport = s.last("handoff_transport", key) if reply else None
     matched = bool(
         transport
@@ -142,6 +157,7 @@ def _state(s, job, cache):
         reply=reply,
         accepted=accepted and accepted["id"],
         matched=matched,
+        **({"channel": channel} if channel else {}),
         awaiting_mail=status == "claimed" and bool(s.last("handoff_sent", key)),
         assistant_match=transport.get("assistant_match") if matched else None,
         format_check=format_check,
@@ -270,9 +286,12 @@ def agent_action(s, role, cmd, *, relay_bot=None):
         return [
             dict(job=r["id"], review=bool(r["parent"]), deadline=r["deadline"])
             for r in latest.values()
-            if r["role"] == role and _state(s, r, cache)["status"] == "ready"
+            if r.get("mode") not in channels.MODES
+            and r["role"] == role
+            and _state(s, r, cache)["status"] == "ready"
         ]
     row = _state(s, _by_id(s, cmd["job"]), {})
+    require(row.get("mode") not in channels.MODES, "请本人在原渠道核对")
     require(row["role"] == role, "该任务未分配给你")
     key = str(row["id"])
     if op != "handoff_reply" or not row["reply"]:

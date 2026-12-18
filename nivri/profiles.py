@@ -4,7 +4,7 @@ import json
 import re
 import unicodedata
 
-from . import team
+from . import channels, team
 from .learning import text
 from .roles import ROLES, template_id
 from .store import clean, fields, integer, require
@@ -182,7 +182,7 @@ def preview(s, d, config):
         )
         return view
     mode = d["mode"]
-    require(mode in ("off", "model", "adapter", "orca"), "请选择执行方式")
+    require(mode in ("off", "model", "adapter", "orca", *channels.MODES), "请选择执行方式")
     keys.add("mode")
     if mode != "off":
         keys.update(("key", "project_id"))
@@ -194,6 +194,10 @@ def preview(s, d, config):
     if mode == "model":
         require(config is not None, "工作台未配置本机模型")
         target = config.info()
+    elif mode in channels.MODES:
+        keys.add("recipient")
+        fields(d, "recipient")
+        target = channels.target(mode, d["recipient"])
     elif mode == "orca":
         keys.add("recipient")
         fields(d, "recipient")
@@ -246,12 +250,12 @@ def authorize(s, person, p, *, config=None, review=False):
             "本机模型或配置与绑定不一致，请重新核对",
         )
     else:
-        require(mode in ("adapter", "orca"), "本机模型请使用「问成员」")
+        require(mode in ("adapter", "orca", *channels.MODES), "本机模型请使用「问成员」")
         require(not review or mode == "adapter", "外部转交暂不支持独立复核，请选其他成员")
     return dict(
         binding_id=binding["id"],
         mode=mode,
-        **({"recipient": binding["target"]["recipient"]} if mode == "orca" else {}),
+        **({"recipient": binding["target"]["recipient"]} if mode in ("orca", *channels.MODES) else {}),
     )
 
 

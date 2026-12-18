@@ -35,6 +35,206 @@ const labels: Record<string, string> = {
   accepted: "本人已验收",
 };
 
+const phaseLabels: Record<string, string> = {
+  ready: "待生成草稿",
+  draft: "仅有草稿 · 待本人确认",
+  ack: "已登记受理 · 待运行凭据",
+  running: "已登记运行 · 待取回",
+  done: "已人工取回",
+  failed: "人工登记失败",
+};
+const provider = (j: Row) => (j.mode === "grok" ? "Grok Bot" : "Muse 邮件");
+
+function ManualChannel({
+  job,
+  space,
+  token,
+  refresh,
+  busy,
+  perform,
+}: Pick<Props, "space" | "token" | "refresh"> & {
+  job: Row;
+  busy: boolean;
+  perform: (task: () => Promise<void>) => Promise<void>;
+}) {
+  const [proof, setProof] = useState("");
+  const [text, setText] = useState("");
+  const [checked, check] = useState(false);
+  const [failure, fail] = useState(false);
+  const body = job.channel.message;
+  const phase = job.channel.phase;
+  const step = failure
+    ? "failed"
+    : phase === "draft"
+      ? "ack"
+      : phase === "ack"
+        ? "running"
+        : "done";
+  const final = step === "done" || failure;
+  const field =
+    step === "ack"
+      ? "受理凭据编号"
+      : step === "running"
+        ? "运行凭据编号"
+        : failure
+          ? "失败凭据编号"
+          : "回信凭据编号";
+  const prompt =
+    step === "ack"
+      ? "登记受理"
+      : step === "running"
+        ? "登记运行"
+        : "登记" + (failure ? "失败" : "原始回信");
+  const session = { space, token };
+  const common = { job: job.id, reference: job.reference, checked };
+  async function prepare() {
+    await ownerRequest(session, {
+      op: "channel_draft",
+      job: job.id,
+    });
+    await refresh();
+  }
+  async function launch() {
+    const packet = await ownerRequest(session, {
+      op: "channel_open",
+      ...common,
+    });
+    if (
+      !packet.uri.startsWith(
+        job.mode === "grok" ? "grokbot://app/v1/prompt?" : "mailto:",
+      )
+    )
+      throw Error("请核对渠道");
+    check(false);
+    window.location.assign(packet.uri);
+    await refresh();
+  }
+  async function record() {
+    await ownerRequest(session, {
+      op: "channel_record",
+      ...common,
+      recipient: job.recipient,
+      phase: step,
+      proof,
+      ...(final ? { text } : {}),
+    });
+    setProof("");
+    setText("");
+    check(false);
+    fail(false);
+    await refresh();
+  }
+  return (
+    <section className="manualChannel">
+      <strong>
+        {provider(job)} · {job.recipient}
+      </strong>
+      <small>
+        {job.reference} · 来源由本人核对。平台身份与执行未自动验证。
+      </small>
+      {phase === "ready" ? (
+        <button
+          type="button"
+          className="small"
+          disabled={busy}
+          onClick={() => perform(prepare)}
+        >
+          生成一次草稿
+        </button>
+      ) : (
+        <>
+          {body && phase === "draft" && (
+            <div className="channelText">{body}</div>
+          )}
+          {phase === "draft" && !job.channel.opened && (
+            <>
+              <p>
+                {job.mode === "grok"
+                  ? "先检查登录账号和空输入框。"
+                  : "先检查邮件应用和已在 Muse 验证的发件地址。"}
+                打开会把完整草稿交给本机应用，可能同步到平台。请在应用内复查目标和原文，再决定是否发送。
+              </p>
+              <button
+                type="button"
+                className="small"
+                disabled={busy || !checked}
+                onClick={() => perform(launch)}
+              >
+                打开 {provider(job)} 草稿
+              </button>
+            </>
+          )}
+          {phase === "draft" && job.channel.opened && (
+            <small>已请求打开草稿。尚未确认受理，先查原任务，避免重发。</small>
+          )}
+          <details>
+            <summary>登记原渠道进度</summary>
+            <p>
+              按同一编号回查原任务。仅登记可定位的凭据，勿填密钥。无回信、仅有链接或
+              HTTP 状态时请保留待核实。
+            </p>
+            <label className="inlineTick">
+              <input
+                type="checkbox"
+                checked={failure}
+                onChange={(e) => {
+                  fail(e.target.checked);
+                  setProof("");
+                  check(false);
+                }}
+              />
+              记录失败
+            </label>
+            <label>
+              {field}
+              <input
+                value={proof}
+                maxLength={180}
+                autoComplete="off"
+                onChange={(e) => {
+                  setProof(e.target.value);
+                  check(false);
+                }}
+              />
+            </label>
+            {final && (
+              <label>
+                {failure ? "原始失败说明" : "原始回信"}
+                <textarea
+                  rows={4}
+                  value={text}
+                  onChange={(e) => {
+                    setText(e.target.value);
+                    check(false);
+                  }}
+                />
+              </label>
+            )}
+            <button
+              type="button"
+              className="small"
+              disabled={
+                busy || !checked || !proof.trim() || (final && !text.trim())
+              }
+              onClick={() => perform(record)}
+            >
+              {prompt}
+            </button>
+          </details>
+          <label className="inlineTick">
+            <input
+              type="checkbox"
+              checked={checked}
+              onChange={(e) => check(e.target.checked)}
+            />
+            我已核对渠道、收件人、任务编号和本次内容
+          </label>
+        </>
+      )}
+    </section>
+  );
+}
+
 export function Handoff(props: Props) {
   const {
     space,
@@ -98,7 +298,9 @@ export function Handoff(props: Props) {
           <span className="jobState">
             {status === "format_error" && job.format_check?.fields === false
               ? "回信字段未通过"
-              : labels[status]}
+              : active && job.channel
+                ? phaseLabels[job.channel.phase]
+                : labels[status]}
           </span>
           {active && (
             <span>
@@ -189,7 +391,21 @@ export function Handoff(props: Props) {
           </button>
         )}
       </div>
-      {active && (
+      {active && job?.channel && (
+        <ManualChannel
+          key={job.id}
+          job={job}
+          space={space}
+          token={token}
+          busy={busy}
+          perform={perform}
+          refresh={refresh}
+        />
+      )}
+      {job?.channel && status === "expired" && (
+        <small>已停止领取和登记。请只核对原任务，不要重复发送。</small>
+      )}
+      {active && !job?.channel && (
         <small>
           {status === "ready"
             ? "仅开放本机领取，尚未收到领取回执。"
@@ -227,8 +443,26 @@ export function Handoff(props: Props) {
               {j.binding_id && (
                 <small>
                   档案 #{j.member_id} · 绑定 #{j.binding_id} ·{" "}
-                  {j.mode === "orca" ? "Orca " + j.recipient : "本机领取"}
+                  {j.channel
+                    ? provider(j) + " · 人工核对"
+                    : j.mode === "orca"
+                      ? "Orca " + j.recipient
+                      : "本机领取"}
                 </small>
+              )}
+              {j.channel && (
+                <>
+                  <small>
+                    {j.reference} · {j.recipient} ·{" "}
+                    {phaseLabels[j.channel.phase]} · 平台身份未自动核实
+                  </small>
+                  {j.channel.events.map((e: Row) => (
+                    <small key={e.id}>
+                      {new Date(e.at).toLocaleString("zh-CN")} ·{" "}
+                      {phaseLabels[e.phase]} {e.proof}
+                    </small>
+                  ))}
+                </>
               )}
               {!!j.memory_ids.length && (
                 <small>
@@ -244,8 +478,12 @@ export function Handoff(props: Props) {
               {j.reply ? (
                 <>
                   <small>
-                    {j.matched ? "Orca 会话已匹配" : "本地成员回报"} #
-                    {j.reply.id} ·{" "}
+                    {j.channel
+                      ? "人工登记"
+                      : j.matched
+                        ? "Orca 会话已匹配"
+                        : "本地成员回报"}{" "}
+                    #{j.reply.id} ·{" "}
                     {j.reply.result === "pass"
                       ? "成员判为通过"
                       : j.reply.result === "done"
@@ -456,11 +694,16 @@ export function Prepare({
           {preview.view.job.binding_id && (
             <p>
               绑定 #{preview.view.job.binding_id} ·{" "}
-              {preview.view.job.mode === "orca"
-                ? "仅限转交给 Orca " +
+              {preview.view.job.reference
+                ? provider(preview.view.job) +
+                  " · " +
                   preview.view.job.recipient +
-                  "，需另行核对，尚未发送"
-                : "仅限本机领取"}
+                  " · 待本人打开草稿，尚未发送"
+                : preview.view.job.mode === "orca"
+                  ? "仅限转交给 Orca " +
+                    preview.view.job.recipient +
+                    "，需另行核对，尚未发送"
+                  : "仅限本机领取"}
             </p>
           )}
           <h3>本次可领取的完整内容</h3>
@@ -621,7 +864,9 @@ export function Prepare({
         />
       )}
       <div className="jobNotice">
-        只开放一次本机领取。不会自动唤醒 Bot 或向外发送。
+        {preview?.view.job.reference
+          ? "确认只保存本机任务。须另行打开草稿、人工发送、按原编号核实来源与回信。"
+          : "只开放一次本机领取。不会自动唤醒 Bot 或向外发送。"}
       </div>
       {error && <div role="alert">{error}</div>}
       <div className="jobFooter">
@@ -644,7 +889,11 @@ export function Prepare({
           }
           onClick={submit}
         >
-          {preview ? "确认开放领取" : "预览派工"}
+          {preview
+            ? preview.view.job.reference
+              ? "确认保留草稿"
+              : "确认开放领取"
+            : "预览派工"}
         </button>
       </div>
     </dialog>

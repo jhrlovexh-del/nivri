@@ -3,12 +3,13 @@
 import secrets
 import time
 
-from . import dispatch, handoff, profiles, provenance
+from . import channels, dispatch, handoff, profiles, provenance
 from .learning import apply_memory, current, prepare_memory
 from .store import clean, digest, fields, integer, require
 from .team import member
 
 OWNER_OPS = (
+    *channels.OPS,
     "owner_preview",
     "owner_cancel",
     "owner_confirm",
@@ -152,6 +153,8 @@ class OwnerChanges:
             from .evolution import switch_lesson
 
             return switch_lesson(s, cmd)
+        if op in channels.OPS:
+            return channels.action(s, space, cmd)
         if op in handoff.ACTIONS:
             return handoff.owner_action(s, cmd)
         if op == "budget_view":
@@ -185,6 +188,14 @@ class OwnerChanges:
         if op == "owner_preview":
             require(set(cmd) == {"op", "change"}, "请重新预览")
             view = _prepare(s, cmd["change"], s.now, self.config)
+            require(
+                space == "personal"
+                or (
+                    view.get("mode") not in channels.MODES
+                    and view.get("job", {}).get("mode") not in channels.MODES
+                ),
+                "外部助手仅限个人区",
+            )
             permit = secrets.token_hex(32)
             if len(self.pending) >= 128:
                 self.pending.pop(next(iter(self.pending)))

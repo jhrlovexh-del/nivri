@@ -129,7 +129,7 @@ def relay(path, role, job, bot, confirm_send=None, *, call=orca, attempts=60):
     with database(path) as s:
         row = s.by_id("handoff", job)
         require(
-            row and row.get("mode") != "adapter" and row.get("recipient", bot) == bot,
+            row and row.get("mode") in (None, "orca") and row.get("recipient", bot) == bot,
             "本次未选择该外部接收人",
         )
         available = agent(s, role, dict(op="handoff_list"))

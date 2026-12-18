@@ -18,6 +18,8 @@ const modes: Record<string, string> = {
   adapter: "本机领取",
   model: "本机模型",
   orca: "已有助手",
+  muse: "Muse 邮件",
+  grok: "Grok Bot 草稿",
 };
 const affectedLabels: Record<string, string> = {
   ready: "待领取",
@@ -33,6 +35,8 @@ const guidance: Record<string, string> = {
   model:
     "使用「问成员」向工作台已配置的本机端口提问。配置不代表已经连通，确认请求前可检查完整内容。",
   orca: "仅登记 Orca 接收人。连接未核实。单次转交还须在个人区用本机工具核对收件人和正文，另行确认。超时只查原投递，不自动重发。",
+  muse: "请先在 Muse 核对专属邮箱和已验证的发件地址。由本人用邮件应用发送、在原邮件核对后登记，不会读取收件箱。",
+  grok: "需要已登录的 Grok Bot 应用和指定 Bot 编号。草稿仅填入空输入框，单行最多 1000 个字符。发送、取回与来源核对均由本人完成。",
   off: "未完成的执行和旧预览将失效。保留档案与历史，已被读取的内容无法收回。",
 };
 const example = JSON.stringify(
@@ -55,7 +59,8 @@ function describe(route: Row) {
   return [
     modes[route.mode],
     target?.model && target.model + " · 127.0.0.1:" + target.port,
-    target?.recipient && "Orca · " + target.recipient,
+    target?.recipient &&
+      (route.mode === "orca" ? "Orca · " : "") + target.recipient,
     route.project,
     route.version,
   ]
@@ -109,6 +114,13 @@ export function Identity({
             : "接收人已登记，连接未核实。"}
         </p>
       )}
+      {(b.mode === "grok" || b.mode === "muse") && (
+        <p>
+          {received
+            ? "已人工登记结果。平台身份与执行情况未自动核实。"
+            : "已登记接收人，外部连接未核实。"}
+        </p>
+      )}
       {b.mode === "adapter" && (
         <p>
           {received
@@ -148,6 +160,7 @@ export function Profiles({ person: x, state: s, session, close, send }: Props) {
   const [mode, select] = useState("adapter");
   const [project, choose] = useState("");
   const [recipient, address] = useState("");
+  const external = ["orca", "muse", "grok"].includes(mode);
   const [preview, show] = useState<Review>();
   const [busy, lock] = useState(false);
   const [error, warn] = useState("");
@@ -216,7 +229,7 @@ export function Profiles({ person: x, state: s, session, close, send }: Props) {
         ...(mode === "off"
           ? {}
           : { key: projectRow?.key, project_id: projectRow?.id }),
-        ...(mode === "orca" ? { recipient } : {}),
+        ...(external ? { recipient } : {}),
       };
     if (importing)
       return { op: "profile_import", template, include_skills: skills };
@@ -377,9 +390,10 @@ export function Profiles({ person: x, state: s, session, close, send }: Props) {
                     <button
                       type="button"
                       key={k}
-                      aria-pressed={mode === k}
+                      aria-pressed={k === "orca" ? external : mode === k}
                       disabled={busy}
                       onClick={() => {
+                        if (k !== mode) address("");
                         select(k);
                         warn("");
                       }}
@@ -408,17 +422,42 @@ export function Profiles({ person: x, state: s, session, close, send }: Props) {
                 {!s.projects.length && mode !== "off" && (
                   <p>请先创建项目。档案可继续保留。</p>
                 )}
-                {mode === "orca" && (
-                  <label>
-                    Orca 接收人编号
-                    <input
-                      required
-                      autoComplete="off"
-                      value={recipient}
-                      maxLength={100}
-                      onChange={(e) => address(e.target.value)}
-                    />
-                  </label>
+                {external && (
+                  <>
+                    <label>
+                      助手渠道
+                      <select
+                        value={mode}
+                        onChange={(e) => {
+                          select(e.target.value);
+                          address("");
+                          warn("");
+                        }}
+                      >
+                        <option value="orca">Orca</option>
+                        {session.space === "personal" && (
+                          <>
+                            <option value="muse">Muse 邮件 · 人工</option>
+                            <option value="grok">Grok Bot 草稿 · 人工</option>
+                          </>
+                        )}
+                      </select>
+                    </label>
+                    <label>
+                      {mode === "muse"
+                        ? "Muse 专属邮箱"
+                        : mode === "grok"
+                          ? "Grok Bot 编号"
+                          : "Orca 接收人编号"}
+                      <input
+                        required
+                        autoComplete="off"
+                        value={recipient}
+                        maxLength={100}
+                        onChange={(e) => address(e.target.value)}
+                      />
+                    </label>
+                  </>
                 )}
                 {mode === "model" && (
                   <p>
