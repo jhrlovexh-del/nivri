@@ -4,7 +4,9 @@
 
 一个让人带着 AI 团队持续工作的本地工作台。项目换了版本，能查到哪条证据还有效。成员意见相左，能先独立回答，再面对同一个反例。助手交付了作品，还能单独检验使用者自己掌握了多少。
 
-**0.33.0 · 集成候选版**。Python 负责验收、记录和复查，React 提供工作区。内置六种专业视角，人数可调。核心不依赖特定助手、模型或 API 密钥。普通笔记保存在本机。可选的[本机模型](docs/model.md)支持在项目内向指定成员提问，预览后再发送。回答会留下来源与回执。
+**0.34.0 · 集成候选版**。Python 负责验收、记录和复查，React 提供工作区。内置六种专业视角，人数可调。核心不依赖特定助手、模型或 API 密钥。普通笔记保存在本机。可选的[本机模型](docs/model.md)支持在项目内向指定成员提问，预览后再发送。回答会留下来源与回执。
+
+在[实验室](docs/relations.md)核对重复失败和工程对照。仅处理本机材料，保留原有验收与发布要求。
 
 [可选工具与已有例行任务](docs/plugins.md)支持本机核对版本、来源和时间冲突。常规协作无需启动插件。
 
@@ -126,7 +128,7 @@ Windows 再次使用可双击 `Nivri.cmd`。macOS 或 Linux 把 npm.cmd 换成 n
 .venv\Scripts\python.exe -m pytest -q
 .venv\Scripts\ruff.exe check nivri.py nivri scripts tests
 .venv\Scripts\ruff.exe format --check nivri.py nivri scripts tests
-ui\node_modules\.bin\prettier.cmd --check ui/src/main.tsx ui/src/Handoff.tsx ui/src/ReviewTrace.tsx ui/src/Profiles.tsx ui/src/profiles.css ui/src/Owner.tsx ui/src/owner.css ui/src/activityLabels.ts ui/src/Model.tsx ui/src/model.css ui/src/handoff.css ui/src/SkillCheck.tsx ui/src/Growth.tsx ui/src/EvidenceLab.tsx ui/src/evidence-lab.css
+ui\node_modules\.bin\prettier.cmd --check ui/src/main.tsx ui/src/Handoff.tsx ui/src/ReviewTrace.tsx ui/src/Profiles.tsx ui/src/profiles.css ui/src/Owner.tsx ui/src/owner.css ui/src/activityLabels.ts ui/src/Model.tsx ui/src/model.css ui/src/handoff.css ui/src/SkillCheck.tsx ui/src/Growth.tsx ui/src/EvidenceLab.tsx ui/src/Discovery.tsx ui/src/evidence-lab.css
 python -X utf8 scripts/e2e.py
 python -X utf8 scripts/e2e_model.py
 python -X utf8 scripts/e2e_owner.py

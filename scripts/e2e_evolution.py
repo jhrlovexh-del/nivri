@@ -1,5 +1,6 @@
 """A real browser, synthetic receipts and a blank temporary workspace. No provider calls."""
 
+import json
 import os
 import tempfile
 from argparse import Namespace
@@ -365,6 +366,61 @@ def exercise(page, url, db):
     page.set_viewport_size(dict(width=1440, height=925))
     page.reload()
     page.locator(".rail").get_by_text("实验室", exact=True).click()
+    # A local report stays a preview until confirmed. It cannot change a skill or send tasks.
+    from nivri.relations import summarize
+
+    def sample(method, ns):
+        return dict(
+            method=method,
+            total_ns=ns,
+            start_io_ns=0,
+            load_ns=0,
+            prepare_ns=0,
+            execute_ns=ns,
+            verify_ns=0,
+            program="a" * 64,
+            answer="b" * 64,
+            quality=dict(state="pending", checked=5, false_positive=[], missed=[]),
+        )
+
+    pairs = [
+        dict(first=k, baseline=sample("baseline", 100000000), candidate=sample("candidate", 200000000))
+        for k in ("baseline", "candidate", "candidate", "baseline")
+    ]
+    report = dict(
+        version=1,
+        task="pilot",
+        revision="d" * 40,
+        frozen="c" * 64,
+        questions=5,
+        positives=4,
+        pairs=pairs,
+        summary=summarize(pairs),
+    )
+    with database(db) as s:
+        handoffs_before = len(list(s.get("handoff")))
+    lab = page.locator(".discovery")
+    lab.get_by_text("核对工程实验", exact=True).click()
+    file = lab.get_by_label("选择本机报告")
+    file.set_input_files(
+        dict(name="sample.json", mimeType="application/json", buffer=json.dumps(report).encode())
+    )
+    expect(lab).to_contain_text("停止试用")
+    with database(db) as s:
+        assert not list(s.get("probe_report"))
+    for width in (1440, 390, 320):
+        page.set_viewport_size(dict(width=width, height=900))
+        lab.scroll_into_view_if_needed()
+        assert page.evaluate("document.documentElement.scrollWidth") <= width
+        snap("discovery-" + str(width))
+    lab.get_by_text("逐对耗时差与来源").click()
+    expect(lab).to_contain_text("启动含输入输出")
+    lab.get_by_role("button", name="只保留核对摘要").click()
+    expect(lab).to_contain_text("未启用候选方法")
+    with database(db) as s:
+        assert len(list(s.get("probe_report"))) == 1 and not list(s.get("adoption"))
+        assert len(list(s.get("handoff"))) == handoffs_before
+    page.set_viewport_size(dict(width=1440, height=925))
     click("核对复用成本")
     for i, value in enumerate(["8", "5", "4", "1", "0", "example", "only field checks"]):
         page.locator(".modal input,.modal textarea").nth(i).fill(value)
@@ -487,6 +543,48 @@ def exercise(page, url, db):
         warning.first.evaluate("el => el.scrollIntoView({block: 'center'})")
         assert page.evaluate("document.documentElement.scrollWidth") <= width
         snap("growth-dispute-" + str(width))
+
+    # Two expired tasks from separate notes cause a single, owner-dismissable opportunity.
+    with database(db) as s:
+        s.now -= timedelta(hours=2)
+        project = execute(
+            s,
+            dict(
+                op="project",
+                role=1,
+                key="delayed",
+                title="Synthetic review",
+                version="v1",
+                goal="Example",
+            ),
+        )
+        for number in (1, 2):
+            gate = OwnerChanges()
+            change = dict(
+                op="handoff_draft",
+                key="delayed",
+                expected=project["id"],
+                role=1,
+                message=f"Delayed sample {number}",
+                memory_ids=[],
+            )
+            view = gate.action(s, "demo", dict(op="owner_preview", change=change))
+            gate.action(s, "demo", dict(op="owner_confirm", change=change, permit=view["permit"]))
+    page.set_viewport_size(dict(width=1440, height=925))
+    page.reload()
+    page.locator(".rail").get_by_text("实验室", exact=True).click()
+    lab = page.locator(".discovery")
+    expect(lab).to_contain_text("反复超时")
+    for width in (1440, 390, 320):
+        page.set_viewport_size(dict(width=width, height=910))
+        lab.scroll_into_view_if_needed()
+        assert page.evaluate("document.documentElement.scrollWidth") <= width
+        snap("offer-" + str(width))
+    lab.get_by_role("button", name="这是误报").click()
+    expect(lab).to_contain_text("未发起任务")
+    expect(lab).not_to_contain_text("反复超时")
+    with database(db) as s:
+        assert list(s.get("probe_feedback"))[-1]["decision"] == "false_positive"
 
 
 def main():

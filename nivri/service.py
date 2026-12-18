@@ -11,6 +11,7 @@ from . import (
     exams,
     growth,
     handoff,
+    opportunities,
     profiles,
     provenance,
 )
@@ -42,6 +43,8 @@ def execute(s, d):
         "请在工作台核对本人授权",
     )
     k = d.get("key", "")
+    if op in opportunities.OPS:
+        return opportunities.action(s, d)
     if op in evidence_lab.OPS:
         return evidence_lab.action(s, d)
     if op == "check_values":
@@ -306,6 +309,11 @@ def state(s):
         practice=list(practice.values()),
         learning_review=growth.review(s),
         route_reviews=growth.routes(s),
+        discovery=dict(
+            offer=opportunities.scan(s, jobs),
+            reports=opportunities.history(s),
+            tracking=opportunities.tracking(s, jobs),
+        ),
         proof_lab=evidence_lab.snapshot(s),
         **bench.snapshot(s, jobs),
         experiments=list(s.get("experiment")),

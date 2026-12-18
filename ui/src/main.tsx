@@ -76,6 +76,7 @@ import { Identity, Profiles } from "./Profiles";
 
 import { Growth, useOptions, useLabels, useNames } from "./Growth";
 import { EvidenceLab } from "./EvidenceLab";
+import { Discovery } from "./Discovery";
 import { SkillCheck } from "./SkillCheck";
 
 type Row = Record<string, any>;
@@ -2980,6 +2981,7 @@ function App() {
       case 7:
         return (
           <>
+            <Discovery key={space} data={s.discovery} run={load} />
             <EvidenceLab lab={s.proof_lab} people={ms} run={load} />
             {s.cross_checks.map((r: Row) => (
               <section key={r.trial} className="panel examReserve">
