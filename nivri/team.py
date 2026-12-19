@@ -1,6 +1,6 @@
 """A member has an ID. A lens is a preset and can be reused by several members."""
 
-from datetime import datetime
+from datetime import UTC, datetime
 
 from .inbox import inbox
 from .learning import current, due, due_practices, practice_view, text, visible
@@ -195,6 +195,16 @@ def notify(s, n, k, revision, message, urgent=False, *, origin="notice"):
 
 def tick(s):
     """No agent wake-ups. One local reminder per unacknowledged review cycle."""
+    require(s.now.utcoffset() is not None, "巡检时间缺少时区")
+    last_inspection = s.last("inspection", "team")
+    last = last_inspection or s.last("start", "team")
+    gap = 0
+    if last:
+        # Offset-bearing snapshots can cross a calendar date without
+        # crossing UTC midnight. Never use the host's local time zone.
+        then = datetime.fromisoformat(last["at"])
+        require(then.utcoffset() is not None, "巡检时间缺少时区")
+        gap = (s.now.astimezone(UTC).date() - then.astimezone(UTC).date()).days
     out = []
     roster = members(s)
     for n in roster:
@@ -218,10 +228,7 @@ def tick(s):
             )
             if not e.get("duplicate"):
                 out.append(e)
-    previous = s.last("inspection", "team")
-    last = previous or s.last("start", "team")
-    gap = (s.now.date() - datetime.fromisoformat(last["at"]).date()).days if last else 0
-    if not previous or gap > 0 or out:
+    if not last_inspection or gap > 0 or out:
         s.put(
             "inspection",
             "team",
@@ -229,7 +236,7 @@ def tick(s):
             silent=not out,
             missed_days=max(0, gap - 1),
             signals=[x["id"] for x in out],
-            previous=previous and previous["id"],
+            previous=last_inspection and last_inspection["id"],
         )
     return {"created": len(out)}
 

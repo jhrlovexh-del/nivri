@@ -48,7 +48,7 @@ class Store:
         self.conn = conn
         self.now = now
 
-    def get(self, kind, key=None, *, entry_id=None):
+    def get(self, kind, key=None, *, entry_id=None, latest=False):
         sql = "select id,stamp,ref,payload from entries where kind=?"
         params = (kind,)
         if key is not None:
@@ -57,11 +57,12 @@ class Store:
         if entry_id is not None:
             sql += " and id=?"
             params += (entry_id,)
-        for i, stamp, ref, raw in self.conn.execute(sql + " order by id", params):
+        sql += " order by id desc limit 1" if latest else " order by id"
+        for i, stamp, ref, raw in self.conn.execute(sql, params):
             yield {**json.loads(raw), "id": i, "at": stamp, "key": ref}
 
     def last(self, kind, key):
-        return next(reversed(list(self.get(kind, key))), None)
+        return next(self.get(kind, key, latest=True), None)
 
     def by_id(self, kind, entry_id):
         return next(self.get(kind, entry_id=integer(entry_id, 1)), None)
