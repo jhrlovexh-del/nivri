@@ -162,3 +162,104 @@ print(old, new, old - new)
 A3 的另一个边界是日期。XQuAD 中 Apollo_program 第一段对应的五个问题共用一段材料，涉及不同事实。[联合小组报告](https://ntrs.nasa.gov/api/citations/19970013297/downloads/19970013297.pdf#page=354)与[编年史第 99–100 页](https://www.nasa.gov/wp-content/uploads/2023/03/sp-4009part1.pdf#page=115)区分 1961 年 7 月 7 日约定设立与 20 日正式组成。原文只到月份，引用有效。[同期信函与备忘录](https://ntrs.nasa.gov/api/citations/19990116994/downloads/19990116994.pdf#page=149)可核职务与别称。[当事人发言](https://ntrs.nasa.gov/api/citations/19960014824/downloads/19960014824.pdf#page=64)和[历史回顾](https://www.nasa.gov/history/60-years-ago-nasa-decides-on-lunar-orbit-rendezvous-for-moon-landing/)可核两个团队表态的先后。不要把局部先后推广为所有个人的绝对排序。机构史料可能共享档案，不重复计独立见证。
 
 **判分决定**　先确定任务是仅据原文、核对历史事实，还是作出当前决定。遇到相反标记，保留来源评分和独立复核两栏，记录受影响题数、证据、裁决人及理由。裁决前争议格按 U 报告，流程失败另计。不能删掉争议行抬高成绩，不能预先把机器判错归因于成员。以上结论仅限公开来源，未动用项目待核数字对。
+
+### A4、C5 · 从公开版本离线复算题源
+
+异地复核人只需上节两个固定目录里的四份原始 JSON 文件。用 Raw 下载，保持原名和换行。将下段另存为同一空目录中的 `sources.py`，在该目录运行 `python -I -B sources.py`。仅用 Python 标准库。脚本逐份核对公开文件的 SHA-256，再查来源和相反标记。它不连接服务、不调用模型、不输出题目和参考答案。若缺件、文件发生变化或判据不符，先核实版本和来源，暂停使用本次结论。
+
+```python
+from collections import Counter, defaultdict
+from hashlib import sha256
+import json
+from pathlib import Path
+import re
+import string
+import unicodedata
+
+def check(ok):
+    if not ok:
+        raise SystemExit("待核，请检查来源版本或重新裁决")
+
+def load(name, expected):
+    p = Path(name)
+    check(p.is_file())
+    raw = p.read_bytes()
+    check(sha256(raw).hexdigest() == expected)
+    result = {}
+    for article in json.loads(raw)["data"]:
+        for part in article["paragraphs"]:
+            for item in part["qas"]:
+                key = item["id"]
+                check(key not in result)
+                value = (article["title"], part["context"], item["question"])
+                result[key] = (value, item)
+    return result
+
+def family(text):
+    folded = unicodedata.normalize("NFKC", text).casefold()
+    return "".join(c for c in folded if not c.isspace()
+                   and not unicodedata.category(c).startswith("P"))
+
+def usable(text):
+    plain = text.lower().translate(str.maketrans("", "", string.punctuation))
+    return bool(re.sub(r"\b(a|an|the)\b", " ", plain).strip())
+
+s1 = load("dev-v1.1.json", "95aa6a52d5d6a735563366753ca50492a658031da74f301ac5238b03966972c9")
+s2 = load("dev-v2.0.json", "80a5225e94905956a6446d296ca1093975c4d3b3260f1d6c8f68bc2ab77182d8")
+en = load("xquad.en.json", "e4c57d1c9143aaa1c5d265ba5987a65f4e69528d2a98f29d6e75019b10344f29")
+zh = load("xquad.zh.json", "691d0b3359bc6b8faa8de931dfdfe21d50a65861ae348e32a0d1a0190b0c8835")
+check(len(s1) == 10570 and len(s2) == 11873 and len(en) == 1190)
+check(en.keys() == zh.keys() and en.keys() <= s1.keys())
+for key, (row, _) in en.items():
+    check(row == s1[key][0] and row[0] == zh[key][0][0])
+    check(family(row[2]) != family(zh[key][0][2]))
+
+titles, passages = set(), set()
+questions, groups = Counter(), defaultdict(list)
+for row, item in s2.values():
+    titles.add(row[0])
+    passages.add(row[:2])
+    questions[row[2]] += 1
+    found = any(usable(a["text"]) for a in item["answers"])
+    check(found == bool(item["answers"]) and found != item["is_impossible"])
+    groups[row].append(found)
+coverage = (sum(r[0] in titles for r, _ in en.values()),
+            sum(r[:2] in passages for r, _ in en.values()),
+            sum(k in s2 and r == s2[k][0] for k, (r, _) in en.items()))
+opposed = [v for v in groups.values() if len(set(v)) > 1]
+counts = (sum(n > 1 for n in questions.values()),
+          sum(len(v) > 1 for v in groups.values()), len(opposed), sum(map(len, opposed)))
+check(coverage == (837, 825, 817) and counts == (9, 7, 4, 8))
+print("英中对应数、文章至原题的覆盖数", len(en), coverage)
+print("重复问句组、同段同问组、冲突组、涉及条数", counts)
+```
+
+校验值只定位这批文件。脚本重现的是材料关系，不能裁决内容争议、证明本人掌握或给技能升级。
+
+## A4、B6 · 两份交付凭据能否证明两次独立使用
+
+**先数原需求，再数交付。** 实际用于复核技术文档的例子来自 CPython。按创建时间升序查[2025 年 1 月合并到 3.13 的文档请求](https://github.com/python/cpython/pulls?q=is%3Apr+is%3Amerged+base%3A3.13+label%3Adocs+merged%3A2025-01-01..2025-01-31+sort%3Acreated-asc)，取最早两件能回指不同主线需求且只改文档的回移。检索结果会变，复核以固定提交为准。
+
+|需求|主线已合并提交|3.13 已合并提交|已发布文档可核的变化|
+|---|---|---|---|
+|[预定义上下文的标注](https://github.com/python/cpython/issues/128349)|[128379](https://github.com/python/cpython/commit/60c65184695a3eab766b3bc26fc99f695deb998f)|[128401](https://github.com/python/cpython/commit/48d50fd4918d9236cf0bc88fb318e560f5a4e3d8)|decimal 中的三个上下文改用 data 指令，另改 whatsnew/3.3 的引用|
+|[日历格式化方法文档](https://github.com/python/cpython/issues/108202)|[127608](https://github.com/python/cpython/commit/bb73426cafb78691b249ffa50f1872ab6f899d4a)|[128440](https://github.com/python/cpython/commit/e0f0d2d2b899ceec3a7d1853f75dd50efa5e2f1e)|calendar 中新增 TextCalendar 的格式化方法说明|
+
+1. 对照[回移一](https://github.com/python/cpython/pull/128401)、[回移二](https://github.com/python/cpython/pull/128440)的目标分支、合并时间和提交说明。两条 cherry picked from commit 各自指向表内主线提交。仅有标题相似时不能下这个结论。
+2. 对每个提交核对直接父提交。在已有的 CPython Git 副本运行 `git diff --no-indent-heuristic --no-renames -U0 <父提交> <提交>`。先核全部路径，再按同一路径比较变更块里的增删行及顺序，保留空白与标点，忽略块行号和未改动的上下文。两组各自一致。decimal 的主线和回移整文件在改前、改后均不相同，不能用整文件不同推断需求不同。
+3. 对照 [3.13.1 的 decimal](https://docs.python.org/release/3.13.1/_sources/library/decimal.rst.txt) 与 [3.13.2 的 decimal](https://docs.python.org/release/3.13.2/_sources/library/decimal.rst.txt)，以及 [3.13.1 的 calendar](https://docs.python.org/release/3.13.1/_sources/library/calendar.rst.txt) 与 [3.13.2 的 calendar](https://docs.python.org/release/3.13.2/_sources/library/calendar.rst.txt)。同一目录的 library/decimal.rst.txt 换成 whatsnew/3.3.rst.txt 可查另一处。每个新增块在前一版未找到、后一版恰有一处。发布文档可核交付结果，与提交有共同来源，不能当作第二位验收人的签字。
+4. 按[项目的回移流程](https://devguide.python.org/getting-started/git-boot-camp/#backporting-merged-changes)分开查发布与评审。[128401 的批准](https://github.com/python/cpython/pull/128401#pullrequestreview-2527112044)来自也批准过[原请求](https://github.com/python/cpython/pull/128379)的同一账号。[128440 的公开评审列表](https://api.github.com/repos/python/cpython/pulls/128440/reviews)核查时为空。前者不能多算一位复核人，后者只能记未见公开评审，不能断言无人查过。
+
+这四次合并能追到两项原需求。两次回移保留各自的发布事实和工作量。要另计为独立技能任务，需有单独的需求、适配过程、成果及验收依据，不能靠链接不同或改动相等自动裁定。两项需求本身也不能证明用了同一版 Nivri 技能。
+
+### 复核人从原件到判定
+
+每个任务在原机单独记一行。异地接续时另带获准的原件或可重新取得的出处。数据库恢复只证明库内记录可读，若附件未随行，先查来源再判。
+
+~~~text
+需求代号 / 原需求和派生关系 / 技能版本与适用范围 / 实际执行者和起止依据
+交付版本及变化 / 失败与回退 / 复核人和独立性 / 验收决定及所指版本
+原件可取性 / 来源变化 / 是否与前件独立及理由 / 待核项与复查条件
+~~~
+
+先固定同一技能版本，按[技能核对](skill-check.md)查此前步骤。执行者负责提供两件不同真实任务的原始交付。复核人分别查实际使用、成果和所指版本的验收，再对照两者是否真为不同任务。失败如实记，缺一件或只能证实一次就保留待核。版本改变须重核，旧批准不得套用。[本机申报](../nivri/learning.py)不能自行签发独立核验结论。以上未取得 S4。
