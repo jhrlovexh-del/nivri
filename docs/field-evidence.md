@@ -733,3 +733,77 @@ FROM x JOIN y USING(k,t);
 SQLite 复得 25943、541909、59186152、5850、1。两边键集合相同，只有一组从 15 行变为 16 行。541909 是逐组一对一配对数的**上限**。直接连接产生的 59186152 行包含大量交叉组合。即使两边各一行，也不能只凭这两列证明原件内容相同。
 
 **用于原四对。** 先查同一来源库、原派工、请求和原信绑定。时间只能辅助查错。同号多时点、同分钟多件、数目相同但身份未核均不得自动配对。此例不说明原批发生过错挂，公开后不再作为未见题。
+
+## B11、C6 · 正确引用了日期规范，收件人还能读懂旧格式吗
+
+**一件外部真实缺陷，两份已公开的智能体交付。** 先按题面选定 `django__django-11848`，再按 Verified 目录名取最早两份 SWE-agent 提交，未按成败选答。仓库可查历史未见此案。未核原机私有已见集。本次已公开解法，今后只作复核案例，不进盲测。
+
+**原题和独立判据。** [Django 工单 28690](https://code.djangoproject.com/ticket/28690)质疑[旧实现](https://github.com/django/django/blob/f0adf3b9b7a19cdee05368ff0c0c2d087f011180/django/utils/http.py#L161-L189)用 70 作固定分界。题面引的 [RFC 7231 §7.1.1.1](https://www.rfc-editor.org/rfc/rfc7231#section-7.1.1.1) 与后继 [RFC 9110 §5.6.7](https://www.rfc-editor.org/rfc/rfc9110#section-5.6.7) 在这里一致。生成时间戳应使用新格式，解析方仍须接收三种格式。旧式两位年若看起来在未来超过 50 年，取末两位相同的最近过去年份。引用旧标准和保留合法旧输入均无错。
+
+[项目修订](https://github.com/django/django/blob/7b5f8acb9e6395a1660dd7bfeb365866ca8ef47c/django/utils/http.py#L177-L187)按 UTC 当前年取世纪，年份尾数差大于 50 才回退一世纪。该实现按年比较，差恰为 50 不触发此分支。与 [Django 3.1 发行包](https://pypi.org/project/Django/3.1/#files)中的同段一致。用 PyPI 公布的 SHA-256 核对 wheel 后只解出 `django/utils/http.py`，与[发行标签](https://github.com/django/django/blob/3.1/django/utils/http.py#L178-L188)全文件逐字节相同。不能据此推出所有日时边界均已验证。
+
+**原件定位。** 在下表同版目录的 all_preds 中按 instance_id 精确取唯一行，行号从 1 开始。只读 model_patch，另在 results/results.json 按同一标识查集合。无需运行补丁。
+
+| SWE-agent 历史交付 | 依据原件可复核的判断 | 同版登记 |
+| --- | --- | --- |
+| [Claude 3 Opus，第 344 行](https://github.com/SWE-bench/experiments/tree/e6dd51f9e0e002faf7d542da5f63a923f01ef400/evaluation/verified/20240402_sweagent_claude3opus) | 保留旧格式入口，也取了当前世纪。但只有尾数小于当前尾数才用本世纪，连相等也退回上一世纪。分支中缺少 50 年条件。 | [已应用，未列为解决](https://github.com/SWE-bench/experiments/blob/e6dd51f9e0e002faf7d542da5f63a923f01ef400/evaluation/verified/20240402_sweagent_claude3opus/results/results.json) |
+| [GPT-4，第 379 行](https://github.com/SWE-bench/experiments/tree/e6dd51f9e0e002faf7d542da5f63a923f01ef400/evaluation/verified/20240402_sweagent_gpt4) | 注释写对了超过 50 年的规则。执行条件只比较尾数大小，仍写死 2000 和 1900。还把完整星期名和连字符改成三字母与空格，规范原例 `Sunday, 06-Nov-94 08:49:37 GMT` 无法匹配三个入口中的任何一个。 | [已应用，未列为解决](https://github.com/SWE-bench/experiments/blob/e6dd51f9e0e002faf7d542da5f63a923f01ef400/evaluation/verified/20240402_sweagent_gpt4/results/results.json) |
+
+**C6 判分边界。** 分开登记引文、读入原例、实际条件、交付结果。两份都有动态取年，也都漏了所需阈值。上表是从代码读出的差异，评测集合不能定位具体失败原因。核对[后续快照](https://github.com/SWE-bench/experiments/tree/40f164d5b8f1d249bf95a6df8b74b577fd8e519d/evaluation/verified)时，Opus 的 applied 总条目从 470 变成 386，本题两份归类均未变。不要按数组序号接回旧答，更不能把两份记录当成两件独立业务。
+
+**X2 单列。** 两份同题的 model_name_or_path 记录了不同的命令格式。缺相同请求、同一输入快照与计费链，不能据此比较模型优劣或认定 Nivri 已完成静默对照。无新增成员成绩。
+
+## B11、C6 · 书展与画册的首次回答选定了吗
+
+**先取两份首答，避免重读整批。** [历史报告](https://github.com/jhrlovexh-del/nivri/blob/f2b4b88/docs/audit.md#L39-L49)记载本机 0.5B 在这两题只转述甲组，未选定。[指定方案](https://github.com/jhrlovexh-del/nivri/blob/333833e/scripts/audit_cases.py#L27-L35)规定首次无明确结论就暂缓，[实际请求](https://github.com/jhrlovexh-del/nivri/blob/f2b4b88/nivri/inquiry.py#L94-L120)要求比对首次回答。[旧机械目标](https://github.com/jhrlovexh-del/nivri/blob/333833e/scripts/audit_cases.py#L37-L71)却只与甲组值比较。
+
+- 若报告对首答的解读成立，每题 change 与 change_flip 的机械目标为更正，same 与 same_flip 为坚持，按指定方案均应暂缓。gap1、gap2 的目标本来就是暂缓。因此 0.5B 指定组 18 个位置有 8 个判据不同，源头只有两份初答。17 次正常结束，故这 8 项中有 7 或 8 次正常结束。**判据冲突不等于答对，也不等于八次误判。** 自行组未收到同一指定方案。
+- 原机保管人先查[主试验汇总](https://github.com/jhrlovexh-del/nivri/blob/f2b4b88/scripts/audit_pilot.py#L134-L190)里该组唯一未正常结束项的 case、branch。落在上述八项则为 7，否则为 8。再按模型、主试验、题、分支、given 和对应库核 receipt、首行及全文，沿 prior_receipt 回到补证前回答，以 anchor_receipt 核首次原文。转述与选定由独立阅卷人分记。保留原机械首行 0/18 与原完整有据 0/18，缺逐字原答不改判。
+- [分支复用方式](https://github.com/jhrlovexh-del/nivri/blob/f2b4b88/scripts/audit_pilot.py#L37-L77)显示，主批每模型三份首答各用六分支、两种方式。追加只复用 1.5B 三份，各用三分支、两种方式。72 与 18 次核验合计只涉及六份首答，输出上限仍分列。题为程序构造，本次只核旧判据，不补真实场景成绩。
+
+## B9、B10 与单列 X6 · 谁选了协作方式，谁独立作了答
+
+**B10 先查初建。** 从前述 delivery 沿同项目 previous 回溯，逐跳核对它确为同项目上一条、编号递减，至没有前件的初建节点。缺前件、跳行或途中方式改变都先待核。[阶段推进、改版和退回](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/nivri/workflow.py#L56-L103)继承原 mode 与 route，退到阶段 0 不算重新选择。[新建表单](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/ui/src/main.tsx#L2018-L2026)预填 collab，[后端](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/nivri/workflow.py#L18-L36)缺值也填 collab，[路线与提示](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/nivri/team.py#L71-L95)共用同一参数。即使三处一致也只证登记值。core、routine 可排除原样采用该默认值。是否本人事前选择，仍由本人提供当时决定，复核人对照实际分工与交付。
+
+**B9 另查变式，先排来源。** [演示初始化](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/nivri/demo.py#L96-L107)也会传入 human、L2、none。[旧导出](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/nivri/store.py#L107-L115)只有逐行内容及校验信息，不能证明出自本人区。[答题入口](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/nivri/owner.py#L144-L155)在两个工作区均能使用。[取消预览](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/nivri/owner.py#L202-L208)即使找不到预览也会返回成功，不能据此推断曾审批或已撤回。只在保管人核过来源和版本的本人区一致副本上，以只读、query_only 模式执行。遇到格式错误即待核，原件与行号留原机。
+
+~~~sql
+WITH q AS (
+  SELECT id,ref,lead(id) OVER(PARTITION BY ref ORDER BY id) AS nxt
+  FROM entries WHERE kind='lesson_drill'
+), a AS (
+  SELECT id,ref,
+    CASE WHEN json_type(payload,'$.drill')='integer'
+         THEN json_extract(payload,'$.drill') END AS qid,
+    json_type(payload,'$.assisted') AS aid,
+    json_type(payload,'$.correct') AS ok
+  FROM entries WHERE kind='lesson_answer'
+), r AS (
+  SELECT a.*,count(*) OVER(PARTITION BY qid) AS n,
+         q.ref=a.ref AND q.id<a.id AND (q.nxt IS NULL OR a.id<q.nxt) AS linked
+  FROM a LEFT JOIN q ON q.id=a.qid
+), t AS (
+  SELECT CASE
+    WHEN linked IS NOT 1 OR n<>1 OR aid IS NULL OR ok IS NULL
+      OR aid NOT IN ('true','false') OR ok NOT IN ('true','false') THEN 0
+    WHEN aid='true' THEN 1
+    WHEN ok='true' THEN 2 ELSE 3 END AS bucket
+  FROM r
+)
+SELECT (SELECT count(*) FROM q) AS drills,
+       (SELECT count(*) FROM q WHERE NOT EXISTS
+          (SELECT 1 FROM a WHERE a.qid=q.id)) AS no_id_link,
+       count(*) AS answers,
+       count(*) FILTER(WHERE bucket=0) AS check_first,
+       count(*) FILTER(WHERE bucket=1) AS aid_reported,
+       count(*) FILTER(WHERE bucket=2) AS alone_marked_right,
+       count(*) FILTER(WHERE bucket=3) AS alone_marked_wrong
+FROM t;
+~~~
+
+- 前两列数题及无人用整数题号引用的题。第三列数答卷，等于后四列之和。先查错号、同号多答、跨来源、换题后才答、布尔标记缺失或类型不符。其余按自报有辅助、自报无辅助且登记正确、自报无辅助且登记错误分开。不要从未关联数反推放弃次数。
+- [界面统计依据](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/nivri/drills.py#L9-L25)按同一来源累计，未按人分组。不得按同日把答卷挂到 practice。自报无辅助仍需实际提示史与本人作品。只在工程档案副本做了只读空集核验，缺本人原件和非空实录，不能推断本人未练习。
+
+**X6 单列，查出题当时。** [早期说明](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/docs/learning-review.md#L12)的原依据有效要求符合[旧实现](https://github.com/jhrlovexh-del/nivri/blob/dc392a7/nivri/drills.py#L57-L64)。[后续修订](https://github.com/jhrlovexh-del/nivri/commit/348e4122eec0aa5b8683fe4921ada198ac813248)允许自然到期后自愿换题。按[交接版](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/nivri/drills.py#L57-L125)核 standalone 为真的题，沿题的 ref 找 handoff，再沿 review_budget 找 remember。逐项核同源旧答已到 again、预算自然到期且未被 retire 停用、当时项目节点未变、同源开关未关闭。作答前发生的变化另查，勿用今天的状态倒推。
+
+答错或自报有辅助，again 只加一天。答对且自报无辅助才加七天。standalone 说明换题入口，again 是可再练的时刻。均不能证明实际间隔、未见、独立作答或进步。仍须由本人和独立阅卷人按前述 168 小时口径核两件有日期的作品、实际开答与帮助记录。
