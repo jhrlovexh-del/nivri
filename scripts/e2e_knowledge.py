@@ -60,6 +60,37 @@ def retire_rival(home):
             "limitation",
             "recheck",
         )
+        archived = execute(
+            s,
+            dict(
+                op="remember",
+                intent="confirmed",
+                fact="历史结论原文",
+                days=1,
+                source="旧说明",
+                **{k: current[k] for k in fields if k != "key"},
+                key="旧说明",
+            ),
+        )
+        execute(
+            s,
+            dict(
+                op="reuse",
+                role=current["role"],
+                key="旧说明",
+                project=current["project"],
+                entry=archived["id"],
+                version=current["version"],
+                target="历史用途原文",
+                proof="原始使用凭据",
+            ),
+        )
+        execute(
+            s,
+            dict(
+                op="retire", key="旧说明", role=current["role"], replaces=archived["id"], why="已更新"
+            ),
+        )
         rival = execute(
             s,
             dict(
@@ -219,8 +250,24 @@ def session(pw, home, create):
                 ".ticket"
             ).click()
             links = current.locator(".claimLink")
-            expect(links).to_have_count(2)
-            expect(links.filter(has_text="已停用")).to_be_visible()
+            expect(links).to_have_count(3)
+            expect(links.filter(has_text="已停用")).to_have_count(2)
+            click("撤回证据")
+            dialog.get_by_label("撤回原因").fill("复查旧说明")
+            click("预览变更")
+            uses = dialog.get_by_role("region", name="关联使用")
+            expect(uses).to_contain_text("（已归档）")
+            for hidden in ("历史结论原文", "历史用途原文", "原始使用凭据"):
+                expect(dialog).not_to_contain_text(hidden)
+            for width in (320, 390, 1440):
+                page.set_viewport_size(dict(width=width, height=840))
+                assert dialog.evaluate("e=>e.scrollWidth<=e.clientWidth+1")
+            click("取消")
+            page.set_viewport_size(dict(width=320, height=840))
+            page.reload()
+            page.locator(".entry.evidence").filter(has_text="重新计数得到").first.locator(
+                ".ticket"
+            ).click()
             links.filter(has_text="待复查").click()
             expect(dialog).to_contain_text("旧派工不会恢复")
             for width in (320, 1440):

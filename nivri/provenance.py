@@ -114,12 +114,11 @@ def annotate(rows, items):
     return list(rows.values())
 
 
-def _uses(s, source, affected):
+def _uses(s, source, ids):
     """Project explicit links only. Keep other prompts, replies and targets out of the permit."""
     from . import engine, handoff
 
     note = source["id"]
-    ids = {x["id"] for x in affected}
     uses = []
     for run in engine.runs(s, project=source["key"]):
         if run["version"] != source["version"]:
@@ -189,11 +188,20 @@ def preview(s, d):
         "只能撤回本项目当前有效的证据",
     )
     retired = {x["target"] for x in s.get("retire")}
-    affected = [
-        dict(id=x["id"], role=x["role"])
+    linked = {
+        x["id"]: x["role"]
         for x in s.get("remember")
-        if row["id"] in x.get("evidence_ids", []) and x["id"] not in retired
-    ]
+        if row["id"] in x.get("evidence_ids", [])
+        and x.get("project") == row["key"]
+        and x.get("project_version") == row["version"]
+    }
+    # Retirement blocks new use, but it cannot retract an earlier disclosure.
+    affected = [dict(id=i, role=role) for i, role in linked.items() if i not in retired]
+    uses = _uses(s, row, set(linked))
+    for use in uses:
+        archived = [i for i in use["claims"] if i in retired]
+        if archived:
+            use["archived_claims"] = archived
     return dict(
         id=row["id"],
         title=p["title"],
@@ -203,7 +211,7 @@ def preview(s, d):
         message=row["message"],
         why=d["why"].strip(),
         affected=affected,
-        uses=_uses(s, row, affected),
+        uses=uses,
     )
 
 

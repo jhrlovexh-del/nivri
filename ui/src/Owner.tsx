@@ -46,7 +46,10 @@ function Uses({ rows }: { rows: Row[] }) {
   if (!rows.length) return null;
   const item = (x: Row) => {
     const state = x.kind === "run" ? runLabels[x.state] : jobLabels[x.state];
-    const path = x.claims.map((id: number) => "M" + id);
+    const path = x.claims.map(
+      (id: number) =>
+        "M" + id + (x.archived_claims?.includes(id) ? "（已归档）" : ""),
+    );
     if (x.direct) path.unshift("原证据");
     if (x.parent) path.push("派工 #" + x.parent);
     return (
