@@ -1,5 +1,6 @@
 """Verify public integration ancestry and exercise historical CLIs on synthetic data only."""
 
+import argparse
 import io
 import json
 import os
@@ -19,21 +20,24 @@ def git(*args):
     return sp.check_output(["git", *args], cwd=work, text=True).strip()
 
 
-def verify(dest):
+def verify(dest, handover_python=None):
     history = re.findall(
         r"^\| (?:main|#\d+) \| `([a-f0-9]{40})`",
         (work / "docs/integration.md").read_text("utf-8"),
         re.M,
     )
-    assert len(history) == len(set(history)) == 55
+    assert len(history) == len(set(history)) == 56
+    handover_tip = "2be14fae3a31f0e04eda74bb77b1f9f6e5bf7708"
+    assert handover_tip in history
     for older, newer in zip(history, history[1:] + ["HEAD"]):
         assert git("merge-base", older, newer) == older, (
             "Use a full clone containing the integration chain"
         )
 
     def cmd(at, home, *args, body={}):
+        interpreter = handover_python if handover_python and handover and at != work else py
         p = sp.run(
-            [py, "-I", "-B", "-X", "utf8", "nivri.py", *args],
+            [interpreter, "-I", "-B", "-X", "utf8", "nivri.py", *args],
             cwd=at,
             env={**env, "NIVRI_HOME": str(home)},
             input=json.dumps(body),
@@ -47,6 +51,7 @@ def verify(dest):
         return json.loads(p.stdout)
 
     for index, tip in enumerate(history):
+        handover = tip == handover_tip
         sub = dest / tip[:8]
         sub.mkdir(parents=True)
         old = sub / "old"
@@ -67,6 +72,52 @@ def verify(dest):
             "run",
             body=dict(op="project", key="case", role=1, title="Case", goal="Check", version="v1"),
         )
+        # The 0.45 handover already stored project versions on practices.
+        if handover:
+            practice = dict(
+                op="practice",
+                key="term",
+                role=1,
+                project="case",
+                actor="human",
+                level=1,
+                exercise="scope",
+                method="check",
+                proof="spring",
+                bottleneck="date",
+                help="fixture",
+            )
+            spring = cmd(old, before, "run", body=practice)
+            previous = cmd(old, before, "status")["projects"][0]
+            cmd(
+                old,
+                before,
+                "run",
+                body=dict(
+                    op="advance",
+                    role=1,
+                    key="case",
+                    expected=previous["id"],
+                    stage=0,
+                    version="v2",
+                    reason="new term",
+                    proof="schedule",
+                ),
+            )
+            fall = cmd(old, before, "run", body=dict(practice, proof="fall"))
+            for item in (spring, fall):
+                cmd(
+                    old,
+                    before,
+                    "run",
+                    body=dict(
+                        op="signal",
+                        role=1,
+                        key="practice.term",
+                        revision=str(item["id"]),
+                        message="fixture reminder",
+                    ),
+                )
         original = cmd(old, before, "status")
         first = cmd(old, before, "export", str(saved))
         result = cmd(work, before, "stage", str(saved), str(after))
@@ -75,7 +126,17 @@ def verify(dest):
             and result["projects"] == 1
             and result["members"] == 2
         )
-        assert [m["binding"]["mode"] for m in cmd(work, after, "status")["members"]] == ["off", "off"]
+        preview = cmd(work, after, "status")
+        assert [m["binding"]["mode"] for m in preview["members"]] == ["off", "off"]
+        if handover:
+            assert preview["practice"] == original["practice"]
+            assert preview["pending"] == original["pending"]
+            view = cmd(work, after, "context", "1", "--project", "case")
+            assert view["profile"]["term"]["id"] == fall["id"]
+            assert [r["revision"] for r in view["inbox"] if r["subject"] == "practice.term"] == [
+                str(fall["id"])
+            ]
+            assert (after / "rollback.jsonl").read_bytes() == saved.read_bytes()
         cmd(work, after, "run", body=dict(op="member", name="Trial", lens=1))
         assert len(cmd(work, after, "status")["members"]) == 3
         assert cmd(old, back, "restore", str(after / "rollback.jsonl"))["verified"] == first["checksum"]
@@ -90,5 +151,9 @@ def verify(dest):
 if __name__ == "__main__":
     if not __debug__:
         raise SystemExit("Assertions must be enabled")
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--handover-python", type=Path, help="Trusted interpreter for the 0.45 CLI")
+    options = parser.parse_args()
+    legacy = options.handover_python
     with tempfile.TemporaryDirectory() as root:
-        verify(Path(root))
+        verify(Path(root), legacy.absolute() if legacy else None)

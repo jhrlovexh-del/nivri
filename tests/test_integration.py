@@ -98,3 +98,78 @@ def test_slow_or_busy_port_is_not_a_start_signal(monkeypatch):
     monkeypatch.setattr(launcher.http.client, "HTTPConnection", lambda *a, **k: conn)
     with pytest.raises(RuntimeError, match="端口"):
         launcher.ready(7345)
+
+
+@pytest.mark.parametrize("damage", [False, True])
+def test_changed_export_does_not_publish_a_rollback(tmp_path, monkeypatch, damage):
+    from nivri import staging
+
+    source = backup(tmp_path)
+    replacement = tmp_path / "next.jsonl"
+    with database() as s:
+        setup(s, ["New", "Course"])
+        export_file(s, replacement)
+    if damage:
+        replacement.write_bytes(replacement.read_bytes().replace(b"Course", b"Other"))
+    next_bytes = replacement.read_bytes()
+    restore = staging.restore_file
+
+    def swap_after_validation(store, path):
+        result = restore(store, path)
+        if path == source:
+            replacement.replace(source)
+        return result
+
+    monkeypatch.setattr(staging, "restore_file", swap_after_validation)
+    target = tmp_path / "trial"
+    with pytest.raises(ValueError, match="checksum" if damage else "复制期间"):
+        staging.stage(source, target)
+    assert source.read_bytes() == next_bytes
+    assert not target.exists()
+    assert list(tmp_path.iterdir()) == [source]
+    if not damage:
+        monkeypatch.setattr(staging, "restore_file", restore)
+        assert staging.stage(source, target)["members"] == 2
+        assert (target / "rollback.jsonl").read_bytes() == next_bytes
+
+
+def test_verified_rollback_on_volume_without_hard_links(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    source = backup(tmp_path)
+    original = source.read_bytes()
+
+    def unavailable(*args):
+        raise OSError("hard links unavailable")
+
+    monkeypatch.setattr(Path, "hardlink_to", unavailable)
+    target = tmp_path / "portable"
+    run(["stage", str(source), str(target)])
+    assert (target / "rollback.jsonl").read_bytes() == original
+
+
+def test_failed_compatibility_copy_never_leaves_partial_rollback(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    from nivri import staging
+
+    source = backup(tmp_path)
+    original = source.read_bytes()
+    target = tmp_path / "portable"
+    copy = staging.shutil.copyfileobj
+
+    def unavailable(*args):
+        raise OSError("no links")
+
+    def interrupted(src, dest):
+        if Path(dest.name).name == "rollback.jsonl":
+            dest.write(src.read(10))
+            raise OSError("disk full")
+        copy(src, dest)
+
+    monkeypatch.setattr(Path, "hardlink_to", unavailable)
+    monkeypatch.setattr(staging.shutil, "copyfileobj", interrupted)
+    with pytest.raises(OSError, match="disk full"):
+        staging.stage(source, target)
+    assert not (target / "rollback.jsonl").exists()
+    assert source.read_bytes() == original

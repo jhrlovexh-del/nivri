@@ -2,6 +2,7 @@
 
 import shutil
 import sqlite3
+import tempfile
 from contextlib import closing
 from pathlib import Path
 
@@ -27,12 +28,29 @@ def stage(source, target):
         require(all(m["binding"]["mode"] == "off" for m in view["members"]), "请检查成员绑定")
         s.conn.commit()
 
-        target.mkdir(mode=0o700)
-        rollback = target / "rollback.jsonl"
-        with source.open("rb") as src, rollback.open("xb") as dest:
-            shutil.copyfileobj(src, dest)
-        with database() as check:
-            require(restore_file(check, rollback) == receipt, "导出在复制期间发生变化，请重新导出")
+        # A sync client may replace the source between validation and copy.
+        # Do not give a rejected copy the name of a usable rollback file.
+        with tempfile.TemporaryDirectory(dir=target.parent) as scratch:
+            candidate = Path(scratch) / "candidate"
+            with source.open("rb") as src, candidate.open("xb") as dest:
+                shutil.copyfileobj(src, dest)
+            with database() as check:
+                require(restore_file(check, candidate) == receipt, "导出在复制期间发生变化，请重新导出")
+            target.mkdir(mode=0o700)
+            rollback = target / "rollback.jsonl"
+            try:
+                rollback.hardlink_to(candidate)
+            except OSError:
+                # Volumes without hard links still support exclusive creation.
+                dest = rollback.open("xb")
+                try:
+                    with dest, candidate.open("rb") as src:
+                        shutil.copyfileobj(src, dest)
+                    with database() as check:
+                        require(restore_file(check, rollback) == receipt, "回退副本核验失败")
+                except BaseException:
+                    rollback.unlink(missing_ok=True)
+                    raise
         path = target / "personal.sqlite3"
         path.touch(exist_ok=False)
         with closing(sqlite3.connect(path)) as db:
