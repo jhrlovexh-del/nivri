@@ -84,9 +84,9 @@
 |[B2 分层记忆与遗忘](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1273-L1280)|工程两次读到旧项，暂缓引用后核到替换|本人保留期限复审和到期后的真实停用|
 |[B3 主动探索](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1323-L1327)|工程实读日期与相邻方向建议相符|成员自主发现、投入、采纳与后续价值|
 |[B4 不同思维方式](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/acceptance.md#L47)|程序可分配不同专业视角|本人原备选及各视角互见前提出的新方案|
-|[B5 独立判断与交叉质疑](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1216-L1218)|工程草稿时间线不能证实独立评审|各方揭示前原答、可见内容、质疑和裁定|
+|[B5 独立判断与交叉质疑](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1216-L1218)|工程草稿缺独立签署。[外部换审](field-evidence.md)追到核准人也共同署名|各方揭示前原答、可见内容、质疑和裁定|
 |[B6 技能 S0–S4](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L239-L253)|外部四次合并仅追到两项原需求。同版指南的两份复算未获独立签认|逐件核对执行成员、原需求、产物及验收决定，未授 S4|
-|[B7 资源 T0–T4](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/acceptance.md#L50)|程序提供风险分档与预算建议。[原机核对](field-timing.md)分离通知、复核与实付|宿主管理实际预算、执行许可、模型选择和限额，逐件取授权与账单|
+|[B7 资源 T0–T4](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/acceptance.md#L50)|[原机核对](field-timing.md)分开查通知、实施、核准与实付。外部用量可复算估值|宿主管理实际预算、执行许可、模型选择和限额，逐件取授权与账单|
 |[B8 机会成本](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-timing.md#L697-L710)|工程估计 226 秒，记录差 214 秒|同范围实际人时、被挤任务和替代成本|
 |[B9 本人画像 L0–L5](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L573-L585)|程序能定位交付后的练习登记。外部追踪资料中各期总数相同仍可能配对不同|本人有日期原作、辅助史与无提示延迟新作|
 |[B10 保护独立能力](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L764-L805)|工程档案缺本人选择，不能从默认值推定|本人事前选择、约定截止、实际交付和保留决策|
@@ -97,7 +97,7 @@
 |[C3 接通既有工作](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L674-L684)|工程多次同步仍只有原待办|另一宿主真实事件、负责人、结清的对应关系|
 |[C4 持续运行](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1323-L1327)|工程同日读回未见额外巡检或提醒|跨日触发、退出、空窗恢复和跨学期连续记录|
 |[C5 可迁移与回退](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L931-L940)|工程同机两套 Linux 环境往返后 52 条一致|异机异系统恢复、重开与回传复核|
-|[C6 按结果评价](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L299-L310)|历史报告的按期核实、找回与内容分列|同一请求未裁剪原信、截止时点和逐件裁决|
+|[C6 按结果评价](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L299-L310)|按期、找回与内容分列。[外部原件](field-evidence.md)证实目标修复仍有旧例退化|同一请求未裁剪原信、截止时点和逐件裁决|
 
 ### 增强 6 项单列
 

@@ -852,3 +852,27 @@ ORDER BY round_id, source;
 [同版 Linux 说明](https://github.com/gregkh/linux/blob/v6.18.64/Documentation/filesystems/proc.rst#L1816-L1858)指出 rchar 含缓存命中，read_bytes 估计归到进程的存储层读取。核过[组计数](https://github.com/gregkh/linux/blob/v6.18.64/fs/proc/base.c#L3035-L3037)和[子进程归集](https://github.com/gregkh/linux/blob/v6.18.64/kernel/exit.c#L1264-L1265)。差值含启动方自身的少量读取，不能再加子孙计数。24 层清单指定读取 5,184,373,797 字节，与 rchar 差 2,112,400,750 字节，未分解到各操作。
 
 **决策。** 本次没有证据把主要耗时归给存储设备吞吐。保留逐层完整性和历史业务核对。另将上一包按 4,219 份清单文件和 4 份外层凭据逐项核实，完整文件内容 272,263,378 字节，压缩包 132,173,656 字节。解码流及本次实际接收副本均逐路径核对一致，副本没有与原件共用同一文件。原包仍留存，未净释放空间。只证实同机交接，不认定异机恢复、节时或个人使用效率提升。
+
+## B7、B8、B12　计费为零的作业耗了多久
+
+原机保管人先按请求和实际尝试联系用量行与执行记录。分别记每个执行区间、各区间合并后的覆盖时间、全程起止和计费口径。用量含重试时先查齐每次尝试，不能把汇总账单分配给末次。工作并行时按区间起点排序，下一段起点早于当前终点就把终点延至二者较晚者，分离时再累加。空窗单列，未见开始或结束时不填零。
+
+**外部实录。** [Werkzeug 的运行](https://github.com/pallets/werkzeug/actions/runs/42680148886)在取证时只有[一次尝试](https://api.github.com/repos/pallets/werkzeug/actions/runs/42680148886/attempts/1)。[作业](https://api.github.com/repos/pallets/werkzeug/actions/runs/42680148886/attempts/1/jobs?per_page=100)与[用量](https://api.github.com/repos/pallets/werkzeug/actions/runs/42680148886/timing)按完整编号一一核对。下表编号共同前缀为 12937217。按 UTC 整秒显示值取结束减开始。
+
+|系统|作业尾号|各作业秒差|合计秒|计费毫秒|
+|---|---|---|---:|---:|
+|Ubuntu|0951、1264、1534、1545、1556、1766、1801、1934|15、22、32、22、21、19、24、59|214|0|
+|macOS|1499|71|71|0|
+|Windows|1775|51|51|0|
+
+2026-11-09 从 19:06:29 启动到首作业开始间隔 3 秒。19:06:32 至 19:07:44 的作业区间并集为 72 秒，其中[Mac 作业](https://github.com/pallets/werkzeug/actions/runs/42680148886/job/129372171499)自 19:06:33 起，持续 71 秒。整次 75 秒与 run_duration_ms 的 75,000 毫秒相符。累计 336 作业秒，逐作业计费毫秒均为零。[用量说明](https://docs.github.com/en/rest/actions/workflow-runs#get-workflow-run-usage)指出含重跑且接口将停用，接口失效时不能据缺值推断免费。[运行器标签](https://github.com/pallets/werkzeug/blob/0f43c6ebd426039e4b99ec22535c2c8a2ec2f69f/.github/workflows/tests.yaml#L15-L45)符合[当时公开库标准运行器免费规则](https://github.com/github/docs/blob/8e7396e5e2e02bac9caba10c8d944f938bcd9b52/content/billing/concepts/product-billing/github-actions.md#L127-L137)。
+
+**四对仍按原口径。** 只有同一臂、同一计时时钟或有校时依据才能合并区间。各作业秒差之和不能填进原四对的端到端用时列。服务执行、人工投入和用户等待另列。此例没有提供原四对中的任何一段，无法据此定位约 22.5% 的差距，保留通常流程。
+
+## B7、B8、C6　核销时批准额、支出和退款分别看谁的凭据
+
+[WikiCon Portugal 获批版](https://meta.wikimedia.org/w/index.php?oldid=19247811)列 1,764 欧元及当时折合的 2,000 美元。[基金会修改记录](https://meta.wikimedia.org/w/index.php?diff=19247811&oldid=19201963)显示批准状态的变化。以下三项能独立核到不同程度。
+
+1. [结项页](https://meta.wikimedia.org/w/index.php?oldid=20166739)的四项欧元支出为 862.42、568.92、6.64、38.64。逐项和 1,476.62 加自报结余 287.38 恰为 1,764。总计栏原印 1476.072，与分项和相差 0.548。忠实抄录可保留原数，核销时保留冲突，不能改写原件或认定任一合计已获独立审计。
+2. [基金会的回款编辑](https://meta.wikimedia.org/w/index.php?diff=20166573&oldid=20084461)把待退改为已收 312.70 美元。[审阅说明](https://meta.wikimedia.org/w/index.php?oldid=20166748)确认收到退款并接受报告。可以确认收款方登记的美元金额。缺换汇回单、手续费和逐项账单，不能据此证明欧元实付或套用申请时汇率。
+3. 对本项目，宿主给每项事前授权、执行用量和价格档期，付款方给币种、账期、扣款、折扣与退款凭据。逐笔保留原单位、原值和对应关系。只见报价、估价或某次免费规则时，未核费用留空。与[实际运行中的用量复算](field-evidence.md)一样，外部项目的凭据不能替代本项目账单。

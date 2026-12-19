@@ -1647,3 +1647,32 @@ print("same records", Counter(data) == Counter(a + c))
 for key in ("psid", "psid2", "psid3"):
     print(key, sum((Counter(c) & Counter(load(key + "_controls.txt"))).values()))
 ```
+
+## B5、B7、C6　换了核准人，为什么还不能算独立复核
+
+**本项目的执行办法。** 从实际交付倒查。按[阶段推进](../nivri/workflow.py)第 37–44、75–87、103–115 行，在同一份原机只读副本中接着[复核轮次清单](field-timing.md)查下列三步。保管人只给逐项匹配结果，身份映射留在原机。
+
+1. 取阶段 6 的项目记录，用其 `review_id` 定位实际采用的 `review`。项目键、版本相同，`review.round` 等于交付的 `previous`，并能回指阶段 5。核对它是交付前该项目最后登记的判定且确为通过。保留该轮此前所有退回、待核及改动原因。缺交付时只记录已签意见。
+2. 把通知对象、实际签署人和实际实施者分开对。向宿主查签署时可见的文件版本、提交主作者、共同作者、被采纳的建议和工具代写记录。只凭角色号不同不能排除同一实际作者。对象变了或实物已改，旧签署不得外推。
+3. 签署人参与实施就单记协作，不能给独立复核记通过。身份或贡献不明记待核。另取互见前各方原判、环境隔离、揭示后的质疑和最终裁决，才能查 B5 的独立判断。缺原件时不补签，不重发。
+
+**实际反例。** [MDN 文档改动](https://github.com/mdn/content/pull/20428)的[事件](https://api.github.com/repos/mdn/content/issues/20428/timeline?per_page=100)和[评审清单](https://api.github.com/repos/mdn/content/pulls/20428/reviews?per_page=100)必须用评审编号连接。前者只列出三条 reviewed，后者另有七条 COMMENTED，均不能按条数推算复核人数。
+
+|需要核实的判断|原件及判定|
+|---|---|
+|撤回了什么|2022-09-08 请求甲，一秒后撤销请求并改请乙。乙退回 96dce73a。[09-22 撤销事件](https://api.github.com/repos/mdn/content/issues/events/7441048989)指向 1100820320，原状态为 changes_requested。作者 44 秒后重请乙并[说明误撤](https://github.com/mdn/content/pull/20428#issuecomment-1255242235)。没有撤销一次批准。|
+|谁接手了哪版|2023-05-22 [另找 JavaScript 复核者](https://github.com/mdn/content/pull/20428#issuecomment-1557605567)。丙先[退回 33c4df44](https://github.com/mdn/content/pull/20428#pullrequestreview-1440214977)，后[核准 637e02e5](https://github.com/mdn/content/pull/20428#pullrequestreview-1440918815)并合入。没有证据说同时取消了乙的资格。|
+|意见产生了什么效果|丙的[措辞建议](https://github.com/mdn/content/pull/20428#discussion_r1202733968)进入[合入文件第 97 行](https://github.com/mdn/content/blob/f3a1d16249cbe15d43fedb09f3c8de96dfa64b25/files/en-us/web/javascript/reference/statements/try...catch/index.md#L97)。另一次[质疑重复](https://github.com/mdn/content/pull/20428#discussion_r1202739351)后，作者[要求保留](https://github.com/mdn/content/pull/20428#discussion_r1203367083)，[第 163 行](https://github.com/mdn/content/blob/f3a1d16249cbe15d43fedb09f3c8de96dfa64b25/files/en-us/web/javascript/reference/statements/try...catch/index.md#L163)仍在。|
+|核准人是否与实施人分离|核对 GitHub GraphQL 的 Commit.authors 全部节点，丙是[送审末稿](https://github.com/mdn/content/commit/637e02e50e020861094bcb198d7c58729c4e3ede)第二位、[合入提交](https://github.com/mdn/content/commit/f3a1d16249cbe15d43fedb09f3c8de96dfa64b25)第三位作者。两版该文件的 Git 对象同为 6bea1c1a94cae99ad2da9e6fff02b006795f6230。只查首位作者会漏掉丙。|
+
+按 Nivri 的口径，这份公开记录能证实交接、异议与共同写作，不能证明独立签署。此判断不评价对方项目的合并规范。
+
+## B7、B11、C6　新需求修复了，原来正确的年份显示却变错
+
+[报告人](https://github.com/matplotlib/matplotlib/issues/22472)需要在不满一年且不含一月的月份刻度上读到年份。[维护者实现](https://github.com/matplotlib/matplotlib/blob/2666b0da44c244ce79febcee73a4dbf31700a187/lib/matplotlib/dates.py#L794-L803)和[新旧要求](https://github.com/matplotlib/matplotlib/blob/2666b0da44c244ce79febcee73a4dbf31700a187/lib/matplotlib/tests/test_dates.py#L592-L639)给出独立于被评补丁的依据。月份刻度已经通过一月显示年份时，额外年份栏应留空。引用原例中的年份完全合法，须查它实际出现的位置。
+
+- **交付。** [既往运行](https://swe-bench-submissions.s3.amazonaws.com/bash-only/20260217_mini-v2.0.0_gpt-5-mini/trajs/matplotlib__matplotlib-22871/matplotlib__matplotlib-22871.traj.json)的提交内容与[评测收到的补丁](https://swe-bench-submissions.s3.amazonaws.com/bash-only/20260217_mini-v2.0.0_gpt-5-mini/logs/matplotlib__matplotlib-22871/patch.diff)逐字节相同。补丁只在 level 等于 0 时关闭额外年份，漏掉月刻度含一月的情形。轨迹自测有依赖导入失败。
+- **效果。** [评测报告](https://swe-bench-submissions.s3.amazonaws.com/bash-only/20260217_mini-v2.0.0_gpt-5-mini/logs/matplotlib__matplotlib-22871/report.json)确认应用成功，新增 test_offset_changes 通过。将[输出](https://swe-bench-submissions.s3.amazonaws.com/bash-only/20260217_mini-v2.0.0_gpt-5-mini/logs/matplotlib__matplotlib-22871/test_output.txt)按 JSON 字符串解码，查第 410–436、496、534–535 行。旧例自 1997-01-01 起 26 周，预期附加栏为空，实际多了 1997。[作业](https://swe-bench-submissions.s3.amazonaws.com/bash-only/20260217_mini-v2.0.0_gpt-5-mini/logs/matplotlib__matplotlib-22871/job-output.json)未超时且退出码为 0，[逐件结果](https://github.com/SWE-bench/experiments/blob/40f164d5b8f1d249bf95a6df8b74b577fd8e519d/evaluation/verified/20260217_mini-v2.0.0_gpt-5-mini/per_instance_details.json#L1312-L1316)仍为未解决。
+- **成本。** 轨迹给出步数上限 250、成本上限 3.0。按 22 次调用逐条相加，输入 269,950 已含命中缓存的 136,448，输出 3,431。按[每百万单位美元价](https://developers.openai.com/api/docs/models/gpt-5-mini)复算，(133,502 × 0.25 + 136,448 × 0.025 + 3,431 × 2) ÷ 1,000,000 = 0.0436487，与日志估值相符。实际付款和事前许可未知。[提交说明](https://github.com/SWE-bench/experiments/blob/40f164d5b8f1d249bf95a6df8b74b577fd8e519d/evaluation/verified/20260217_mini-v2.0.0_gpt-5-mini/metadata.yaml)标 2.0.0，轨迹 mini_version 为 2.1.0，保留差异，不据此归因到唯一代理版本。
+
+本例只查外部既往记录，材料已公开，不再拿去出题。取回本项目历史回件时也应逐项保留目标修复、正常对照退化、实际交付、作业终态与费用。目标命中不能抵消已证退化。未取得本项目新原答、本人作品或 X 项实分。
