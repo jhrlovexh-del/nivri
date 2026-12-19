@@ -208,6 +208,16 @@ def explain(report):
     if changes["errors_added"]:
         lines.append(f"逐对检查发现新增错误 {changes['errors_added']} 个，其他题目的改善不抵扣。")
     if after > before:
+        gap = after - before
+        lines.append(
+            f"同等质量下，持平需节省 {gap / 1000:.3f} 秒（候选总耗时的约 {gap / after:.2%}）。"
+            "以下假设另一段耗时不变，未计人工返工。"
+        )
+        for label, duration in (("受理前", report["ack_ms"][1]), ("受理后", report["after_ack_ms"][1])):
+            if duration < gap:
+                lines.append(f"仅优化{label}，即使降至零仍差 {(gap - duration) / 1000:.3f} 秒。")
+            else:
+                lines.append(f"仅优化{label}，需削减该段约 {gap / duration:.2%} 才能持平。")
         early, late = changes["before_ack_ms"], changes["after_ack_ms"]
         lines.append(
             f"受理前 {early / 1000:+.3f} 秒，受理后 {late / 1000:+.3f} 秒。"

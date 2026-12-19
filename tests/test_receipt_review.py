@@ -265,3 +265,28 @@ def test_local_explanation_uses_verified_totals_only(manifest):
     assert all(v not in text for v in (left["ref"], right["db"], left["prompt"], "sample reply"))
     manifest["entries"].pop()
     assert "缺少可比较" in explain(compare(manifest))
+
+
+@pytest.mark.parametrize(
+    "ack,expected",
+    [
+        ("00", "仅优化受理前，即使降至零仍差 2.250 秒"),
+        ("01", "仅优化受理前，即使降至零仍差 1.250 秒"),
+        ("11", "仅优化受理后，即使降至零仍差 1.000 秒"),
+        ("05", "仅优化受理前，需削减该段约 45.00%"),
+    ],
+)
+def test_break_even_is_relative_to_candidate(manifest, ack, expected):
+    from scripts.review_receipts import compare, explain
+
+    _, right = manifest["entries"]
+    right["mail"]["created_at"] = "2026-01-01T00:00:12.250Z"
+    right["ack"] = f"2026-01-01T00:00:{ack}Z"
+    report = compare(manifest)
+    assert report["decision"] == "retain"
+    message = explain(report)
+    assert "2.250 秒（候选总耗时的约 18.37%）" in message
+    assert expected in message
+    right["ack"] = "2026-01-01T00:00:01Z"
+    right["mail"]["created_at"] = "2026-01-01T00:00:10Z"
+    assert "仅优化" not in explain(compare(manifest))
