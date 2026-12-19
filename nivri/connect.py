@@ -1,5 +1,6 @@
 """Provider-neutral local hand-off. No network requests or execution of saved content."""
 
+from . import handoff, profiles, provenance
 from .service import execute
 from .store import integer, require
 from .team import member, notify, pending, resolve, tick
@@ -8,24 +9,40 @@ from .team import member, notify, pending, resolve, tick
 AGENT_OPS = frozenset(
     """
     context plan recall reuse remember retire signal explore reflect note project advance
-    review meeting opinion challenge skill experiment history check_case
+    review meeting opinion challenge skill experiment history check_case check_values
 """.split()
 )
 
 
 def agent(s, n, d):
-    member(s, n)
+    person = member(s, n)
+    if isinstance(d, dict) and d.get("op") in handoff.AGENT:
+        require(integer(d.get("role", n), 1) == n, "不能代替其他成员")
+        return handoff.agent_action(s, n, {k: v for k, v in d.items() if k != "role"})
+    require(profiles.route(s, person)["mode"] == "legacy", "已选择执行方式的档案仅开放逐次派工")
     require(isinstance(d, dict) and d.get("op") in AGENT_OPS, "请本人操作")
     require(d.get("role", n) == n, "不能代替其他成员")
     if d["op"] == "meeting":
         row = s.last("council", d["key"])
         require(row and n in row["panel"], "不在名单")
     if d["op"] == "remember":
+        require(not provenance.SCOPE.intersection(d), "关联项目证据需本人操作")
         require(d["layer"] not in ("identity", "user") and not d.get("shared"), "请本人确认记忆范围")
+    if d["op"] == "reuse":
+        require(
+            not any(
+                r["id"] == d.get("entry") and r.get("evidence_ids") for r in s.get("remember", d["key"])
+            ),
+            "请本人选择项目结论",
+        )
     if d["op"] == "retire":
         rec = next((v for v in s.get("remember", d["key"]) if v["id"] == d["replaces"]), None)
         require(
-            rec and rec["layer"] not in ("identity", "user") and not rec["shared"], "请本人确认变更"
+            rec
+            and rec["layer"] not in ("identity", "user")
+            and not rec["shared"]
+            and not rec.get("evidence_ids"),
+            "请本人确认变更",
         )
     if d["op"] == "note":
         require(d.get("kind") not in ("decision", "request"), "不能代替本人发言")
@@ -35,7 +52,17 @@ def agent(s, n, d):
             (not prev or prev["stage"] <= 2) and integer(d["stage"], 0, 4) <= 2,
             "工具测试与真实验收交本人核对",
         )
-    return execute(s, {**d, "role": n})
+    result = execute(s, {**d, "role": n})
+    if d["op"] == "history":
+        result["practice"] = [x for x in result["practice"] if not x.get("project")]
+    if d["op"] in ("context", "recall"):
+        # Only an explicitly selected handoff may include linked claims.
+        for field in ("active", "usable", "verify", "archive"):
+            if field in result:
+                result[field] = [
+                    r for r in result[field] if not isinstance(r, dict) or not r.get("evidence_ids")
+                ]
+    return result
 
 
 def sync(s, incoming, closed=()):
