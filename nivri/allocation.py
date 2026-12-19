@@ -44,6 +44,11 @@ def _challenge(rows, counts, weights, direction):
     return pivot
 
 
+def latest_notes(s, key=None):
+    # Store iteration follows event order even for equal timestamps.
+    return {note["parent"]: note["id"] for note in s.get("explore_note", key)}
+
+
 def assess(s):
     from .evidence import locator
 
@@ -62,6 +67,9 @@ def assess(s):
     excluded = {r["result_id"] for r in s.get("outcome_exclude")}
     recent = [r for r in entries.values() if cutoff <= datetime.fromisoformat(r["at"]) <= s.now]
     current = [r for r in recent if r["id"] not in excluded]
+    notes = latest_notes(s)
+    recheck = {r["entry"] for r in current if notes.get(r["entry"]) != r.get("reviewed_note")}
+    # Still reserve a pending receipt so another lane cannot claim it.
     proofs = defaultdict(list)
     for r in current:
         proofs[locator(r["proof"])].append(r)
@@ -70,7 +78,7 @@ def assess(s):
     for key, group in proofs.items():
         if key in spent or not key or not key.isprintable() or len(group) != 1:
             held.extend(r["entry"] for r in group)
-        else:
+        elif group[0]["entry"] not in recheck:
             rows.extend(group)
     counts = _count(rows)
     proposal = weights.copy()
@@ -80,7 +88,7 @@ def assess(s):
         direction = _move(counts, weights)
         if direction:
             pivots = _challenge(rows, counts, weights, direction)
-            if not pivots and not held:
+            if not pivots and not held and not recheck:
                 source, target = direction
                 proposal[source] -= 5
                 proposal[target] += 5
@@ -90,6 +98,7 @@ def assess(s):
         counts=counts,
         changed=proposal != weights,
         held=sorted(held),
+        recheck=sorted(recheck),
         current={str(r["entry"]): r["id"] for r in current if r["entry"] in held_set},
         excluded=sorted(r["entry"] for r in recent if r["id"] in excluded),
         sensitivity=sorted(pivots),

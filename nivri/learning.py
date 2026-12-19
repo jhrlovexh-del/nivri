@@ -269,9 +269,17 @@ def reflect(s, role, d):
 
 
 def outcome(s, role, k, d):
+    from .allocation import latest_notes
+
     entry = integer(d["entry"], 1)
     source = next((x for x in s.get("explore", k) if x["id"] == entry and x["role"] == role), None)
     require(source, "探索与成员不符")
+    latest = latest_notes(s, k).get(entry)
+    reviewed = d.get("reviewed_note")
+    require(
+        (reviewed is None or type(reviewed) is int) and reviewed == latest,
+        "补充观察已更新，请刷新并核对原文后再提交",
+    )
     require(type(d["used"]) is bool, "used")
     return s.put(
         "outcome",
@@ -279,6 +287,7 @@ def outcome(s, role, k, d):
         entry=entry,
         role=role,
         lane=source["lane"],
+        **({"reviewed_note": latest} if latest is not None else {}),
         minutes=integer(d["spent"], 1),
         used=d["used"],
         **text(d, "proof"),

@@ -854,7 +854,19 @@ def exercise(page, url, db):
         probe = dict(
             op="explore", key="runtime", source="catalog", version="1", lane="core", impact="复查兼容性"
         )
-        execute(s, dict(probe, role=1, observation="工具 2.0", check="系统路径"))
+        first = execute(s, dict(probe, role=1, observation="工具 2.0", check="系统路径"))
+        execute(
+            s,
+            dict(
+                op="outcome",
+                key="runtime",
+                entry=first["id"],
+                role=1,
+                used=True,
+                spent=7,
+                proof="first-use",
+            ),
+        )
         execute(s, dict(probe, role=2, observation="工具 2.1", check="默认路径"))
         prior = s.last("weights", "team")
     page.set_viewport_size(dict(width=1440, height=920))
@@ -874,6 +886,24 @@ def exercise(page, url, db):
         notice.scroll_into_view_if_needed()
         assert page.evaluate("document.documentElement.scrollWidth") <= width
         snap("evidence-allocation-" + str(width))
+    click("复核补充观察")
+    dialog = page.locator(".modal")
+    expect(dialog).to_contain_text("first-use")
+    expect(dialog).to_contain_text("工具 2.1")
+    for width in (320, 390, 1440):
+        page.set_viewport_size(dict(width=width, height=920))
+        assert dialog.evaluate("e=>e.scrollWidth<=e.clientWidth+1")
+        snap("exploration-review-" + str(width))
+    dialog.locator("select").select_option("false")
+    dialog.locator("input").fill("9")
+    dialog.locator("textarea").fill("second-check")
+    click("保存记录")
+    expect(dialog).to_be_hidden()
+    expect(page.get_by_text("尚未核对最新补充", exact=False)).to_have_count(0)
+    with database(db) as s:
+        last = s.last("outcome", "runtime")
+        assert last["reviewed_note"] == s.last("explore_note", "runtime")["id"]
+        assert not last["used"] and last["minutes"] == 9
     page.get_by_role("button", name="排除本次计分").first.click()
     page.locator(".modal input,.modal textarea").first.fill("held duplicate")
     click("保存记录")

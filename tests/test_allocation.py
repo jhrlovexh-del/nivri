@@ -170,3 +170,102 @@ def test_one_source_keeps_different_observations_without_extra_credit(tmp_path):
         assert not agent(s, 1, history)["explore_note"]
         assert not list(s.get("outcome"))
         assert agent(s, 2, dict(other, version="2"))["stored"] == "explore"
+
+
+def test_late_observation_invalidates_old_review_without_erasing_use(tmp_path):
+    import pytest
+
+    db = tmp_path / "observations"
+    with database(db) as s:
+        rows = batch(s, ["a", "b", "c"])
+        assert balance(s)["changed"]
+        result = rows[-1]
+        item = result["entry"]
+        check = dict(
+            op="explore",
+            key=result["key"],
+            source="public release",
+            version="1",
+            lane="open",
+            role=2,
+            observation="later date",
+            impact="review",
+            check="compare",
+        )
+        execute(s, dict(check, version="another"))
+        assert balance(s)["changed"]
+        first = execute(s, check)["id"]
+        pending = balance(s)
+        assert not pending["changed"] and pending["recheck"] == [item]
+        assert pending["counts"][2] == dict(used=2, total=2, minutes=20)
+        with pytest.raises(ValueError, match="补充"):
+            execute(s, result)
+        execute(s, dict(result, reviewed_note=first))
+        assert balance(s)["changed"]
+        assert execute(s, check)["duplicate"]
+        assert not balance(s)["recheck"]
+        second = execute(s, dict(check, check="new condition"))["id"]
+    with database(db) as s:
+        assert balance(s)["recheck"] == [item]
+        for stale in (first, True, str(second)):
+            with pytest.raises(ValueError):
+                execute(s, dict(result, reviewed_note=stale))
+        assert len(list(s.get("outcome", result["key"]))) == 2
+        execute(s, dict(result, reviewed_note=second, used=False))
+        assert balance(s)["counts"][2] == dict(used=2, total=3, minutes=30)
+        assert not balance(s)["recheck"]
+        assert not s.last("weights", "team")
+
+
+def test_pending_observation_does_not_free_a_duplicate_receipt():
+    with database() as s:
+        rows = batch(s, ["a", "b", "b"])
+        target = rows[-1]
+        execute(
+            s,
+            dict(
+                op="explore",
+                key=target["key"],
+                role=2,
+                lane="open",
+                version="1",
+                source="public release",
+                observation="other date",
+                impact="verify",
+                check="time",
+            ),
+        )
+        assert balance(s)["held"] == [row["entry"] for row in rows[-2:]]
+        assert balance(s)["recheck"] == [target["entry"]]
+        assert balance(s)["counts"][2]["total"] == 1
+
+
+def test_unbound_legacy_review_is_not_current_even_when_recorded_after_note():
+    with database() as s:
+        rows = batch(s, ["a", "b", "c"])
+        extra = dict(
+            op="explore",
+            key="extra",
+            role=1,
+            lane="open",
+            version="1",
+            source="catalog",
+            observation="one",
+            impact="verify",
+            check="time",
+        )
+        parent = execute(s, extra)["id"]
+        latest = execute(s, dict(extra, observation="two"))["id"]
+        s.put(
+            "outcome", "extra", role=1, entry=parent, lane="open", used=True, minutes=3, proof="legacy"
+        )
+        assert balance(s)["recheck"] == [parent]
+        assert balance(s)["counts"][2]["total"] == 3
+        assert not balance(s)["changed"]
+        execute(
+            s, dict(rows[-1], role=1, key="extra", entry=parent, reviewed_note=latest, proof="legacy")
+        )
+        assert balance(s)["changed"]
+        assert balance(s)["counts"][2]["total"] == 4
+        s.now += timedelta(days=181)
+        assert not balance(s)["recheck"] and not balance(s)["changed"]

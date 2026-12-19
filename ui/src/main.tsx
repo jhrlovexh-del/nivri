@@ -569,7 +569,7 @@ function Modal({
                     {opts[k] ? (
                       <select
                         aria-label={fieldName(k)}
-                        autoFocus={i === 0}
+                        autoFocus={i === 0 && v.base?.op !== "outcome"}
                         required
                         value={val}
                         onChange={(e) => change(k, e.target.value)}
@@ -1697,6 +1697,38 @@ function Thread({
     </div>
   );
 }
+function ExplorationEvidence({
+  item,
+  outcomes,
+}: {
+  item: Row;
+  outcomes?: Row[];
+}) {
+  const previous = outcomes?.filter((r) => r.entry === item.id).at(-1);
+  return (
+    <>
+      <p>
+        {item.source} · {item.version}
+      </p>
+      {previous && (
+        <p>
+          上次核对 · {previous.used ? "已采用" : "未采用"} · {previous.minutes}{" "}
+          分钟 · {previous.proof}
+        </p>
+      )}
+      {[item, ...(item.notes ?? [])].map((row: Row) => (
+        <section key={row.id}>
+          <strong>
+            成员 {row.role} · {row.check}
+          </strong>
+          <p>{row.observation}</p>
+          <p>影响 · {row.impact}</p>
+        </section>
+      ))}
+    </>
+  );
+}
+
 function App() {
   const [space, workspace] = useState(() =>
     (new URLSearchParams(location.search).get("space") ??
@@ -3150,6 +3182,12 @@ function App() {
                     .map((c: Row) => c.used + "/" + c.total)
                     .join(" · ")}
                 </p>
+                {s.balance.recheck.length > 0 && (
+                  <p>
+                    有 {s.balance.recheck.length}{" "}
+                    项结果尚未核对最新补充，暂不建议调整比例。
+                  </p>
+                )}
                 {s.balance.held.length > 0 && (
                   <p>
                     有 {s.balance.held.length}{" "}
@@ -3231,21 +3269,18 @@ function App() {
                 <>
                   <h3>{x.key}</h3>
                   <p>{x.observation}</p>
+                  <p>
+                    {x.source} · {x.version}
+                  </p>
+                  {s.balance.recheck.includes(x.id) && (
+                    <p>
+                      保留上次结果，暂不计入分配。请对照补充观察，确认原结论的适用范围。
+                    </p>
+                  )}
                   {x.notes?.length > 0 && (
                     <details>
                       <summary>同一材料的补充观察（{x.notes.length}）</summary>
-                      <p>
-                        {x.source} · {x.version}，只核对一次探索结果。
-                      </p>
-                      {[x, ...x.notes].map((row: Row) => (
-                        <section key={row.id}>
-                          <strong>
-                            成员 {row.role} · {row.check}
-                          </strong>
-                          <p>{row.observation}</p>
-                          <p>影响 · {row.impact}</p>
-                        </section>
-                      ))}
+                      <ExplorationEvidence item={x} />
                     </details>
                   )}
                   {s.balance.held.includes(x.id) && (
@@ -3284,18 +3319,29 @@ function App() {
                   <button
                     className="small"
                     onClick={() =>
-                      form(
-                        "核对探索结果",
-                        "outcome",
-                        ["used", "spent", "proof"],
-                        { role: x.role, key: x.key, entry: x.id },
-                        "按最后一次核对计算。请用可复查的唯一依据（含来源和原始编号）。同份证据不能重复计分。",
-                      )
+                      modal({
+                        title: "核对探索结果",
+                        fields: ["used", "spent", "proof"],
+                        base: {
+                          op: "outcome",
+                          role: x.role,
+                          key: x.key,
+                          entry: x.id,
+                          reviewed_note: x.notes?.at(-1)?.id,
+                        },
+                        intro:
+                          "请对照来源、版本与适用条件。按最后一次核对计算，同份证据只计一次。",
+                        body: (
+                          <ExplorationEvidence item={x} outcomes={s.outcomes} />
+                        ),
+                      })
                     }
                   >
-                    {s.outcomes.some((y: Row) => y.entry === x.id)
-                      ? "更新结果"
-                      : "核对结果"}
+                    {s.balance.recheck.includes(x.id)
+                      ? "复核补充观察"
+                      : s.outcomes.some((y: Row) => y.entry === x.id)
+                        ? "更新结果"
+                        : "核对结果"}
                   </button>
                 </>
               ),
