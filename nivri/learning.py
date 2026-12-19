@@ -274,6 +274,14 @@ def outcome(s, role, k, d):
     entry = integer(d["entry"], 1)
     source = next((x for x in s.get("explore", k) if x["id"] == entry and x["role"] == role), None)
     require(source, "探索与成员不符")
+    if "previous" in d:
+        previous = integer(d["previous"])
+        latest_result = next(
+            (r for r in reversed(list(s.get("outcome", k))) if r["entry"] == entry), None
+        )
+        require(
+            previous == (latest_result["id"] if latest_result else 0), "核对结果已更新，请刷新后再提交"
+        )
     latest = latest_notes(s, k).get(entry)
     reviewed = d.get("reviewed_note")
     require(

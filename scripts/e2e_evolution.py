@@ -904,6 +904,29 @@ def exercise(page, url, db):
         last = s.last("outcome", "runtime")
         assert last["reviewed_note"] == s.last("explore_note", "runtime")["id"]
         assert not last["used"] and last["minutes"] == 9
+    card = page.locator(".card").filter(has=page.get_by_role("heading", name="runtime", exact=True))
+    card.get_by_role("button", name="更新结果").click()
+    dialog.locator("select").select_option("true")
+    dialog.locator("input").fill("9")
+    dialog.locator("textarea").fill("catalog")
+    expect(dialog).to_contain_text("依据与原材料出处相同")
+    click("保存记录")
+    expect(card).to_contain_text("已保留原记录和用时")
+    for width in (1440, 390, 320):
+        page.set_viewport_size(dict(width=width, height=920))
+        card.scroll_into_view_if_needed()
+        snap("source-only-" + str(width))
+    click("补充采用依据")
+    expect(dialog).to_contain_text("9 分钟")
+    dialog.locator("select").select_option("true")
+    dialog.locator("input").fill("9")
+    dialog.locator("textarea").fill("report section 3")
+    expect(dialog).not_to_contain_text("依据与原材料出处相同")
+    click("保存记录")
+    expect(dialog).to_be_hidden()
+    expect(card).not_to_contain_text("已保留原记录和用时")
+    with database(db) as s:
+        assert [r["proof"] for r in s.get("outcome", "runtime")][-2:] == ["catalog", "report section 3"]
     page.get_by_role("button", name="排除本次计分").first.click()
     page.locator(".modal input,.modal textarea").first.fill("held duplicate")
     click("保存记录")

@@ -67,8 +67,13 @@ def assess(s):
     excluded = {r["result_id"] for r in s.get("outcome_exclude")}
     recent = [r for r in entries.values() if cutoff <= datetime.fromisoformat(r["at"]) <= s.now]
     current = [r for r in recent if r["id"] not in excluded]
+    # The location of the material alone cannot establish that it changed
+    # an action. Keep the claim and its time on file, including old imports.
+    sources = {r["id"]: r["source"] for r in s.get("explore")}
+    source_only = {r["entry"] for r in current if r["used"] and r["proof"] == sources.get(r["entry"])}
     notes = latest_notes(s)
     recheck = {r["entry"] for r in current if notes.get(r["entry"]) != r.get("reviewed_note")}
+    pending = recheck | source_only
     # Still reserve a pending receipt so another lane cannot claim it.
     proofs = defaultdict(list)
     for r in current:
@@ -78,7 +83,7 @@ def assess(s):
     for key, group in proofs.items():
         if key in spent or not key or not key.isprintable() or len(group) != 1:
             held.extend(r["entry"] for r in group)
-        elif group[0]["entry"] not in recheck:
+        elif group[0]["entry"] not in pending:
             rows.extend(group)
     counts = _count(rows)
     proposal = weights.copy()
@@ -88,7 +93,7 @@ def assess(s):
         direction = _move(counts, weights)
         if direction:
             pivots = _challenge(rows, counts, weights, direction)
-            if not pivots and not held and not recheck:
+            if not pivots and not held and not pending:
                 source, target = direction
                 proposal[source] -= 5
                 proposal[target] += 5
@@ -99,6 +104,7 @@ def assess(s):
         changed=proposal != weights,
         held=sorted(held),
         recheck=sorted(recheck),
+        source_only=sorted(source_only),
         current={str(r["entry"]): r["id"] for r in current if r["entry"] in held_set},
         excluded=sorted(r["entry"] for r in recent if r["id"] in excluded),
         sensitivity=sorted(pivots),

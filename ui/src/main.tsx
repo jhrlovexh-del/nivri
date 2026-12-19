@@ -402,22 +402,28 @@ function Modal({
     v.base?.op === "budget_stop" ||
     (v.base?.op === "remember" && (form.layer ?? v.base.layer) === "user") ||
     (v.base?.op === "retire" && v.base.intent === "confirmed");
+  const checking =
+    v.base?.op === "outcome"
+      ? s.signals.find((x: Row) => x.id === v.base?.entry)
+      : undefined;
   const fieldName = (k: string) =>
-    v.base?.op === "route_review" && k === "role"
-      ? "成长统筹"
-      : v.base?.op === "exam_failure" && k === "receipt"
-        ? "故障依据"
-        : v.base?.op === "withdraw_evidence" && k === "why"
-          ? "撤回原因"
-          : v.base?.evidence_ids && k === "version"
-            ? "来源版本"
-            : v.base?.op === "revise_evidence" && k === "message"
-              ? "新证据全文"
-              : daily && k === "source"
-                ? "本人原句"
-                : daily && k === "minutes"
-                  ? "每天可用的分钟数"
-                  : labels[k] || k;
+    checking && k === "proof"
+      ? "采用或未采用的记录位置"
+      : v.base?.op === "route_review" && k === "role"
+        ? "成长统筹"
+        : v.base?.op === "exam_failure" && k === "receipt"
+          ? "故障依据"
+          : v.base?.op === "withdraw_evidence" && k === "why"
+            ? "撤回原因"
+            : v.base?.evidence_ids && k === "version"
+              ? "来源版本"
+              : v.base?.op === "revise_evidence" && k === "message"
+                ? "新证据全文"
+                : daily && k === "source"
+                  ? "本人原句"
+                  : daily && k === "minutes"
+                    ? "每天可用的分钟数"
+                    : labels[k] || k;
   if (review)
     return (
       <OwnerReview
@@ -622,6 +628,13 @@ function Modal({
                   </label>
                 );
               })}
+              {checking &&
+                form.used === "true" &&
+                form.proof?.trim() === checking.source && (
+                  <p role="status">
+                    依据与原材料出处相同。可以保存，补充实际采用的位置后再计入。
+                  </p>
+                )}
               {err && (
                 <p role="alert" className="error">
                   {err}
@@ -3182,6 +3195,12 @@ function App() {
                     .map((c: Row) => c.used + "/" + c.total)
                     .join(" · ")}
                 </p>
+                {s.balance.source_only.length > 0 && (
+                  <p>
+                    有 {s.balance.source_only.length}{" "}
+                    项只登记了原材料出处，暂不建议调整比例。
+                  </p>
+                )}
                 {s.balance.recheck.length > 0 && (
                   <p>
                     有 {s.balance.recheck.length}{" "}
@@ -3272,6 +3291,11 @@ function App() {
                   <p>
                     {x.source} · {x.version}
                   </p>
+                  {s.balance.source_only.includes(x.id) && (
+                    <p>
+                      已保留原记录和用时。请指出哪份成果实际用了这条材料，例如报告章节或变更记录。
+                    </p>
+                  )}
                   {s.balance.recheck.includes(x.id) && (
                     <p>
                       保留上次结果，暂不计入分配。请对照补充观察，确认原结论的适用范围。
@@ -3327,10 +3351,14 @@ function App() {
                           role: x.role,
                           key: x.key,
                           entry: x.id,
+                          previous:
+                            s.outcomes
+                              .filter((r: Row) => r.entry === x.id)
+                              .at(-1)?.id ?? 0,
                           reviewed_note: x.notes?.at(-1)?.id,
                         },
                         intro:
-                          "请对照来源、版本与适用条件。按最后一次核对计算，同份证据只计一次。",
+                          "同一材料可以多次使用。请定位本次行动的记录，同一凭据只计一次。",
                         body: (
                           <ExplorationEvidence item={x} outcomes={s.outcomes} />
                         ),
@@ -3339,9 +3367,11 @@ function App() {
                   >
                     {s.balance.recheck.includes(x.id)
                       ? "复核补充观察"
-                      : s.outcomes.some((y: Row) => y.entry === x.id)
-                        ? "更新结果"
-                        : "核对结果"}
+                      : s.balance.source_only.includes(x.id)
+                        ? "补充采用依据"
+                        : s.outcomes.some((y: Row) => y.entry === x.id)
+                          ? "更新结果"
+                          : "核对结果"}
                   </button>
                 </>
               ),

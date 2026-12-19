@@ -269,3 +269,55 @@ def test_unbound_legacy_review_is_not_current_even_when_recorded_after_note():
         assert balance(s)["counts"][2]["total"] == 4
         s.now += timedelta(days=181)
         assert not balance(s)["recheck"] and not balance(s)["changed"]
+
+
+def test_source_is_not_a_receipt_but_distinct_uses_can_share_it(tmp_path):
+    db = tmp_path / "team"
+    with database(db) as s:
+        rows = batch(s, ["case-a", "case-b", "case-c"])
+        assert balance(s)["changed"]
+        source = "public release"
+        last = rows[-1]
+        execute(s, dict(last, proof=source))
+        before = s.conn.total_changes
+        view = balance(s)
+        assert not view["changed"]
+        assert view["source_only"] == [last["entry"]]
+        assert view["counts"][2] == dict(used=2, total=2, minutes=20)
+        assert s.conn.total_changes == before
+    with database(db) as s:
+        assert balance(s)["source_only"] == [last["entry"]]
+        assert s.last("outcome", last["key"])["proof"] == source
+        execute(s, dict(last, proof="case-a"))
+        assert balance(s)["held"] == [rows[-3]["entry"], last["entry"]]
+        assert not balance(s)["source_only"]
+        execute(s, last)
+        assert balance(s)["changed"] and balance(s)["counts"][2]["used"] == 3
+        execute(s, dict(last, used=False, proof=source))
+        assert not balance(s)["source_only"]
+        assert balance(s)["counts"][2] == dict(used=2, total=3, minutes=30)
+
+
+def test_source_only_does_not_allow_another_key_to_reuse_its_receipt():
+    with database() as s:
+        rows = batch(s, ["one", "two", "three"])
+        execute(s, dict(rows[-1], proof="public release"))
+        execute(s, dict(rows[-2], proof="public release"))
+        assert balance(s)["held"] == [r["entry"] for r in rows[-2:]]
+        assert balance(s)["source_only"] == [r["entry"] for r in rows[-2:]]
+
+
+def test_correcting_source_only_does_not_overwrite_an_intervening_review():
+    import pytest
+
+    with database() as s:
+        rows = batch(s, ["a", "b", "public release"])
+        target = rows[-1]
+        old = s.last("outcome", target["key"])
+        revised = dict(target, previous=old["id"], proof="field log row 1")
+        execute(s, revised)
+        for stale in [old["id"], 0, True]:
+            with pytest.raises(ValueError):
+                execute(s, dict(revised, previous=stale, proof="other use"))
+        assert s.last("outcome", target["key"])["proof"] == "field log row 1"
+        assert balance(s)["changed"]
