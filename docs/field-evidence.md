@@ -1346,3 +1346,13 @@ WHERE a.kind='adoption' ORDER BY a.id;
 |a294bb8|3,328,775,232|22.695956336|
 
 前两次多涉及 246,340,388 字节，包含同步读回、收集、恢复和校验的间隔却短了 1.110945782 秒。这个反例排除按字节比例直接折算该间隔。没有隔离校验本身或人员占用，不据此删检查。原四对仍缺原机分段，继续通常流程。
+
+## A5、B6、B8 · 转换耗时能不能沿用到实际交付
+
+[Calypso 2017 年三月提议](https://github.com/Automattic/wp-calypso/pull/12297)自述学会后花了五分钟，引用外部 5to6 的 exports.js。[评审](https://github.com/Automattic/wp-calypso/pull/12297#issuecomment-287693953)提出服务器兼容性，[提出者](https://github.com/Automattic/wp-calypso/pull/12297#issuecomment-294513670)说明难以充分核验后关闭。[十月合入件](https://github.com/Automattic/wp-calypso/pull/18678)的[配置](https://github.com/Automattic/wp-calypso/blob/38040768fba5ee8539ebd69204a817f644aa15f3/bin/codemods/src/config.js#L28-L33)和[依赖](https://github.com/Automattic/wp-calypso/blob/38040768fba5ee8539ebd69204a817f644aa15f3/package.json#L244)可对到[上游转换代码](https://github.com/5to6/5to6-codemod/blob/60306b71d8dde341e4d4bb968e6fbaf6875e19ae/transforms/exports.js)。同一方法有接收方实物，三月实际运行的精确版本仍不明。
+
+逐页取[前件](https://api.github.com/repos/Automattic/wp-calypso/pulls/12297/files?per_page=100)和[后件](https://api.github.com/repos/Automattic/wp-calypso/pulls/18678/files?per_page=100)的所有文件，核路径去重数分别与 changed_files 639、388 一致，均为修改。按完整路径连接，357 个共有、282 个仅前件、31 个仅后件。共有路径的文件对象号逐一不同。按路径排序取首、中、末三件，另从两次 head 原文逐个重算 Git 文件对象号，六件相符。整份文件有变化，不能推论其中每处代码都有变化。前件取 6e46892，后件取 268b9a9。三件分别为 author-selector、post-normalizer 和 reader/posts/display-types。
+
+[十月撤回提交](https://github.com/Automattic/wp-calypso/commit/060ef9731f3678e1fdbb4763eb7abd218bf8f732)涉及六份服务器所需文件，均在三月清单中、均未出现在十月最终差异里。单看最终清单会漏掉这六份返工。逐一核起点、转换、恢复和合入四版，六份都曾改变，又恢复到起点全文。例如 sections.js 第 45 行的[原版](https://github.com/Automattic/wp-calypso/blob/0beb33acd652fe64aa71e48f7c4245e26dbc2e93/client/sections.js#L45)、[转换版](https://github.com/Automattic/wp-calypso/blob/f0dbd066f0e888cf0ea02733049aeba9c16e7cb1/client/sections.js#L45)和[合入版](https://github.com/Automattic/wp-calypso/blob/38040768fba5ee8539ebd69204a817f644aa15f3/client/sections.js#L45)。[另一个组件](https://github.com/Automattic/wp-calypso/blob/38040768fba5ee8539ebd69204a817f644aa15f3/client/blocks/author-selector/index.jsx#L249)保留了转换。
+
+**决定**　三月自报仅归该次转换。不能挪给十月，也不能拿玩笑中的整周末作人工对照。缺学习、复核、返工和旧流程同口径实耗，净节省未知。外部案例只校准取证，不计项目成员技能、节时或本人成长。可查历史未见同案，原机曝光待核，公开后不进入盲题。

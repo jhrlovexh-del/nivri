@@ -65,6 +65,53 @@
 | C5 可迁移与回退 | [store](../nivri/store.py) · [operations](operations.md) | 学习 test_migration 和网页测试通过。篡改导出被拒绝，干净副本构建及恢复后可读取同一记录。复问试验 6 次导出后在新库校验恢复，核对历史回答、回执和修订关系。 | 仍需异机、不同操作系统和将来新版本的兼容测试。 |
 | C6 按结果评价 | [exams](../nivri/exams.py) · [team.metrics](../nivri/team.py) · [STATUS](../STATUS.md) | 协作 test_grade 与契约 test_adoption_and_followup 通过。失败、退化、拒绝与不同版本分别留痕。复问区分不变对照、数值、实际引用与原句或算式，保留引用正确但结论错误的反例。冲突与补证均在生成前固定试验。补证后四个分支从同一导出恢复，48 次核对未观察到结论、依据和编号同时符合要求。另做[按方案核验](audit.md) 36 对，给定方案和自行核验均为 0/36 完整有据。放宽输出上限的 9 对单列。0.9 另区分抄录、规则、旧答还原与比较，保留无首答、格式失配和有旧值却选错的反例。0.10 [回归](../tests/test_judgment.py)隔离两值与给定关系。单列首行、全文语义、依据和截断，保留错误比较后行动一致的反例。0.11 [接续试验](continuity.md)分开记录本机规则和成员原答，未以程序纠正后的结果给成员计分。 | 尚无可支持整体提速倍数的真实配对实验。 |
 
+## 现场证据索引
+
+原始分母为 25。点项目名可查固定版本的依据。这里逐项列出证据所及，未给整项签发通过。工程记录只证明实际发生过的维护和交接。程序行为、成员原答、本人作品分别记账。外部案例用于检查判据。原机保留的私件无法仅凭仓库复验。
+
+### 原始 25 项
+
+|项目与复核入口|现有依据的边界|下一件要核实的原件或行动|
+|---|---|---|
+|[A1 理解使用者](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/STATUS.md#L537)|旧合成题上，模型误认授权，程序另拦写入|本人原请求、预览、确认或取消与最终写入逐件相连|
+|[A2 从错误学习](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L918)|工程附件漏带纠正后，后续截点能找回原件|新任务是否主动沿用纠正，独立查还有无漏件|
+|[A3 专业知识更新](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L411)|工程核实两个发行系列后保留兼容配置|成员发现变化、核源和修订交付的前后原件|
+|[A4 沉淀技能](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L166-L237)|工程可按来源追查题目重合与冲突|方法版本及在另一项工作中的执行和验收|
+|[A5 相互学习](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1329-L1336)|工程限题包可复算，缺原库无法查漏|不同成员获准接收的片段、采用前后作品与净工时|
+|[A6 发现不足](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L688-L698)|工程清单连续仍漏带附件，反查引用才发现|独立抽样的应带全集、复盘前后漏检与误报|
+|[A7 重审定位](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1050)|外部维护交接涉及时间和上传权限|本人月度复审决定，改责时另查权限和实际履职|
+|[B1 元认知](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1338-L1348)|工程反例推翻按字节比例估计外层耗时|成员事前假设、自查反例及改判理由|
+|[B2 分层记忆与遗忘](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1273-L1280)|工程两次读到旧项，暂缓引用后核到替换|本人保留期限复审和到期后的真实停用|
+|[B3 主动探索](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1323-L1327)|工程实读日期与相邻方向建议相符|成员自主发现、投入、采纳与后续价值|
+|[B4 不同思维方式](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/acceptance.md#L47)|程序可分配不同专业视角|本人原备选及各视角互见前提出的新方案|
+|[B5 独立判断与交叉质疑](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1216-L1218)|工程草稿时间线不能证实独立评审|各方揭示前原答、可见内容、质疑和裁定|
+|[B6 技能 S0–S4](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L239-L253)|外部四次合并仅追到两项原需求|同版技能在不同真实任务的两份产物与独立验收|
+|[B7 资源 T0–T4](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/acceptance.md#L50)|程序有风险分档与预算建议|实际选择依据、调用开销、风险与复核结果|
+|[B8 机会成本](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-timing.md#L697-L710)|工程估计 226 秒，记录差 214 秒|同范围实际人时、被挤任务和替代成本|
+|[B9 本人画像 L0–L5](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L573-L585)|程序能定位交付后的练习登记|本人有日期原作、辅助史与无提示延迟新作|
+|[B10 保护独立能力](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L764-L805)|工程档案缺本人选择，不能从默认值推定|本人事前选择、约定截止、实际交付和保留决策|
+|[B11 成员考试](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L297-L312)|历史六对只有报告，找回回信改变格式核实数|未见任务的隔离原答、独立依据与逐格裁定|
+|[B12 团队研发](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-timing.md#L5-L23)|原四对交接称新流程慢约 22.5%，保留通常流程|原机配对、分段、质量、返工及费用原件|
+|[C1 身份重构](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1064)|仅有宿主变更判据，缺载入后实绩|授权版本、实际载入、权限和新会话履职|
+|[C2 两年路线](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/acceptance.md#L62)|程序可读取个人目标|学期前目标与同一成果支持多项目标的期末核对|
+|[C3 接通既有工作](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L674-L684)|工程多次同步仍只有原待办|另一宿主真实事件、负责人、结清的对应关系|
+|[C4 持续运行](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1323-L1327)|工程同日读回未见额外巡检或提醒|跨日触发、退出、空窗恢复和跨学期连续记录|
+|[C5 可迁移与回退](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L931-L940)|工程同机两套 Linux 环境往返后 52 条一致|异机异系统恢复、重开与回传复核|
+|[C6 按结果评价](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L299-L310)|历史报告的按期核实、找回与内容分列|同一请求未裁剪原信、截止时点和逐件裁决|
+
+### 增强 6 项单列
+
+本项目六项实分均未知。按[逐项判据](field-evidence.md)分别取证，不折入上表。外部结果不能给本项目填分。
+
+|项目与复核入口|现有依据的边界|下一件要核实的原件或行动|
+|---|---|---|
+|[X1 反事实对照](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1150-L1161)|外部评审价差不能证明实际节省|事前可行替代、质量、挤占和同口径成本|
+|[X2 静默比较](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1163-L1179)|外部同答评审的一致率受选样影响|同一原答两版输出、隔离盲判、耗时和账单|
+|[X3 主动质疑](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1148)|外部评审有明确邀请，主动性待核|决定前未受命的异议、可核反证与本人取舍|
+|[X4 角色缺口](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1061-L1064)|外部修复到发行有空档，尚不能判无人负责|排除权限与交接故障，再比调责、补技能和增员成本|
+|[X5 跨域迁移](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L78-L108)|外部旧投影参数不能直接换用新单位|接收者事前选法、未见目标域原作与停用反例|
+|[X6 回看成长](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L339-L340)|程序登记到期无法证明本人独立保持|前后无提示原作、实际间隔、期间辅助史和独立评分|
+
 ## 0.85 · 复算先核对时区偏移
 
 B8、C6、B12 的[时间核对](receipt-review.md#时区偏移中的进位)与[离线回归](../tests/test_receipt_review.py)。用 IANA 时区历史验证真实跳时，另用合成回执复现无效偏移导致候选进入复核。偏移分量越界时拒绝整批，合法的非整小时偏移保留。未核实设备同步、真实费用、返工或使用者成长。X2 无新增真实成员成绩。原四对慢约 22.5%，保留通常流程。
