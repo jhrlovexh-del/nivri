@@ -634,11 +634,20 @@ def exercise(page, url, db):
     click("核对复用成本")
     for i, value in enumerate(["8", "5", "4", "1", "0", "example", "only field checks"]):
         page.locator(".modal input,.modal textarea").nth(i).fill(value)
+    expect(page.get_by_label("样本数", exact=True)).to_have_count(0)
+    page.get_by_label("原方法错误数", exact=True).fill("3")
+    page.get_by_label("复用后错误数", exact=True).fill("2")
+    page.get_by_label("样本数", exact=True).fill("7")
+    click("保存记录")
+    expect(page.get_by_role("alert")).to_contain_text("两份错项序号")
+    page.get_by_label("原错项序号（选填）", exact=True).fill("5，6，7")
+    page.get_by_label("新错项序号（选填）", exact=True).fill("3,4")
     click("保存记录")
     cost = page.locator(".examReserve").filter(has_text="跨成员复用")
     expect(cost).to_contain_text("合计多用 1 分钟")
     for width in (1440, 390, 320):
         page.set_viewport_size(dict(width=width, height=890))
+        expect(cost).to_contain_text("复用后新增错项 3、4")
         cost.scroll_into_view_if_needed()
         snap("cost-" + str(width))
     with database(db) as s:

@@ -474,6 +474,15 @@ function Modal({
     },
   };
   const shown = [...(v.fields || [])];
+  const compareCost =
+    v.base?.op === "reuse_cost" &&
+    Number(form.errors_after) > 0 &&
+    Number(form.errors_after) <= Number(form.errors_before);
+  if (compareCost) shown.push("cases", ...positions);
+  const optional = (key: string) =>
+    key === "project" ||
+    positions.includes(key) ||
+    (compareCost && key === "cases");
   if (form.layer === "knowledge") shown.push("version", "limitation");
   if (form.layer === "experience")
     shown.push("cause", "correction", "regression");
@@ -518,7 +527,7 @@ function Modal({
           obj[k] = items.map(Number);
           continue;
         }
-        if (k === "project" && !val) continue;
+        if (optional(k) && !val) continue;
         if (!val) throw Error("请填写" + fieldName(k));
         obj[k] = numeric.includes(k)
           ? Number(val)
@@ -531,6 +540,11 @@ function Modal({
                 : k === "receipts"
                   ? JSON.parse(val)
                   : val;
+      }
+      if (compareCost) {
+        const filled = ["cases", ...positions].filter((k) => k in obj);
+        if (filled.length && filled.length !== 3)
+          throw Error("请一起填写样本数和两份错项序号，或三项都留空。");
       }
       if (personal) {
         const preview = await ownerRequest(session, {
@@ -583,6 +597,12 @@ function Modal({
             <div className="mbody">
               {v.intro && <p>{v.intro}</p>}
               {v.body}
+              {compareCost && (
+                <p>
+                  双方都有错项。可补充同一份核对清单的样本数和两份错项序号，从 1
+                  开始，用逗号分隔。三项都留空时仅记录耗时和错误数，无法确认质量改善。保存后不能重复登记。
+                </p>
+              )}
               {daily && <ClockSheet session={session} />}
               {shown.map((k, i) => {
                 const val = form[k] ?? v.base?.[k] ?? "";
@@ -636,7 +656,7 @@ function Modal({
                       <input
                         aria-label={fieldName(k)}
                         autoFocus={i === 0}
-                        required={k !== "project" && !positions.includes(k)}
+                        required={!optional(k)}
                         type={numeric.includes(k) ? "number" : "text"}
                         min={daily ? 1 : undefined}
                         max={daily ? (k === "minutes" ? 1440 : 730) : undefined}
@@ -3169,9 +3189,14 @@ function App() {
                           ? "合计节省 " + r.net_minutes + " 分钟。"
                           : "总耗时持平。"}
                       错误 {r.cost.errors_before} → {r.cost.errors_after}。
-                      {r.improvement
-                        ? "耗时降低且错误未增加。"
-                        : "未同时满足节时与质量条件。"}
+                      {r.missing_positions
+                        ? "缺少逐项记录，无法排除新增错误。"
+                        : r.improvement
+                          ? "按所填记录，耗时降低且无新增错项。"
+                          : "未同时满足节时与质量条件。"}
+                      {r.cost.added_failures?.length > 0 && (
+                        <>复用后新增错项 {r.cost.added_failures.join("、")}。</>
+                      )}
                     </p>
                     {read("查看投入记录", r.cost)}
                   </>

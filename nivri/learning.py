@@ -298,6 +298,17 @@ def _failed_cases(d, key, count, size):
     return sorted(values)
 
 
+def paired_failures(d, a, b, n):
+    before = _failed_cases(d, "old_failed_cases", a, n)
+    after = _failed_cases(d, "new_failed_cases", b, n)
+    added = None
+    if not b:
+        added = []
+    elif before is not None and after is not None:
+        added = sorted(set(after).difference(before))
+    return dict(old_failed_cases=before, new_failed_cases=after, added_failures=added)
+
+
 def experiment_view(row):
     """Keep historical decisions intact while applying the paired safeguard."""
     if not row.get("new_errors"):
@@ -320,13 +331,8 @@ def experiment(s, role, k, d):
     b = integer(d["new_errors"])
     n = integer(d["cases"], 1)
     require(max(a, b) <= n, "errors exceed cases")
-    before = _failed_cases(d, "old_failed_cases", a, n)
-    after = _failed_cases(d, "new_failed_cases", b, n)
-    added = None
-    if not b:
-        added = []
-    elif before is not None and after is not None:
-        added = sorted(set(after).difference(before))
+    pairing = paired_failures(d, a, b, n)
+    added = pairing["added_failures"]
     safe = d.get("safe") is True
     disposition = "hold"
     if b > a or not safe or added:
@@ -344,9 +350,7 @@ def experiment(s, role, k, d):
         old_errors=a,
         new_errors=b,
         safe=safe,
-        old_failed_cases=before,
-        new_failed_cases=after,
-        added_failures=added,
+        **pairing,
         **data,
     )
     return receipt | {"decision": disposition, "added_failures": added}

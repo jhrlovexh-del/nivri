@@ -92,7 +92,8 @@ def test_same_evidence_and_contrary_opinions_after_reveal_only():
         assert go("meeting")["pressure"]["decided"]
 
 
-def test_reuse_needs_control_different_lens_and_receipt_ids(tmp_path):
+@pytest.fixture
+def comparison(tmp_path):
     db, d = fixture(tmp_path)
     with database(db) as s:
         confirm(s, profile())
@@ -143,26 +144,72 @@ def test_reuse_needs_control_different_lens_and_receipt_ids(tmp_path):
             proof="observed",
             limits="restricted to object checks",
         )
+        yield s, measure
+
+
+def test_reuse_needs_control_different_lens_and_receipt_ids(comparison):
+    s, measure = comparison
+    source = state(s)["cross_checks"][0]["source"]
+    with pytest.raises(ValueError):
+        agent(s, 2, measure)
+    with pytest.raises(ValueError):
+        execute(s, dict(measure, control=source))
+    # A previously recorded observation remains spent after its pair leaves the view.
+    s.put("reuse_cost", "900", proof="timer-１２", context="old")
+    for proof in ("timer-１２", " timer-12 "):
         with pytest.raises(ValueError):
-            agent(s, 2, measure)
-        with pytest.raises(ValueError):
-            execute(s, dict(measure, control=source))
-        # A previously recorded observation remains spent after its pair leaves the view.
-        s.put("reuse_cost", "900", proof="timer-１２", context="old")
-        for proof in ("timer-１２", " timer-12 "):
-            with pytest.raises(ValueError):
-                execute(s, dict(measure, proof=proof))
-        assert not state(s)["cross_checks"][0].get("cost")
+            execute(s, dict(measure, proof=proof))
+    assert not state(s)["cross_checks"][0].get("cost")
+    execute(s, measure)
+    result = state(s)["cross_checks"][0]
+    assert result["net_minutes"] == -1 and result["improvement"] is False
+    with pytest.raises(ValueError):
         execute(s, measure)
-        result = state(s)["cross_checks"][0]
-        assert result["net_minutes"] == -1 and result["improvement"] is False
+    assert not state(s)["adoptions"]
+    s.put("reuse_cost", "901", proof="observed", context="legacy")
+    (disputed,) = state(s)["cross_checks"]
+    assert disputed["disputed"] and disputed["cost"]["proof"] == "observed"
+    assert disputed["improvement"] is disputed["net_minutes"] is None
+
+
+@pytest.mark.parametrize(
+    "old,new,details,expected",
+    [
+        (3, 2, {}, None),
+        (3, 2, dict(cases=7, old_failed_cases=[5, 6, 7], new_failed_cases=[3, 4]), False),
+        (3, 2, dict(cases=7, old_failed_cases=[5, 6, 7], new_failed_cases=[5, 7]), True),
+        (1, 2, {}, False),
+        (1, 0, {}, True),
+    ],
+)
+def test_cost_quality(comparison, old, new, details, expected):
+    s, d = comparison
+    execute(s, dict(d, minutes_before=12, errors_before=old, errors_after=new, **details))
+    statements = []
+    s.conn.set_trace_callback(statements.append)
+    try:
+        (row,) = state(s)["cross_checks"]
+    finally:
+        s.conn.set_trace_callback(None)
+    assert len([line for line in statements if "'reuse_cost'" in line]) == 1
+    assert row["net_minutes"] == 3
+    assert row["improvement"] is expected
+    assert row["missing_positions"] is (expected is None)
+    assert not row["verified_transfer"]
+    if details:
+        assert row["cost"]["added_failures"] == ([] if expected else [3, 4])
+
+
+def test_partial_or_invalid_comparison_cannot_consume_receipt(comparison):
+    s, d = comparison
+    for extra in [
+        dict(cases=1),
+        dict(added_failures=[]),
+        dict(cases=1, old_failed_cases=[2], new_failed_cases=[]),
+    ]:
         with pytest.raises(ValueError):
-            execute(s, measure)
-        assert not state(s)["adoptions"]
-        s.put("reuse_cost", "901", proof="observed", context="legacy")
-        (disputed,) = state(s)["cross_checks"]
-        assert disputed["disputed"] and disputed["cost"]["proof"] == "observed"
-        assert disputed["improvement"] is disputed["net_minutes"] is None
+            execute(s, dict(d, **extra))
+    execute(s, d)
 
 
 def test_risk_and_cost_caps_cannot_be_treated_as_more_capacity():

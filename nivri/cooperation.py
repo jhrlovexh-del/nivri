@@ -4,7 +4,7 @@ from collections import Counter
 
 from . import profiles, response_evidence
 from .evidence import locator
-from .learning import text
+from .learning import paired_failures, text
 from .store import digest, integer, require
 
 
@@ -78,7 +78,12 @@ def pressure(answers, decision, meeting):
 
 def checks(s, jobs, lessons):
     by_id = {x["id"]: x for x in jobs}
-    counts = Counter(locator(c["proof"]) for c in s.get("reuse_cost"))
+    counts = Counter()
+    costs = {}
+    # Store.get yields oldest first. Count even superseded locators as spent.
+    for record in s.get("reuse_cost"):
+        counts[locator(record["proof"])] += 1
+        costs[record["key"]] = record
     approvals = {x["parent"]: x for x in jobs if x["parent"] and x["status"] == "accepted"}
     out = []
     for hint in lessons:
@@ -113,17 +118,20 @@ def checks(s, jobs, lessons):
                 improvement=None,
                 verified_transfer=False,
             )
-            cost = s.last("reuse_cost", str(trial["id"]))
+            cost = costs.get(str(trial["id"]))
             if cost and cost["context"] == digest(item):
                 if counts[locator(cost["proof"])] > 1:
                     item.update(cost=cost, disputed=True)
                     out.append(item)
                     continue
                 delta = cost["minutes_before"] - cost["minutes_after"] - cost["adaptation"]
+                after = cost["errors_after"]
+                missing = 0 < after <= cost["errors_before"] and cost.get("added_failures") is None
+                improved = False
+                if delta > 0 and after <= cost["errors_before"]:
+                    improved = None if missing else not cost.get("added_failures")
                 item.update(
-                    net_minutes=delta,
-                    improvement=delta > 0 and cost["errors_after"] <= cost["errors_before"],
-                    cost=cost,
+                    net_minutes=delta, improvement=improved, missing_positions=missing, cost=cost
                 )
             out.append(item)
     return out
@@ -133,10 +141,16 @@ def measure(s, d):
     from . import evolution, handoff
 
     fields = {"minutes_before", "minutes_after", "adaptation", "errors_before", "errors_after"}
+    required = fields | {"op", "key", "role", "trial", "control", "proof", "limits"}
+    detailed = {"cases", "old_failed_cases", "new_failed_cases"}
     require(
-        set(d) == fields | {"op", "key", "role", "trial", "control", "proof", "limits"},
+        set(d) in (required, required | detailed),
         "请核对成本字段",
     )
+    values = {k: integer(d[k]) for k in fields}
+    if "cases" in d:
+        n = integer(d["cases"], 1)
+        values.update(cases=n, **paired_failures(d, values["errors_before"], values["errors_after"], n))
     trial = integer(d["trial"], 1)
     control = integer(d["control"], 1)
     jobs = handoff.rows(s)
@@ -165,6 +179,6 @@ def measure(s, d):
         context=digest(match),
         role=d["role"],
         control=control,
-        **{k: integer(d[k]) for k in fields},
+        **values,
         **data,
     )

@@ -113,7 +113,7 @@ run 接收一个 UTF-8 JSON 文件或标准输入，返回一份 JSON。成功�
 
 同一项目中，一位成员的错误可生成通用提示。本人给另一种视角的成员同一份任务，先留无提示结果，再明确选择提示试用。输入、资料、执行版本与字段格式须一致。来源成员和实施者均不能充当这份对照的独立复核人。完成复核和本人验收后，可在实验室查看原任务、试用、来源和复核编号。
 
-本人用 reuse_cost 填写项目 key、试用成员 role、trial 与 control 编号、原耗时 minutes_before、复用耗时 minutes_after、适配耗时 adaptation、原错误数 errors_before、复用后错误数 errors_after、依据 proof 和不适用条件 limits。总节时为原耗时减复用耗时再减适配时间，重复登记会被拒绝。只观察同一任务的差异，不能据此证明跨领域迁移。后续授权失效时，配对不再出现在当前对照中。历史仍在本机。
+本人用 reuse_cost 填写项目 key、试用成员 role、trial 与 control 编号、原耗时 minutes_before、复用耗时 minutes_after、适配耗时 adaptation、原错误数 errors_before、复用后错误数 errors_after、依据 proof 和不适用条件 limits。可同时填写 cases、old_failed_cases、new_failed_cases，用同一份核对清单从 1 开始的序号记录两边错项。三项须同时提供或同时省略，每个序号只能在同一份清单中出现一次。总节时为原耗时减复用耗时再减适配时间，重复登记会被拒绝。节时且错误数未增加时，若复用后仍有错误而没有逐项证据，improvement 保持未知。若出现新增错项则为 false。旧记录不改写。只观察同一任务的差异，不能据此证明跨领域迁移。后续授权失效时，配对不再出现在当前对照中。历史仍在本机。
 
 ## 自愿复测与学期复盘
 
