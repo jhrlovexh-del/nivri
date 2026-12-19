@@ -696,3 +696,40 @@ ORDER BY d.id, s.id, a.id, b.id;
 第一次漏带后沿用同一打包办法，五份相缺只算一次遗漏延续。旧包留在原处。现随包保留早期凭据、清单与相对位置，从新目录重读时按使用记录的 entry 找到经验，核技术席位、来源、版本、使用目标及逐文件依据。首次读新经验时误到正文找键，按[原存储定义](https://github.com/jhrlovexh-del/nivri/blob/fef1cfe/nivri/store.py#L51-L78)改读 ref 列后通过。两次导出和恢复回执均相同。
 
 这次纠正保存在本地技术席位，未共享。今后的交接应从实际使用记录重新列附件，检查能否脱离原目录读回，不能把这十份当成固定全量。此处只查到工程错误、纠正和本机回读。三次使用都来自同席，仍缺独立接手、长期复发率和成员自主学习证据。
+
+## B11、C6 · 日期表引对了，换算结果却可能错
+
+**一个真实判分分歧。** [微软日期设置页](https://support.microsoft.com/en-us/excel/change-the-date-system-format-or-two-digit-year-interpretation)的第二张表把 2007 年 7 月 5 日列为 1900 系 37806、1904 系 39268。同页正文则说同一天的 1900 系序号较大 1462。若原答说「表中这样写」，引文成立。若要把日期写入工作簿，表中方向恰好相反。核查时应保存题目所用页面版本。
+
+|所要核的事实|原件及复算|
+|---|---|
+|跨年推回|[微软另一页](https://support.microsoft.com/en-us/excel/date-systems-in-excel)列 2011 年 7 月 5 日为 40729、39267。退回四年，途经 2008 年闰日，共减 1461。2007 年对应 **39268、37806**。两页同属微软。|
+|从起点直接数|日期设置页把 1904 年 1 月 2 日定为序号 1。[美国海军天文台的公历规则](https://aa.usno.navy.mil/faq/leap_years)可独立核闰年。1904 年初到 2007 年初有 103 个平年长度及 26 个闰日，再到 7 月 5 日经过 185 天。103×365 + 26 + 185 = 37806。|
+|正常对照|[1900 系兼容处理](https://learn.microsoft.com/en-us/troubleshoot/microsoft-365-apps/excel/wrongly-assumes-1900-is-leap-year)给虚构的 2 月 29 日留了序号 60。记录原值合法，不能把它当作真实公历日。1904 系中 59、60、61 却是合法的 2 月 29 日、3 月 1 日、3 月 2 日。纯时长不作纪元平移。|
+
+**实际后果。** [写表工具的报告](https://github.com/jmcnamara/XlsxWriter/issues/1232)指出 1900 年 2 月 28 日正午被存为 60.5。报告人注明未测试 Excel。核 [3.3.3 的条件](https://github.com/jmcnamara/XlsxWriter/blob/RELEASE_3.3.3/xlsxwriter/utility.py#L944-L946)可见 59.5 也会触发加一，午夜的 59 不受影响。[修订](https://github.com/jmcnamara/XlsxWriter/blob/c4076810c0f74019eeff0b894cfc9dc6115225b1/xlsxwriter/utility.py#L944-L946)把条件改为至少 60，[发行记录](https://github.com/jmcnamara/XlsxWriter/blob/RELEASE_3.3.4/Changes#L2-L13)确认已交付。只核到写表实现，不能追认某台机器显示过虚构日期。
+
+**判分边界。** 阅卷人先判题目要求的是照录、当日日期还是可执行转换。再分别核引用、历法、转换方向和不适用条件。原答同时有合法引文和错误操作时，只扣有原文支持的失败格。纪元、单位或来源不明则暂缓，不用相似数字替代。未在可查项目历史中见过此例。原机曝光未知，公开后退出盲测。没有新增 Nivri 作答或分数。
+
+## B11、C6 · 同一编号加同一分钟能否定位一行原件
+
+**两条读取路径。** [UCI Online Retail](https://archive.ics.uci.edu/dataset/352/online+retail) 与 [Online Retail II](https://archive.ics.uci.edu/dataset/502/online+retail+ii) 均给出真实交易生成日时。只按单据号和时间在本地统计，不发布行数据。同源交易重现不构成独立样本。
+
+1. 在[第一份原工作簿](https://archive.ics.uci.edu/static/public/352/online+retail.zip)和[第二份](https://archive.ics.uci.edu/static/public/502/online+retail+ii.zip)的 Year 2010-2011 表，保留 A 列原编号文本含前缀，按共享字符串表解码。取 E 列原始日期序号，核工作簿未启用 1904 系，日期样式编号对应 numFmtId 22。数值乘 1440 后，与最近整数分钟的最大偏离折算不足 0.001 毫秒。仅对本批采用该分钟作比较键，不代表事件精确发生在整分钟。
+2. 独立读取[第一份的 CSV](https://archive.ics.uci.edu/static/public/352/data.csv)，按月、日、年、时、分解析 InvoiceDate。308950 行第二段大于 12，第一段均不超过 12。以 1899 年 12 月 30 日为这些现代日期的序号零点，换算分钟。与第一份工作簿相比，逐键行数全部相符。2011 年 7 月 5 日的 2202 行、88 个编号、78 个分钟均落在整数日 40729。这是同一日的实际用例，不证明两套纪元可以混用。
+3. 再用 CSV 与第二份工作簿复算。两边分别有 541909、541910 行，各有 25900 个编号、23260 个分钟和 25943 种编号与分钟组合。两边均有 **43 个编号跨相邻两分钟**，各涉及 3347 行。不能挑较早或较晚的时点充作唯一时间。
+
+复核人将两组编号与分钟分别放在本机临时表 a、b，列名为 k、t。先按各自粒度分组，勿将明细直接连表。以下仅输出汇总。
+
+~~~sql
+WITH x AS (SELECT k,t,count(*) AS n FROM a GROUP BY k,t),
+     y AS (SELECT k,t,count(*) AS n FROM b GROUP BY k,t)
+SELECT count(*) AS common_keys, sum(min(x.n,y.n)) AS possible_pairs,
+       sum(x.n*y.n) AS joined_rows, sum(x.n=1 AND y.n=1) AS unique_both,
+       sum(x.n<>y.n) AS different_counts
+FROM x JOIN y USING(k,t);
+~~~
+
+SQLite 复得 25943、541909、59186152、5850、1。两边键集合相同，只有一组从 15 行变为 16 行。541909 是逐组一对一配对数的**上限**。直接连接产生的 59186152 行包含大量交叉组合。即使两边各一行，也不能只凭这两列证明原件内容相同。
+
+**用于原四对。** 先查同一来源库、原派工、请求和原信绑定。时间只能辅助查错。同号多时点、同分钟多件、数目相同但身份未核均不得自动配对。此例不说明原批发生过错挂，公开后不再作为未见题。
