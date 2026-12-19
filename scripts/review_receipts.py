@@ -5,11 +5,12 @@ network, update or change of the active installation. Output is aggregate only.
 """
 
 import json
+import re
 import sqlite3
 import sys
 from collections import defaultdict
 from contextlib import closing
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
@@ -23,10 +24,24 @@ from nivri.store import Store, digest, encode, fields, integer, require, utc
 ARMS = ("baseline", "candidate")
 
 
+_EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
+_FRACTION = re.compile(
+    r"(?P<whole>.+[Tt ](?:[0-9]{2}:[0-9]{2}:[0-9]{2}|[0-9]{6}))[.,]"
+    r"(?P<fraction>[0-9]{1,9})(?P<zone>Z|[+-][0-9]{2}(?::?[0-9]{2})?)"
+)
+
+
 def _time(raw):
+    """Return integer nanoseconds. datetime silently drops digits past six."""
+    ns = 0
+    if "." in raw or "," in raw:
+        match = _FRACTION.fullmatch(raw)
+        require(match is not None, "unsupported timestamp precision or offset")
+        ns = int(match["fraction"].ljust(9, "0"))
+        raw = match["whole"] + match["zone"]
     dt = datetime.fromisoformat(raw)
     require(dt.utcoffset() is not None, "missing timezone")
-    return dt
+    return ((dt - _EPOCH) // timedelta(seconds=1)) * 1_000_000_000 + ns
 
 
 def _task(text, ref, method):
@@ -40,15 +55,19 @@ def _task(text, ref, method):
 
 
 def _milliseconds(delta):
-    # datetime subtraction is exact to microseconds. Keep that resolution for
-    # comparisons, including each leave-one-material-out calculation.
-    return Decimal(delta // timedelta(microseconds=1)) / 1000
+    if isinstance(delta, timedelta):
+        return Decimal(delta // timedelta(microseconds=1)) / 1000
+    return Decimal(delta) / 1_000_000
 
 
 def _public_numbers(value):
     """Keep whole milliseconds integral. Convert only the final public report."""
     if isinstance(value, Decimal):
-        return int(value) if value == int(value) else float(value)
+        if value == int(value):
+            return int(value)
+        number = float(value)
+        require(Decimal(str(number)) == value, "duration exceeds report precision")
+        return number
     if isinstance(value, dict):
         return {key: _public_numbers(item) for key, item in value.items()}
     if isinstance(value, list):
@@ -233,19 +252,13 @@ def explain(report):
     detail = report["sensitivity"]
     changes = detail["all_pairs"]
     before, after = (Decimal(str(value)) for value in report["elapsed_ms"])
-    precision = (
-        6
-        if any(
-            value != int(value)
-            for value in [
-                *report["elapsed_ms"],
-                *report["ack_ms"],
-                *report["covered_ms"],
-                report["shared_ms"],
-            ]
-        )
-        else 3
-    )
+    values = [
+        Decimal(str(v))
+        for v in (*report["elapsed_ms"], *report["ack_ms"], *report["covered_ms"], report["shared_ms"])
+    ]
+    precision = 3
+    if any(value % 1 for value in values):
+        precision = 9 if any((value * 1000) % 1 for value in values) else 6
     first, last = report["quality"]
     title = {
         "retain": "保留通常流程。",
@@ -265,7 +278,9 @@ def explain(report):
     )
     if report["direction_conflict"]:
         lines.append("逐件累计与去重后的方向不一致，保留通常流程，先核对并发安排与时钟。")
-    if precision == 6:
+    if precision == 9:
+        lines.append("按原时间戳保留纳秒，显示位数不能证明时钟准确。")
+    elif precision == 6:
         lines.append("按原时间戳保留微秒，显示位数不能证明时钟准确。")
     if detail["time_direction_stable"] is None:
         lines.append("只有一种材料，无法检查换题后是否重现。")

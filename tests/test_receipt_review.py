@@ -443,3 +443,99 @@ def test_covered_matches_counting_active_ticks():
     for group in product(windows, repeat=3):
         active = {tick for start, end in group for tick in range(start, end)}
         assert _covered(group) == len(active)
+
+
+def test_real_clock_difference_survives_iso_roundtrip():
+    from decimal import Decimal
+
+    from scripts.review_receipts import _milliseconds, _time
+
+    a, b = map(_time, ["2026-12-19T12:45:20.528799169Z", "2026-12-19T12:45:20.528799920Z"])
+    assert _milliseconds(b - a) == Decimal("0.000751")
+    assert b == _time("2026-12-19T20:45:20,528799920+08:00")
+
+
+def test_nanosecond_order_reversal_and_overlap(manifest):
+    from scripts.review_receipts import compare, explain
+
+    a, b = manifest["entries"]
+    a["started"] = "2026-01-01T00:00:00.000000900Z"
+    a["ack"] = "2026-01-01T00:00:00.000000920Z"
+    a["mail"]["created_at"] = "2026-01-01T00:00:00.000001100Z"
+    b["started"] = "2026-01-01T00:00:00.000000100Z"
+    b["ack"] = "2026-01-01T00:00:00.000000120Z"
+    b["mail"]["created_at"] = "2026-01-01T00:00:00.000000950Z"
+    report = compare(manifest)
+    assert report["decision"] == "retain" and report["slower_pairs"] == 1
+    assert report["candidate_first"] == 1
+    assert report["elapsed_ms"] == report["covered_ms"] == [0.0002, 0.00085]
+    assert report["shared_ms"] == 0.00005
+    assert report["after_ack_ms"] == [0.00018, 0.00083]
+    assert report["sensitivity"]["all_pairs"]["elapsed_ms"] == 0.00065
+    assert "0.000000650 秒" in explain(report)
+
+
+def test_submicrosecond_negative_wait_is_not_zero(manifest):
+    from scripts.review_receipts import compare
+
+    item = manifest["entries"][0]
+    item["started"] = "2026-01-01T00:00:01.000000001Z"
+    with pytest.raises(ValueError, match="invalid time order"):
+        compare(manifest)
+
+
+@pytest.mark.parametrize(
+    "stamp",
+    [
+        "2026-01-01T00:00:00.0000000001Z",
+        "2026-01-01T00:00:00.001234567",
+        "2026-01-01T00:00:00.123456789+00:00:00.000000001",
+    ],
+)
+def test_unsupported_precision_or_zone_is_never_silently_truncated(stamp):
+    from scripts.review_receipts import _time
+
+    with pytest.raises(ValueError):
+        _time(stamp)
+
+
+def test_large_interval_cannot_lose_one_nanosecond_in_public_report(manifest):
+    from scripts.review_receipts import compare
+
+    manifest["entries"][1]["mail"]["created_at"] = "2027-01-01T00:00:00.000000001Z"
+    with pytest.raises(ValueError, match="report precision"):
+        compare(manifest)
+
+
+def test_one_nanosecond_is_visible_without_publishing_raw_times(manifest):
+    import subprocess
+    import sys
+
+    from scripts import review_receipts
+
+    stamp = "2026-01-01T00:00:10.000000001Z"
+    manifest["entries"][1]["mail"]["created_at"] = stamp
+    cmd = [sys.executable, "-I", "-B", "-X", "utf8", review_receipts.__file__]
+    raw = json.dumps(manifest).encode()
+    output = subprocess.check_output(cmd, input=raw)
+    prose = subprocess.check_output([*cmd, "--explain"], input=raw)
+    assert json.loads(output)["elapsed_ms"] == [10000, 10000.000001]
+    assert b"10.000000001" in prose and b"0.000000001" in prose
+    assert stamp.encode() not in output + prose
+
+
+@pytest.mark.parametrize("zone", ["Z", "+00:00", "+0800", "-03:30"])
+def test_fractional_stamp_matches_independent_integer_count_across_epoch(zone):
+    from scripts.review_receipts import _time
+
+    before, after = {
+        "Z": ("1969-12-31T23:59:59", "1970-01-01T00:00:00"),
+        "+00:00": ("1969-12-31 23:59:59", "1970-01-01 00:00:00"),
+        "+0800": ("19700101T075959", "19700101T080000"),
+        "-03:30": ("1969-12-31T20:29:59", "1969-12-31T20:30:00"),
+    }[zone]
+    for width in range(1, 10):
+        digits = "987654321"[:width]
+        ns = int(digits) * 10 ** (9 - width)
+        assert _time(before + "." + digits + zone) == ns - 10**9
+        assert _time(after + "," + digits + zone) == ns
