@@ -552,3 +552,25 @@ ORDER BY id;
 [原论文第 11 页](https://arxiv.org/pdf/2601.20245v3#page=11)未得出确定的加速或减速结论。表内为公开标注的描述性重算，不据完成者子集作因果推断。对本项目，先固定投递分母和终点，另列完整配对及验收。只有看到改动前后同等质量、同一时间口径与返工凭据，才讨论提速。
 
 **B9、B10 与单列 X6。** [主研究第 9 页](https://arxiv.org/pdf/2601.20245v3#page=9)报告辅助组随后测验均分低 4.15 分，满分 27，折合约 15.4 个百分点。任务事件表不能复算该测验分差，也不能逐人验证无提示作答。不能从正确输出推定独立掌握，缺同人延迟新作不能给 X6 分。
+
+## B8、B12、C6 · 能否先用原库判断在途是否重叠
+
+**先查来源。** 仅适用已证走过下列发送路径、起点 t0 位于发送调用内、原信创建 t2 早于首次保存事务的原件。按前文核对原四对，缺件和未配件另列。保管人可在原机完成以下核对，不必先誊写绝对时间。若 t0 包含更早准备或终点含人工验收，不能用本段排除重叠。
+
+1. 对每件核实同库同一请求的[领取、发送、首次回件、来源](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/nivri/receipts.py#L36-L75)。四行 entries.id 分别记为 a、b、h、p，小写字母只指行号。按上文的 :job 在原机只读副本上补查后两行。
+
+~~~sql
+SELECT kind, id, stamp,
+       CASE WHEN kind='handoff_transport' THEN json_extract(payload,'$.receipt') END AS receipt
+FROM entries
+WHERE kind IN ('handoff_reply','handoff_transport') AND ref=CAST(:job AS TEXT)
+ORDER BY id;
+~~~
+
+2. 各一行且 a < b < h < p，receipt 指向 h。[当场保存](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/scripts/orca_handoff.py#L222-L232)和[原信恢复](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/scripts/orca_handoff.py#L319-L328)均紧接着[写来源](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/scripts/orca_handoff.py#L104-L124)。按[原版写法](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/nivri/store.py#L69-L104)，两行 stamp 应相同。确认同一连续追加史，无分叉、删改、导入、手填编号或触发器，行号未触顶时，[默认编号](https://www.sqlite.org/autoinc.html)还要求 p = h + 1。只查这两行相邻。异常则暂停推断，先查版本与来源。
+3. [发送调用](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/scripts/orca_handoff.py#L158-L192)晚于 a 提交，早于 b 入库。若前一件 b 小于后一件 a，可定两次发送先后。若前一件 h 也小于后一件 a，前件原信已到才领取后件，两段在途必不重叠。反过来不成立，领取可早于发送，回件保存也可能滞后。
+4. 每臂四件按 a 排序，只查三处相邻 h 与下一个 a。都通过，则该臂覆盖时长 W 等于同口径未舍入累计 T。两臂各自通过仍可能跨臂重叠。八件合排七处也都通过，方可据此排除跨臂重叠。
+
+**相邻检查未通过时仍能算界。** 每臂按行号扫过四个 a 和四个 h，从零开始，遇 a 加一，遇 h 减一，峰值 m 是实际并发数上界。每个在途区间均含于对应的领取至保存区间，所以 T/m ≤ W ≤ T。有逐件时长下界时，再枚举四件的所有非空子集。按第 4 步只保留可确认互不重叠的子集，取这些子集的时长下界之和的最大值 S。即使另几件之间是否交错未知，W 也至少是 S。
+
+在同一批次、同一起止口径并计入舍入和校时误差后，新流程的 max(S，累计下界/m) 若仍高于通常流程累计上界，则同臂并行也无法使覆盖时间追平。否则待核。复核人只需报告各臂适用件数、来源检查结果、m 和覆盖界，行号留在原机。跨库行号不得直接排序。**尚未取得原八件同库序列及时间界，不能由约 22.5% 倒推并发、瓶颈或节时。继续通常流程。**

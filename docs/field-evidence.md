@@ -624,3 +624,43 @@ ORDER BY d.id, s.id, a.id, b.id;
 2. **恢复库可能已有停用记录。** [应用恢复](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/nivri/store.py#L146-L159)会给当时最新且处于 submitted 等状态的任务[追加停用](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/nivri/handoff.py#L195-L203)。优先找原件已入库、复核或恢复前的只读一致快照。若只有后来的库，查 handoff_stop 的 reason 是否为 restore，列为现入口不能复算。禁止删行、伪造早期状态或重发。
 3. **原件匹配不保证评分挂对。** handoff.ref 是材料号，handoff_sent 等子记录的 ref 是派工号，输入清单的 ref 是题内匿名编号。按来源库与派工号对上原请求、原信封，再对照评分纸上的原答定位、评分时间、逐项理由与阅卷人。旧入口从输入清单读取六项 criteria 和 errors，校验取值，不能从原信恢复评分人或排除评分错挂。
 4. **未配对也要找评分原件。** 若交接十次、九件、四对确用此路径，九件均要有评分输入。[汇总](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/scripts/review_receipts.py#L110-L157)的质量与错误仅来自八件配对项，无法倒推第九件。缺评分单、缺回信、入口不可读分栏登记。已收件不能因其中一栏未知改作模型答错。
+
+## C5 · 旧程序能否接回正在做的工作
+
+**同机回退成功，限这份工程档案。** 取 [d510f8a](https://github.com/jhrlovexh-del/nivri/commit/d510f8a) 实际维护中的技术席位私有导出。该席位跟踪一份草稿，档案有 39 条记录。没有模型原信、个人作品或需续派的外部任务。按下列顺序，每次只接收上一步重导的文件，分别使用新的空库。未切换日常安装。
+
+|程序与接续顺序|实际 Python 与底层 SQLite|关闭后用只读连接复查|
+|---|---|---|
+|d510f8a 从 3.12.14 导出后依次接收|3.11.18 → 3.14.10 → 3.11.18 → 3.12.14，底层均为 3.53.1|全部逐行相同，重导文件逐字节相同|
+|d510f8a 换用系统解释器再返回|3.13.5 配 3.46.1 → 3.11.18 配 3.53.1|同上|
+|[交接时的旧程序](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/nivri/store.py#L107-L159)读取后再交回[当前程序](https://github.com/jhrlovexh-del/nivri/blob/d510f8a/nivri/store.py#L108-L160)|旧程序 3.11.18 → 当前程序 3.14.10，均配 3.53.1|同上。原待办唯一，当前版本仍指向 d510f8a，14 条旧版本仍归档|
+
+**复核人如何验。** 保留原导出与来源附件，只在副本上操作。先核对应提交的模块，再用该版的 database 和 restore_file 恢复。退出事务后以只读方式重开，核 integrity_check 和按 id 排序的 entries 五列，逐行对原导出正文。经 team.context 找原待办和当前版本，经 learning.current 找归档。再用 export_file 写新文件，比对校验尾和完整字节。最后从当前及历史的 source 找附件，将各次分支活动的末次提交、当时草稿头与记录 version 三方对齐。本次 15 处均对上。缺附件只能核库内状态。附件并未随单个导出文件自动传送。
+
+仅在同一台 Linux 上完成。档案没有触发[恢复时的派工停用](https://github.com/jhrlovexh-del/nivri/blob/d510f8a/nivri/store.py#L150-L162)。其他档案若按设计追加停用，须核旧记录前缀和追加原因，严禁为追求字节一致而删行。异机、其他操作系统及含新功能数据的回退仍待证。
+
+## A5、B5 · 哪条评审意见改变了实际交付
+
+本项目[支持 Python 3.11 起](https://github.com/jhrlovexh-del/nivri/blob/d510f8a/pyproject.toml#L5)。核对回退路径时，发现上游曾拟改变事务默认值。项目可查历史未见这次评审，原机曝光史未知。材料现已公开，不再用作未见题。
+
+|争点|公开原件与采用证据|适用判断|
+|---|---|---|
+|旧行为何时切换|[被审稿](https://github.com/python/cpython/blob/9d66daa1332ffbd0f675b14cf194596a92d3c244/Doc/library/sqlite3.rst#L325-L330)写 3.14。2022 年 10 月 29 日[评审追问兼容期](https://github.com/python/cpython/pull/93823#discussion_r1008612783)，[作者回复](https://github.com/python/cpython/pull/93823#discussion_r1008747536)要留迁移时间，[当日修订](https://github.com/python/cpython/blob/a3aa9aa862a29f3343c8ec75a6a5425dd7d03da5/Doc/library/sqlite3.rst#L328-L330)撤去期限。次日[提到 3.16](https://github.com/python/cpython/issues/83638#issuecomment-1296350705)，[合入稿](https://github.com/python/cpython/blob/c95f554a408f76f96c14c006ebe8a0d3d3b40765/Doc/library/sqlite3.rst#L329-L331)仍未定版本。|引用当时的提案合法。不能把两次设想当成已发布行为，也不能断言评审人要求改到 3.16。|
+|旧行为如何命名|10 月 31 日[明确建议](https://github.com/python/cpython/pull/93823#pullrequestreview-1161321342)改为 LEGACY_TRANSACTION_CONTROL。[当天提交](https://github.com/python/cpython/commit/5009372f461f0d37f703230095c7dbcfaa803335)写明回应评审，给出新旧名称。|[3.12.0](https://github.com/python/cpython/blob/v3.12.0/Modules/_sqlite/clinic/connection.c.h#L60)和[3.14.0](https://github.com/python/cpython/blob/v3.14.0/Modules/_sqlite/clinic/connection.c.h#L73)发行代码均用此默认值。这一条有明确采纳记录。|
+
+**本项目保留现有事务方式。** 上述实际接续中，3.11 无此属性，3.12 至 3.14 所用解释器的默认连接均报告旧模式。按[只读回执入口](https://github.com/jhrlovexh-del/nivri/blob/d510f8a/scripts/review_receipts.py#L136-L143)的连接顺序检查工程档案，显式 BEGIN 前 in_transaction 为假，随后为真。没有调用评分或投递。
+
+直接加 autocommit=False 会在[连接时先执行 BEGIN](https://github.com/python/cpython/blob/v3.14.0/Modules/_sqlite/connection.c#L338-L341)，与上述入口和[主库的 BEGIN IMMEDIATE](https://github.com/jhrlovexh-del/nivri/blob/d510f8a/nivri/store.py#L86-L105)冲突。[SQLite 事务规则](https://www.sqlite.org/lang_transaction.html#transactions)禁止嵌套 BEGIN。主库删掉显式语句还会改变争取写锁的时点。这是按源码判断的改动风险，未观察到现行程序因此失败。若将来默认值实际变更，须一并复核写锁、提交、回滚及只读边界。逐件开连接仍不能保证九件取自同一时点。
+
+**未证部分。** 公开异议先于修订，不能据此判定意见在揭示前独立形成。A5 缺真实成员交接的复用、节时与分享范围，B5 缺隔离初判、质疑和主持裁定。X3 单列，缺本项目成员未经要求主动提出反例的原始上下文、本人取舍和后果。
+
+## B11、C6 · 只剩旧简报时，怎样核查评分是否挂错
+
+[同期记录](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/STATUS.md#L50)提到真实原件与重复材料，[另一段](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/STATUS.md#L101)提到五件发现、四件留出。数量吻合不足以认定是交接九件。以下须先由原机保管人确认批次、脚本版本、配对顺序与旧判据。只查已有记录。
+
+- **先对题首。** 曾锁定原文时，[派发记录](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/nivri/wire.py#L15-L54)保存首个空格前的 wire_ref。[旧复核入口](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/scripts/review_receipts.py#L31-L86)检查清单 ref 在题中仅出现一次，未检查其与 wire_ref 相等。将原批准号、题首、清单 ref 和评分原单逐字对齐。无锁定记录则要另找当时的编号依据。原信匹配不足以证明评分归属。
+- **只有完整旧简报。** 在[未截断的原版输出](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/scripts/review_receipts.py#L187-L216)抄两臂「满足项」分子 B、C，合计六维「少满足」次数 L。只在确定输出完整时，未列维度计零。勿把涉及材料种数或错误个数加进 L。普通与新流程逐格对照，保持满足为 B−L，失去满足为 L，新满足为 C−B+L，均不满足为 24−C−L。四数非负且合计 24。由阅卷人独立按原四对、原六维重数，逐格区分合法引文与实际主张。四数不同先查错挂或判据变化，相同也不能唯一定位。
+- **另有原始汇总。** 逐维用 criteria 的两臂满足数代 B、C，losses 代 L，24 换为 4。新满足必须等于同维 gains。按[配对建立顺序](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/scripts/review_receipts.py#L109-L130)先剔除不成对项，以完整对中最先出现的任一臂为准，再按[材料第一次出现](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/nivri/replication.py#L38-L80)对应逐组剔除行。不可用完成时刻或题号重排。
+- **检查退化对数。** 多组时以全体减每行剔除余量，单组直接用全体。每组有 p 对，各维损失次数记作 l，错误数正增量合计记作 e。每维损失与改善之和不超过 p，发生该维损失的组数应等于 affected 对应值。[组内退化对数](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/scripts/review_receipts.py#L155-L163)至少为六维损失中最大值与「e 为正取 1，否则取 0」的较大者，至多为 min(p，六维损失之和 + e)。同一对可损失多项，增错的一对至少增加一个。各组上下界分别相加，regressions 应落在其间。
+
+逐组数字和原单留原机。相容只能排除部分错挂，不能证明阅卷独立、补回未配对件或重建评分人。未获该批旧简报或原判，以上均未产生新成绩。
