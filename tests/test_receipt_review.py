@@ -290,3 +290,83 @@ def test_break_even_is_relative_to_candidate(manifest, ack, expected):
     right["ack"] = "2026-01-01T00:00:01Z"
     right["mail"]["created_at"] = "2026-01-01T00:00:10Z"
     assert "仅优化" not in explain(compare(manifest))
+
+
+def test_submillisecond_receipts_keep_their_order_and_split(manifest):
+    from scripts.review_receipts import compare, explain
+
+    left, right = manifest["entries"]
+    for entry in (left, right):
+        entry["ack"] = "2026-01-01T00:00:00.000151Z"
+    left["mail"]["created_at"] = "2026-01-01T00:00:00.000352Z"
+    right["mail"]["created_at"] = "2026-01-01T00:00:00.000410Z"
+    report = compare(manifest)
+    assert report["elapsed_ms"] == [0.352, 0.410]
+    assert report["after_ack_ms"] == [0.201, 0.259]
+    assert report["sensitivity"]["all_pairs"]["elapsed_ms"] == 0.058
+    assert report["slower_pairs"] == 1 and report["decision"] == "retain"
+    assert "0.000352 → 0.000410" in explain(report)
+    assert "0.000058 秒" in explain(report)
+    assert json.loads(json.dumps(report)) == report
+
+
+def test_rounding_each_entry_can_reverse_the_total(monkeypatch, manifest):
+    from copy import deepcopy
+
+    from scripts import review_receipts as review
+
+    originals = manifest["entries"]
+    # Verify timestamps using the same original fixtures, isolate the grouping
+    # check with synthetic unique material and transport ids below.
+    entries = []
+    for group, times in enumerate(((503, 497), (503, 497), (87, 410))):
+        for i, microseconds in enumerate(times):
+            fixture = deepcopy(originals[i])
+            fixture["ack"] = fixture["started"]
+            fixture["mail"]["created_at"] = f"2026-01-01T00:00:00.{microseconds:06d}Z"
+            row = review._read(fixture, manifest["methods"][fixture["arm"]])
+            unique = str(len(entries))
+            entries.append(
+                dict(
+                    row, arm=fixture["arm"], scope=(group,), ref=unique, request=unique, session=unique
+                )
+            )
+    monkeypatch.setattr(review, "_read", lambda entry, method: entry)
+    report = review.compare(dict(manifest, entries=entries))
+    assert report["decision"] == "retain"
+    assert report["elapsed_ms"] == [1.093, 1.404]
+    assert report["sensitivity"]["time_direction_stable"] is False
+    assert not report["adopted"]
+
+
+def test_one_microsecond_gap_is_not_printed_as_zero(manifest):
+    from scripts.review_receipts import compare, explain
+
+    manifest["entries"][1]["mail"]["created_at"] = "2026-01-01T00:00:10.000001Z"
+    report = compare(manifest)
+    summary = explain(report)
+    assert "0.000001 秒" in summary and "不足 0.01%" in summary
+    assert "0.00%" not in summary and "不能证明时钟准确" in summary
+    assert report["decision"] == "retain"
+
+
+def test_precise_cli_report_is_read_only_and_aggregate_only(manifest):
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    from scripts import review_receipts
+
+    first, second = manifest["entries"]
+    second["mail"]["created_at"] = "2026-01-01T00:00:10.000001Z"
+    db = Path(second["db"])
+    original = db.read_bytes()
+    cmd = [sys.executable, "-I", "-B", "-X", "utf8", review_receipts.__file__]
+    raw = json.dumps(manifest).encode()
+    output = subprocess.check_output(cmd, input=raw)
+    prose = subprocess.check_output([*cmd, "--explain"], input=raw)
+    assert json.loads(output)["elapsed_ms"] == [10000, 10000.001]
+    assert b"10.000001" in prose
+    for private in (first["ref"], second["prompt"], second["db"], "sample reply"):
+        assert private.encode() not in output + prose
+    assert db.read_bytes() == original

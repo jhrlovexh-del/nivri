@@ -9,7 +9,8 @@ import sqlite3
 import sys
 from collections import defaultdict
 from contextlib import closing
-from datetime import datetime
+from datetime import datetime, timedelta
+from decimal import Decimal
 from pathlib import Path
 
 if __name__ == "__main__":
@@ -36,6 +37,23 @@ def _task(text, ref, method):
         return digest(["ref-first", *before.split(ref), after])
     require(ref in after, "overlapping markers")
     return digest(["method-first", before, *after.split(ref)])
+
+
+def _milliseconds(delta):
+    # datetime subtraction is exact to microseconds. Keep that resolution for
+    # comparisons, including each leave-one-material-out calculation.
+    return Decimal(delta // timedelta(microseconds=1)) / 1000
+
+
+def _public_numbers(value):
+    """Keep whole milliseconds integral. Convert only the final public report."""
+    if isinstance(value, Decimal):
+        return int(value) if value == int(value) else float(value)
+    if isinstance(value, dict):
+        return {key: _public_numbers(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_public_numbers(item) for item in value]
+    return value
 
 
 def _verify(s, entry, method):
@@ -79,8 +97,8 @@ def _verify(s, entry, method):
         session=proof["session"],
         ref=entry["ref"],
         start=start,
-        elapsed_ms=round((end - start).total_seconds() * 1000),
-        ack_ms=round((ack - start).total_seconds() * 1000),
+        elapsed_ms=_milliseconds(end - start),
+        ack_ms=_milliseconds(ack - start),
         quality=sum(flags),
         flags=flags,
         errors=integer(entry["errors"]),
@@ -167,7 +185,12 @@ def compare(data):
         result["decision"] = "retain"
     elif not any(missing) and not result["unpaired"]:
         result["decision"] = "review"
-    return result
+    return _public_numbers(result)
+
+
+def _share(gap, total):
+    rounded = f"{gap / total:.2%}"
+    return "不足 0.01%" if rounded == "0.00%" else "约 " + rounded
 
 
 def explain(report):
@@ -178,7 +201,12 @@ def explain(report):
         return heading + "缺少可比较的原件，保持现状。"
     detail = report["sensitivity"]
     changes = detail["all_pairs"]
-    before, after = report["elapsed_ms"]
+    before, after = (Decimal(str(value)) for value in report["elapsed_ms"])
+    precision = (
+        6
+        if any(value != int(value) for name in ("elapsed_ms", "ack_ms") for value in report[name])
+        else 3
+    )
     first, last = report["quality"]
     title = {
         "retain": "保留通常流程。",
@@ -187,9 +215,11 @@ def explain(report):
     }[report["decision"]]
     lines = [
         title + heading,
-        f"覆盖 {detail['materials']} 份不同材料。总耗时 {before / 1000:.3f} → {after / 1000:.3f} 秒，"
+        f"覆盖 {detail['materials']} 份不同材料。总耗时 {before / 1000:.{precision}f} → {after / 1000:.{precision}f} 秒，"
         f"满足项 {first}/{pairs * 6} → {last}/{pairs * 6}。",
     ]
+    if precision == 6:
+        lines.append("按原时间戳保留微秒，显示位数不能证明时钟准确。")
     if detail["time_direction_stable"] is None:
         lines.append("只有一种材料，无法检查换题后是否重现。")
     elif not detail["time_direction_stable"]:
@@ -210,17 +240,20 @@ def explain(report):
     if after > before:
         gap = after - before
         lines.append(
-            f"同等质量下，持平需节省 {gap / 1000:.3f} 秒（候选总耗时的约 {gap / after:.2%}）。"
+            f"同等质量下，持平需节省 {gap / 1000:.{precision}f} 秒（候选总耗时的{_share(gap, after)}）。"
             "以下假设另一段耗时不变，未计人工返工。"
         )
         for label, duration in (("受理前", report["ack_ms"][1]), ("受理后", report["after_ack_ms"][1])):
+            duration = Decimal(str(duration))
             if duration < gap:
-                lines.append(f"仅优化{label}，即使降至零仍差 {(gap - duration) / 1000:.3f} 秒。")
+                lines.append(
+                    f"仅优化{label}，即使降至零仍差 {(gap - duration) / 1000:.{precision}f} 秒。"
+                )
             else:
-                lines.append(f"仅优化{label}，需削减该段约 {gap / duration:.2%} 才能持平。")
-        early, late = changes["before_ack_ms"], changes["after_ack_ms"]
+                lines.append(f"仅优化{label}，需削减该段{_share(gap, duration)} 才能持平。")
+        early, late = (Decimal(str(changes[k])) for k in ("before_ack_ms", "after_ack_ms"))
         lines.append(
-            f"受理前 {early / 1000:+.3f} 秒，受理后 {late / 1000:+.3f} 秒。"
+            f"受理前 {early / 1000:+.{precision}f} 秒，受理后 {late / 1000:+.{precision}f} 秒。"
             + ("先区分排队与执行，不能据此归因于推理。" if late > early else "先查启动和受理记录。")
         )
     return "\n".join(lines + ["旧材料离线复算。未投递，独立性、人工返工与本人掌握程度仍待核实。"])
