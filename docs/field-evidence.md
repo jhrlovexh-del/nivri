@@ -372,3 +372,40 @@ print("重复问句组、同段同问组、冲突组、涉及条数", counts)
 
 - 先查 `both-4`、`both-5`、`both-10`、`both-11`、`both-16`、`both-17` 六份原答，按两步和依据逐份计 k。核对已知错例 `both-5` 与另一层的 `both-13`。有缺件则保留可能范围，若与旧报告矛盾先查批次及判据，不强套交叉表。
 - 要定位每一组，再按零基编号 0 至 17 对齐 `short-n` 与 `both-n`。不能只按值拼接，0 与 5、7 与 11 各自同值但可比性不同。奇数组逆序，5 和 13 均先问完整判断。独立决策短答、先解释追加组、浏览器生成及后来本机规则重放均分列，不能用来补缺。
+
+## A5、B5 · 谁实际采用了方法，谁独立作出了判断
+
+**本次工程能核到哪里。** 本席从两条经验查回“拆开增量与全部变化”和“先核显示精度”，在同一次工程交付中复用。复查现存记录，两条的来源席和使用席都相同。归档可复核方法被使用，不能据此认定另一位成员学会，也不能给 B6 记两件独立任务。
+
+|从原件复核|本次结果|还缺什么|
+|---|---|---|
+|对同一目标 790b755，分别从 [d4bbc41](https://github.com/jhrlovexh-del/nivri/compare/d4bbc41...790b755) 和 [6d042ca](https://github.com/jhrlovexh-del/nivri/compare/6d042ca...790b755) 取两棵起始树，逐路径核文件内容。|增量只改三份文档，完整差异有四份。只有后者含验收表。|两种差异同源，仍缺独立验收。|
+|从[当时列出的四组公开作业](https://github.com/jhrlovexh-del/nivri/blob/790b755/docs/field-timing.md#L188-L199)读取创建、开始、结束，逐组复算有符号差，再分别让每个时点变化至多一秒。|前段合计多 1 秒，保守范围 −15 至 17 秒。全程多 40 秒，范围 24 至 56 秒。|实际时钟误差、跨成员收益和 Nivri 原四对的分段均未知。|
+
+**C5 的实际缺件。** 先前空库恢复后能读两次复用记录，却找不到它们直接引用的逐文件比对、复核说明和时差明细。本次保留旧副本，另带三份原件、对应提交的文件、公开作业时间及原接口摘录。从独立目录仅用随附材料复算出表中结果。仍在同一台机器上。复核人可在原机逐项从使用记录的 `entry` 回到来源及生效版本，从 `proof` 打开所指材料，核对当时引用的行、数据和计算。缺附件先标“记录可读，结果待核”，不要凭今日同名文件补签。
+
+### 原机如何分开判定
+
+1. **采用与收益分判。** 保管人找出来源原件、接收前作品、实际送达的片段和接收后作品。接收者依据历史记录指出改动位置、未用的建议及理由。若接收前已使用同一做法，先记原有用法。只有证据表明接收者在获得该版方法后实际使用，才记本次采用。查[现有对照](https://github.com/jhrlovexh-del/nivri/blob/a140129/nivri/evolution.py#L91-L128)时，控制件与使用件按同一成员、项目、绑定、输入、所选记忆和格式配对。只查旧记录，不重发。同题前后不能证明未见变式迁移。
+2. **逐段核授权。** 对照接收人事前获准的用途及范围，逐段查实际指令、附带材料、作者答复中转述的内容和可见历史。必要且获准、多余、越权、无法核对分列。无授权记录时标未知。只共享结论和必要出处，逐字材料留在原机。
+3. **查净工时。** 工时保管人提供同范围、同质量标准的原始用时和返工。按[当时口径](https://github.com/jhrlovexh-del/nivri/blob/a140129/nivri/cooperation.py#L79-L137)计算原用时减复用后用时再减适配。逐项列出另计的整理、交接、复核和返工，两侧都核，已含在总数中的不重复扣。费用另列。无同口径对照就不报净省。逐项对齐新旧失误，错误数下降仍要查新错位置。[旧版](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/nivri/cooperation.py)按总数判的改善不能自动沿用。
+4. **B5 查独立与质疑。** 留两份揭示前原答、证据、可能推翻判断的事实、未知项和各自可见内容。核实均在首次互见前完成。揭示后另查质疑指向、反证、回应和本人决定，保留异议与重启条件。[议事记录](https://github.com/jhrlovexh-del/nivri/blob/a140129/nivri/workflow.py#L123-L164)可查顺序，不能证明宿主隔离。只见非作者批注时记复核，未见先行意见不判独立形成。只读旧记录，不补造异议或决定。
+
+### 历史原件里的两个误判风险
+
+- [早期交接报告](https://github.com/jhrlovexh-del/nivri/blob/436c57a/STATUS.md#L22-L24)载明，六个既有成员各收一道不同的合成任务，四份带预算、两份不带。通用工具随后重放相同原件。重放不增加投递，也不与本次交接批次拼接。[当时的工具](https://github.com/jhrlovexh-del/nivri/blob/436c57a/scripts/orca_handoff.py#L82-L87)只接执行任务。即使另有非作者复核，[复核正文](https://github.com/jhrlovexh-del/nivri/blob/436c57a/nivri/handoff.py#L31-L42)仍带作者答复。没有另附记忆也可能看到原答转述的预算，仅此不能证明预算独立核实或确有泄露。[后续补选预算](https://github.com/jhrlovexh-del/nivri/blob/1471f50/STATUS.md#L28)只作离线验证，不能追认旧件。
+- [本机冲突题](https://github.com/jhrlovexh-del/nivri/blob/ac4b760/docs/conflicts.md#L20-L26)的三种条件共用一次原答。[两次写明双方依据](https://github.com/jhrlovexh-del/nivri/blob/ac4b760/docs/conflicts.md#L60-L66)发生在未给旧答时。按[原请求字段](https://github.com/jhrlovexh-del/nivri/blob/ac4b760/scripts/conflict_pilot.py#L87-L140)查 `revisit`、`mode`、`independent` 与材料次序。此处独立只指未给旧答，不能据此判定看过旧答后自行纠正或不同成员交叉质疑。
+
+### A4、A5、B5、B6 · 实际工程里哪次交付反映了异议
+
+[Nivri](https://github.com/jhrlovexh-del/nivri/blob/a140129/pyproject.toml#L8-L16) 用 pytest 读取项目配置。审查能否改用新版专属写法时，查到一条从上游贡献到接收项目维护的公开记录。下面按**被审提交、意见提交时间、实际合并内容、发布包**分别核。公开资料已见，不作盲题。
+
+|待核问题|可直接复查的事件|能支持的判断|
+|---|---|---|
+|谁接入了方法|[首次接入](https://github.com/pytest-dev/pytest/pull/8857)的提交者与 Tomli 仓库所有者是同一账号，最终提交另有[批准](https://github.com/pytest-dev/pytest/pull/8857#pullrequestreview-703085896)。[后来切换至标准库](https://github.com/pytest-dev/pytest/pull/9741)由不同账号提交和[批准](https://github.com/pytest-dev/pytest/pull/9741#pullrequestreview-943974139)。|能核到接收项目后续维护。首次贡献本身不能证明接收者独立实现。账号不同也不能证明判断互相隔离。|
+|何时提出异议|2021 年 7 月 6 日的[早期意见](https://github.com/pytest-dev/pytest/pull/8857#discussion_r664302641)已质疑上限。7 月 9 日 14:05:30 UTC 最终提交获批准，14:05:46 合并，[当时的配置](https://github.com/pytest-dev/pytest/blob/e86bf7fda0a73aebee7d3741e1106d58cf8dec85/setup.cfg#L50)仍有上限。14:07:52 才出现[明确要求移除](https://github.com/pytest-dev/pytest/pull/8857#discussion_r666977101)的评论。|不能说合并前无人质疑。也不能把后一句倒填成第一次合并的依据。|
+|哪份交付采用了变更|[后续请求](https://github.com/pytest-dev/pytest/pull/8881)以首次合并结果为基线，14:09:13 创建，[提交](https://github.com/pytest-dev/pytest/commit/fa42be77a67ce50009817f137ad5a7311b0b3afb)去掉 `<2.0.0`，[另获批准](https://github.com/pytest-dev/pytest/pull/8881#pullrequestreview-703093170)后于 14:27:59 合并。|只确认具体改动及先后。不能断定由哪一条意见单独促成，不能把第一次批准套到变更后。|
+
+**核到发行物。** 从 [PyPI 7.0.0](https://pypi.org/pypi/pytest/7.0.0/json) 的 `urls` 找到对应 wheel。按该文件的 SHA-256 核对归档，直接读取 `pytest-7.0.0.dist-info/METADATA`，可见 `Requires-Dist: tomli (>=1.0.0)`，与[正式版配置](https://github.com/pytest-dev/pytest/blob/7.0.0/setup.cfg#L50)一致。核查无需安装。首次合并配置的合法引文仍带上限。描述正式包时，不能复制那条旧声明。
+
+**本项目的决定。** 允许 pytest 8 与 9，[冻结依赖](https://github.com/jhrlovexh-del/nivri/blob/a140129/uv.lock#L355-L358)当前取 9.2.0。核 [8.4.2](https://github.com/pytest-dev/pytest/blob/bfae4224fd554d3d7f2c277a4cc092b6ec6af3ae/src/_pytest/config/findpaths.py#L70-L93) 和 [9.2.0](https://github.com/pytest-dev/pytest/blob/ae1d0ff57b8bd4252da9ade7353523ac0ac73281/src/_pytest/config/findpaths.py#L156-L191) 对应 wheel 内的 `_pytest/config/findpaths.py`。前者从 `[tool.pytest.ini_options]` 取配置，后者也读原生表，但两套非空设置并存会报错。因此保留现有兼容表，不能因锁定版较新就只写原生表。这项真实维护决定未修改环境，也没有 Nivri 成员独立接手、节时或 S4 的验收结论。
