@@ -125,6 +125,79 @@ print("脚本标记的退化对数", r["regressions"], "保留通常流程，缺
 
 只在获准范围内共享必要合计及复核结论。禁止提交填好的表、身份、原题、原信、数据库或完整逐组剔除数组。全体减去某次剔除余量可反推出单组差异。原机按材料组整体剔除，记录方向是否翻转。只有一组时稳定性未知。
 
+### 只剩旧报告时，如何查一个材料组是否改变了分段结论
+
+[旧简报](https://github.com/jhrlovexh-del/nivri/pull/37)与[交接时的记录](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/STATUS.md#L50)说，重复材料没有扭转耗时结论。两处记录来自同一工作，未给出批次及各组差额。先核是否为原四对。「未扭转」也可能包含持平，不能据此填稳定。原批次的慢约 22.5% 仍按交接保留。
+
+先核对原机保留的 [JSON 报告字段](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/scripts/review_receipts.py#L130-L168)，只处理能确认来源的那一批。缺件分类、人员投入和返工不能从报告反推。
+
+|旧字段|可核事实|另取什么才可下结论|
+|---|---|---|
+|issued_by_arm、missing|按臂已列入清单及标为缺失的件数。清单中减去缺失，再各减四件可定位未配原件所属臂。|对照[当时录入约定](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/docs/receipt-review.md#L14-L18)和独立投递台账，分开标明无信、有信不可核、无法评分、等待超时后找回等情况。不能先认定两臂各五件。|
+|candidate_first、slower_pairs|严格按开始较早、总时长较长计数，分别核对。|同刻不计入，余数可能含持平。只有两项合计不能定位哪些对既先发又慢。还需独立时间和顺序记录。|
+|criteria、losses、gains|每维新减通常应等于改善次数减损失次数。两臂各自六维之和应等于各自 quality。|对照原答原句、独立评分及实际错误身份。总体持平也可能一对改善、另一对退化。|
+|rework_ms、fees、independent_review、owner_learning|交接版本把这四项固定输出为空。|返工计时、实付凭证、复核人原判与本人独立作品分别取证。空值不能当零、失败或通过。|
+
+**在原机做分段核对。** 限 [1517ef9 至交接版的分组方式](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/nivri/replication.py#L38-L80)。只有说明文字、更早无 sensitivity 的 JSON 或组数不明时，不能补造逐组行。
+
+1. 在库外新建 `groups.csv`，无表头。只摘下列字段的数字，保留负号。第一行取 `sensitivity.materials` 和 `repeats`，用逗号隔开。第二行取 `all_pairs` 下的 `pairs,before_ack_ms,after_ack_ms,elapsed_ms`。该行后三列均为新减通常的**有符号整数毫秒差**。再按同样四列逐行摘 `leave_one_out` 的全部元素。每行是剔除一组后的**余量**，不能按原始单题填。只有一组时没有余量行。
+2. 第二行三项差须逐列与上面 compare.py 的两臂相减结果相同。核对组数和实际材料，已见改写合并与旧版逐字分组有分歧时两种口径分开列。不要只挑有利的行。
+3. 将下段另存为同目录 `groups.py`，在原机离线运行 `python -I -B groups.py`。只核整数报告的相容性及符号。不要传出填好的文件或逐组差额。
+
+```python
+import csv
+import re
+
+def check(ok):
+    if not ok:
+        raise SystemExit("待核，检查分组、列顺序和差额来源")
+
+try:
+    with open("groups.csv", encoding="utf-8-sig", newline="") as f:
+        rows = list(csv.reader(f, strict=True))
+    check(2 <= len(rows) <= 6 and len(rows[0]) == 2)
+    check(all(len(r) == 4 for r in rows[1:]))
+    check(all(re.fullmatch(r"[+-]?[0-9]{1,18}", x) for r in rows for x in r))
+    header, whole, *rest = [list(map(int, r)) for r in rows]
+except (OSError, ValueError, csv.Error):
+    raise SystemExit("待核，文件不可用或格式有误") from None
+
+groups, repeats = header
+check(whole[0] == 4 and 1 <= groups <= 4 and groups + repeats == 4)
+check(len(rest) == (groups if groups > 1 else 0))
+check(all(1 <= r[0] < 4 for r in rest))
+check(all(r[1] + r[2] == r[3] for r in [whole] + rest))
+for j in range(4):
+    check(sum(r[j] for r in rest) == (groups - 1) * whole[j])
+for j, phase in enumerate(("受理前", "受理后", "全程"), 1):
+    if not rest:
+        result = "只有一组，未知"
+    elif whole[j] == 0:
+        result = "全体持平，无严格方向"
+    elif any(r[j] * whole[j] < 0 for r in rest):
+        result = "至少一次反向"
+    elif any(r[j] == 0 for r in rest):
+        result = "至少一次归零，无反向"
+    else:
+        result = "每次仍更慢" if whole[j] > 0 else "每次仍更快"
+    print(phase, result)
+```
+
+[旧版判据](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/nivri/replication.py#L77-L79)只对**全程**判定。只有一组应为 null，多组且每次严格同向才是 true。结果不符先查转录、版本和批次。每一组在所有余量中恰好出现「组数减一」次，因此四列分别满足上面的求和检查。这个条件只能排除一部分抄录错误。相容的汇总仍不能证明每一行真实、精度足够或材料独立。时间差接近误差界时转路径三。
+
+### 公开实录 · 全程方向稳定，前段却可能归零
+
+按取数时默认分支上由 push 触发、只有首次尝试的 Tests 工作流，从新到旧，固定 Click 的四次不同提交。核对[工作流原件](https://github.com/pallets/click/blob/656c391b60c93f2cb052967f7e9c66a8d678900d/.github/workflows/tests.yaml)。四次工作流文件相同，每次只有普通 Python 3.15 同时有 Ubuntu、Windows 两种作业。按提交分组，每组一对。原记录可在各行链接的 GitHub 作业接口读取。用 created_at、started_at、completed_at 计算前段和后段，单位为秒。
+
+|运行编号|3.15 作业号 · 前段＋后段|Windows 作业号 · 前段＋后段|后者减前者的全程差|
+|---|---|---|---:|
+|[48441361458](https://api.github.com/repos/pallets/click/actions/runs/48441361458/jobs)|148793614746 · 3＋25|148793614507 · 3＋30|5|
+|[48376179477](https://api.github.com/repos/pallets/click/actions/runs/48376179477/jobs)|148561408363 · 2＋20|148561408002 · 2＋30|10|
+|[43914309534](https://api.github.com/repos/pallets/click/actions/runs/43914309534/jobs)|133464232252 · 2＋31|133464232071 · 2＋35|4|
+|[43260822635](https://api.github.com/repos/pallets/click/actions/runs/43260822635/jobs)|131331298717 · 2＋20|131331298963 · 3＋40|21|
+
+各对按同一 run_id 和 head_sha、首次尝试、步骤及完成状态核对。八个作业均成功。前段、后段、全程累计分别多 1、39、40 秒。依次移除一个提交，剩余全程差为 35、30、36、19 秒，和为 120 秒，恰为全程差的三倍。去掉最后一次列出的提交，前段差归零。秒级读数不支持对一秒差作精细归因。共享的工作流和缓存可能影响各次观察，不能把它们视为四次独立试验。这里仅查公开作业时段，不能换作原四对、人员投入、模型执行时间或 X2 得分。
+
 ### 还原旧报告与核实真实事件分开做
 
 - [旧版逐件计算](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/scripts/review_receipts.py#L69-L86)先把总时长、前段分别舍入到整数毫秒，再[按臂汇总相减](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/scripts/review_receipts.py#L148-L162)。直接逐件舍入后段再相加可能与旧报告不同。四对总差与前差各自仅舍入就可能相差约 4 毫秒，后差约 8 毫秒。原机另按原始精度算三段，注明时钟及来源误差，保留两种结果。
