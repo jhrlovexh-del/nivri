@@ -1,0 +1,83 @@
+.clockSheet {
+  background: var(--rail);
+  padding: 10px 12px;
+  border-radius: 12px;
+  margin: 8px 0;
+  font-variant-numeric: tabular-nums;
+}
+.clockSheet .clockToggle {
+  font-weight: 600;
+  padding: 4px 0;
+  color: var(--mint);
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  align-items: center;
+  text-align: left;
+}
+.clockSheet p {
+  font-size: 12px;
+  line-height: 1.65;
+  color: var(--sub);
+  margin: 0;
+}
+.clockSheet textarea {
+  resize: vertical;
+  line-height: 1.6;
+  min-width: 0;
+  max-height: 35vh;
+  font-variant-numeric: tabular-nums;
+}
+.clockSheet label {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.clockButtons,
+.clockTotal,
+.clockSheet li {
+  display: flex;
+  align-items: center;
+  gap: 5px 10px;
+  flex-wrap: wrap;
+}
+.clockButtons {
+  margin: 9px 0 4px;
+}
+.clockButtons button {
+  padding: 8px;
+  border-radius: 8px;
+  background: var(--button);
+}
+.clockButtons button:first-child {
+  background: var(--text);
+  color: var(--bg);
+}
+.clockSheet .clockWarning {
+  color: var(--mint);
+  margin-top: 10px;
+  font-size: 13px;
+}
+.clockTotal {
+  margin: 12px 0 6px;
+  justify-content: space-between;
+  font-size: 13px;
+}
+.clockSheet ol {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+  max-height: 30vh;
+  overflow: auto;
+}
+.clockSheet li {
+  padding: 6px 0;
+  border-top: 1px solid var(--edge);
+  font-size: 12px;
+  justify-content: space-between;
+}
+.clockSheet li span:first-child {
+  color: var(--sub);
+}
+.clockSheet li b {
+  font-weight: 500;
+}
