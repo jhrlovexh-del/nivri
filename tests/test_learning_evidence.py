@@ -198,3 +198,113 @@ def test_same_artifact_can_have_many_uses_but_each_use_needs_evidence(other):
         row = state(s)["route_reviews"][-1]
         assert row["shared_bases"] == ["course", "engineering"]
         assert not row["used"] and row["engineering_basis"] == other
+
+
+def test_old_suffix_lesson_stays_in_history_without_cross_scope_reminders():
+    from nivri.team import tick
+
+    with database() as s:
+        projects(s)
+
+        def switch(version):
+            execute(
+                s,
+                dict(
+                    op="advance",
+                    key="a",
+                    role=1,
+                    expected=s.last("project", "a")["id"],
+                    version=version,
+                    stage=0,
+                    proof="pathlib",
+                    reason="runtime change",
+                ),
+            )
+
+        def context(**scope):
+            return agent(s, 1, dict(op="context", **scope))
+
+        switch("3.13")
+        key = "suffix-note-private"
+        first = task(
+            s,
+            key=key,
+            exercise="PurePosixPath('note.').suffix",
+            proof="3.13 run",
+            method="empty suffix",
+        )
+        s.now += timedelta(days=8)
+        tick(s)
+        assert key in context(project="a")["profile"]
+
+        def reminders(view):
+            return [r["revision"] for r in view["inbox"] if r["subject"] == "practice." + key]
+
+        assert reminders(context(project="a")) == [str(first["id"])]
+        assert key not in encode(context(project="b"))
+        assert key not in encode(context())
+        switch("3.14")
+        assert key not in encode(context(project="a"))
+        assert state(s)["learning_review"][0]["version"] == "3.13"
+        assert first["id"] == state(s)["learning_review"][0]["first"]
+        second = task(s, key=key, proof="3.14 run", method="single dot")
+        assert context(project="a")["profile"][key]["id"] == second["id"]
+        assert "3.13 run" not in encode(context(project="a"))
+        assert not reminders(context(project="a"))
+        assert any(r["subject"] == "practice." + key for r in state(s)["pending"])
+        s.now += timedelta(days=8)
+        tick(s)
+        assert reminders(context(project="a")) == [str(second["id"])]
+
+
+def test_practice_prefix_alone_does_not_hide_unrelated_notices():
+    from nivri.team import tick
+
+    with database() as s:
+        projects(s)
+        general = task(s, project=None, key="general")
+        task(s)
+        execute(
+            s,
+            dict(
+                op="signal",
+                role=1,
+                key="practice.boundary",
+                revision="announcement",
+                message="group notice",
+            ),
+        )
+        s.now += timedelta(days=8)
+        tick(s)
+        inbox = agent(s, 1, dict(op="context"))["inbox"]
+        assert any(row["message"] == "group notice" for row in inbox)
+        assert any(
+            row["subject"] == "practice.general" and row["revision"] == str(general["id"])
+            for row in inbox
+        )
+        assert [row["revision"] for row in inbox if row["subject"] == "practice.boundary"] == [
+            "announcement"
+        ]
+
+
+def test_project_practice_without_version_remains_owner_history_only():
+    from nivri.team import tick
+
+    with database() as s:
+        projects(s)
+        old = s.put(
+            "practice",
+            "old-note",
+            role=1,
+            project="a",
+            level=1,
+            again=s.now.isoformat(),
+            exercise="old example",
+            proof="legacy file",
+            help="hint",
+            bottleneck="input",
+            method="inspect",
+        )
+        tick(s)
+        assert "old-note" not in encode(agent(s, 1, dict(op="context", project="a")))
+        assert state(s)["practice"][0]["id"] == old["id"]

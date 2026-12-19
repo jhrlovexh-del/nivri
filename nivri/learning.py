@@ -153,10 +153,17 @@ def independent(item):
 
 
 def profile(s, role, *, project=...):
+    # An omitted scope is the owner's review across projects, not member context.
+    version = (s.last("project", project) or {}).get("version") if isinstance(project, str) else None
     latest = {
         r["key"]: r
         for r in s.get("practice")
-        if r["role"] == role and (project is ... or not r.get("project") or r["project"] == project)
+        if r["role"] == role
+        and (
+            project is ...
+            or not r.get("project")
+            or (version and r["project"] == project and r.get("project_version") == version)
+        )
     }
     for item in latest.values():
         item["meaning"] = LEVELS[item["level"]]

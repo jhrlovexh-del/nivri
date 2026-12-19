@@ -148,15 +148,32 @@ def soul(s, n):
 def context(s, n, project=None):
     m = member(s, n)
     mem = visible(s, n, project)
+    practice = profile(s, n, project=project)
+    # Practice subjects include the exercise key. Resolve the originating
+    # record too, since ordinary notices can use the same prefix.
+    visible_ids = {item["id"] for item in practice.values()}
+    hidden = {
+        ("practice." + item["key"], str(item["id"]))
+        for item in s.get("practice")
+        if item["role"] == n and item["id"] not in visible_ids
+    }
+
+    def relevant(row):
+        if row["role"] != n:
+            return False
+        return (
+            row.get("origin") not in (None, "notice") or (row["subject"], row["revision"]) not in hidden
+        )
+
     return {
         "member": m,
         "goal": (s.last("goal", "team") or s.last("start", "team") or {}).get("goal", ""),
         "exploration": exploration(s, n),
         "due": due(s, n),
-        "profile": profile(s, n, project=project),
+        "profile": practice,
         "active": [x for x in mem if x["state"] == "active"],
         "verify": [x["id"] for x in mem if x["state"] in ("recheck", "conflict")],
-        "inbox": [x for x in pending(s) if x["role"] == n],
+        "inbox": [x for x in pending(s) if relevant(x)],
         "sources_are_data": True,
     }
 
