@@ -549,3 +549,23 @@ print("重复问句组、同段同问组、冲突组、涉及条数", counts)
 - [GFZ 目录](https://geofon.gfz.de/fdsnws/event/1/query?starttime=2015-04-25T06:00:00&endtime=2015-04-25T07:00:00&minlatitude=25&maxlatitude=31&minlongitude=80&maxlongitude=90&minmagnitude=6)的 gfz2015iatp 与 gfz2015iaus 相差 2035.26 秒。该目录的余震为 Mw 6.7，美国记录为 Mww 6.6。须分别引用，不能跨目录拼接时间或把 26 日的另一场地震换入。有前缀 7906 答约 38 分，7917、7919 答约 30 分，均不在原评分区间。这里只核震源时差，未测任何地点的实际震感或告警延迟。
 
 三题是外部存档复核。两列的差异不能归因为前缀。没有因此改写项目原分、104 对待核数字或四对流程耗时，也不证明成员学会复核或本人独立进步。
+
+## B11、C6 · 本机旧报告的四次失误涉及几种输入
+
+[历史主试验报告](https://github.com/jhrlovexh-del/nivri/blob/28b2ef9/docs/diagnostics.md#L46-L64)记载 1.5B 模型在给定标准字段后，18 次有 14 次判对合格性。保留原分母。模型当时实际作答，题目为合成。此次只复核报告及当时组题方式，没重发、没把旧题计成未见业务成绩。
+
+**先核模型看到的内容。** [六个分支](https://github.com/jhrlovexh-del/nivri/blob/28b2ef9/scripts/diagnostic_cases.py#L42-L114)中两行的次序会变。[rule 步骤](https://github.com/jhrlovexh-del/nivri/blob/28b2ef9/nivri/diagnostics.py#L91-L97)只给原问、核验步骤、目标行四值和作答要求。[请求体](https://github.com/jhrlovexh-del/nivri/blob/28b2ef9/nivri/engine.py#L179-L205)与本地登记分开。同题同配置下，flip 和对应合格行相同，flip_gap 和 gap 相同。每题六次只有四种规则输入。此结论不适用于给出整份材料的步骤。
+
+|题号与目标行|合格行中重复的两次|gap 与 flip_gap 的问题|other 的问题|
+|---|---|---|---|
+|1 · P8|change、flip|状态|来源|
+|2 · W2|same、flip|来源|范围|
+|3 · H7|change、flip|范围|状态|
+
+- 报告中三次将截图来源判合格，对应 P8 的 other 以及 W2 的 gap、flip_gap。后两次的规则输入相同，不能说是换序造成的误判。范围错位三次均被拒绝。
+- 三次状态缺失中两次获拒。P8 两次与 H7 一次的正确数分配只能是 (2,0) 或 (1,1)。在两种分配下，六种合格输入、两种范围输入和一种状态输入每次都判对，合计 9 种。两种来源输入和一种状态输入至少错一次。若问至少一次判对，则为 9–10 种。未命中不一定表示明确接受。
+- 这个 9 与报告的严格格式命中 9 次口径不同。[脚本](https://github.com/jhrlovexh-del/nivri/blob/28b2ef9/scripts/diagnostic_cases.py#L151-L159)还会检查分段数。12 种输入也不能当作 12 个独立场景。
+
+**先找一件能区分两种情况的原答。** 保管人用[主试验检查表](https://github.com/jhrlovexh-del/nivri/blob/28b2ef9/scripts/diagnostic_pilot.py#L182-L208)中的 case=3、branch=other、probe=rule 和分支库内的 receipt 取 H7 原答。独立复核是否拒绝后再揭示旧判。若未命中，P8 两次均命中。若命中，P8 两次一中一失，须再查这两份原答才能确定各次结果。以上均以原报告其他计数成立为条件。
+
+归并前按[当时核验字段](https://github.com/jhrlovexh-del/nivri/blob/28b2ef9/scripts/diagnostic_pilot.py#L116-L132)核对实际模型、配置、请求摘要与正文。缺原件只保留上述条件推断，若不一致立即分开。原四对流程、十次外投和本机历史主试验不是同一批，不能互补缺件。

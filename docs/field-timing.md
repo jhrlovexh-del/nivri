@@ -506,3 +506,49 @@ for key, (_, outer) in windows["C"].items():
 ~~~
 
 任一差下界大于零，改这一件不足以使两种口径都不慢。等于零可排除两者都严格更快。两者都小于零只表示未排除。改多件时须重新算并集，不能把单件上界相加。还需查质量、返工、实际验收时间和逐组稳定性。原四对未获同批时点，不据此选定瓶颈。
+
+## B8、B12 · 从原库恢复获确认的预览时点
+
+**能补的缺口。** 若原机当时走的是下述路径，保管人可把预览至确认、确认至领取两段单独算出来。它们可以帮助判断派发前是否另有长时间等待。原四对的 started、ack、created_at 不变。若 started 在领取之后，减少这些等待不能缩短该报告中的全程。
+
+1. 先锁定原投递台账中的库和任务号。只在能证明使用当时[本人区默认事务时钟](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/nivri/web.py#L76-L96)、[预览后确认](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/nivri/owner.py#L186-L225)的直接派工或[草稿转派工](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/nivri/dispatch.py#L31-L66)时使用。仅有相同字段不能证明调用路径。[导入](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/nivri/store.py#L136-L159)会保留原值，须另查来源。模拟时间、来源不明或复核子任务不适用。
+2. 先按[原发送核对](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/nivri/receipts.py#L25-L75)绑定每次请求与原信。旧记录可能没有 mode，不能只筛 orca。只读一致副本，按同库已核实的整数任务号绑定下列查询的 `:job`。需要 SQLite JSON 函数。只在原机查看输出，禁止把编号和绝对时间带出原机。
+
+~~~sql
+SELECT id, kind, stamp,
+       CASE WHEN kind='handoff' THEN json_extract(payload,'$.deadline') END AS deadline,
+       CASE WHEN kind='handoff' THEN json_type(payload,'$.parent') END AS parent_type,
+       CASE WHEN kind='handoff_sent' THEN json_extract(payload,'$.claim') END AS claim_id
+FROM entries
+WHERE (kind='handoff' AND id=:job)
+   OR (kind IN ('handoff_claim','handoff_sent') AND ref=CAST(:job AS TEXT))
+ORDER BY id;
+~~~
+
+3. 严格要求按序各一行，第一行 parent_type 为文本 `null`，第三行 claim_id 等于第二行 id。第一行的 ref 是待办材料号，重派可复用，不是本次任务号。任一项不符合就留待核，不挑其中一条。三个 stamp 分别为确认事务 J、上文的领取事务 A 和绑定事务 B。
+4. 读取第一行的期限 D。[期限生成](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/nivri/handoff.py#L234-L271)使用获确认的预览时间加[半小时](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/nivri/handoff.py#L15)，故预览事务 V = D − 1800 秒。直接按原 UTC 秒值检查 0 ≤ J−V < 300。无回拨时还应有 J ≤ A < D，依据[过期判断](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/nivri/handoff.py#L138-L146)及[领取条件](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/nivri/handoff.py#L306-L323)。不满足先核版本、时钟和映射。
+5. [取时截到秒](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/nivri/store.py#L20-L21)，[每事务取一次](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/nivri/store.py#L80-L100)。两端最大校时误差合计 e 秒，记录差 d 秒，对应实际间隔保守界为 [max(0,d−1−e), d+1+e]。分别算 J−V、A−J。合计直接用 A−V，避免重复放大中点误差。含闲置，不能折算人工分钟，也不能恢复未获确认的预览。
+
+~~~text
+批内行号,原配对号,臂,路径证据,绑定通过,时钟证据,预览至确认秒界,确认至领取秒界,预览至领取秒界,是否早于原计时,待核原因
+~~~
+
+仍对账十次投递、九件原件。原四对八件逐件保留，另两次单列。报告每段两臂均可核的原对数。未齐时不以子集代表四对。若原件未找到或不能证明上述路径，只写未知。当前未取得原机分段，仍用通常流程。
+
+## B8、B12 · 同一份公开记录为何会得到相反的节时结论
+
+[Shen 与 Tamkin 的主研究](https://arxiv.org/pdf/2601.20245v3#page=7)限时 35 分钟，辅助、对照各 26 人。[附录 B](https://arxiv.org/pdf/2601.20245v3#page=24)明确有 51 份录屏标注，辅助组缺一份。[作者公开目录](https://github.com/safety-research/how-ai-impacts-skill-formation/tree/55d2bbadfd3770ef4e1a69fe8d7fa37a29d39618/annotated_transcripts)逐份核得 25、26。与项目原四对无关。按下述方法只读事件和完成状态，不取对话正文。
+
+|复算口径|辅助|对照|辅助减对照的每人均值|
+|---|---:|---:|---:|
+|全部公开记录，main_task_minutes|579 分 / 25 人|642 分 / 26 人|−91.94 秒|
+|限定两题均完成，同一字段|579 分 / 25 人|503 分 / 22 人|+17.78 秒|
+|同一批完成者，第一题打开至第二题正确输出|30060 秒 / 25 人|28260 秒 / 22 人|−82.15 秒|
+
+- 按 condition 分组。只在后两行要求 summary 中 task1_complete 和 task2_complete 都为真。对照组未完成第二题的四份记录为 34、35、35、35 分，合计 139 分。仅去掉它们就会改变比较方向。不能把这些时间当作成功交付时长，也不能无声删去。
+- 对完成者按 task_id 取 main_task_observations 的 task_start 和 task_completion 四个 timestamp，转成秒。每件各时点唯一且依次非降。顺序作差为第一题、任务间隔、第二题。辅助三段合计分别为 14008、1727、14325 秒，对照为 13587、1165、13508 秒。各自相加核对首尾差。
+- 同批完成者用分钟字段乘 60 再减首尾差，每人平均余量为 187.20 和 87.27 秒。余量差约 99.93 秒，足以改变方向。没有依据把这段余量定名为返工或等待模型。[表 5](https://arxiv.org/pdf/2601.20245v3#page=25)区分正确输出与提交。第二题有唯一提交事件且不早于正确输出的两组各 21 份，不能给其余记录补写提交时点。
+
+[原论文第 11 页](https://arxiv.org/pdf/2601.20245v3#page=11)未得出确定的加速或减速结论。表内为公开标注的描述性重算，不据完成者子集作因果推断。对本项目，先固定投递分母和终点，另列完整配对及验收。只有看到改动前后同等质量、同一时间口径与返工凭据，才讨论提速。
+
+**B9、B10 与单列 X6。** [主研究第 9 页](https://arxiv.org/pdf/2601.20245v3#page=9)报告辅助组随后测验均分低 4.15 分，满分 27，折合约 15.4 个百分点。任务事件表不能复算该测验分差，也不能逐人验证无提示作答。不能从正确输出推定独立掌握，缺同人延迟新作不能给 X6 分。
