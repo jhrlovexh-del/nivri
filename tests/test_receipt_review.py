@@ -539,3 +539,84 @@ def test_fractional_stamp_matches_independent_integer_count_across_epoch(zone):
         ns = int(digits) * 10 ** (9 - width)
         assert _time(before + "." + digits + zone) == ns - 10**9
         assert _time(after + "," + digits + zone) == ns
+
+
+def test_kathmandu_gap():
+    from scripts.review_receipts import _time
+
+    before = _time("1985-12-31T23:59:59+05:30")
+    after = _time("1986-01-01T00:15:00+05:45")
+    assert after - before == 10**9
+    assert before == _time("1985-12-31T18:29:59Z")
+    assert after == _time("1985-12-31T18:30:00Z")
+
+
+@pytest.mark.parametrize(
+    "zone", ["+04:90", "-00:60", "+0560", "-12:99", "+00:00:60", "+01:61:01", "-005960"]
+)
+@pytest.mark.parametrize("fraction", ["", ".001"])
+def test_invalid_zone_fields(zone, fraction):
+    from scripts.review_receipts import _time
+
+    with pytest.raises(ValueError):
+        _time("2026-01-01T05:30:08" + fraction + zone)
+
+
+def test_invalid_offset_must_not_qualify_for_review(manifest):
+    from scripts.review_receipts import compare
+
+    candidate = manifest["entries"][1]
+    candidate["mail"]["created_at"] = "2026-01-01T05:30:08+04:90"
+    with pytest.raises(ValueError):
+        compare(manifest)
+
+
+def test_zone_fields_match_independent_integer_arithmetic():
+    from scripts.review_receipts import _time
+
+    for sign, direction in (("+", 1), ("-", -1)):
+        for h in range(25):
+            for m in range(100):
+                for sep in (":", ""):
+                    raw = f"1970-01-01T00:00:00.000000001{sign}{h:02d}{sep}{m:02d}"
+                    if h < 24 and m < 60:
+                        assert _time(raw) == 1 - direction * (h * 3600 + m * 60) * 10**9
+                    else:
+                        with pytest.raises(ValueError):
+                            _time(raw)
+
+
+@pytest.mark.parametrize("key", ["started", "ack", "created_at"])
+def test_invalid_offset_cli_does_not_expose_original(manifest, key):
+    import subprocess
+    import sys
+
+    from scripts import review_receipts
+
+    row = manifest["entries"][1]
+    stamp = "2026-01-01T05:30:08+04:90"
+    (row["mail"] if key == "created_at" else row)[key] = stamp
+    proc = subprocess.run(
+        [sys.executable, "-I", "-B", "-X", "utf8", review_receipts.__file__, "--explain"],
+        input=json.dumps(manifest).encode(),
+        capture_output=True,
+    )
+    assert proc.returncode != 0 and not proc.stdout
+    assert "时区偏移".encode() in proc.stderr
+    assert all(
+        value.encode() not in proc.stderr for value in (stamp, row["ref"], row["prompt"], row["db"])
+    )
+
+
+@pytest.mark.parametrize("zone", ["+05", "+0500", "+05:00", "+050000", "+05:00:00"])
+def test_historical_offset_forms_keep_same_instant(zone):
+    from scripts.review_receipts import _time
+
+    assert _time("1970-01-01T05:00:00" + zone) == 0
+
+
+def test_integer_second_zone_preserves_historical_local_mean_time():
+    from scripts.review_receipts import _time
+
+    # Last second before Kathmandu moved from local mean time to +05:30.
+    assert _time("1919-12-31T23:59:59+05:41:16") == _time("1919-12-31T18:18:43Z")

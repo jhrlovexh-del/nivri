@@ -25,10 +25,17 @@ ARMS = ("baseline", "candidate")
 
 
 _EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
+# Validate the written offset before datetime can carry 60+ minutes into
+# hours. Keep the existing ISO forms, including basic offsets and whole hours.
+_ZONE = re.compile(r"(?:Z|[+-](?:[01][0-9]|2[0-3])(?::?[0-5][0-9](?::?[0-5][0-9])?)?)\Z")
 _FRACTION = re.compile(
     r"(?P<whole>.+[Tt ](?:[0-9]{2}:[0-9]{2}:[0-9]{2}|[0-9]{6}))[.,]"
     r"(?P<fraction>[0-9]{1,9})(?P<zone>Z|[+-][0-9]{2}(?::?[0-9]{2})?)"
 )
+
+
+class InvalidTimestamp(ValueError):
+    """Report a timing format problem without echoing any receipt text."""
 
 
 def _time(raw):
@@ -39,6 +46,8 @@ def _time(raw):
         require(match is not None, "unsupported timestamp precision or offset")
         ns = int(match["fraction"].ljust(9, "0"))
         raw = match["whole"] + match["zone"]
+    if not _ZONE.search(raw):
+        raise InvalidTimestamp("missing timezone or invalid offset")
     dt = datetime.fromisoformat(raw)
     require(dt.utcoffset() is not None, "missing timezone")
     return ((dt - _EPOCH) // timedelta(seconds=1)) * 1_000_000_000 + ns
@@ -328,6 +337,8 @@ if __name__ == "__main__":
         require(sys.argv[1:] in ([], ["--explain"]), "unexpected arguments")
         report = compare(json.loads(raw))
         print(explain(report) if sys.argv[1:] else encode(report))
+    except InvalidTimestamp:
+        sys.exit("无法复核。请核对开始、受理和原件时间的时区偏移，分和秒须为 00–59。未发起投递。")
     except (
         ValueError,
         KeyError,
