@@ -1676,3 +1676,55 @@ for key in ("psid", "psid2", "psid3"):
 - **成本。** 轨迹给出步数上限 250、成本上限 3.0。按 22 次调用逐条相加，输入 269,950 已含命中缓存的 136,448，输出 3,431。按[每百万单位美元价](https://developers.openai.com/api/docs/models/gpt-5-mini)复算，(133,502 × 0.25 + 136,448 × 0.025 + 3,431 × 2) ÷ 1,000,000 = 0.0436487，与日志估值相符。实际付款和事前许可未知。[提交说明](https://github.com/SWE-bench/experiments/blob/40f164d5b8f1d249bf95a6df8b74b577fd8e519d/evaluation/verified/20260217_mini-v2.0.0_gpt-5-mini/metadata.yaml)标 2.0.0，轨迹 mini_version 为 2.1.0，保留差异，不据此归因到唯一代理版本。
 
 本例只查外部既往记录，材料已公开，不再拿去出题。取回本项目历史回件时也应逐项保留目标修复、正常对照退化、实际交付、作业终态与费用。目标命中不能抵消已证退化。未取得本项目新原答、本人作品或 X 项实分。
+
+## X3 单列　谁先提出异议，后来改到哪一步
+
+### 原机先查三种容易混淆的记录
+
+[议事流程](../nivri/workflow.py)第 119–172 行在交接版 2be14fae 与 8a79414 内容相同。下面的判断也适用于 B5 的证据归类，两项分别判。
+
+|查到的东西|能证什么|还要谁给什么|
+|---|---|---|
+|首答 opinion 中的 falsifier|表单要求填推翻条件。[反例列表和暂缓提示](../nivri/cooperation.py)第 59–76 行复用首答字段及固定文案|保管人找当时实际送达的题面、角色指令、追问及可见材料。填了必填项不能证明成员自行发现反证|
+|揭示后登记的 challenge|记录质疑席位、目标、理由和证据。[网页](../ui/src/main.tsx)第 2814–2854 行允许选席位填表，[受限入口](../nivri/connect.py)也能登记。不能据角色号认定作者|宿主查对应原答和发送时间，核对是否点名要求反对、给出反例或展示了他人意见。本人另给真实决定及时间，执行人给后续实物。程序登记顺序不能证明先发生后登记的事件次序|
+|probe_feedback 内的 challenge|[线索扫描](../nivri/opportunities.py)第 204–221、444–462 行由程序构造区分假设的检查，选复查时才写入该字段|保留程序线索，不计作成员反对。另有成员原答时逐件查是否已经看过该线索|
+
+**只读定位。** 在原机的同一来源、一致副本内运行。仅供本机索引，不带正文。保管人另查未经过议事页的授权渠道，不能用检索空白给任何人判 0 分。
+
+```sql
+SELECT c.id AS meeting, e.id AS event_id, e.kind,
+       CAST(json_extract(e.payload,'$.role') AS integer) AS seat,
+       CAST(json_extract(e.payload,'$.target') AS integer) AS other
+FROM entries AS c JOIN entries AS e ON c.ref=e.ref
+WHERE c.kind='council'
+  AND e.kind IN ('council','opinion','reveal','challenge','decide')
+ORDER BY c.id,e.id;
+```
+
+对 8a79414 的工程交接副本核过文件摘要和库完整性，以上议事事件均未见。该副本不能给 X3 填分。遇到真实材料时，复核人先按议题分别排出送达、首次异议、揭示、实际决定、实施，再对照登记顺序。事后看到新证据才反对时，另查它是否早于下一次实质决定。对照原先允许的选择和反证，记录本人取舍的理由、重启条件和实际后果，拒绝异议也保留理由。
+
+### 双方都说没有邀约，后来真的改了吗
+
+**异议。** AutoGluon 的[评审](https://github.com/autogluon/autogluon/pull/4327#pullrequestreview-2198517134)于 2024-07-25 08:04:27 UTC 提交。评者与[作者](https://github.com/autogluon/autogluon/pull/4327#issuecomment-2251265986)都称这次评审未经邀约。[时间线](https://api.github.com/repos/autogluon/autogluon/issues/4327/timeline?per_page=100)上的两次正式邀请在 07-30，均给其他人。按评审提交时间复核，不能把行评草拟时间当成作者看到的时间。支持主动提出的解释，尚不能排除私下授意。
+
+**依据。** [第一处](https://github.com/autogluon/autogluon/pull/4327#discussion_r1690972124)和[第二处](https://github.com/autogluon/autogluon/pull/4327#discussion_r1690972698)是同一异议。用 original_commit_id 查[当时的第 247、396 行](https://github.com/autogluon/autogluon/blob/7c407de63254ff7f8a09c63be1adb495bd392229/core/src/autogluon/core/trainer/abstract_trainer.py#L247-L396)。标注 List[callable] 中使用了[判定对象是否可调用的函数](https://github.com/python/cpython/blob/v3.12.0/Doc/library/functions.rst#L232-L237)，而[可调用对象的类型标注](https://github.com/python/cpython/blob/v3.12.0/Doc/library/typing.rst#L263-L268)可用 Callable。合法函数调用和注释里使用原词不算错。
+
+**决定及实施。** 07-29 作者[答复已改](https://github.com/autogluon/autogluon/pull/4327#discussion_r1696104941)。现存提交先[换成 Callable](https://github.com/autogluon/autogluon/commit/97255b0f921f4ee4651c824130186516b0f9775c)，又[细化成 AbstractCallback](https://github.com/autogluon/autogluon/commit/fe9a7b9bfba3a0252e2b9580be5bd178c255770f)。分支历史有改写，不能根据提交时间确定首次改动。07-30 的[另一次评审](https://github.com/autogluon/autogluon/pull/4327#pullrequestreview-2207159509)指向的[稿件](https://github.com/autogluon/autogluon/blob/c3b7fbf0047067e050334fed02bfc0d66392c520/core/src/autogluon/core/trainer/abstract_trainer.py#L252-L422)和 08-28 的[合入稿](https://github.com/autogluon/autogluon/blob/049c69edc496720e60484ee4eca228289099986a/core/src/autogluon/core/trainer/abstract_trainer.py#L224-L406)均已细化。最终写法不同，纠错意见仍被采纳。
+
+**C6 另核影响范围。** 作者另开的[全项目替换工单](https://github.com/autogluon/autogluon/issues/4349)于 2025-11-15 关闭。按提交者时间取关单前后的[相邻提交](https://github.com/autogluon/autogluon/compare/72a03722492761c34d6392da5cbc8e06f606ce29...a48423a1d330c6789bb18a37484b3a372791dbd0)，以下两个文件在两端均未改动。再取 12-19 上传的两个 wheel，用各自发行摘要验包后只读以下文件，均与所链标签源码逐字节相同。
+
+|发行物与包内路径|留下的实际用法|
+|---|---|
+|[core](https://pypi.org/pypi/autogluon.core/1.5.0/json) 内 autogluon/core/metrics/__init__.py|[第 59、436 行](https://github.com/autogluon/autogluon/blob/d41bd33c3119f6bc8cf94c66f9502a8d0bf281f7/core/src/autogluon/core/metrics/__init__.py#L59-L436)仍用 score_func: callable。第 33、460 行是说明文字，不计入。|
+|[tabular](https://pypi.org/pypi/autogluon.tabular/1.5.0/json) 内 autogluon/tabular/trainer/auto_trainer.py|[第 61 行](https://github.com/autogluon/autogluon/blob/d41bd33c3119f6bc8cf94c66f9502a8d0bf281f7/tabular/src/autogluon/tabular/trainer/auto_trainer.py#L61)仍用 callbacks: list[callable]。|
+
+能确认原两处纠正，也能排除该发行版已完成全项目替换。不判断每个发行物或运行结果，不能把三个残留位置当成三次主动发现。
+
+### 主动立案、提出具体建议和落实的先后
+
+香港申诉专员公署[调查第 1.4–1.10 段](https://www.ombudsman.hk/wp-content/uploads/2025/02/20250218_DI473_Full-Report_EN.pdf#page=17)记载主动立案并征求意见。调查有投诉背景，个别建议是否得到外部提示不能仅凭立案类型判断。
+
+- [房协翻新工单](https://www.ombudsman.hk/wp-content/uploads/2025/02/20250218_DI473_Full-Report_EN.pdf#page=43)的 60 日从发单起计，收回单位到发单的等待另算。初查后确立 14 日发单要求。[政府答复第 696–697 段](https://www.admwing.gov.hk/pdf/GM2025_OMB_e.pdf#page=270)说 2025 年 1 月起除特殊情况缩至 7 日。草案 1 月 14 日送出，未见 7 日措施的决定日。不能说 2 月 18 日的报告促成了 1 月执行，也不能把目标缩短折算成实际节时。
+- [第 6.36 段](https://www.ombudsman.hk/wp-content/uploads/2025/02/20250218_DI473_Full-Report_EN.pdf#page=59)建议研究房署的翻新津贴做法。[政府答复第 704–705 段](https://www.admwing.gov.hk/pdf/GM2025_OMB_e.pdf#page=272)记载房协 5 月 8 日实地考察。旧楼工程复杂、屋邨较小，行政投入可能抵消收益，保留有条件局部试行的选择。可以确认有考察记录，未见试行结果。[原方案](https://www.ombudsman.hk/wp-content/uploads/2025/02/20250218_DI473_Full-Report_EN.pdf#page=38)在 2024 年第四季度改变覆盖范围，早期选择率不能套到接收方。
+
+以上为外部公开案例。未取得 Nivri 成员原指令、本人决定或跟进结果，不给 X3 或其他增强项计分。

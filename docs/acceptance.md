@@ -86,7 +86,7 @@
 |[B4 不同思维方式](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/acceptance.md#L47)|程序可分配不同专业视角|本人原备选及各视角互见前提出的新方案|
 |[B5 独立判断与交叉质疑](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1216-L1218)|工程草稿缺独立签署。[外部换审](field-evidence.md)追到核准人也共同署名|各方揭示前原答、可见内容、质疑和裁定|
 |[B6 技能 S0–S4](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L239-L253)|外部四次合并仅追到两项原需求。同版指南的两份复算未获独立签认|逐件核对执行成员、原需求、产物及验收决定，未授 S4|
-|[B7 资源 T0–T4](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/acceptance.md#L50)|[原机核对](field-timing.md)分开查通知、实施、核准与实付。外部用量可复算估值|宿主管理实际预算、执行许可、模型选择和限额，逐件取授权与账单|
+|[B7 资源 T0–T4](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/acceptance.md#L50)|[原机核对](field-timing.md)分开查通知、实施、核准与实付。外部用量可复算估值|宿主核对预算、许可、模型、限额及逐件计量与账单|
 |[B8 机会成本](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-timing.md#L697-L710)|工程估计 226 秒，记录差 214 秒|同范围实际人时、被挤任务和替代成本|
 |[B9 本人画像 L0–L5](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L573-L585)|程序能定位交付后的练习登记。外部追踪资料中各期总数相同仍可能配对不同|本人有日期原作、辅助史与无提示延迟新作|
 |[B10 保护独立能力](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L764-L805)|工程档案缺本人选择，不能从默认值推定|本人事前选择、约定截止、实际交付和保留决策|
@@ -107,7 +107,7 @@
 |---|---|---|
 |[X1 反事实对照](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1150-L1161)|外部评审价差不能证明实际节省|事前可行替代、质量、挤占和同口径成本|
 |[X2 静默比较](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1163-L1179)|外部同答评审的一致率受选样影响|同一原答两版输出、隔离盲判、耗时和账单|
-|[X3 主动质疑](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1148)|外部评审有明确邀请，主动性待核|决定前未受命的异议、可核反证与本人取舍|
+|[X3 主动质疑](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1148)|[外部原件](field-evidence.md)有受邀和双方自述未受邀两类，均缺本项目原指令|决定前未受命的异议、可核反证与本人取舍|
 |[X4 角色缺口](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1061-L1064)|外部修复到发行有空档，尚不能判无人负责|排除权限与交接故障，再比调责、补技能和增员成本|
 |[X5 跨域迁移](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L78-L108)|外部旧投影参数不能直接换用新单位|接收者事前选法、未见目标域原作与停用反例|
 |[X6 回看成长](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L339-L340)|程序登记到期无法证明本人独立保持|前后无提示原作、实际间隔、期间辅助史和独立评分|

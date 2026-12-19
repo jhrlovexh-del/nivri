@@ -876,3 +876,30 @@ ORDER BY round_id, source;
 1. [结项页](https://meta.wikimedia.org/w/index.php?oldid=20166739)的四项欧元支出为 862.42、568.92、6.64、38.64。逐项和 1,476.62 加自报结余 287.38 恰为 1,764。总计栏原印 1476.072，与分项和相差 0.548。忠实抄录可保留原数，核销时保留冲突，不能改写原件或认定任一合计已获独立审计。
 2. [基金会的回款编辑](https://meta.wikimedia.org/w/index.php?diff=20166573&oldid=20084461)把待退改为已收 312.70 美元。[审阅说明](https://meta.wikimedia.org/w/index.php?oldid=20166748)确认收到退款并接受报告。可以确认收款方登记的美元金额。缺换汇回单、手续费和逐项账单，不能据此证明欧元实付或套用申请时汇率。
 3. 对本项目，宿主给每项事前授权、执行用量和价格档期，付款方给币种、账期、扣款、折扣与退款凭据。逐笔保留原单位、原值和对应关系。只见报价、估价或某次免费规则时，未核费用留空。与[实际运行中的用量复算](field-evidence.md)一样，外部项目的凭据不能替代本项目账单。
+
+## B7、B8、B12　没有回信时先查计量，再分开复算两套时钟
+
+### 原机先查哪一件
+
+**外投。** 先查缺原件的那次，按[凭据关系](../nivri/receipts.py)核对同库同批的派工号、领取、发送、回信、转交记录。每层保留零条或多条的异常。即使未取得转交凭据，若有唯一发送记录，仍可由原机保管人按原请求向现存宿主记录查执行终态与计量。没有发送记录也不能仅凭此判未执行。全程不补发。
+
+- 对照[转交实现](../scripts/orca_handoff.py)第 40–59、74–82、104–123、179–192 行和[原编码](../nivri/store.py)第 12–17 行。发送请求与发送返回的 messageId 对应。会话按含前缀的完整原标识对应。用原函数在本机正向核对，保留原类型、大小写及字符串编码的引号，不用数字序号或裸会话后缀代替。标识、摘要及正文不外传。
+- 同一任务下列出各次执行与重试，再按唯一计量行核同账期、模型版本、输入、缓存及输出。一个计量行涉及多件且无拆分依据时只保留合计。无任务到计量行的对应关系，填未知。能找到账单也不能补出缺失的答复或分段。
+- **旧本机试验另列。** [逐题报告](../scripts/local_pilot.py)第 102–109 行的 tokens 只记输出，缺值为空。[成对核验](../scripts/audit_pilot.py)第 181–189 行的同名字段合计输入和输出，缺失项按零相加。查原始 run_end 字段是否存在。[历史报告](audit.md)的分支恢复了同一份补证前记录，每个模型主批共享的 9 次只纳入一次，六个分支分别查其后新增的 6 次。追加批仅计三个分支各自新增的 6 次。先核各自共同前段完整相同，不能仅靠库内行号去重。以上按设计定位，未取得原机逐次计量，不能与外投混计。
+
+### 一次真实运行里哪些秒数可以相加
+
+沿用[日期案例](field-evidence.md)同一件外部[运行轨迹](https://swe-bench-submissions.s3.amazonaws.com/bash-only/20260217_mini-v2.0.0_gpt-5-mini/trajs/matplotlib__matplotlib-22871/matplotlib__matplotlib-22871.traj.json)，没有重新运行。按消息原序取带 usage 的 22 条回复，编号从 1 开始。用每条的工具调用号与后续输出核对，末次为退出记录。以下仅从存量字段复算。
+
+|时钟和边界|计算|能说明什么|
+|---|---|---|
+|服务记录的[创建](https://github.com/openai/openai-python/blob/de8493fc149643b6cd84e5fb3d097d3d2ead0ace/src/openai/types/responses/response.py#L378-L379)至[完成](https://github.com/openai/openai-python/blob/de8493fc149643b6cd84e5fb3d097d3d2ead0ace/src/openai/types/responses/response.py#L488-L491)|每次 completed_at 减 created_at 合计 40 秒。相邻下一次创建减上次完成合计 96 秒。两者之和等于末次完成减首次创建 136 秒|第 1、21 次显示同秒仍有实际用量。96 秒包含回复之间的全部间隔，未直接测人时|
+|宿主记录的[回复处理](https://github.com/SWE-agent/mini-swe-agent/blob/3a9b8e874d322a9cfb1f391ff4f4df67721c108c/src/minisweagent/models/litellm_response_model.py#L50-L62)至[整理工具结果](https://github.com/SWE-agent/mini-swe-agent/blob/3a9b8e874d322a9cfb1f391ff4f4df67721c108c/src/minisweagent/models/utils/actions_toolcall_response.py#L87-L104)|按轨迹所报 2.1.0 查 extra.timestamp。前 21 个已配结果减对应回复合计 86.838 秒，下一次回复减对应结果合计 49.153 秒，两者合计等于首末回复间 135.991 秒|保留原精度求和后显示到毫秒。缺首次回复之前、末次工具执行至退出及实际收件时点。时间来自系统时钟，不能保证单调|
+
+**交叉检查。** 将下一次服务创建减去上一次宿主工具结果，21 处有 17 处为负。整秒显示和时钟差均可能影响结果，不能据此判定提前执行，不将负差改零。两行覆盖范围重叠，禁止相加。
+
+**先查代价最高的区间。** 这次第 3 次递归搜索所在区间为 48.241 秒，第 10、17 次安装依赖的区间合计 23.031 秒。均含执行以外的开销。第 8、9、11、18 次的返回码均为零，输出仍有导入错误。若在原四对找到对应事件，先核范围、依赖状态和失败后的返工，保留原质量对照。原四对尚无这些区间的原件，不能把本例当成慢约 22.5% 的原因或可节省的时间。
+
+### A3、C6　复核日期案例的交付边界
+
+对照 [3.5.1](https://pypi.org/pypi/matplotlib/3.5.1/json)、[3.5.2](https://pypi.org/pypi/matplotlib/3.5.2/json)、[3.5.3](https://pypi.org/pypi/matplotlib/3.5.3/json)、[3.6.0](https://pypi.org/pypi/matplotlib/3.6.0/json) 源包发行摘要。逐包只读 lib/matplotlib 下的 dates.py、axis.py 和 tests/test_dates.py，与对应标签文件逐字节一致。3.5.1 已有 26 周正常对照。凭[回移提交](https://github.com/matplotlib/matplotlib/commit/bc506ee31f0f7735104393b499fe414ae05d6106)和[发行说明](https://github.com/matplotlib/matplotlib/releases/tag/v3.5.2)可定位到 3.5.2 的[两种要求](https://github.com/matplotlib/matplotlib/blob/4f5cacfde9024076d9ab0cb6ad1c9a7cf352d5f9/lib/matplotlib/tests/test_dates.py#L583-L627)、[年份条件](https://github.com/matplotlib/matplotlib/blob/4f5cacfde9024076d9ab0cb6ad1c9a7cf352d5f9/lib/matplotlib/dates.py#L795-L819)和[横轴右侧位置](https://github.com/matplotlib/matplotlib/blob/4f5cacfde9024076d9ab0cb6ad1c9a7cf352d5f9/lib/matplotlib/axis.py#L2009-L2032)。仅按原提交查[3.5.3](https://api.github.com/repos/matplotlib/matplotlib/compare/2666b0da44c244ce79febcee73a4dbf31700a187...v3.5.3)和[3.6.0](https://api.github.com/repos/matplotlib/matplotlib/compare/2666b0da44c244ce79febcee73a4dbf31700a187...v3.6.0)的历史会漏掉提前交付。维护者的版本与后来被评的智能体补丁分开。未见原提报者复验，也没有重新运行。
