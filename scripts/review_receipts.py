@@ -1,0 +1,246 @@
+"""Offline Orca receipt comparison. Reads an explicitly supplied private manifest on stdin.
+
+Run only on trusted local databases and mailbox copies. No send, retry, model,
+network, update or change of the active installation. Output is aggregate only.
+"""
+
+import json
+import sqlite3
+import sys
+from collections import defaultdict
+from contextlib import closing
+from datetime import datetime
+from pathlib import Path
+
+if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from nivri import handoff
+from nivri.replication import sensitivity
+from nivri.store import Store, digest, encode, fields, integer, require, utc
+
+ARMS = ("baseline", "candidate")
+
+
+def _time(raw):
+    dt = datetime.fromisoformat(raw)
+    require(dt.utcoffset() is not None, "missing timezone")
+    return dt
+
+
+def _task(text, ref, method):
+    # Preserve all material, the order and the location of each variable slot.
+    require(len(text) <= 16000 and text.count(ref) == text.count(method) == 1, "ambiguous input")
+    before, after = text.split(method)
+    if ref in before:
+        return digest(["ref-first", *before.split(ref), after])
+    require(ref in after, "overlapping markers")
+    return digest(["method-first", before, *after.split(ref)])
+
+
+def _verify(s, entry, method):
+    fields(entry, "ref")
+    task = _task(entry["prompt"], entry["ref"], method)
+    n = integer(entry["job"], 1)
+    job = handoff.live(s, n)
+    require(
+        job["matched"]
+        and not job["parent"]
+        and job["status"] == "submitted"
+        and job["request_hash"] == digest(entry["prompt"]),
+        "not a current verified receipt",
+    )
+    sent = s.last("handoff_sent", str(n))
+    proof = s.last("handoff_transport", str(n))
+    m = entry["mail"]
+    fields(m, "from_handle to_handle thread_id body")
+    payload = json.loads(m["payload"])
+    require(
+        m["type"] == "status"
+        and m["thread_id"] == payload["requestId"]
+        and digest(m["thread_id"]) == sent["request"]
+        and digest(m["to_handle"]) == sent["terminal"]
+        and digest(payload["botAnswer"]["from"]) == sent["name"]
+        and digest(m["from_handle"]) == proof["session"]
+        and digest(m["body"]) == proof["envelope"]
+        and handoff.reply_text(job, m["body"]) == job["reply"]["text"],
+        "mail mismatch",
+    )
+    start, ack, end = map(_time, (entry["started"], entry["ack"], m["created_at"]))
+    require(start <= ack <= end, "invalid time order")
+    flags = entry["criteria"]
+    require(
+        type(flags) is list and len(flags) == 6 and all(integer(v, 0, 1) in (0, 1) for v in flags),
+        "expected six binary scores",
+    )
+    return dict(
+        scope=(sent["recipient"], sent["provider"], sent["name"], task),
+        request=sent["request"],
+        session=proof["session"],
+        ref=entry["ref"],
+        start=start,
+        elapsed_ms=round((end - start).total_seconds() * 1000),
+        ack_ms=round((ack - start).total_seconds() * 1000),
+        quality=sum(flags),
+        flags=flags,
+        errors=integer(entry["errors"]),
+    )
+
+
+def _read(entry, method):
+    path = Path(entry["db"]).absolute()
+    require(not path.drive.startswith("\\\\") and path.is_file(), "local database required")
+    with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as conn:
+        conn.execute("pragma trusted_schema=off")
+        conn.execute("pragma query_only=on")
+        conn.execute("begin")
+        return _verify(Store(conn, utc()), entry, method)
+
+
+def compare(data):
+    methods = data["methods"]
+    fields(methods, "baseline candidate")
+    require(
+        set(methods) == set(ARMS) and methods["baseline"] != methods["candidate"],
+        "different methods required",
+    )
+    entries = data["entries"]
+    require(type(entries) is list and 1 <= len(entries) <= 200, "invalid number of entries")
+    seen = set()
+    groups = defaultdict(dict)
+    counts = [0, 0]
+    missing = [0, 0]
+    for entry in entries:
+        arm = entry["arm"]
+        idx = ARMS.index(arm)
+        counts[idx] += 1
+        if entry.get("missing") is True:
+            require(set(entry) == {"arm", "missing"}, "cannot discard receipt data")
+            missing[idx] += 1
+            continue
+        row = _read(entry, methods[arm])
+        for key in ("request", "session", "ref"):
+            item = (key, row[key])
+            require(item not in seen, "reused record")
+            seen.add(item)
+        group = groups[row["scope"]]
+        require(arm not in group, "ambiguous pairing")
+        group[arm] = row
+
+    pairs = [(g[ARMS[0]], g[ARMS[1]]) for g in groups.values() if len(g) == 2]
+    result = dict(
+        issued=len(entries),
+        issued_by_arm=counts,
+        missing=missing,
+        verified=len(entries) - sum(missing),
+        pairs=len(pairs),
+        unpaired=sum(len(g) == 1 for g in groups.values()),
+        order=list(ARMS),
+        decision="insufficient",
+        adopted=False,
+        independent_review=None,
+        rework_ms=None,
+        fees=None,
+        owner_learning=None,
+        sensitivity=sensitivity(pairs) if pairs else None,
+    )
+    if not pairs:
+        return result
+    for field in ("elapsed_ms", "ack_ms", "quality", "errors"):
+        result[field] = [sum(pair[i][field] for pair in pairs) for i in range(2)]
+    result["after_ack_ms"] = [
+        a - b for a, b in zip(result["elapsed_ms"], result["ack_ms"], strict=True)
+    ]
+    result["criteria"] = [
+        [sum(pair[i]["flags"][j] for pair in pairs) for j in range(6)] for i in range(2)
+    ]
+    result["slower_pairs"] = sum(b["elapsed_ms"] > a["elapsed_ms"] for a, b in pairs)
+    result["candidate_first"] = sum(b["start"] < a["start"] for a, b in pairs)
+    result["regressions"] = sum(
+        b["errors"] > a["errors"] or any(y < x for x, y in zip(a["flags"], b["flags"], strict=True))
+        for a, b in pairs
+    )
+    before, after = result["elapsed_ms"]
+    if result["regressions"] or after >= before:
+        result["decision"] = "retain"
+    elif result["sensitivity"]["time_direction_stable"] is False:
+        result["decision"] = "retain"
+    elif not any(missing) and not result["unpaired"]:
+        result["decision"] = "review"
+    return result
+
+
+def explain(report):
+    """Summarize only verified comparisons. Keep missing data and losses visible."""
+    pairs = report["pairs"]
+    heading = f"历史任务复查 · 清单列出投递 {report['issued']} 次，原件 {report['verified']} 份，配成 {pairs} 对。"
+    if not pairs:
+        return heading + "缺少可比较的原件，保持现状。"
+    detail = report["sensitivity"]
+    changes = detail["all_pairs"]
+    before, after = report["elapsed_ms"]
+    first, last = report["quality"]
+    title = {
+        "retain": "保留通常流程。",
+        "insufficient": "证据不足，保留通常流程。",
+        "review": "只供独立复核，尚未采用。",
+    }[report["decision"]]
+    lines = [
+        title + heading,
+        f"覆盖 {detail['materials']} 份不同材料。总耗时 {before / 1000:.3f} → {after / 1000:.3f} 秒，"
+        f"满足项 {first}/{pairs * 6} → {last}/{pairs * 6}。",
+    ]
+    if detail["time_direction_stable"] is None:
+        lines.append("只有一种材料，无法检查换题后是否重现。")
+    elif not detail["time_direction_stable"]:
+        lines.append("逐种移除材料后，耗时方向不稳定，先检查是否依赖单题。")
+    else:
+        direction = "慢" if after > before else "快"
+        lines.append(f"逐种移除材料后，候选累计耗时仍更{direction}。")
+    labels = ("行为", "反例", "正常对照", "依据定位", "可执行性", "适用范围")
+    gaps = [
+        f"{labels[i]}少满足 {n} 次，涉及 {detail['affected'][i]} 种材料"
+        for i, n in enumerate(changes["losses"])
+        if n
+    ]
+    if gaps:
+        lines.append("。".join(gaps) + "。先查已有原件，逐种材料各复现一个失败和一个正常对照。")
+    if changes["errors_added"]:
+        lines.append(f"逐对检查发现新增错误 {changes['errors_added']} 个，其他题目的改善不抵扣。")
+    if after > before:
+        gap = after - before
+        lines.append(
+            f"同等质量下，持平需节省 {gap / 1000:.3f} 秒（候选总耗时的约 {gap / after:.2%}）。"
+            "以下假设另一段耗时不变，未计人工返工。"
+        )
+        for label, duration in (("受理前", report["ack_ms"][1]), ("受理后", report["after_ack_ms"][1])):
+            if duration < gap:
+                lines.append(f"仅优化{label}，即使降至零仍差 {(gap - duration) / 1000:.3f} 秒。")
+            else:
+                lines.append(f"仅优化{label}，需削减该段约 {gap / duration:.2%} 才能持平。")
+        early, late = changes["before_ack_ms"], changes["after_ack_ms"]
+        lines.append(
+            f"受理前 {early / 1000:+.3f} 秒，受理后 {late / 1000:+.3f} 秒。"
+            + ("先区分排队与执行，不能据此归因于推理。" if late > early else "先查启动和受理记录。")
+        )
+    return "\n".join(lines + ["旧材料离线复算。未投递，独立性、人工返工与本人掌握程度仍待核实。"])
+
+
+if __name__ == "__main__":
+    try:
+        raw = sys.stdin.buffer.read(8_000_001)
+        require(len(raw) <= 8_000_000, "oversize")
+        require(sys.argv[1:] in ([], ["--explain"]), "unexpected arguments")
+        report = compare(json.loads(raw))
+        print(explain(report) if sys.argv[1:] else encode(report))
+    except (
+        ValueError,
+        KeyError,
+        TypeError,
+        AttributeError,
+        OSError,
+        sqlite3.Error,
+        RecursionError,
+        OverflowError,
+    ):
+        sys.exit("无法复核。请检查本机原件、任务、时序和评分。未发起投递。")

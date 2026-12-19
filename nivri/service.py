@@ -2,9 +2,25 @@
 
 from datetime import datetime, timedelta
 
-from . import exams
+from . import (
+    bench,
+    cooperation,
+    drills,
+    evidence_lab,
+    evolution,
+    exams,
+    growth,
+    handoff,
+    opportunities,
+    profiles,
+    provenance,
+    quantity_lab,
+)
 from . import learning as l
 from . import team as t
+from .evidence import notes, revise
+from .inbox import inbox
+from .owner import OWNER_OPS
 from .roles import ROLES, STEPS
 from .store import clean, fields, integer, require
 from .workflow import STAGES, discussion, latest, project
@@ -14,7 +30,30 @@ def execute(s, d):
     require(type(d) is dict, "JSON object")
     clean(d)
     op = d["op"]
+    require(
+        op
+        not in (
+            *OWNER_OPS,
+            provenance.WITHDRAW,
+            *profiles.OPS,
+            *handoff.CHANGES,
+            "handoff_draft",
+            "budget",
+            "budget_stop",
+        ),
+        "请在工作台核对本人授权",
+    )
     k = d.get("key", "")
+    if op in quantity_lab.OPS:
+        return quantity_lab.action(s, d)
+    if op in opportunities.OPS:
+        return opportunities.action(s, d)
+    if op in evidence_lab.OPS:
+        return evidence_lab.action(s, d)
+    if op == "check_values":
+        from .judgment import check_values
+
+        return check_values(d["exercise"])
     if op == "member":
         return t.configure(s, d)
     if op == "state":
@@ -29,8 +68,9 @@ def execute(s, d):
             type(w) is list
             and len(w) == 3
             and all(type(n) is int and n >= 0 and n % 5 == 0 for n in w)
-            and sum(w) == 100,
-            "比例必须为5的倍数且合计100",
+            and sum(w) == 100
+            and w[2] >= 5,
+            "比例须为 5 的倍数且合计 100，未知机会至少留 5",
         )
         return s.put("weights", "team", values=w, **l.text(d, "evidence"))
     if op in ("meeting", "reveal", "decide"):
@@ -38,7 +78,7 @@ def execute(s, d):
     n = d["role"]
     t.member(s, n)
     if op == "context":
-        return t.context(s, n)
+        return t.context(s, n, d.get("project"))
     if op == "plan":
         return t.plan(s, d)
     if op == "soul":
@@ -55,8 +95,10 @@ def execute(s, d):
         ticket = integer(d["ticket"], 1)
         row = next((x for x in t.pending(s) if x["id"] == ticket), None)
         require(
-            row and not row["subject"].startswith(("review.", "external.")),
-            "请提交复盘或返回原收件箱处理",
+            row
+            and row.get("origin") not in ("review_request", "review_result")
+            and not row["subject"].startswith(("review.", "external.")),
+            "请按来源完成复核、复盘或协作事项",
         )
         return t.resolve(s, n, ticket, d["proof"])
     if op == "exam":
@@ -66,12 +108,21 @@ def execute(s, d):
     fields(d, "key")
     if op in ("remember", "retire"):
         require(d.get("intent", "confirmed") == "confirmed", "举例和讨论不能直接变成事实")
+        if op == "remember":
+            require(d["layer"] in l.LAYERS, "无效记忆层")
         if op == "remember" and d["layer"] in ("identity", "user"):
             require(d.get("intent") == "confirmed", "请核对本人意图")
         return l.memory(s, n, k, op, d)
+    if op == "reuse_cost":
+        return cooperation.measure(s, d)
     if op == "reuse":
         entry = next(
-            (v for v in l.current(s, n) if v["id"] == d["entry"] and v["state"] == "active"), None
+            (
+                v
+                for v in l.visible(s, n, d.get("project"))
+                if v["id"] == d["entry"] and v["state"] == "active"
+            ),
+            None,
         )
         require(
             entry and entry["key"] == k and entry.get("version") == d.get("version"),
@@ -81,6 +132,10 @@ def execute(s, d):
     if op == "signal":
         require(not k.startswith(("external.", "review.", "memory.")), "保留的事件名")
         return t.notify(s, n, k, d["revision"], d["message"], d.get("urgent") is True)
+    if op == "outcome_exclude":
+        from .allocation import exclude
+
+        return exclude(s, n, k, d)
     if op == "outcome":
         return l.outcome(s, n, k, d)
     if op == "explore":
@@ -95,12 +150,30 @@ def execute(s, d):
             None,
         )
         if hit:
-            return dict(id=hit["id"], duplicate=True)
-        result = s.put("explore", k, role=n, lane=d["lane"], **data)
+            # Keep a single outcome target per material. Different checks can
+            # disagree even when source and version are identical.
+            if all(hit[field] == value for field, value in data.items()):
+                return dict(id=hit["id"], duplicate=True)
+            for note in s.get("explore_note", k):
+                if note["parent"] == hit["id"] and all(
+                    note[field] == value for field, value in data.items()
+                ):
+                    return dict(id=note["id"], duplicate=True)
+            result = s.put("explore_note", k, role=n, parent=hit["id"], lane=d["lane"], **data)
+        else:
+            result = s.put("explore", k, role=n, lane=d["lane"], **data)
         if d.get("urgent") is True:
             t.notify(s, n, k, d["version"], data["impact"], True)
         return result
+    if op == "revise_evidence":
+        return revise(s, n, k, d)
     if op == "note":
+        require("memory_ids" not in d, "记录不发送记忆，请先保存待办，再单独预览派工")
+        require(
+            not {"replaces", "superseded_by", "latest", "withdrawn", "withdrawal_reason", "claims"}
+            & d.keys(),
+            "请本人使用证据更正入口",
+        )
         current = s.last("project", k)
         require(current and current["id"] == d["expected"], "项目已更新，请先刷新")
         require(
@@ -123,16 +196,26 @@ def execute(s, d):
         from .regression import regression
 
         return regression(s, n, k, op, d)
+    if op == "exam_failure":
+        return exams.fail(s, n, k, d)
+    if op == "exam_open":
+        return exams.open_exam(s, n, k)
     if op == "grade":
         return exams.grade(s, n, k, d)
     if op in ("project", "advance", "review"):
         return project(s, n, k, op, d)
     if op in ("council", "opinion", "challenge"):
         return discussion(s, n, k, op, d)
+    if op == "route_review":
+        return growth.route(s, n, k, d)
     if op == "practice":
         if d.get("project"):
             require(s.last("project", d["project"]), "项目不存在")
         return l.practice(s, n, k, d)
+    if op == "skill_freeze":
+        return bench.freeze(s, n, k, d)
+    if op == "skill_trial":
+        return bench.trial(s, n, k, d)
     if op == "skill":
         return l.skill(s, n, k, d)
     if op == "experiment":
@@ -166,72 +249,116 @@ def execute(s, d):
             "grade",
             "check_case",
             "explore",
+            "explore_note",
         ):
             out[kind] = [
                 v
                 for v in s.get(kind, k)
                 if v.get("role", v.get("owner")) == n or (kind == "review" and v["owner"] == n)
             ]
+        bench.report(s, out["skill"])
+        l.flag_claims(out["skill"])
+        if out["check_case"]:
+            from .regression import active_lessons
+
+            active_ids = active_lessons(s, n)
+            for check in out["check_case"]:
+                check["historical"] = check["entry"] not in active_ids
         return out
     raise ValueError("unknown operation")
 
 
 def state(s):
     """Owner dashboard. Sealed opinions, exam keys and role-private facts stay out."""
+    active, archive = inbox(s)
+    signals = {row["id"]: row for row in s.get("explore")}
+    for note in s.get("explore_note"):
+        parent = signals.get(note["parent"])
+        if parent and parent["key"] == note["key"]:
+            parent.setdefault("notes", []).append(note)
+    jobs = handoff.rows(s)
     by_id = t.members(s)
     team = []
     gaps = t.metrics(s)
     for n, m in by_id.items():
         lane, hint = t.exploration(s, n)
+        stamp = profiles.exam_stamp(s, n)
         team.append(
             dict(
                 **m,
+                binding=profiles.route(s, m),
                 lens_name=ROLES[m["lens"]].title,
                 explore=lane,
                 hint=hint,
                 due=t.due(s, n),
                 gaps=gaps[n],
-                latest_grade=next((r for r in reversed(list(s.get("grade"))) if r["role"] == n), None),
+                latest_grade=next(
+                    (
+                        r
+                        for r in reversed(list(s.get("grade")))
+                        if r["role"] == n and profiles.same_exam(r, stamp)
+                    ),
+                    None,
+                ),
             )
         )
     projects = latest(s, "project")
+    practice = {row["id"]: row for row in s.get("practice")}
     for p in projects:
+        if p["stage"] == 7:
+            row = practice.get(p.get("ability"))
+            verified = (
+                l.independent(row)
+                and row.get("project") == p["key"]
+                and p.get("previous", p["id"]) < row["id"] < p["id"]
+            )
+            p["achievement"] = "independent" if verified else "unverified"
         rev = s.last("review", p["key"])
         p["review"] = rev if rev and rev["round"] == p["id"] else None
         p["stalled"] = p["stage"] != 7 and s.now - datetime.fromisoformat(p["at"]) >= timedelta(days=14)
-    facts = {
-        e["id"]: e
-        for n in by_id
-        for e in l.current(s, n)
-        if e["shared"] and e["state"] != "archived" and e["role"] == n
-    }
+    lessons = evolution.lessons(s, jobs)
+    owned = [e for n in by_id for e in l.current(s, n) if e["role"] == n]
+    facts = {e["id"]: e for e in owned if e["shared"] and e["state"] != "archived"}
+    skills = bench.snapshot(s, jobs)
+    l.flag_claims(skills["skills"])
     return dict(
         members=team,
         projects=projects,
-        pending=t.pending(s),
+        pending=active,
+        archive=archive,
         stages=STAGES,
         tiers=STEPS,
         labels=exams.LABELS,
         goal=(s.last("goal", "team") or s.last("start", "team") or {}).get("goal", ""),
         meetings=[discussion(s, None, v["key"], "meeting", {}) for v in s.get("council")],
         memories=list(facts.values()),
-        practice=list(s.get("practice")),
-        skills=list(s.get("skill")),
+        practice=list(practice.values()),
+        learning_review=growth.review(s),
+        route_reviews=growth.routes(s),
+        discovery=dict(
+            offer=opportunities.scan(s, jobs),
+            reports=opportunities.history(s),
+            tracking=opportunities.tracking(s, jobs),
+        ),
+        proof_lab=evidence_lab.snapshot(s),
+        quantity_lab=quantity_lab.snapshot(s),
+        **skills,
         experiments=list(s.get("experiment")),
         adoptions=list(s.get("adoption")),
         weights=(s.last("weights", "team") or {}).get("values", [60, 25, 15]),
-        signals=list(s.get("explore")),
+        signals=list(signals.values()),
         balance=l.balance(s),
         outcomes=list(s.get("outcome")),
         lenses=[r.title for r in ROLES.values()],
         grades=list(s.get("grade")),
-        exams=[
-            {k: v for k, v in x.items() if k != "expected"}
-            for x in s.get("exam")
-            if not s.last("grade", x["key"])
-        ],
+        **exams.ledger(s),
+        inspection=s.last("inspection", "team"),
         reviews=list(s.get("review")),
-        notes=list(s.get("note")),
+        notes=provenance.annotate(notes(s), owned),
+        handoffs=jobs,
+        lessons=[*lessons, *drills.retests(s)],
+        cross_checks=cooperation.checks(s, jobs, lessons),
+        coverage_gaps=cooperation.gaps(s, projects, by_id),
         timeline=list(s.get("project")),
         reflections=list(s.get("reflect")),
     )
