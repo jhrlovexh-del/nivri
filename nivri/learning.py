@@ -21,6 +21,15 @@ def text(d, names):
     return {k: d[k].strip() for k in names.split()}
 
 
+def _current_release(s, key):
+    """First event of the uninterrupted run bearing the current label."""
+    version, start = None, 0
+    for project in s.get("project", key):
+        if project["version"] != version:
+            version, start = project["version"], project["id"]
+    return version, start
+
+
 def current(s, role):
     items = {e["id"]: e for e in s.get("remember")}
     for e in s.get("retire"):
@@ -42,9 +51,12 @@ def current(s, role):
         if item["layer"] == "user" and item.get("project") and item["state"] == "active":
             key = item["project"]
             if key not in versions:
-                versions[key] = (s.last("project", key) or {}).get("version")
-            if not versions[key] or item.get("version") != versions[key]:
+                versions[key] = _current_release(s, key)
+            version, start = versions[key]
+            if not version or item.get("version") != version:
                 item["state"] = "recheck"
+            elif item["id"] < start:
+                item.update(state="recheck", version_returned=True)
     provenance.check_links(s, shown)
     for v in shown:
         if v["state"] == "active":

@@ -451,3 +451,61 @@ def test_daily_time_needs_confirmation_for_a_different_release():
         advance("3.13.0", "return to previous release")
         assert "available_minutes" not in execute(s, plan)
         assert not agent(s, 1, dict(op="context", **read))["active"]
+
+
+def test_return_to_stable_needs_a_fresh_time_confirmation(tmp_path):
+    from nivri.references import choices
+
+    owner = OwnerChanges()
+    plan = dict(op="plan", role=1, kind="project", project="package")
+    with database() as s:
+        setup(s, ["A"])
+        p = execute(
+            s,
+            dict(
+                op="project",
+                key="package",
+                role=1,
+                title="distribution",
+                version="stable",
+                goal="review",
+            ),
+        )
+        initial = dict(
+            op="budget",
+            key="package",
+            expected=p["id"],
+            previous=0,
+            minutes=23,
+            days=7,
+            source="daily 23",
+        )
+        old = owner.action(s, "demo", preview(owner, s, initial)[0])["id"]
+        for version, proof in [("stable", "bookworm"), ("testing", "candidate"), ("stable", "trixie")]:
+            p = execute(
+                s,
+                dict(
+                    op="advance",
+                    stage=0,
+                    key="package",
+                    role=1,
+                    expected=p["id"],
+                    version=version,
+                    proof=proof,
+                    reason="verify alias",
+                ),
+            )
+            if proof == "bookworm":
+                assert execute(s, plan)["available_minutes"] == 23
+        export_file(s, tmp_path / "archive")
+    with database() as s:
+        restore_file(s, tmp_path / "archive")
+        assert "available_minutes" not in execute(s, plan)
+        assert not choices(s, 1, s.last("project", "package"))
+        assert agent(s, 1, dict(op="context", project="package"))["verify"] == [old]
+        view = owner.action(s, "demo", dict(op="budget_view", key="package", expected=p["id"]))
+        assert view["current"]["state"] == "recheck" and view["current"]["version_returned"]
+        assert not list(s.get("retire"))
+        change = dict(initial, expected=p["id"], previous=old, minutes=11, source="daily 11")
+        owner.action(s, "demo", preview(owner, s, change)[0])
+        assert execute(s, plan)["available_minutes"] == 11

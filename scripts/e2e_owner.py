@@ -117,6 +117,26 @@ def main():
         expect(dialog.get_by_label("每天可用的分钟数")).to_have_value("")
         capture("new-version")
         button("取消")
+        with database(Path(home) / "demo.sqlite3") as s:
+            execute(
+                s,
+                dict(
+                    op="advance",
+                    key=key,
+                    role=old["role"],
+                    expected=s.last("project", key)["id"],
+                    stage=0,
+                    version=old["version"],
+                    reason="check old label",
+                    proof="new schedule",
+                ),
+            )
+        page.reload()
+        open_time()
+        expect(dialog).to_contain_text("现已回到 v1")
+        expect(dialog).not_to_contain_text("约需")
+        expect(dialog.get_by_label("每天可用的分钟数")).to_have_value("")
+        button("取消")
         page.locator("[title=切换明暗主题]").click()
         page.set_viewport_size(dict(width=390, height=844))
         page.locator(".inspector").wait_for(state="hidden")

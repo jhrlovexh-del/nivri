@@ -113,6 +113,12 @@ export function BudgetHistory({
             {current.state === "active" ? "复查时间" : "已暂停使用，请核对"}{" "}
             {localTime(current.until)}
           </p>
+          {current.version_returned && (
+            <p>
+              项目曾切换版本，现已回到 {project.version}
+              。请重新确认可用时间，或停用原记录。
+            </p>
+          )}
           {current.version !== project.version && (
             <p>
               原记录适用于 {current.version}，当前项目为 {project.version}
