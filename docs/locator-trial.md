@@ -18,3 +18,23 @@ python -m scripts.locator_trial --train learn.json --plan proposal.json --verify
 首步不读取复核文件，拒绝覆盖已有方案。第二步重新计算选择结果，核对训练摘要及候选，输出复核集摘要、新误判的记录摘要、耗时与重新执行原规则的一致性。更换训练材料或方案需要重新提议。相同输入换序不能重复计数。输出 `review` 只表示可交给独立复核人，任一保留错误、退化或无改善均为 `stop`。程序不会安装方法。停止试验无需恢复数据库。
 
 判据由提交样例的人提供。领域名称、保留集是否真的未见、输入近似程度、证据真伪和实际使用成本需要独立核查。应在复核前另存两组输入的摘要。纳秒数包含本机比较开销，不能代表团队节约的投入。工作台的固定校验由代码版本管理，试验不能覆盖授权、人工复核与撤回规则。
+
+## 公开资料中同一作品的不同标识
+
+复跑已经看过的[固定样例](../examples/citations)，不联网。不要把复跑当作新样本。
+
+```sh
+python -m scripts.locator_trial --train examples/citations/training.json --plan examples/citations/proposal.json --verify examples/citations/unseen.json
+```
+
+[出版方页面](https://www.nature.com/articles/171737a0)的 prism.doi 带 `doi:` 前缀，[Crossref 登记](https://api.crossref.org/works/10.1038/171737a0)给出 doi.org 链接。两者指向同一篇文章。用这一对选择候选，固定方案后才取得以下三组 DataCite 元数据和 DOI 重定向目标。手工核定的是标识所指的资源，不能据此判定论文内容或应用收益。
+
+| 复核材料 | 独立核对方式 | 候选表现 |
+| --- | --- | --- |
+| [Matplotlib 软件](https://api.datacite.org/dois/10.5281/zenodo.592536) | 裸编号与[解析链接](https://doi.org/10.5281/zenodo.592536)对应同一 Zenodo 记录 | 正确识别 |
+| MOD13Q1 [006](https://api.datacite.org/dois/10.5067/MODIS/MOD13Q1.006) 与 [061](https://api.datacite.org/dois/10.5067/MODIS/MOD13Q1.061) | 登记名称和 NASA 目录目标均显示不同版本 | 保持分开 |
+| [MOD09GA 061](https://api.datacite.org/dois/10.5067/MODIS/MOD09GA.061) | 登记编号小写，[解析链接](https://doi.org/10.5067/MODIS/MOD09GA.061)保留大写，指向同一目录项 | 漏判 |
+
+与逐字比较相比，错误由两处降至一处，仍应停止。未改正式计分。解析链接核对到重定向地址，未下载数据集。该检验只能说明此方法在这三组上的边界。尚缺不同来源的独立复核、真实任务成本和成员实际表现。
+
+候选 `doi` 仅脱去完整标识的常见前缀，保留主体大小写。另做样本去重时，识别到同一 DOI 主体的大小写变体会阻止重复计入。此限制不推断两份凭据等价，不推广到普通编号。当前只覆盖部分 ASCII 标识，包含片段、参数、转义或不常见字符的形式仍需人工查重。文献工具的分组提示独立于本实验。只把一篇文章的链接改写后填作多项采用依据，现有通用计分仍可能重复计算，应逐项核对独立使用记录。

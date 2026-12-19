@@ -11,7 +11,7 @@
 ```
 
 - [GitHub](https://docs.github.com/en/rest/pulls/pulls) 和 [GitLab](https://docs.gitlab.com/api/merge_requests/) 的同仓记录按编号、提交头与开关状态复查。后者用 `gitlab_review`，repo 为字符串形式的项目编号，记录需含 project_id、iid、sha、state。两份列表都须由调用者核实范围与完整性。review 逐个给出需复查的请求和版本。缺项进 absent_from_input，不能据此推断删除。未变仅指这几个字段。基线、依赖、草稿状态、评审意见和运行环境变化仍须核实。保留全部发布检查。
-- [Zotero](https://www.zotero.org/support/duplicate_detection) 的去重思路用于 `zotero_references`。输入 items，每条需有独立的字符串 id 和 title，按可选 DOI 归组。只提示核查题名与出处，不删除、合并或自动采信。
+- [Zotero](https://www.zotero.org/support/duplicate_detection) 的去重思路用于 `zotero_references`。输入 items，每条需有独立的字符串 id 和 title，按可选 DOI 归组，接受裸编号、doi: 前缀和 doi.org 链接。只提示核查题名与出处，不删除、合并或自动采信。
 - [Google Drive](https://developers.google.com/workspace/drive/api/reference/rest/v3/changes/list) 的增量读取用于 `drive_changes`。输入 start 与有序 pages。每页带本次 requested 和 changes，逐条提供 fileId 和明确的布尔值 removed，访问变化需复核。中途页用 nextPageToken，末页用 newStartPageToken。调用者在核实结果后自行保存 resume。未读完、中途重复、跳页或缺字段均不返回新起点。
 - [Google 日历](https://developers.google.com/workspace/calendar/api/v3/reference/events) 与 [Outlook](https://learn.microsoft.com/graph/api/resources/event) 使用 `calendar_conflicts`，输入 google 和 outlook 两个数组。每条有 id 与 start、end 内的 dateTime。前者要带偏移，后者要求 timeZone 为 UTC、isCancelled 和 showAs。先展开周期，全天事件另核。取消和空闲不占时间。仅同一 UID 且起止时刻相同才提示同一场，不据此取消日程。
 - Nivri 的 `evidence_discover` 接受同长的 observed、records 两组乱序记录，每组 3 至 256 行，同组列一致，值限整数与字符串。保留返回的 plan。用 `evidence_review` 提交 plan 和两组独立新记录，隔离复查对应关系。冲突不合并。发现阶段不接判据，复查阶段不给技能升档。独立评分仍见 `link-evidence`。

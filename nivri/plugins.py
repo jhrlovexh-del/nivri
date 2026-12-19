@@ -95,7 +95,7 @@ def _papers(items):
         if not doi:
             missing.append(key)
             continue
-        doi = re.sub(r"^https?://(?:dx\.)?doi\.org/", "", _text(doi).lower())
+        doi = re.sub(r"^(?:doi:|https?://(?:dx\.)?doi\.org/)", "", _text(doi).lower())
         require(re.fullmatch(r"10\.[0-9]{4,9}/[^\s?#]+", doi), "DOI 无法核对")
         groups[doi].append(key)
     collisions = []

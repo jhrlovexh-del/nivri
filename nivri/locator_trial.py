@@ -1,10 +1,23 @@
 """Offline proposals for local evidence labels. Never run a provider or install a rule."""
 
+import re
 import unicodedata
 from time import perf_counter_ns
 
 from .evidence import locator
 from .store import digest, integer, require
+
+_DOI = re.compile(
+    r"(?:doi:|https?://(?:dx\.)?doi\.org/)?(10\.[0-9]{4,9}/[A-Za-z0-9._;()/-]+)",
+    flags=re.ASCII | re.IGNORECASE,
+)
+
+
+def doi_label(value):
+    """Only remove the wrapper. Keep suffix case, punctuation and digits."""
+    match = _DOI.fullmatch(value)
+    return match[1] if match else value
+
 
 # Number of additional transformations per comparison key. This is a work
 # budget, not a claim about runtime. The candidate inventory is fixed.
@@ -12,6 +25,7 @@ METHODS = {
     "exact": (0, str),
     "case": (1, str.casefold),
     "width": (1, locator),
+    "doi": (1, doi_label),
     "nfkc": (1, lambda s: unicodedata.normalize("NFKC", s)),
     "fold": (2, lambda s: locator(s).casefold()),
 }
@@ -37,9 +51,10 @@ def example():
     ]
 
 
-def _keys(rows):
+def _keys(rows, prior_dois=None):
     require(type(rows) is list and 1 <= len(rows) <= 500, "需要一至五百个对照")
     seen = set()
+    dois = set() if prior_dois is None else prior_dois
     for row in rows:
         require(
             type(row) is dict
@@ -58,6 +73,11 @@ def _keys(rows):
             )
         key = tuple(sorted([row["left"], row["right"]]))
         require(key not in seen, "重复对照不能计入")
+        # Leakage check only. Case variants cannot act as fresh material,
+        # even if the proposed method failed to recognise them as aliases.
+        names = {match[1].lower() for part in key if (match := _DOI.fullmatch(part))}
+        require(not names.intersection(dois), "同一 DOI 不能换写法后再次计入对照")
+        dois.update(names)
         seen.add(key)
     return seen
 
@@ -101,7 +121,9 @@ def evaluate(training, unseen, plan):
         and digest(plan) == digest(freeze(training, max_passes=plan["max_passes"])),
         "候选或训练材料已变",
     )
-    require(not _keys(training).intersection(_keys(unseen)), "保留材料与提炼材料重复")
+    dois = set()
+    training_keys = _keys(training, dois)
+    require(not training_keys.intersection(_keys(unseen, dois)), "保留材料与提炼材料重复")
     domains = {row["domain"] for row in unseen}
     require(not domains.intersection(row["domain"] for row in training), "请使用不同的保留领域")
     require({row["same"] for row in unseen} == {False, True}, "缺少反例或正常对照")

@@ -140,3 +140,20 @@ def test_freeze_plan_before_a_separate_audit():
     assert "assessment" not in item
     with pytest.raises(ValueError):
         call("evidence_review", dict(**other, op="evaluate"))
+
+
+def test_doi_prefix_is_a_review_clue_not_permission_to_merge():
+    records = [
+        dict(id=str(i), DOI=label, title="same")
+        for i, label in enumerate(
+            ("doi:10.4567/a", "https://doi.org/10.4567/a", "10.4567/a", "10.4567/b")
+        )
+    ]
+    raw = json.dumps(records)
+    assert call("zotero_references", dict(items=records))["review"] == [
+        dict(sources=["0", "1", "2"], title_conflict=False)
+    ]
+    assert json.dumps(records) == raw
+    for bad in ("doi:doi:10.4567/a", "doi:10.4567/a#section", "https://other.invalid/10.4567/a"):
+        with pytest.raises(ValueError):
+            call("zotero_references", dict(items=[dict(records[0], DOI=bad)]))
