@@ -1,6 +1,44 @@
 """Project receipts determine the visible queue without mutating past notifications."""
 
-from .learning import PROMPTS
+from .growth import deadline, moment
+from .learning import PROMPTS, independent
+
+PRACTICE_MESSAGE = "本人练习待复测，换一个输入验证"
+
+
+def practice_candidate(row):
+    return (
+        row.get("origin") in (None, "notice")
+        and not row.get("urgent")
+        and row["subject"].startswith("practice.")
+        and row["message"] == PRACTICE_MESSAGE
+    )
+
+
+def inspected(s):
+    return {i for check in s.get("inspection", "team") for i in check.get("signals", [])}
+
+
+def legacy_practice(s, row, inspection_ids=None):
+    return practice_candidate(row) and row["id"] in (
+        inspection_ids() if inspection_ids else inspected(s)
+    )
+
+
+def linked_retests(items):
+    links = {}
+    for child in items.values():
+        parent = items.get(child.get("retest_of"))
+        if not parent or not independent(parent) or not independent(child):
+            continue
+        if any(
+            parent.get(k) != child.get(k)
+            for k in ("role", "key", "project", "project_version", "level")
+        ):
+            continue
+        if parent["id"] < child["id"] and moment(child) >= deadline(parent):
+            links.setdefault((parent["role"], "practice." + parent["key"], str(parent["id"])), child)
+    return links
 
 
 def legacy_reflection(s, row):
@@ -93,7 +131,8 @@ def _source(row, projects, reviews):
     return None, None
 
 
-def inbox(s):
+def inbox(s, practice=None):
+    checked = links = None
     projects = {p["id"]: p for p in s.get("project")}
     advances = {p["previous"]: p for p in projects.values() if p.get("previous")}
     reviews = {r["id"]: r for r in s.get("review")}
@@ -115,11 +154,27 @@ def inbox(s):
             row["origin"] = "external"
         elif legacy_reflection(s, row):
             row["origin"] = "reflection"
+        elif practice_candidate(row):
+            if checked is None:
+                checked = inspected(s)
+            if row["id"] in checked:
+                row["origin"] = "practice"
         p, r = _source(row, projects, reviews)
         reason = "已处理"
         # Old reflect commands could emit an unrelated closure for a project.
         # Keep that history but derive the visible status from project receipts.
         receipt = None if p else resolved.get(row["id"])
+        if not receipt and row.get("origin") == "practice":
+            if links is None:
+                if practice is None:
+                    practice = {x["id"]: x for x in s.get("practice")}
+                links = linked_retests(practice)
+            follow = links.get((row["role"], row["subject"], row["revision"]))
+            if follow and row["id"] < follow["id"] and moment(follow) <= s.now:
+                reason = "已登记复测"
+                receipt = dict(
+                    id=follow["id"], at=follow["at"], proof="已关联本人登记的延迟变式，未判定能力提升"
+                )
         if not receipt and row["revision"] in ("recheck", "conflict"):
             match = retired.get((row["role"], row["subject"]))
             if match and match["id"] > row["id"]:

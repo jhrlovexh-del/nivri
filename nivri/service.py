@@ -273,7 +273,8 @@ def execute(s, d):
 
 def state(s):
     """Owner dashboard. Sealed opinions, exam keys and role-private facts stay out."""
-    active, archive = inbox(s)
+    practice = {row["id"]: row for row in s.get("practice")}
+    active, archive = inbox(s, practice)
     signals = {row["id"]: row for row in s.get("explore")}
     for note in s.get("explore_note"):
         parent = signals.get(note["parent"])
@@ -306,7 +307,6 @@ def state(s):
             )
         )
     projects = latest(s, "project")
-    practice = {row["id"]: row for row in s.get("practice")}
     for p in projects:
         if p["stage"] == 7:
             row = practice.get(p.get("ability"))

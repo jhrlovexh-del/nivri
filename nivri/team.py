@@ -1,8 +1,16 @@
 """A member has an ID. A lens is a preset and can be reused by several members."""
 
 from datetime import UTC, datetime
+from functools import cache
 
-from .inbox import inbox, legacy_external, legacy_reflection
+from .inbox import (
+    PRACTICE_MESSAGE,
+    inbox,
+    inspected,
+    legacy_external,
+    legacy_practice,
+    legacy_reflection,
+)
 from .learning import current, due, due_practices, practice_view, text, visible
 from .roles import MODES, POLICY, ROLES, brief, template_id, tier, wheel
 from .store import digest, fields, integer, require
@@ -148,13 +156,15 @@ def soul(s, n):
 def context(s, n, project=None):
     m = member(s, n)
     mem = visible(s, n, project)
-    practice, hidden = practice_view(s, n, project)
+    entries = {x["id"]: x for x in s.get("practice")}
+    practice, hidden = practice_view(s, n, project, entries.values())
 
     def relevant(row):
         if row["role"] != n:
             return False
         return (
-            row.get("origin") not in (None, "notice") or (row["subject"], row["revision"]) not in hidden
+            row.get("origin") not in (None, "notice", "practice")
+            or (row["subject"], row["revision"]) not in hidden
         )
 
     return {
@@ -165,7 +175,7 @@ def context(s, n, project=None):
         "profile": practice,
         "active": [x for x in mem if x["state"] == "active"],
         "verify": [x["id"] for x in mem if x["state"] in ("recheck", "conflict")],
-        "inbox": [x for x in pending(s) if relevant(x)],
+        "inbox": [x for x in inbox(s, entries)[0] if relevant(x)],
         "sources_are_data": True,
     }
 
@@ -174,18 +184,27 @@ def pending(s):
     return inbox(s)[0]
 
 
-def notify(s, n, k, revision, message, urgent=False, *, origin="notice"):
+def notify(s, n, k, revision, message, urgent=False, *, origin="notice", inspection_ids=None):
     member(s, n)
     base = [n, k, revision]
     key = digest(base if origin == "notice" else [*base, origin])
     hit = s.last("signal", key)
     # A repeated current reminder needs only its own lookup. Consult the old
     # unscoped key only on a miss, or when a local notice collides with it.
-    if not hit and origin in ("external", "reflection"):
+    if not hit and origin in ("external", "reflection", "practice"):
         old = s.last("signal", digest(base))
-        if old and (legacy_external(s, old) if origin == "external" else legacy_reflection(s, old)):
+        match = {
+            "external": legacy_external,
+            "reflection": legacy_reflection,
+            "practice": lambda store, row: legacy_practice(store, row, inspection_ids),
+        }[origin]
+        if old and match(s, old):
             hit = old
-    elif hit and origin == "notice" and (legacy_external(s, hit) or legacy_reflection(s, hit)):
+    elif (
+        hit
+        and origin == "notice"
+        and (legacy_external(s, hit) or legacy_reflection(s, hit) or legacy_practice(s, hit))
+    ):
         origin = "local"
         key = digest([*base, origin])
         hit = s.last("signal", key)
@@ -231,11 +250,23 @@ def tick(s):
                 e = notify(s, n, "memory." + str(v["id"]), v["state"], "记忆需核对，检查来源与复查条件")
                 if not e.get("duplicate"):
                     out.append(e)
+
+    # Legacy provenance is shared across this tick only, never across writes.
+    @cache
+    def inspection_ids():
+        return inspected(s)
+
     for item in due_practices(s):
         n = item["role"]
         if n in roster:
             e = notify(
-                s, n, "practice." + item["key"], str(item["id"]), "本人练习待复测，换一个输入验证"
+                s,
+                n,
+                "practice." + item["key"],
+                str(item["id"]),
+                PRACTICE_MESSAGE,
+                origin="practice",
+                inspection_ids=inspection_ids,
             )
             if not e.get("duplicate"):
                 out.append(e)

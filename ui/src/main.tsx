@@ -2196,6 +2196,7 @@ function App() {
   const taskMessage = (x: Row) => {
     const item = exercises.get(x.revision);
     if (
+      x.origin !== "practice" ||
       !item ||
       item.role !== x.role ||
       x.subject !== "practice." + item.key ||
@@ -2211,6 +2212,7 @@ function App() {
     const linked =
       x.origin !== "external" &&
       x.origin !== "reflection" &&
+      x.origin !== "practice" &&
       ps.find((p) => p.key === x.subject);
     if (x.closed_at) {
       const reviewer = s.reviews.find((r: Row) => r.id === x.closed_by);

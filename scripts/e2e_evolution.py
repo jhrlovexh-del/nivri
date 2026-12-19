@@ -777,6 +777,20 @@ def exercise(page, url, db):
         dialog.get_by_label(label, exact=True).fill(value, timeout=1700)
     click("保存记录")
     page.get_by_text("相隔 8 天的复测", exact=False).first.wait_for()
+    page.locator(".rail").get_by_text("收件箱", exact=False).first.click()
+    expect(notice).to_have_count(0)
+    page.locator(".mailViews button").last.click()
+    expect(notice).to_have_count(1)
+    expect(notice).to_contain_text("已登记复测")
+    notice.click()
+    detail = page.get_by_role("dialog", name="已登记复测")
+    expect(detail).to_contain_text("未判定能力提升")
+    expect(detail).not_to_contain_text("proof B")
+    for width in (1440, 390, 320):
+        page.set_viewport_size(dict(width=width, height=900))
+        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    page.keyboard.press("Escape")
+    page.set_viewport_size(dict(width=1440, height=950))
     with database(db) as s:
         s.now -= timedelta(days=24)
         previous = None

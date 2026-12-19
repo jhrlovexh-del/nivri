@@ -186,14 +186,14 @@ def profile(s, role, *, project=...):
     return practice_view(s, role, project)[0]
 
 
-def practice_view(s, role, project):
+def practice_view(s, role, project, items=None):
     """Resolve the profile and its hidden reminder references in one pass."""
     # An omitted scope is the owner's review across projects, not member context.
     version = (s.last("project", project) or {}).get("version") if isinstance(project, str) else None
     latest = {}
     specific = {}
     references = set()
-    for row in s.get("practice"):
+    for row in s.get("practice") if items is None else items:
         if row["role"] != role:
             continue
         references.add(("practice." + row["key"], str(row["id"])))

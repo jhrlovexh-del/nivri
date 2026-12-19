@@ -549,3 +549,122 @@ def test_review_uses_goals_at_practice_time_without_rereading_every_history():
         assert len(snapshot["older_retests"]) == 1
         assert sum("where kind='practice'" in q for q in queries) == 1
         assert sum("where kind='goal'" in q for q in queries) <= 2
+
+
+def test_century_retest_closes_just_its_reminder_without_exporting_proof():
+    from nivri.team import tick
+
+    with database() as s:
+        projects(s)
+        first = task(s, exercise="Day after 2000-02-28", proof="2000-02-29")["id"]
+        other = task(s, project="b", exercise="Different calendar", proof="separate")["id"]
+        s.now += timedelta(days=8)
+        tick(s)
+
+        def refs(rows):
+            return [r["revision"] for r in rows if r["subject"] == "practice.boundary"]
+
+        assert refs(state(s)["pending"]) == [str(first), str(other)]
+        task(s, exercise="ordinary practice", proof="ordinary")
+        assert refs(state(s)["pending"]) == [str(first), str(other)]
+        second = task(s, exercise="Day after 2100-02-28", proof="2100-03-01", retest_of=first)["id"]
+        before = s.conn.total_changes
+        view = state(s)
+        assert refs(view["pending"]) == [str(other)]
+        (archived,) = [x for x in view["archive"] if x["subject"] == "practice.boundary"]
+        assert archived["closed_by"] == second
+        assert "2100-03-01" not in encode(archived)
+        assert archived["reason"] == "已登记复测"
+        assert s.conn.total_changes == before
+        assert not view["learning_review"][0]["verified_gain"]
+        s.now += timedelta(days=7)
+        tick(s)
+        tick(s)
+        assert refs(state(s)["pending"]) == [str(other), str(second)]
+        assert refs(agent(s, 1, dict(op="context", project="b"))["inbox"]) == [str(other)]
+
+
+@pytest.mark.parametrize("notice_first", [True, False])
+def test_quoted_practice_notice_is_never_its_own_receipt(notice_first):
+    from nivri.team import tick
+
+    with database() as s:
+        projects(s)
+        first = task(s)["id"]
+        s.now += timedelta(days=7)
+        if not notice_first:
+            tick(s)
+        local = execute(
+            s,
+            dict(
+                op="signal",
+                role=1,
+                key="practice.boundary",
+                revision=str(first),
+                message="本人练习待复测，换一个输入验证",
+            ),
+        )
+        tick(s)
+
+        def reminders():
+            return [x for x in state(s)["pending"] if x["subject"] == "practice.boundary"]
+
+        assert len(reminders()) == 2
+        task(s, exercise="new input", proof="new answer", retest_of=first)
+        assert [x["id"] for x in reminders()] == [local["id"]]
+
+
+def test_legacy_reminder_requires_inspection_before_it_can_close():
+    from nivri.team import notify, tick
+
+    with database() as s:
+        projects(s)
+        first = task(s)["id"]
+        s.now += timedelta(days=7)
+        msg = "本人练习待复测，换一个输入验证"
+        old = notify(s, 1, "practice.boundary", str(first), msg)
+        s.put(
+            "inspection",
+            "team",
+            signals=[old["id"]],
+            created=1,
+            missed_days=0,
+            silent=False,
+            previous=None,
+        )
+        tick(s)
+        rows = [r for r in state(s)["pending"] if r["subject"] == "practice.boundary"]
+        assert [r["id"] for r in rows] == [old["id"]]
+        assert rows[0]["origin"] == "practice"
+        child = task(s, exercise="new task", proof="new evidence", retest_of=first)
+        result = state(s)
+        assert not [r for r in result["pending"] if r["subject"] == "practice.boundary"]
+        assert any(r["id"] == old["id"] and r["closed_by"] == child["id"] for r in result["archive"])
+        assert s.by_id("signal", old["id"])["origin"] == "notice"
+
+
+def test_repeated_old_reminders_share_one_inspection_history():
+    from nivri.team import notify, tick
+
+    with database() as s:
+        projects(s)
+        items = [task(s, key="item" + str(i)) for i in range(20)]
+        s.now += timedelta(days=7)
+        old = [
+            notify(s, 1, "practice." + x["key"], str(x["id"]), "本人练习待复测，换一个输入验证")["id"]
+            for x in items
+        ]
+        s.put(
+            "inspection",
+            "team",
+            signals=old,
+            created=len(old),
+            missed_days=0,
+            silent=False,
+            previous=None,
+        )
+        tick(s)
+        calls = []
+        s.conn.set_trace_callback(calls.append)
+        assert tick(s)["created"] == 0
+        assert sum("kind='inspection'" in q for q in calls) <= 2
