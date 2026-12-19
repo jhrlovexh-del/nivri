@@ -973,3 +973,52 @@ FROM edges;
 - [5.0](https://pypi.org/pypi/Django/5.0/json) [移除过渡设置和 pytz 支持](https://github.com/django/django/blob/5.0/docs/releases/5.0.txt#L675-L677)。不能因现在已移除就把旧版的合法引用判错。
 
 **X5 单列。** 这是同一技术领域的跨项目采用。缺独立目标领域、事前选法、对照交付和主动停用的反例。未给本项目成员记分。仓库可查历史未见该组原件，原机私有已见集未核，公开后只供复核。
+
+## A4、A5、B6 · 从国际象棋到双答评选，接收方改了什么
+
+**真实的新场景。** 要判断能否把对战分用于选答。按规则来源、接收方实际实现、真实投票、后来修订四步查证。仓库可查历史未见这组材料。私有已见集未核，公开后只作审计。没有让成员答题。
+
+1. [国际棋联同期规则 8.3.2–8.3.3](https://handbook.fide.com/chapter/B022022)按胜、和、负计 1、半分、0，用实得减预期，按比赛或计分期汇总乘系数。[Arena 首发记录](https://lmsys.org/blog/2023-05-03-arena/)明确借用棋类的 Elo 方法，报告九个模型约 4,700 张有效匿名票。[首发日实现](https://github.com/lm-sys/FastChat/blob/a94fd259a97128f7f4483ddb760690f467888d84/fastchat/serve/monitor/elo_analysis.py#L21-L40)逐票更新，默认系数 32。来源可独立核实，更新周期和参数不能照搬。
+2. [接收方的修订说明](https://lmsys.org/blog/2023-12-07-leaderboard/#transition-from-online-elo-rating-system-to-bradley-terry-model)指出逐票更新受顺序影响。与持续进步的棋手不同，固定版本可利用整批结果估计相对偏好。团队报告更换方法后名次几乎相同。[后续实现](https://github.com/lm-sys/FastChat/blob/6ff8505ec80fc4b04d668f65d229f4f58bc449e0/fastchat/serve/monitor/elo_analysis.py#L253-L275)默认用 Bradley–Terry 全批拟合，另有在线计算和旧方法选项。引用早期 Elo 合法，断言所有版本都用同一参数或已删除旧算法均不成立。
+
+### B11、C6 · 两边都差的 183 票去了哪里
+
+[公开笔记本](https://colab.research.google.com/drive/1RAWb22-PFNI-X1gPVzc927SGUdfr6nsR?usp=sharing)所链的[投票文件](https://drive.google.com/file/d/1I4Q_Mzs43jg2vSHnWWkQA0xGpY7RWolu/view?usp=sharing)为 18,394,605 字节，SHA-256 前 16 位 d25a998ad1a027fe。按匿名标志排除 31,207 条，余 52,731 票，覆盖 2023 年 4 月 24 日至 7 月 17 日（UTC）。不能与五月首发票数相加。没有按人去重，不能据此报独立人数。
+
+看胜负前按匿名票数最多的无序模型对选例。最高 1,155 票，次高 778 票。[左票对应 A，右票对应 B](https://github.com/lm-sys/FastChat/blob/e2f6a4b88ea9a1fb7a6fd546b097c82a702cf836/fastchat/serve/monitor/clean_battle_data.py#L90-L96)。先把胜方还原成模型，再计数。
+
+|vicuna-13b 所在位置|选 vicuna-13b|选 koala-13b|普通平局|双方都差|合计|
+|---|---:|---:|---:|---:|---:|
+|A|241|129|137|87|594|
+|B|256|109|100|96|561|
+|合计|497|238|237|183|1,155|
+
+只算明确选边是 497/735，约 67.62%。两类平票各计半分则是 (497+210)/1,155，约 61.21%。问“有多少票明确选它”则是 497/1,155，约 43.03%。三者都不能回答它答对多少题。420 张没有选边的票里有 183 张明确表示都差。位置不同的票未证实为同题交换，不能据此归因为位置偏差，更不能推断发送先后。
+
+**复算。** 在本机只读处理上述公开数组。将文件作为标准输入，仅读取模型、胜负、匿名与时间字段。按[该期逐票规则](https://github.com/lm-sys/FastChat/blob/e2f6a4b88ea9a1fb7a6fd546b097c82a702cf836/fastchat/serve/monitor/elo_analysis.py#L22-L43)独立计算，和笔记本的在线结果逐个比较。
+
+~~~python
+import json, sys
+from collections import Counter, defaultdict
+rows = sorted((v for v in json.load(sys.stdin) if v["anony"] is True),
+              key=lambda v: v["tstamp"])
+def pair(v):
+    return tuple(sorted((v["model_a"], v["model_b"])))
+top = Counter(map(pair, rows)).most_common(2)
+print(len(rows), top)
+counts, score = Counter(), defaultdict(lambda: 1000.0)
+for v in rows:
+    a, b, w = v["model_a"], v["model_b"], v["winner"]
+    s = {"model_a": 1, "model_b": 0, "tie": .5, "tie (bothbad)": .5}[w]
+    if pair(v) == top[0][0]:
+        counts[a, v[w] if s != .5 else w] += 1
+    delta = 4 * (s - 1 / (1 + 10 ** ((score[b] - score[a]) / 400)))
+    score[a] += delta
+    score[b] -= delta
+print(counts)
+print(sorted((int(x + .5), name) for name, x in score.items())[::-1])
+~~~
+
+全批 22 个整数分逐一相符，vicuna-13b 为 1021，koala-13b 为 974。这里只复算在线列，[当期榜表代码](https://github.com/lm-sys/FastChat/blob/e2f6a4b88ea9a1fb7a6fd546b097c82a702cf836/fastchat/serve/monitor/elo_analysis.py#L214-L231)另用重采样中位数。分数来自全部对手。公开标签只证实记录了哪种选择，[普通榜评价偏好](https://help.arena.ai/articles/9441325417-how-to-see-ai-rankings-in-factuality-leaderboards)。不能单凭“双方都差”判两份原答都有事实错误。若缺独立依据和原答，B11 对应事实格仍为未知，C6 分列明确选择、平局、双方都差和后续采用。
+
+**X5 单列。** 这次能证实外部跨领域采用和修改，不能认定本项目成员已迁移技能。对持续学习或中途换版的团队，混算全期固定胜率会掩盖变化，应停用该解释，分版另核。仍缺本项目接收者事前选法、独立交付、可比对照及实际遇到反例后停用的原件。不能报 S4、成员成绩或本人成长。
