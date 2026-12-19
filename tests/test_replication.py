@@ -1,6 +1,6 @@
 """Repeated material is still an observation, never another independent test."""
 
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from hashlib import sha256
 
 import pytest
@@ -120,7 +120,15 @@ def test_opposite_direction_after_omission_blocks_favorable_total(monkeypatch):
         for arm, payload in zip(review_receipts.ARMS, pair(i, delta), strict=True):
             key = str(i) + arm
             entries.append(
-                dict(payload, arm=arm, ref=key, session=key, request=key, start=i, quality=6)
+                dict(
+                    payload,
+                    arm=arm,
+                    ref=key,
+                    session=key,
+                    request=key,
+                    start=datetime(2026, 1, 1, 0, 0, i, tzinfo=timezone.utc),
+                    quality=6,
+                )
             )
     monkeypatch.setattr(review_receipts, "_read", lambda row, method: row)
     r = review_receipts.compare(dict(methods=dict(baseline="left", candidate="right"), entries=entries))

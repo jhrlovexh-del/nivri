@@ -370,3 +370,76 @@ def test_precise_cli_report_is_read_only_and_aggregate_only(manifest):
     for private in (first["ref"], second["prompt"], second["db"], "sample reply"):
         assert private.encode() not in output + prose
     assert db.read_bytes() == original
+
+
+def test_parallel_waits_do_not_imply_faster_completion(monkeypatch):
+    from datetime import datetime, timedelta, timezone
+
+    from scripts import review_receipts as review
+
+    entries = []
+    for i in range(2):
+        for arm, start, elapsed in (("baseline", 0, 10000), ("candidate", 20 + 8 * i, 8000)):
+            key = str(i) + arm
+            entries.append(
+                dict(
+                    arm=arm,
+                    ref=key,
+                    session=key,
+                    request=key,
+                    scope=(i,),
+                    quality=6,
+                    start=datetime(2026, 1, 1, tzinfo=timezone.utc) + timedelta(seconds=start),
+                    elapsed_ms=elapsed,
+                    ack_ms=100,
+                    flags=[1] * 6,
+                    errors=0,
+                )
+            )
+    monkeypatch.setattr(review, "_read", lambda row, method: row)
+    report = review.compare(dict(methods=dict(baseline="left", candidate="right"), entries=entries))
+    assert report["elapsed_ms"] == [20000, 16000]
+    assert report["covered_ms"] == [10000, 16000]
+    assert report["shared_ms"] == 0
+    assert report["decision"] == "insufficient" and not report["adopted"]
+    assert "逐件累计与去重后的方向不一致" in review.explain(report)
+    for entry in entries:
+        entry["arm"] = "candidate" if entry["arm"] == "baseline" else "baseline"
+    reverse = review.compare(dict(methods=dict(baseline="left", candidate="right"), entries=entries))
+    assert reverse["direction_conflict"] and reverse["decision"] == "retain"
+    assert "逐件累计持平需节省 4.000 秒" in review.explain(reverse)
+
+
+def test_same_instant_different_offsets_and_duplicate_wait(manifest):
+    from scripts.review_receipts import compare, explain
+
+    a, b = manifest["entries"]
+    b["started"] = "2026-01-01T08:00:00.000001+08:00"
+    report = compare(manifest)
+    assert report["covered_ms"] == [10000, 9999.999]
+    assert report["shared_ms"] == 9999.999
+    assert "两流程同时有任务在途 9.999999 秒" in explain(report)
+    assert "2026-" not in json.dumps(report)
+    a["mail"]["created_at"] = a["ack"]
+    assert compare(manifest)["decision"] == "retain"
+
+
+def test_partial_live_checks_cover_one_window():
+    from scripts.review_receipts import _covered
+
+    # Snapshot in 10 ms ticks. The first two checks started together.
+    windows = [(2692, 3689), (0, 3689), (0, 3689)]
+    assert sum(end - start for start, end in windows) == 8375
+    assert _covered(windows) == 3689
+    assert _covered([(6, 8), (1, 4), (3, 5), (8, 9), (14, 14)]) == 7
+
+
+def test_covered_matches_counting_active_ticks():
+    from itertools import combinations_with_replacement, product
+
+    from scripts.review_receipts import _covered
+
+    windows = list(combinations_with_replacement(range(5), 2))
+    for group in product(windows, repeat=3):
+        active = {tick for start, end in group for tick in range(start, end)}
+        assert _covered(group) == len(active)

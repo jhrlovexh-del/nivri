@@ -115,6 +115,31 @@ def _read(entry, method):
         return _verify(Store(conn, utc()), entry, method)
 
 
+def _covered(windows):
+    """Length of the union of half-open intervals. Idle gaps are excluded."""
+    total = 0
+    last = None
+    for start, end in sorted(windows):
+        if last is None or start > last:
+            last = start
+        if end > last:
+            total += end - last
+            last = end
+    return total
+
+
+def _coverage(pairs):
+    origin = min(row["start"] for pair in pairs for row in pair)
+    windows = [[], []]
+    for pair in pairs:
+        for i, row in enumerate(pair):
+            start = _milliseconds(row["start"] - origin)
+            windows[i].append((start, start + row["elapsed_ms"]))
+    covered = [_covered(arm) for arm in windows]
+    shared = sum(covered) - _covered(windows[0] + windows[1])
+    return covered, shared
+
+
 def compare(data):
     methods = data["methods"]
     fields(methods, "baseline candidate")
@@ -178,12 +203,18 @@ def compare(data):
         b["errors"] > a["errors"] or any(y < x for x, y in zip(a["flags"], b["flags"], strict=True))
         for a, b in pairs
     )
+    covered, shared = _coverage(pairs)
+    result.update(covered_ms=covered, shared_ms=shared)
     before, after = result["elapsed_ms"]
+    result["direction_conflict"] = (after < before, after > before) != (
+        covered[1] < covered[0],
+        covered[1] > covered[0],
+    )
     if result["regressions"] or after >= before:
         result["decision"] = "retain"
     elif result["sensitivity"]["time_direction_stable"] is False:
         result["decision"] = "retain"
-    elif not any(missing) and not result["unpaired"]:
+    elif not result["direction_conflict"] and not any(missing) and not result["unpaired"]:
         result["decision"] = "review"
     return _public_numbers(result)
 
@@ -204,7 +235,15 @@ def explain(report):
     before, after = (Decimal(str(value)) for value in report["elapsed_ms"])
     precision = (
         6
-        if any(value != int(value) for name in ("elapsed_ms", "ack_ms") for value in report[name])
+        if any(
+            value != int(value)
+            for value in [
+                *report["elapsed_ms"],
+                *report["ack_ms"],
+                *report["covered_ms"],
+                report["shared_ms"],
+            ]
+        )
         else 3
     )
     first, last = report["quality"]
@@ -215,9 +254,17 @@ def explain(report):
     }[report["decision"]]
     lines = [
         title + heading,
-        f"覆盖 {detail['materials']} 份不同材料。总耗时 {before / 1000:.{precision}f} → {after / 1000:.{precision}f} 秒，"
+        f"覆盖 {detail['materials']} 份不同材料。逐件累计耗时 {before / 1000:.{precision}f} → {after / 1000:.{precision}f} 秒，"
         f"满足项 {first}/{pairs * 6} → {last}/{pairs * 6}。",
     ]
+    usual, candidate = (Decimal(str(value)) / 1000 for value in report["covered_ms"])
+    shared = Decimal(str(report["shared_ms"])) / 1000
+    lines.append(
+        f"同一流程内重叠只计一次，在途时间 {usual:.{precision}f} → {candidate:.{precision}f} 秒。"
+        f"两流程同时有任务在途 {shared:.{precision}f} 秒。未计空档，不能推算本人投入。"
+    )
+    if report["direction_conflict"]:
+        lines.append("逐件累计与去重后的方向不一致，保留通常流程，先核对并发安排与时钟。")
     if precision == 6:
         lines.append("按原时间戳保留微秒，显示位数不能证明时钟准确。")
     if detail["time_direction_stable"] is None:
@@ -226,7 +273,7 @@ def explain(report):
         lines.append("逐种移除材料后，耗时方向不稳定，先检查是否依赖单题。")
     else:
         direction = "慢" if after > before else "快"
-        lines.append(f"逐种移除材料后，候选累计耗时仍更{direction}。")
+        lines.append(f"逐种移除材料后，候选逐件累计耗时仍更{direction}。")
     labels = ("行为", "反例", "正常对照", "依据定位", "可执行性", "适用范围")
     gaps = [
         f"{labels[i]}少满足 {n} 次，涉及 {detail['affected'][i]} 种材料"
@@ -240,7 +287,7 @@ def explain(report):
     if after > before:
         gap = after - before
         lines.append(
-            f"同等质量下，持平需节省 {gap / 1000:.{precision}f} 秒（候选总耗时的{_share(gap, after)}）。"
+            f"同等质量下，逐件累计持平需节省 {gap / 1000:.{precision}f} 秒（候选总耗时的{_share(gap, after)}）。"
             "以下假设另一段耗时不变，未计人工返工。"
         )
         for label, duration in (("受理前", report["ack_ms"][1]), ("受理后", report["after_ack_ms"][1])):
