@@ -727,3 +727,31 @@ ORDER BY id;
 **复算。** 历史段为退出减进入，得 18.614759 秒，约占全段 69.9%。本层清单 0.726040 秒。外层命令耗时减去这两段，余 0.737160 秒。全段再减外层命令，余 6.562307 秒。四项互斥，只在最后转秒取六位小数。结束 UTC 22:28:01.183186，墙钟差与单调钟差相差不到一微秒。外层边界含打点和进程启停，不能解释为纯计算时间。
 
 **决定。** 优先检查历史复验中重复读回的必要性，保留原件、逐层摘要、恢复一致性和旧判据。即使把本层清单耗时全部降到零，其余不变也只能少约 2.73%。不能把整个历史段算成可省。上述区间起于登记之后，既不含此前全量检查，也不能回答本人被占用多久。原四对继续使用通常流程，按页首原机清单取证。
+
+## B8、B12　同一项文档交付，什么时间才算完成
+
+B8、B12 记录同一事项的真实日历时长，B11、C6 用改前改后原件判实际采用。未在本项目可查 Markdown 历史搜到案号与评审号。公开后不再作为盲题。这是外部实例，不能填本项目原四对，不能换算人时、模型耗时、费用或 Nivri 成绩。
+
+[工单 #38455](https://github.com/github/docs/issues/38455) 由 [PR #38603](https://github.com/github/docs/pull/38603) 明确 Fixes。日期为 2025-05-29，原时间为 UTC 整秒。起点采用[工单时间线](https://api.github.com/repos/github/docs/issues/38455/timeline?per_page=100)对 Copilot 的 assigned。同名 PR 内分配在 11:28:08，还同时分配给用户，不能代替工单。
+
+|端点|时刻|距上一端点的秒数|
+|---|---|---:|
+|工单派给 Copilot|11:28:03|—|
+|首轮开始|11:28:10|7|
+|首轮结束|11:39:00|650|
+|第二轮开始|15:08:44|12584|
+|第二轮结束|15:17:23|519|
+|用户账号批准|15:22:27|304|
+|PR 合入|15:43:12|1245|
+|工单关闭|15:43:13|1|
+
+两轮平台区间 1,169 秒，派至关闭 15,310 秒。首轮结束至再启动包含评审前后其他阶段，不可算作人在工作或纯排队。[当时的官方说明第 29–37 行](https://github.com/github/docs/blob/574274f4f4d9f0fc65774590035b61c0e519d094/content/copilot/using-github-copilot/coding-agent/reviewing-a-pull-request-created-by-copilot.md#L29-L37)说明决定开新会话才会出现开始事件，留言未必触发。API 实际字段为 copilot_work_started 和 copilot_work_finished，不据此判工作质量。此处没有会话内部计时。
+
+1. [初始提交](https://github.com/github/docs/commit/a7d2c92ae0387b63b81d878b9973b5db7bcb2f94) 11:28:06，0 文件。开 PR 为 11:28:07。[首个实质提交](https://github.com/github/docs/commit/fce41e02ba6c8d64ca74b1c170b5470dbb34770a)在 11:37:37，排序文档增加 46 行、删除 1 行。提交时间不是首次有人看见的时刻。11:38:52 首次请求审阅，早于首轮结束 8 秒。11:49:17 切入待审，11:50:18 机器人留评。
+2. [用户账号评审](https://github.com/github/docs/pull/38603#pullrequestreview-2878597447)的首末行内意见创建于 14:56:52 和 15:08:21，提交为 15:08:34。16 条的 original_commit_id 均为首稿，当前 commit_id 均为[返工稿](https://github.com/github/docs/commit/c912567071e73101ab2b730fe61e2fa460fff0bf)，提交时间 15:14:12。按 original_line 找回要求删的 8 行及建议替换的 8 行，每条原文在首稿各出现一次，返工稿均不再出现。8 条建议新行逐字进入新增差异及返工稿。可核的[删除](https://github.com/github/docs/pull/38603#discussion_r2114148328)和[替换](https://github.com/github/docs/pull/38603#discussion_r2114154857)例。收到建议不等于独立形成正确解答。
+3. [时间线](https://api.github.com/repos/github/docs/issues/38603/timeline?per_page=100)仅有 4 个 reviewed，[评审](https://api.github.com/repos/github/docs/pulls/38603/reviews?per_page=100)共 20 个。用[行内回复](https://api.github.com/repos/github/docs/pulls/38603/comments?per_page=100)的 in_reply_to_id 和 pull_request_review_id 对回，额外 16 个正好为机器人对上述 16 条意见各一次回复。批准账号与提出意见的账号不同。账号类型不证明没有辅助。
+4. [合入提交](https://github.com/github/docs/commit/574274f4f4d9f0fc65774590035b61c0e519d094)时间与加入合并队列同为 15:33:37，早于 merged_at 575 秒。交付文件对象 313df0a8a220426143412b0daf1885d10115a984 与返工稿一致。未核线上发布或使用者验收。
+
+**如何复算和决策。** 锁定工单、关联请求和时区后，逐段相减并核总和。两轮区间外还剩 14,141 秒。其中 12,584 秒落在两轮之间。即使只把这两轮平台工作区间耗时降为零、其他间隔完全不变，这个案例最多减少 1,169 / 15,310，约 7.64%。这是算术上限，未作提速试验。首次请求审阅已和工作区间重叠，不能把两段耗时直接相加。不同接口仍属同一平台。
+
+原机复核先看四对各自的派发、受理、原信和可选的首次可读、验收端点是否齐备。若只有提交时间，保留缺口。不得把本例的工作开始套作原机受理，把合入套作回信，或把上述占比乘进原四对。仍按慢约 22.5% 的现有观察保留通常流程。

@@ -1407,3 +1407,67 @@ WHERE a.kind='adoption' ORDER BY a.id;
 再查下游编辑如何选择。[工作组草案 00](https://www.ietf.org/archive/id/draft-ietf-emailcore-rfc5322bis-00.txt)第 3037–3038 行和[草案 12](https://www.ietf.org/archive/id/draft-ietf-emailcore-rfc5322bis-12.txt)第 3143–3144 行都明指 1905。两稿第 4.1 节的该行去掉排版空格后与前件修订一致。两次修订沿用同一依据，不能证明已经正式取代原刊，更不能证明某个接收程序已经采用。
 
 这两类公开处置在本仓可查历史未见同案。原机曝光待核，公开后退出盲题。未据此给成员、本人成长或增强项填分。
+
+## A3、B11、C6　译者说明改了，发行包里的菜单词改了吗
+
+**查到的结果。** PowerToys 一件由 Copilot 提交、经评审批准并关单的修改，确实更新了译者说明。随后点名这项修改的 x64 用户安装包中，两个菜单扩展的法语中性资源仍是原工单要求替换的词。这里只判这一包的指定资源。安装后实际界面、设置页以及其他版本均待核。
+
+1. **先定问题。** [原工单](https://github.com/microsoft/PowerToys/issues/37144)报告 0.88.0 的法语菜单等处用了 Nouveauté+，希望跟随 Windows 的 Nouveau+。[关联提交请求](https://github.com/microsoft/PowerToys/pull/47225)指向这件工单。以该请求和项目明确的用词为判据，未把提报人的个人判断推广到其他语境。
+2. **看改了哪一层。** [机器人实质提交](https://github.com/microsoft/PowerToys/commit/128bd80e894e7a14366b388498d61e3330b6473e)只改了两处菜单资源和五处设置资源的 comment。说明里的 “Nouveau+ (not Nouveauté+)” 合法引用了反例。自动检查[标出 Nouveaut](https://github.com/microsoft/PowerToys/pull/47225#discussion_r3143859347)，[用户账号后续改动](https://github.com/microsoft/PowerToys/commit/5bf357a4de787c2c549910d6ed1258476956ee81)只把这一词段加入拼写清单。这条告警不能判交付用词错误。
+3. **核对批准范围。** [首个批准](https://github.com/microsoft/PowerToys/pull/47225#pullrequestreview-4177209040)针对 128bd80，[末次批准](https://github.com/microsoft/PowerToys/pull/47225#pullrequestreview-4598915121)针对 ef4cb8e。2026 年 6 月 30 日合入并关单。[8 月 25 日发行说明](https://github.com/microsoft/PowerToys/releases/tag/v0.101.2362.0)提到这次指导修正。[版本比较](https://github.com/microsoft/PowerToys/compare/4a27c5d5f992a8448aa02bcc81289df9c4cfb406...389b1a3827b2cf577723288df15437490ef0663a)包含合入稿。[构建流程](https://github.com/microsoft/PowerToys/blob/389b1a3827b2cf577723288df15437490ef0663a/.pipelines/v2/templates/steps-fetch-and-prepare-localizations.yml#L6-L26)另取翻译文件。没有证据把最后的译文归因于某一参与者。
+
+**只读复算。** 从[发行元数据](https://api.github.com/repos/microsoft/PowerToys/releases/tags/v0.101.2362.0)定位资产 528872352，文件名 PowerToysUserSetup-0.101.2362.0-x64.exe，大小 296370216 字节。实际下载后核过完整 SHA-256，与该资产的 digest 一致，前缀 d56fa7130fa68afe。未运行安装包或加载库。
+
+1. 以文件头为零，在字节偏移 1222648 定位 MSCF，按该处加 8 的小端四字节长度取 CAB，解出 a2。读取该 MSI 复合文件的 cab3.cab 流，长 57245680 字节。用 cabextract 取出以下两库，归档内文件名均带前缀 `WinUI3ApplicationsFiles_File_PowerToys.NewPlus.`。
+2. 按资源目录和下表核对位置。也可直接用下面的 Python 在这两个保留原名的文件旁复读本版字节。另一版必须重找资源目录，不能沿用偏移。
+
+**A3 查源码。** [v0.101.2362.0](https://github.com/microsoft/PowerToys/tree/389b1a3827b2cf577723288df15437490ef0663a) 对应 389b1a3。与 [#47225 合入稿](https://github.com/microsoft/PowerToys/commit/4a27c5d5f992a8448aa02bcc81289df9c4cfb406)比较，[普通资源](https://github.com/microsoft/PowerToys/blob/389b1a3827b2cf577723288df15437490ef0663a/src/modules/NewPlus/NewShellExtensionContextMenu/resources.resx#L120-L130)、[Win10 资源](https://github.com/microsoft/PowerToys/blob/389b1a3827b2cf577723288df15437490ef0663a/src/modules/NewPlus/NewShellExtensionContextMenu.win10/resources.resx#L120-L130)和[转换脚本](https://github.com/microsoft/PowerToys/blob/389b1a3827b2cf577723288df15437490ef0663a/tools/build/convert-resx-to-rc.ps1#L122-L135)整份内容逐字节相同。两份首条 data 是 context_menu_item_new，value 是 New+，comment 要求法语用 Nouveau+。脚本第 128 行以 value 生成表，未直接把 comment 写作译文。
+
+**B11 查菜单对应。** 两份工程文件、两份调用源码整文件均有变化。[普通工程](https://github.com/microsoft/PowerToys/blob/389b1a3827b2cf577723288df15437490ef0663a/src/modules/NewPlus/NewShellExtensionContextMenu/NewShellExtensionContextMenu.vcxproj#L5-L6)和 [Win10 工程](https://github.com/microsoft/PowerToys/blob/389b1a3827b2cf577723288df15437490ef0663a/src/modules/NewPlus/NewShellExtensionContextMenu.win10/NewPlus.ShellExtension.win10.vcxproj#L5-L6)第 6 行增加运行选项后仍只传五个脚本参数。转换脚本第 18–26、122–135 行默认从 101 依次编号，首项取名 IDS_CONTEXT_MENU_ITEM_NEW。第 48、61、149 行给出美式英语和法语中性子语言。[普通菜单](https://github.com/microsoft/PowerToys/blob/389b1a3827b2cf577723288df15437490ef0663a/src/modules/NewPlus/NewShellExtensionContextMenu/shell_context_menu.cpp#L18-L21)取此项返回标题。[Win10 菜单](https://github.com/microsoft/PowerToys/blob/389b1a3827b2cf577723288df15437490ef0663a/src/modules/NewPlus/NewShellExtensionContextMenu.win10/shell_context_menu_win10.cpp#L77-L86)的取值已从合入版第 67 行移至第 79 行，第 86 行设置菜单文字。两处默认值均为 New+。
+
+**C6 查实物。** [微软 Resource Types 的 RT_STRING 和 Remarks](https://learn.microsoft.com/en-us/windows/win32/menurc/resource-types)规定类型号 6，每块连续 16 个长度前缀项。[官方语言表](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-lcid/63d3d639-7fd2-4afb-abbe-0d5b5551eef8)区分 0x000C fr、0x040C fr-FR 和 0x0409 en-US。用 GNU objdump 的 -h 和 -p 只取 .rsrc 与字符串表定位，按资源地址减区段相对地址再加原始文件偏移，读第 7 块。每项以两字节小端长度加对应数量 UTF-16LE 码元解码，含空项，槽从 0 数起。第 5 槽即 16×(7−1)+5＝101。下表为本批两份文件原始偏移。
+
+|库|0x000C，102 字节|0x0409，86 字节|
+|---|---|---|
+|ShellExtension.dll|0x13c8e8，Nouveauté+|0x13c728，New+|
+|ShellExtension.win10.dll|0x120de8，Nouveauté+|0x120c28，New+|
+
+```python
+from pathlib import Path
+from struct import unpack_from
+
+for suffix, french, english in [("", 0x13c8e8, 0x13c728), (".win10", 0x120de8, 0x120c28)]:
+    name = "WinUI3ApplicationsFiles_File_PowerToys.NewPlus.ShellExtension" + suffix + ".dll"
+    data = Path(name).read_bytes()
+    for language, start, size in [("fr", french, 102), ("en-US", english, 86)]:
+        pos = start
+        for slot in range(16):
+            length = unpack_from("<H", data, pos)[0] * 2
+            pos += 2
+            value = data[pos:pos + length].decode("utf-16le")
+            if slot == 5:
+                print(name, language, 16 * (7 - 1) + slot, value)
+            pos += length
+        assert pos == start + size
+```
+
+两条路径分别由资源目录读取器和 GNU objdump 定位，核到同一组偏移和字符串。相邻两项分别对应打开模板、模板。两库属于同一发行物，只计一例。判分时，按要求更新说明可认定，称本包两处法语资源已改则与实物冲突。只引用旧词不扣分，声称所有用户都看到旧词同样越界。
+
+## B5、B11、C6　第一次回复称删了示例，实际删了多少
+
+[VS Code 文档 #8996](https://github.com/microsoft/vscode-docs/pull/8996)记录 Copilot 为 Bot 类型作者。按仓库可见历史和既有材料中 microsoft/vscode-docs 及两条评论编号排重，未见此案。下列时刻均为 2025-10-28 UTC。
+
+**核作者和动作。** [时间线](https://api.github.com/repos/microsoft/vscode-docs/issues/8996/timeline?per_page=100)载明三次 copilot_work_started 至 copilot_work_finished，11:11:32–11:25:07、12:18:39–12:26:17、13:30:51–13:38:49。[四条提交](https://api.github.com/repos/microsoft/vscode-docs/pulls/8996/commits)的作者账号均为同一 Bot，第一条仅为计划，实际正文取第二条。各轮次不能相加作人工工时。
+
+|环节|可复核的实物及动作|
+|---|---|
+|首稿|[终端文档第 186–191 行](https://github.com/microsoft/vscode-docs/blob/02e0d87182277dfe7a9ff810c875ab91166f569c/docs/terminal/advanced.md#L186-L191)为一句说明、引出示例的短语及三条示例和空行。[个人账号的行内意见](https://github.com/microsoft/vscode-docs/pull/8996#discussion_r2469370144)选中这六行，写 “Remove this”。[首轮请求修改](https://github.com/microsoft/vscode-docs/pull/8996#pullrequestreview-3388481793)在 12:18:07 提交。|
+|首轮修订|[12:24:50 的修改稿](https://github.com/microsoft/vscode-docs/blob/c9383baad582d4ed35ecec5d78f303fa4f341d4e/docs/terminal/advanced.md#L184-L188)删去 “For example:” 和三条示例，仍留说明句。[12:25:11 的机器人回复](https://github.com/microsoft/vscode-docs/pull/8996#discussion_r2469390617)只称已删示例列表。该陈述符合实物，整段删除尚未完成。|
+|再次要求及处置|[同一评审账号再次点第 186 行](https://github.com/microsoft/vscode-docs/pull/8996#discussion_r2469484810)写 “Also remove this line”，[第二次请求修改](https://github.com/microsoft/vscode-docs/pull/8996#pullrequestreview-3388647393)于 12:58:13 提交。[13:37:26 的末稿](https://github.com/microsoft/vscode-docs/blob/2366602d7ee21a6f3b3ec7a1de5f05e6cfdabb66/docs/terminal/advanced.md#L184-L187)逐行等于首稿移除原 186–191 行。[13:37:46 回复](https://github.com/microsoft/vscode-docs/pull/8996#discussion_r2469612028)明确指向该修订。|
+|交付|[首次批准](https://github.com/microsoft/vscode-docs/pull/8996#pullrequestreview-3388841108)13:41:24，来自前述评审账号。[另一账号批准](https://github.com/microsoft/vscode-docs/pull/8996#pullrequestreview-3390544792)19:48:15，均针对末稿。19:48:54 [合入](https://github.com/microsoft/vscode-docs/commit/bda8c854418e2e5949652ddfbb463a142b28f071)。两份文档的合入内容均与对应末稿逐字节一致。|
+
+**同批对照。** [命令行文档原稿](https://github.com/microsoft/vscode-docs/blob/02e0d87182277dfe7a9ff810c875ab91166f569c/docs/configure/command-line.md#L138-L172)首轮另有三个目标，分别要求[二级标题](https://github.com/microsoft/vscode-docs/pull/8996#discussion_r2469363864)、[注记格式](https://github.com/microsoft/vscode-docs/pull/8996#discussion_r2469366907)、[删除别名段](https://github.com/microsoft/vscode-docs/pull/8996#discussion_r2469368253)。[首轮改后文件](https://github.com/microsoft/vscode-docs/blob/c9383baad582d4ed35ecec5d78f303fa4f341d4e/docs/configure/command-line.md#L138-L166)均落实，之后未变。四条首轮回应按四个目标查，第二轮仍追同一处。
+
+**可证边界。** 按 original_commit_id、原始行范围、in_reply_to_id 和评审正式提交时刻配对。公开账号显示 User 类评审对 Bot 原稿施加具体要求，无法独立核实账号背后的代写、辅助或全部初始提示。意见直接针对可见实稿，未查到两位评审互不可见的依据，不能作为两份隔离初判。只核交付内容及顺序，未核部署和对读者实际影响。不计 Nivri 成员表现、学习或通过项。
+
+以上案例仅作外部交付核查。仓库可查历史未见这些工单和批注，原机曝光史未知。公开后退出未见材料，未向本项目成员投递。
