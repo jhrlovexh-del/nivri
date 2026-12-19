@@ -1375,3 +1375,35 @@ WHERE a.kind='adoption' ORDER BY a.id;
 其余 215 处行号有效。用 36b2996 同路径同一行段对照，有 141 处相同，74 处不同。后者中 38 处可在该文件别处唯一找到原段，另 36 处没找到完整相同的连续行。比如[旧版第 82–83 行](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/scripts/review_receipts.py#L82-L83)分别取整毫秒。[交付版同位置](https://github.com/jhrlovexh-del/nivri/blob/36b2996/scripts/review_receipts.py#L82-L83)已在处理列表，[真正的计时入口](https://github.com/jhrlovexh-del/nivri/blob/36b2996/scripts/review_receipts.py#L128-L129)也改了。旧引本身合法，未按差异数计错。
 
 **交接纠正。** 原档案保留。另存两份来源文档、逐处定位表和 98 份按内容去重的原文件，共 2,109,345 字节原文件内容。另一解释器只读补包，逐个重算文件对象号与摘要，再按原文抽取链接。219 处都能定位原件，同时仍报出历史两处越界。核对修订稿时须另读修订稿的引用集合，不能把修正倒写回历史。补包留工程区，未含个人记录。离线校验不能独立证明提交归属或引文适用，仍可从固定提交按路径取原文复核。本次未观察到成员自行纠错或使用者掌握。
+
+## B11、C6 · 漏记、拒绝改分和确认无效怎样分开
+
+**先查决定，再查结果。** 同一段录像可能帮助确认经过，仍不足以确认读数或补齐授权。以下只核公开裁定和正式结果。未取得原录像、原纸本或改分前快照。两种记录同属世界魔方协会。
+
+|实际处置|接收方的依据|复核到哪里为止|
+|---|---|---|
+|漏记后认可|[事件 6](https://www.worldcubeassociation.org/api/v0/incidents/6)说明五阶盲拧成绩漏写，凭录像取回时间并认可。[当年规则](https://github.com/thewca/wca-regulations/blob/ad253e821adc380442797232386de63429e578a3/wca-regulations.md#L301)第 11f 条允许代表酌情使用录像。|[比赛](https://www.worldcubeassociation.org/api/v0/competitions/NacionalPerubik2016)在 2016 年 7 月 16–17 日。裁定日志的 resolved_at 为 2018 年 3 月 31 日。两者之差不能用作等待时间。|
+|收到申诉，维持原值|[事件 46](https://www.worldcubeassociation.org/api/v0/incidents/46)中，直播读不清显示器或计时器。记分纸有裁判和选手双方签字。|有申诉也有录像。裁定保留原记分，无法凭这段录像核准另一个读数。|
+|看得到尝试，仍判无效|[事件 157](https://www.worldcubeassociation.org/api/v0/incidents/157)记录双签均缺，找不到裁判。组织者最初误认选手是新人，暂时认可，复查后判 DNF。|对照当时 [A7c4 至 A7c8](https://www.worldcubeassociation.org/regulations/history/official/2025-01-01/#A7c4)。新手例外不适用，不能代裁判签字。这里已有明确裁定。|
+
+**能否挂到唯一一件。** 读取两场正式成绩，分别按赛事代号和项目 555bf 筛选，展开 attempts 并保留位置。按[协会字段说明](https://github.com/thewca/worldcubeassociation.org/blob/14b4baac427a248cd5e12ea6cdff827236d31e05/app/views/database/_v2_public_results_readme.md.erb#L160-L171)，该比赛项目的正值单位为百分之一秒，−1 表示 DNF，0 表示无成绩。
+
+- [秘鲁成绩](https://www.worldcubeassociation.org/api/v0/competitions/NacionalPerubik2016/results)当时查得 808 行中仅一行符合。三次尝试为 −1、−1、54747，另两格为 0。唯一正值与 best 相同，换算为 **9 分 07.47 秒**。裁定没有直列这个数字。此对应来自唯一匹配，不能说已经从录像独立计时。
+- [事件 54](https://www.worldcubeassociation.org/api/v0/incidents/54)引用前述先例，明确保留原时间。[该场结果](https://www.worldcubeassociation.org/api/v0/competitions/KievSuperBlind2020/results)当时查得 175 行中有 19 行符合，十个正值都超过十分钟。「接近」没有给误差范围，仅凭公开条件无法唯一定位。保留决定，不挑最接近的一次冒充原件。
+
+**用于本项目。** 收件人先将投递、原信和核准记录按同一请求连接。查不到记录时保留未知。找回原答后可核内容，按时性仍查截止前的凭据。有原答但缺独立依据时保留未判，有明确否决时保留理由。别把一次找回算两次作答。竞赛的 DNF 不移作成员分数。
+
+## A3、B11、C6 · 后件被拒，原先指出的问题还成立吗
+
+[原刊第 4.1 节](https://www.rfc-editor.org/rfc/rfc5322#section-4.1)里有一行 obs-unstruct。两份报告所引原行去掉首尾空白后都与[原文件](https://www.rfc-editor.org/rfc/rfc5322.txt)第 1790 行一致。两份报告引用同一处，不能由此算出两份独立发现。
+
+|正式记录|报告与裁定|后续如何用|
+|---|---|---|
+|[勘误 1905](https://www.rfc-editor.org/errata/eid1905)|2009 年 10 月 9 日提交，2011 年 6 月 11 日核准。|保留问题和获准修订。|
+|[勘误 2104](https://www.rfc-editor.org/errata/eid2104)|2010 年 4 月 2 日提交，说明意在替换前件。2011 年 6 月 11 日驳回。|裁定说明与前件重复，并明确认可前件。不能用驳回标签否定前件，也不能将后件的改法算作已批准。|
+
+核对[批量表](https://www.rfc-editor.org/errata.json)中两条的 update_date，均为 2019 年 9 月 10 日。那是更新字段，裁定日要读各自详情页。原刊仍可作原文依据。[带勘误展示页](https://www.rfc-editor.org/rfc/inline-errata/rfc5322.html#inline-1905)明确限作信息展示。
+
+再查下游编辑如何选择。[工作组草案 00](https://www.ietf.org/archive/id/draft-ietf-emailcore-rfc5322bis-00.txt)第 3037–3038 行和[草案 12](https://www.ietf.org/archive/id/draft-ietf-emailcore-rfc5322bis-12.txt)第 3143–3144 行都明指 1905。两稿第 4.1 节的该行去掉排版空格后与前件修订一致。两次修订沿用同一依据，不能证明已经正式取代原刊，更不能证明某个接收程序已经采用。
+
+这两类公开处置在本仓可查历史未见同案。原机曝光待核，公开后退出盲题。未据此给成员、本人成长或增强项填分。
