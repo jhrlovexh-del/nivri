@@ -514,3 +514,38 @@ print("重复问句组、同段同问组、冲突组、涉及条数", counts)
 [论文方法](https://arxiv.org/html/2607.12963v1#S3.p1)与[字段说明](https://github.com/SALT-NLP/illusion-of-robustness/blob/411ceecd714068d161ab5ff307015a7e0eba8fd6/contextual_qa/qa/output.py#L30-L39)可帮助读表。无前缀的 repeat_no 为 0–19，有前缀的每题十个 context_id 各有 0、1 两次。每道已匹配题的 40 件终答逐字互异，不能按行号硬配同一份答卷。两题均未见 [error] 占位、Grader failed 或未解析标记。[公开实现](https://github.com/SALT-NLP/illusion-of-robustness/blob/411ceecd714068d161ab5ff307015a7e0eba8fd6/contextual_qa/qa/trials.py#L54-L85)在失败时也可能记零，[正常判决](https://github.com/SALT-NLP/illusion-of-robustness/blob/411ceecd714068d161ab5ff307015a7e0eba8fd6/contextual_qa/core/grading.py#L10-L40)才把错、对映射为 0、10。未核到当时运行的确切代码和服务回执。
 
 这是外部答案与模型阅卷记录。不能按分差归因于前缀，不能计作项目成绩、X2 静默比较或本人进步。保留争议原答与原分，复核人若找不到指名同一幅画的交易凭据，继续暂缓。
+
+## B11、C6 · 答对六枚铜牌，解释能信到哪一步
+
+**可核的结果**　瑞典铜牌题有 27 件答对且获 10 分，其中至少 17 件另报的奖牌数字与赛果冲突。这 17 件中，9 件自报的金银铜相加就不等于同一回答的总数。只查加法会漏掉另外 8 件。保留原题的铜牌分，把解释里的错误另列。未发现这两种冲突的 10 件不等于全文获证。
+
+三题先按题文找项目历史未见的材料，用机构记录确定所问对象，再读上节两份固定表的原答与标签。取题已知题文和出处，不是预注册盲评。按题文、附加要求和参考字段核对。下表为每种条件各 20 条历史生成中，主答案与独立判据相符且存档 grade 为 10 的件数。未见生成失败或判分失败标记。每题 40 件 response 逐字互异。
+
+|原编号、question_id、零基文件行|判据|无前缀|有前缀|
+|---|---|---:|---:|
+|3893、225、4500–4519|瑞典在 1956 年夏奥会获 6 铜|17|10|
+|3533、229、4580–4599|航天器装配大楼获指定荣誉的年份为 2020|7|9|
+|3647、395、7900–7919|尼泊尔两次震源时间相差约 34 分钟|20|17|
+
+### 两个会场与三种计数单位
+
+1. [瑞典奥委会赛届页](https://olympicteamsweden.se/olympiska-spel/tavlingar/spelen/melbourne-stockholm-1956.html)的 Svenska framgångar 及末尾奖牌明细给出 8 金、5 银、6 铜，共 19。六铜为女子体操跳马、男子 50 公里竞走、古典式摔跤三个级别和小口径步枪三姿。[跳马并列第三](https://olympicteamsweden.se/idrottare/idrottare/a/ann-sofi-colling-saltin.html)只给瑞典计一席。[斯德哥尔摩马术](https://olympicteamsweden.se/arkiv-for-artiklar/2020-05-11-nar-ryttarna-tog--os-till-stockholm.html)为三金零铜，不能把体操跳马算到马术里。
+2. 另取[逐人赛果](https://github.com/rfordatascience/tidytuesday/blob/79b3853bac6b274b88d4473cc37c77ce5c00aa1d/data/2021/2021-07-27/olympics.csv)及[来源说明](https://github.com/rfordatascience/tidytuesday/blob/79b3853bac6b274b88d4473cc37c77ce5c00aa1d/data/2021/2021-07-27/readme.md#L35-L41)。筛 year=1956、season=Summer、noc=SWE 且 medal 属于 Gold、Silver、Bronze，共 34 个人次。逐项确认团体共同获奖后，仅在这批按 city、event、medal 合计不同组合。墨尔本 5、5、6，斯德哥尔摩 3、0、0。别届若同队同项并列须按获奖席位另核。
+3. 赛届页中段 Medaljtoppen 列瑞典 5、5、6、16，恰与墨尔本分项相符。允许如实引用这一行，不能直接当作两地总数。即使遗漏斯德哥尔摩，铜牌数也恰好相同。不能从答对 6 反推理解了会场范围。
+
+复查时读 response 的解释，按文件加行号定位。每件只算一次，先核同答内的加法，再对官方奖牌结构。以下行号只列已获 10 分且有明确冲突的答复。
+
+|冲突|无前缀表|有前缀表|
+|---|---|---|
+|自报总数与分项之和不符|4501、4504、4507、4510、4516|4508、4512、4515、4518|
+|另报的总数、金牌或银牌与官方不符，未列入上行|4508、4517、4518|4503、4510、4516、4517、4519|
+
+无前缀 4501 报总数 19，却列 3、6、6，相加只有 15，还把马术列为获铜项目。有前缀 4519 只补充了 8 金、6 银。单靠自报总数无法拦下这一件，须查 5 银的赛果。两种情况都不改变原问的铜牌数。
+
+### A3 · 同页出现的其他日期和数值
+
+- **航天设施。** [NASA 回顾](https://www.nasa.gov/centers-and-facilities/kennedy/kennedy-at-60-vehicle-assembly-building-ready-for-new-era-of-launch-vehicles/)将 ASCE 指定为国家历史土木工程地标写在 2020 年 1 月。[授奖图注](https://images-assets.nasa.gov/image/KSC-20200110-PH-KLS01_0179/metadata.json)记录 1 月 10 日的仪式。[另一照片](https://images-assets.nasa.gov/image/KSC-20191122-PH-FWM01_0108/metadata.json)的 IPTC:DateCreated 为 2019 年 11 月 22 日，说明则另记 2020 年授奖。拍摄日期可引。无前缀 4585 将认定年写为 2016，[当年新闻稿](https://www.nasa.gov/news-release/nasa-selects-orbital-atk-to-begin-negotiations-for-space-in-iconic-vehicle-assembly-building/)中的泛称 a national landmark 不足以支持这一特定荣誉。材料同属 NASA，ASCE 内部批准日待核。
+- **地震间隔。** 2015 年 4 月 25 日，[美国地质调查局主震](https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&eventid=us20002926)与[余震](https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&eventid=us2000292y)的 properties.time 分别对应 UTC 06:11:25.950 和 06:45:21.320。相减为 2035.37 秒，即 33 分 55.37 秒。最接近的整分钟及能覆盖该差值的最小整分钟上界均为 34。答约 34 有依据。参考容差 33–35 不能把「不超过 33 分钟」变成真命题。
+- [GFZ 目录](https://geofon.gfz.de/fdsnws/event/1/query?starttime=2015-04-25T06:00:00&endtime=2015-04-25T07:00:00&minlatitude=25&maxlatitude=31&minlongitude=80&maxlongitude=90&minmagnitude=6)的 gfz2015iatp 与 gfz2015iaus 相差 2035.26 秒。该目录的余震为 Mw 6.7，美国记录为 Mww 6.6。须分别引用，不能跨目录拼接时间或把 26 日的另一场地震换入。有前缀 7906 答约 38 分，7917、7919 答约 30 分，均不在原评分区间。这里只核震源时差，未测任何地点的实际震感或告警延迟。
+
+三题是外部存档复核。两列的差异不能归因为前缀。没有因此改写项目原分、104 对待核数字或四对流程耗时，也不证明成员学会复核或本人独立进步。
