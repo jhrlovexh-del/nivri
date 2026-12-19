@@ -851,14 +851,26 @@ def exercise(page, url, db):
                     proof="sample-receipt",
                 ),
             )
+        probe = dict(
+            op="explore", key="runtime", source="catalog", version="1", lane="core", impact="复查兼容性"
+        )
+        execute(s, dict(probe, role=1, observation="工具 2.0", check="系统路径"))
+        execute(s, dict(probe, role=2, observation="工具 2.1", check="默认路径"))
         prior = s.last("weights", "team")
     page.set_viewport_size(dict(width=1440, height=920))
     page.reload()
     page.locator('[title="团队设置"]').first.click()
+    observations = page.locator("details").filter(has_text="同一材料的补充观察（1）")
+    observations.locator("summary").click()
+    expect(observations).to_contain_text("成员 1 · 系统路径")
+    expect(observations).to_contain_text("成员 2 · 默认路径")
+    expect(observations).to_contain_text("工具 2.1")
     notice = page.get_by_text("条依据重复", exact=False)
     expect(notice).to_be_visible()
     for width in (1440, 390, 320):
         page.set_viewport_size(dict(width=width, height=920))
+        observations.scroll_into_view_if_needed()
+        snap("exploration-" + str(width))
         notice.scroll_into_view_if_needed()
         assert page.evaluate("document.documentElement.scrollWidth") <= width
         snap("evidence-allocation-" + str(width))

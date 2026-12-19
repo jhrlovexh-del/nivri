@@ -1918,9 +1918,11 @@ function App() {
             : "已提交给本机模型"
           : o.op === "model_cancel"
             ? "已停止接收"
-            : result?.duplicate
-              ? "重复事件，未新增"
-              : "已保存至" + (space === "demo" ? "演示" : "个人") + "工作区",
+            : result?.stored === "explore_note"
+              ? "已补充到原探索，仍按一份材料核对"
+              : result?.duplicate
+                ? "重复事件，未新增"
+                : "已保存至" + (space === "demo" ? "演示" : "个人") + "工作区",
       );
   };
   const form = (
@@ -3229,6 +3231,23 @@ function App() {
                 <>
                   <h3>{x.key}</h3>
                   <p>{x.observation}</p>
+                  {x.notes?.length > 0 && (
+                    <details>
+                      <summary>同一材料的补充观察（{x.notes.length}）</summary>
+                      <p>
+                        {x.source} · {x.version}，只核对一次探索结果。
+                      </p>
+                      {[x, ...x.notes].map((row: Row) => (
+                        <section key={row.id}>
+                          <strong>
+                            成员 {row.role} · {row.check}
+                          </strong>
+                          <p>{row.observation}</p>
+                          <p>影响 · {row.impact}</p>
+                        </section>
+                      ))}
+                    </details>
+                  )}
                   {s.balance.held.includes(x.id) && (
                     <p>
                       本条暂不计入。复用同一成果请只保留一份有效依据，不能靠改写编号增加成绩。

@@ -150,8 +150,18 @@ def execute(s, d):
             None,
         )
         if hit:
-            return dict(id=hit["id"], duplicate=True)
-        result = s.put("explore", k, role=n, lane=d["lane"], **data)
+            # Keep a single outcome target per material. Different checks can
+            # disagree even when source and version are identical.
+            if all(hit[field] == value for field, value in data.items()):
+                return dict(id=hit["id"], duplicate=True)
+            for note in s.get("explore_note", k):
+                if note["parent"] == hit["id"] and all(
+                    note[field] == value for field, value in data.items()
+                ):
+                    return dict(id=note["id"], duplicate=True)
+            result = s.put("explore_note", k, role=n, parent=hit["id"], lane=d["lane"], **data)
+        else:
+            result = s.put("explore", k, role=n, lane=d["lane"], **data)
         if d.get("urgent") is True:
             t.notify(s, n, k, d["version"], data["impact"], True)
         return result
@@ -239,6 +249,7 @@ def execute(s, d):
             "grade",
             "check_case",
             "explore",
+            "explore_note",
         ):
             out[kind] = [
                 v
@@ -260,6 +271,11 @@ def execute(s, d):
 def state(s):
     """Owner dashboard. Sealed opinions, exam keys and role-private facts stay out."""
     active, archive = inbox(s)
+    signals = {row["id"]: row for row in s.get("explore")}
+    for note in s.get("explore_note"):
+        parent = signals.get(note["parent"])
+        if parent and parent["key"] == note["key"]:
+            parent.setdefault("notes", []).append(note)
     jobs = handoff.rows(s)
     by_id = t.members(s)
     team = []
@@ -330,7 +346,7 @@ def state(s):
         experiments=list(s.get("experiment")),
         adoptions=list(s.get("adoption")),
         weights=(s.last("weights", "team") or {}).get("values", [60, 25, 15]),
-        signals=list(s.get("explore")),
+        signals=list(signals.values()),
         balance=l.balance(s),
         outcomes=list(s.get("outcome")),
         lenses=[r.title for r in ROLES.values()],

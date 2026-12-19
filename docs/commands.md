@@ -37,7 +37,7 @@ run 接收一个 UTF-8 JSON 文件或标准输入，返回一份 JSON。成功�
 | check_values | 例如 `{"op":"check_values","exercise":{"stage":"both","old":"37","new":"37","mismatch":true}}` 返回无法确定、暂缓。缺值填 null。两值都齐全时，用 mismatch 为 true 标记不可比，只有已确认可比时才省略该标记。按原文逐字核对，不调用模型，不改项目。 |
 | signal / resolve | 通知用 role、key、revision、message，可选 urgent 布尔值。结清用 role、ticket、proof。重复版本不再提醒。 |
 | reflect | role、period 取 daily / weekly / monthly / term，observation、evidence、next_check。非 daily 补 gap、change、test。 |
-| explore | role、key、lane 取 core / adjacent / open，source、version、observation、impact、check。urgent 只在本机提醒。同来源同版本去重。 |
+| explore | role、key、lane 取 core / adjacent / open，source、version、observation、impact、check。urgent 只在本机提醒。同 key、来源和版本只计一份材料。观察、影响或核查方法不同会返回 explore_note，原样重放去重。通过 history 的 explore_note 查看自己的补充。只有原探索编号能登记 outcome。 |
 | outcome | role、key、entry 关联探索编号，used 为是否实际改变行动，spent 为实际分钟，proof 为证据。每项取最后一次核对。统计上次调整后近 180 天的结果，三类各至少 3 项时按每分钟采用数建议挪动 5 个百分点，仍由本人确认。 |
 | history | role、key，查该成员相关的项目、复核、技能、试验、练习或成绩记录。 |
 | state / tick | 查看本人概况，或运行到期检查。独立命令 status、tick 也可用。 |

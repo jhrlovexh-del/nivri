@@ -120,3 +120,53 @@ def test_extreme_pair_does_not_warrant_a_followup_on_its_own():
     assert item["verdict"] == "recheck" and len(item["saved_ns"]) == 4
     assert influence(dict(item, saved_ns=[5, -3, 15, 100]))["decision"] == "recheck"
     assert influence(dict(item, verdict="stop"))["decision"] == "stop"
+
+
+def test_one_source_keeps_different_observations_without_extra_credit(tmp_path):
+    import pytest
+
+    from nivri.connect import agent
+    from nivri.service import state
+
+    db = tmp_path / "team"
+    with database(db) as s:
+        setup(s, ["A", "B"])
+        data = dict(
+            op="explore",
+            key="runtime",
+            lane="core",
+            source="catalog",
+            version="1",
+            observation="tool 2.0",
+            impact="verify",
+            check="system path",
+        )
+        original = agent(s, 1, data)
+        other = dict(data, observation="tool 2.1", check="default path")
+        note = agent(s, 2, other)
+        assert note["stored"] == "explore_note"
+        assert agent(s, 2, other) == dict(id=note["id"], duplicate=True)
+        assert agent(s, 1, data) == dict(id=original["id"], duplicate=True)
+        assert agent(s, 2, dict(other, check="explicit path"))["id"] != note["id"]
+        with pytest.raises(ValueError):
+            execute(
+                s,
+                dict(
+                    op="outcome",
+                    key="runtime",
+                    role=2,
+                    entry=note["id"],
+                    used=True,
+                    spent=1,
+                    proof="same source",
+                ),
+            )
+    with database(db) as s:
+        [source] = state(s)["signals"]
+        assert source["id"] == original["id"]
+        assert [x["check"] for x in source["notes"]] == ["default path", "explicit path"]
+        history = dict(op="history", key="runtime")
+        assert agent(s, 2, history)["explore_note"] == source["notes"]
+        assert not agent(s, 1, history)["explore_note"]
+        assert not list(s.get("outcome"))
+        assert agent(s, 2, dict(other, version="2"))["stored"] == "explore"
