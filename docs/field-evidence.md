@@ -61,3 +61,35 @@ X6 还要满足 B9 对应等级的作品要求。一次改善仅支持该技能�
 实际用时与费用 / 失败和缺件 / 复核人及利益冲突 / 分歧与裁决
 决定人及取舍 / 后续实际结果 / 复查日期或触发条件
 ~~~
+
+## B11、X5 公开审计案例 · 退役单位还能否出现在历史文件中
+
+实际要做的决定是导入纽约市旧边界数据时能否把英尺直接统一成今天的定义。可读仓库历史未检出该档案名，原机未见性未知。本案例已公开，排除出盲题和复测。没有使用或替换任何待核数字对。
+
+1. 从[纽约市规划部门边界数据](https://www.nyc.gov/assets/planning/download/zip/data-maps/open-data/nybb_16a.zip)读取 `nybb_16a/nybb.prj`。此次 ZIP 的 SHA-256 为 `a303be17630990455eb079777a6b31980549e9096d66d41ce0110761a7e2f92a`。文件定义投影线性单位为 Foot_US，换算因子写作 0.3048006096012192，False_Easting 为 984250.0。内层地理坐标的 Degree 不能用作投影线性单位。
+2. [联邦公告 2020-21902](https://www.govinfo.gov/content/pkg/FR-2020-10-05/html/2020-21902.htm)给出退役日期。[NIST 说明](https://www.nist.gov/pml/us-surveyfoot)明确历史与遗留应用例外，给出测量英尺精确定义 1200/3937 米。[NIST 换算表](https://www.nist.gov/pml/us-surveyfoot/revised-unit-conversion-factors)将国际英尺 0.3048 米列为精确值，测量英尺十进制列为近似值。公告与说明属同一规则体系，市政文件独立证明实际用了哪种单位。
+3. [EPSG 2263 的镜像定义](https://epsg.io/2263.json)中查坐标轴单位及编号 8826 的参数，两者与原件相符。镜像只作核对。以归档文件为准，不能凭文件名、下载年份或小数近似认定其他文件等价。
+
+将上述 ZIP 保持原名，用 Python 标准库在下载目录复算。换算的是投影参数，原数据只读。
+
+~~~python
+import re
+from fractions import Fraction
+from hashlib import sha256
+from pathlib import Path
+from zipfile import ZipFile
+
+p = Path("nybb_16a.zip")
+if sha256(p.read_bytes()).hexdigest() != "a303be17630990455eb079777a6b31980549e9096d66d41ce0110761a7e2f92a":
+    raise SystemExit("文件变动，请重新核对定义")
+with ZipFile(p) as z:
+    wkt = z.read("nybb_16a/nybb.prj").decode("ascii")
+if 'UNIT["Foot_US",0.3048006096012192]' not in wkt:
+    raise SystemExit("投影单位待核")
+x = Fraction(re.search(r'PARAMETER\["False_Easting",([0-9.]+)\]', wkt)[1])
+old = x * Fraction(1200, 3937)
+new = x * Fraction("0.3048")
+print(old, new, old - new)
+~~~
+
+结果为 300000、1499997/5 和 3/5 米。原引有效。按国际英尺误读同一参数会少 0.6 米。保留源定义，若目标要求米制，按完整坐标参考系变换并核验控制点。不可仅改标签，也不能断言每个地物都偏了 0.6 米。对明确采用国际英尺的新数据应停用旧因子。缺投影说明时先找提供方元数据，不能凭数值猜测。
