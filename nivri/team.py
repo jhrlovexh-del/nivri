@@ -3,7 +3,7 @@
 from datetime import datetime
 
 from .inbox import inbox
-from .learning import current, due, due_practices, profile, text, visible
+from .learning import current, due, due_practices, practice_view, text, visible
 from .roles import MODES, POLICY, ROLES, brief, template_id, tier, wheel
 from .store import digest, fields, integer, require
 
@@ -148,15 +148,7 @@ def soul(s, n):
 def context(s, n, project=None):
     m = member(s, n)
     mem = visible(s, n, project)
-    practice = profile(s, n, project=project)
-    # Practice subjects include the exercise key. Resolve the originating
-    # record too, since ordinary notices can use the same prefix.
-    visible_ids = {item["id"] for item in practice.values()}
-    hidden = {
-        ("practice." + item["key"], str(item["id"]))
-        for item in s.get("practice")
-        if item["role"] == n and item["id"] not in visible_ids
-    }
+    practice, hidden = practice_view(s, n, project)
 
     def relevant(row):
         if row["role"] != n:

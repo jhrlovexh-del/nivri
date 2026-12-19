@@ -167,22 +167,32 @@ def due_practices(s):
 
 
 def profile(s, role, *, project=...):
+    return practice_view(s, role, project)[0]
+
+
+def practice_view(s, role, project):
+    """Resolve the profile and its hidden reminder references in one pass."""
     # An omitted scope is the owner's review across projects, not member context.
     version = (s.last("project", project) or {}).get("version") if isinstance(project, str) else None
-    latest = {
-        r["key"]: r
-        for r in s.get("practice")
-        if r["role"] == role
-        and (
-            project is ...
-            or not r.get("project")
-            or (version and r["project"] == project and r.get("project_version") == version)
-        )
-    }
+    latest = {}
+    specific = {}
+    references = set()
+    for row in s.get("practice"):
+        if row["role"] != role:
+            continue
+        references.add(("practice." + row["key"], str(row["id"])))
+        if project is ... or not row.get("project"):
+            latest[row["key"]] = row
+        elif version and row["project"] == project and row.get("project_version") == version:
+            specific[row["key"]] = row
+    # Compare recency within each scope. A later general example cannot
+    # silently override a method recorded for this release.
+    latest.update(specific)
     for item in latest.values():
         item["meaning"] = LEVELS[item["level"]]
         item["review_due"] = datetime.fromisoformat(item["again"]) <= s.now
-    return latest
+        references.discard(("practice." + item["key"], str(item["id"])))
+    return latest, references
 
 
 def claim_conflicts(receipts):

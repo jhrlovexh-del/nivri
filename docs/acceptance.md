@@ -1,6 +1,6 @@
 # Nivri 的 25 项验收表
 
-适用版本 0.55。运行方法见 [README](../README.md)。程序回归在隔离的合成数据上执行，实测另列。表内最后一列是开放的验收条件，不能因程序测试通过而勾销。个人安装记录和身份回执留在本地。
+适用版本 0.56。运行方法见 [README](../README.md)。程序回归在隔离的合成数据上执行，实测另列。表内最后一列是开放的验收条件，不能因程序测试通过而勾销。个人安装记录和身份回执留在本地。
 
 | 测试简称 | 可执行文件 |
 | --- | --- |
@@ -62,6 +62,14 @@
 | C4 持续运行 | [team.tick](../nivri/team.py) · [运行手册](operations.md) | 接续 test_repeat_tick_and_reviews 与契约 test_signals_do_not_multiply 通过。模拟 181 天检查四个周期，连续相同 100 次输入只留一个待办。 | 需已有定时器或启动工作台触发。未完成跨学期运行观测。 |
 | C5 可迁移与回退 | [store](../nivri/store.py) · [operations](operations.md) | 学习 test_migration 和网页测试通过。篡改导出被拒绝，干净副本构建及恢复后可读取同一记录。复问试验 6 次导出后在新库校验恢复，核对历史回答、回执和修订关系。 | 仍需异机、不同操作系统和将来新版本的兼容测试。 |
 | C6 按结果评价 | [exams](../nivri/exams.py) · [team.metrics](../nivri/team.py) · [STATUS](../STATUS.md) | 协作 test_grade 与契约 test_adoption_and_followup 通过。失败、退化、拒绝与不同版本分别留痕。复问区分不变对照、数值、实际引用与原句或算式，保留引用正确但结论错误的反例。冲突与补证均在生成前固定试验。补证后四个分支从同一导出恢复，48 次核对未观察到结论、依据和编号同时符合要求。另做[按方案核验](audit.md) 36 对，给定方案和自行核验均为 0/36 完整有据。放宽输出上限的 9 对单列。0.9 另区分抄录、规则、旧答还原与比较，保留无首答、格式失配和有旧值却选错的反例。0.10 [回归](../tests/test_judgment.py)隔离两值与给定关系。单列首行、全文语义、依据和截断，保留错误比较后行动一致的反例。0.11 [接续试验](continuity.md)分开记录本机规则和成员原答，未以程序纠正后的结果给成员计分。 | 尚无可支持整体提速倍数的真实配对实验。 |
+
+## 0.56 · 通用练习与项目练习重名
+
+[GNU 日期转换](https://www.gnu.org/software/coreutils/manual/html_node/Date-conversion-specifiers.html)区分公历年 %Y 和 ISO 周年 %G。[Python 日期文档](https://docs.python.org/3/library/datetime.html#datetime.date.isocalendar)可核对周历规则。分别用 `date --date=2024-12-30 '+%Y %G'` 与 Python 的 `d.year, d.isocalendar().year` 实跑。2024-12-30 依次为 2024 和 2025，2021-01-01 为 2021 和 2020，2024-06-03 均为 2024。两种年份均可合法引用。
+
+B2、B9、A1。在临时 NIVRI_HOME 中建立 weekly 项目，记录名为 year 的周历练习，再记同名通用公历练习。0.55 的 context 1 --project weekly 及 agent 1 输入 `{"op":"context","project":"weekly"}` 都只返回后写入的通用方法。现两入口均显示项目方法，省略项目则仍显示通用方法。核对[两种顺序与提醒](../tests/test_learning_evidence.py)。按显式范围选取，未自动判断文字语义、成绩或使用者成长。X6 仍缺未见变式与真人复测。
+
+B8。隔离演示库 seed 后以 SQLite set_trace_callback 记录第 5 名成员查询 field 项目 context。练习表读取由两次减到一次，SQL 总量由 31 降至 30。无需改写历史。真实四对耗时结论未变。
 
 ## 0.55 · 两个项目的同名练习
 

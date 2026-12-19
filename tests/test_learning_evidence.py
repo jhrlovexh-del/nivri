@@ -391,3 +391,47 @@ def test_tick_reads_practices_once_for_the_team():
         tick(s)
         s.conn.set_trace_callback(None)
         assert sum("where kind='practice'" in q for q in queries) == 1
+
+
+@pytest.mark.parametrize("project_first", [True, False])
+def test_week_year_practice_keeps_explicit_scope_in_either_order(project_first):
+    from nivri.team import tick
+
+    with database() as s:
+        projects(s)
+        scopes = ["a", None] if project_first else [None, "a"]
+        for scope in scopes:
+            task(
+                s,
+                key="year",
+                project=scope,
+                exercise="2024-12-30",
+                proof="2025" if scope else "2024",
+                method="ISO week year" if scope else "calendar year",
+            )
+        s.now += timedelta(days=8)
+        tick(s)
+        for project in ("a", "b", None):
+            query = dict(op="context", role=1, project=project)
+            for view in (agent(s, 1, query), execute(s, query)):
+                row = view["profile"]["year"]
+                assert row["proof"] == ("2025" if project == "a" else "2024")
+                assert [
+                    item["revision"] for item in view["inbox"] if item["subject"] == "practice.year"
+                ] == [str(row["id"])]
+        assert len(state(s)["practice"]) == 2
+        general = task(s, key="year", project=None, proof="general revision")
+        specific = task(s, key="year", project="a", proof="weekly revision")
+        assert agent(s, 1, dict(op="context"))["profile"]["year"]["id"] == general["id"]
+        assert agent(s, 1, dict(op="context", project="a"))["profile"]["year"]["id"] == specific["id"]
+
+
+def test_member_profile_and_reminders_share_one_read():
+    with database() as s:
+        projects(s)
+        task(s)
+        queries = []
+        s.conn.set_trace_callback(queries.append)
+        agent(s, 1, dict(op="context", project="a"))
+        s.conn.set_trace_callback(None)
+        assert sum("where kind='practice'" in q for q in queries) == 1
