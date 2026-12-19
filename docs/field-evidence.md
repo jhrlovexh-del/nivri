@@ -433,3 +433,38 @@ print("重复问句组、同段同问组、冲突组、涉及条数", counts)
 3. 独立核对 [Starlette 撤回最低版本变更](https://github.com/Kludex/starlette/pull/2737)。[0.41.1](https://pypi.org/pypi/starlette/0.41.1/json) 与 [0.41.2](https://pypi.org/pypi/starlette/0.41.2/json) 的 full 选项下限分别为 0.0.13、0.0.7。它们属于另一个包。不能拿这次回调说明 FastAPI 改过同一个下限。
 
 本项目[交接时的范围](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/pyproject.toml#L6)覆盖上述 FastAPI 两版，但[实际冻结的 FastAPI](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/uv.lock#L64-L65) 为 0.168.1，[Starlette](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/uv.lock#L397-L398) 为 1.10.0。没有据此修改依赖或判当前环境故障。若原答只引用提案、未声称已发布，不能扣错。缺未见原答及独立评分，B11 不记分。
+
+## B11、C6 · 从真实答复查到原始依据
+
+**可复核的对象。** 取事件日期为 2025 年 11 月 20 日的公开评测[第一批](https://huggingface.co/datasets/dvilasuero/simpleqa_verified_gpt-oss_scored/tree/b837bf5c8577da467f6f05df896dffa90e413429/logs)和[第二批](https://huggingface.co/datasets/dvilasuero/simpleqa_verified_gpt-oss_scored-test/tree/1cb4c00b245f406e8c1be845a87439d7b3e69cc1/logs)。每批两份 .eval 归档，各有十个样本，模型标记为 gpt-oss-20b 和 gpt-oss-120b。两批用了同十题。以下是外部已记录的作答与复判，未重跑。不能据此评价 Nivri 成员、独立阅卷人或使用者。
+
+**复核路径。** 按 ZIP 只读打开归档，取 samples 下的 JSON，按 id 排序，不依文件顺序。用 metadata.original_index 对齐[核实版](https://huggingface.co/datasets/google/simpleqa-verified/blob/0dc97e0d28d8233463e005cdc4475cc2a13ba2dc/simpleqa_verified.csv)和[旧表镜像](https://huggingface.co/datasets/basicv8vc/SimpleQA/blob/e319282ab125c3dbd0c7fd00be2e4dd54e7e8f94/simple_qa_test_set.csv)去表头后从零计的记录。核对 input、target、实际发出的问题、output.completion 以及 scores.simpleqa_scorer.answer 和 value。生成和阅卷事件分开。旧表取自镜像，未核到原发布端字节一致性。
+
+- 核实版 1000 个原编号互异。按题文、参考文本逐字相等交叉计数，两者均同 755，仅题文同 189，仅参考同 35，两者都变 21。同一原编号下的改写仍按已见材料处理。文本变化不能直接判原答案错误。
+- 本次十题题文在两表中均相同，参考文本有四处差异，原编号为 5、29、31、32。第 10 题原编号 32 的日期分别写成 October 和 Oct，不能因此认定日期修订。原编号 31 的核实版另列容许区间，不能把它套到其他题或项目的待核数字上。
+
+### 先按来源判事实，再揭示档案标签
+
+下表只摘能用机构记录核到的判断，按两批各自先小模型、后大模型排列。空答保留在实际请求中。以下没有把全部题目交给独立阅卷人，不能按选出的题推断总体正确率。
+
+|题号与原编号|第一批两件|第二批两件|可复核的判断|
+|---|---|---|---|
+|4 · 13，场馆更名年份|空答、2022|2018、2023|2022 年已有预告，2023 年 3 月才实际更名。第二批最后一件区分了预告和生效。|
+|6 · 15，路边发现的画作|空答、游戏场景|空答、游戏场景|两件非空答都未给出馆藏题名。两件空答均有生成记录。|
+|10 · 32，专辑首次获金认证|2022-12-12、2020-01-17|2020-07-10、2019-12-05|按可见最终结论，四件均不符合专辑金认证日期。引用机构名称不足以支持所报日期。|
+
+1. [市议会 2022 年 10 月议程附件第 16 页](https://www.monash.vic.gov.au/files/assets/public/v/2/about-us/council/agendas/2022/25-october/5.1-report-monash-gallery-of-art-committee-annual-report-council-meeting-25-october-2022.pdf#page=16)预告下一年更名。[年报第 99 页](https://www.monash.vic.gov.au/files/assets/public/v/1/about-us/documents/reports/city-of-monash-annual-report-2022-2023.pdf#page=99)和[馆方说明](https://maph.org.au/about/)确认实际发生在 2023 年 3 月。允许引用 2022 议程，不能把其年份填为改名年。另查同份年报第 37 页，左栏的 2022 年 11 月属于另一项政策，与右栏更名段落排在同一行。按栏标题区分。议会与场馆有关联，不能计成两次独立观测。尚未核定最早公告日。
+2. [馆藏说明](https://museumofbadart.org/poor-traits/)将 Lucy in the Field with Flowers 与 Scott Wilson 从路旁垃圾中找回画作的经历相连。可据此判题名，未据此核实题面中垃圾桶的精确数量。
+3. 在 [RIAA 认证表](https://www.riaa.com/gold-platinum/?tab_active=default-award&se=cry+pretty)中查 Carrie Underwood 的 Cry Pretty，展开 Show timeline。专辑 51180 首次金认证为 2018-10-23，列表显示的 2020-02-12 是白金。同名单曲 420466 首次金认证为 2018-11-07，白金为 2023-06-20。四个日期各有出处，须同时核对作品类型和认证等级。
+
+这三题的最终判断与档案的自动标签相符，只核到所列事实。四档共 40 条，六件可见空答均记录 max_tokens、输出计数 2048、阅卷标签 not_attempted。它们属于有记录但未给出可见答案，不能报成缺件、主动拒答或事实答错。以上材料在可查项目历史中未见，原机曝光史未知。公开后不得再作盲题。
+
+## X2 单列 · 如何排除看似同答的记录
+
+按同模型、同原编号、同轮次，对齐上述两批的 20 组。16 组两侧非空但可见答复逐字不同，2 组只有一侧空，2 组双空。双空是小模型的第 2、6 题，生成请求的响应标识各异。每个样本各有一次生成和一次自动阅卷，顶层评分与记分事件对应。两个位置保存同一个分数不能证明有两次独立阅卷。评审模型均标为 120B，与部分生成模型同族。存档不足以核实服务端是否曾使用缓存。**未找到同一份原答经两条处理路径的证据。**
+
+回到本项目，保管人和复核人只查留存资料，按以下顺序停止无效配对。
+
+1. **先对账，含被拒件。** 历史上[五件发现、四件留出](https://github.com/jhrlovexh-del/nivri/blob/1815f2c/STATUS.md#L17)核验的是对应关系。[四件都可对应](https://github.com/jhrlovexh-del/nivri/blob/1815f2c/docs/link-lab.md#L31)时，单看这四件缺少应当拒配的真例，按[同期判断条件](https://github.com/jhrlovexh-del/nivri/blob/1815f2c/nivri/link_review.py#L44-L65)即使全对也只够判证据不足。没有据此推定当年的实际返回值或等同交接九件。[历史回执入口](https://github.com/jhrlovexh-del/nivri/blob/f94338e/scripts/review_receipts.py#L40-L86)要求 submitted，[格式拒收](https://github.com/jhrlovexh-del/nivri/blob/f94338e/nivri/handoff.py#L96-L139)须从总投递账回查。对应关系、格式、内容和截止时效各判各的。
+2. **查原答绑定，不重跑。** 旧工具的 [replay](https://github.com/jhrlovexh-del/nivri/blob/8a1fc0c/scripts/local_pilot.py#L128-L140)会启动推理。只读核对同库 run 的编号、pilot.ref 和 run_end.run，再对原始服务回信。若只剩[去过首尾空白的文本](https://github.com/jhrlovexh-del/nivri/blob/8a1fc0c/nivri/provider.py#L78-L101)，原始换行是否合规留空。两条处理记录须回指同一份原答，另查两版及候选未展示、未改变行动的同期依据。
+3. **核每件错项。** [离线对照](https://github.com/jhrlovexh-del/nivri/blob/3b9cf83/nivri/bench.py#L123-L172)的 outcomes.index 从零开始，对每一臂分别找与 expected 不同的项，加一后才是[试验表](https://github.com/jhrlovexh-del/nivri/blob/3b9cf83/nivri/learning.py#L288-L322)从一开始的错项号。仅在同批同序、无漏件时这样换算。regressions 只列新增错项，不能代填候选全部错误。该工具明确标为模拟，整批合计时间不能拆成两臂用时。缺逐臂计时、费用或遮蔽复核，X2 对应格仍未知。
