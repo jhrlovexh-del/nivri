@@ -248,3 +248,56 @@ def test_replacement_during_inference_stales_the_reply(tmp_path):
         release.set()
     row = wait(db)
     assert row["status"] == "stale" and "text" not in row
+
+
+@pytest.mark.parametrize("origin", ["message", "evidence"])
+def test_source_brackets_are_not_local_citations(origin):
+    from nivri.evidence import annotate
+
+    # RFC 1952, sections 3 and 8. The number 2 happens to be a project id.
+    bibliography = "[2] ISO 3309"
+    declaration = "unsigned long crc_table[256];"
+    excerpt = f"{bibliography}\n{declaration}"
+    note = dict(
+        key="sample",
+        version="1",
+        note_type="evidence",
+        message=excerpt if origin == "evidence" else "other",
+    )
+    row = dict(
+        project="sample",
+        version="1",
+        evidence=[2],
+        message=excerpt if origin == "message" else "other",
+        text=f"> {bibliography}\n  > {declaration}",
+    )
+    annotate(row, {2: note})
+    assert row["cited"] == row["unmatched"] == []
+    assert row["quoted_labels"] == ["[2]", "[256]"]
+    row["text"] += "\n依据 [2]，另见 [256]。"
+    annotate(row, {2: note})
+    assert row["cited"] == [2] and row["unmatched"] == [256]
+    assert row["quoted_labels"] == ["[2]", "[256]"]
+
+
+@pytest.mark.parametrize(
+    "line", ["> [2]", "> [2] ISO 3308", "> [2] ISO 3309 [3]", "[2] ISO 3309", "> [2] ISO"]
+)
+def test_unlocated_or_unmarked_brackets_stay_visible(line):
+    from nivri.evidence import annotate
+
+    other = dict(key="sample", version="1", note_type="evidence", message=line.removeprefix("> "))
+    note = dict(other, message="  [2] ISO 3309")
+    row = dict(project="sample", version="1", evidence=[2], text=line)
+    annotate(row, {2: note, 3: other})
+    assert row["cited"] == [2] and not row.get("quoted_labels")
+    assert row["unmatched"] == ([3] if "[3]" in line else [])
+
+
+@pytest.mark.parametrize("mode", ["diagnose", "judgment"])
+def test_separate_prompts_do_not_use_the_saved_question_as_a_quote(mode):
+    from nivri.evidence import annotate
+
+    row = dict(inquiry=mode, message="record [9]", text="> record [9]")
+    annotate(row, {})
+    assert row["unmatched"] == [9] and not row["quoted_labels"]

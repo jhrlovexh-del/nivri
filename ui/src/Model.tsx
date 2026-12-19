@@ -862,6 +862,12 @@ export function ModelReply({
             !diagnostic &&
             row.evidence.length > 0 && (
               <div className="referenceHelp">
+                {row.quoted_labels?.length > 0 && (
+                  <div>
+                    原文摘录中的 {row.quoted_labels.join(" ")}{" "}
+                    未计作本次材料编号。
+                  </div>
+                )}
                 {row.unmatched.length > 0
                   ? "有编号不在本次材料中 · " +
                     row.unmatched.map((id: number) => "[" + id + "]").join(" ")

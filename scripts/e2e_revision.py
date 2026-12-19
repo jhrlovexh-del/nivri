@@ -13,6 +13,10 @@ CORRECTION = "原始日志去重后，新房间的 100 次试验中识别正确 
 
 
 def session(pw, args, home, phase):
+    correction = CORRECTION
+    if not args.server and phase == 2:
+        correction += "\n日志条目[256]"
+        args.fixture_reply = "合成答复 63 次\n> 日志条目[256]"
     with backend(args) as (port, model, calls), workbench(args, port, model, home=home) as url:
         browser = pw.chromium.launch(channel="chrome", headless=True)
         page = browser.new_page(viewport=dict(width=1440, height=950), reduced_motion="reduce")
@@ -57,7 +61,7 @@ def session(pw, args, home, phase):
             click("更正证据")
             dialog = page.get_by_role("dialog", name="更正证据")
             expect(dialog).to_contain_text("71 次")
-            dialog.get_by_label("新证据全文").fill(CORRECTION)
+            dialog.get_by_label("新证据全文").fill(correction)
             dialog.get_by_label("来源", exact=True).fill("复核记录 B")
             dialog.get_by_label("修订原因").fill("初报误计了重复样本")
             click("确认更正")
@@ -93,6 +97,10 @@ def session(pw, args, home, phase):
             expect(replies.last.locator(".basisText")).to_contain_text(CORRECTION)
             replies.last.locator(".priorText summary").click()
             replies.last.scroll_into_view_if_needed()
+            if not args.server:
+                help_text = replies.last.locator(".referenceHelp")
+                expect(help_text).to_contain_text("原文摘录中的 [256]")
+                expect(help_text).not_to_contain_text("有编号不在本次材料中")
             snapshot("comparison-mobile")
             replies.last.locator(".runCites button").first.click()
             expect(page.locator(".evi.chosen")).to_contain_text("复核记录 B")
@@ -111,6 +119,7 @@ def session(pw, args, home, phase):
             replies.last.scroll_into_view_if_needed()
             snapshot("comparison")
             if not args.server:
+                expect(replies.last).to_contain_text("原文摘录中的 [256]")
                 assert len(calls) == 2
                 assert "合成答复" not in calls[0]["messages"][1]["content"]
                 assert "合成答复" in calls[1]["messages"][1]["content"]

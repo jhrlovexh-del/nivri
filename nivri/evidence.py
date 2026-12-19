@@ -118,10 +118,44 @@ def revise(s, role, key, d):
     )
 
 
+_LABEL = re.compile(r"\[([0-9]{1,18})\]")
+_EXCERPT = re.compile(r" {0,3}>[ \t]+(.+)")
+
+
+def _labels(row, materials):
+    """Keep copied local-looking labels separate, occurrence by occurrence."""
+    refs = {}
+    quoted = {}
+    originals = None
+    # Diagnostic and judgment prompts are assembled separately from the saved question.
+    ordinary = row.get("inquiry") not in ("diagnose", "judgment")
+    for line in row.get("text", "").splitlines():
+        if "[" not in line:
+            continue
+        excerpt = _EXCERPT.fullmatch(line)
+        copied = False
+        if ordinary and excerpt:
+            body = excerpt[1].strip()
+            if originals is None:
+                originals = {
+                    part.strip()
+                    for source in [row.get("message", ""), *materials]
+                    for part in source.splitlines()
+                }
+            copied = body in originals and any(ch.isalnum() for ch in _LABEL.sub("", body))
+        for label in _LABEL.finditer(line):
+            if copied:
+                quoted[label[0]] = None
+            else:
+                refs[int(label[1])] = None
+    return list(refs), list(quoted)
+
+
 def annotate(row, sources):
     """Separate sources sent to the model from literal references in its reply."""
     ids = row.setdefault("evidence", [])
     latest = []
+    materials = []
     for i in ids:
         note = sources.get(i)
         if (
@@ -134,6 +168,7 @@ def annotate(row, sources):
             row["missing_evidence"] = True
             continue
         latest.append(note.get("latest", i))
+        materials.append(note.get("message", ""))
     row["current_evidence"] = latest
     row["outdated"] = latest != ids
     # A diagnostic can depend on evidence it must not reveal to the model.
@@ -143,7 +178,7 @@ def annotate(row, sources):
         row["outdated"] |= parent["outdated"]
         if parent.get("missing_evidence"):
             row["missing_evidence"] = True
-    refs = list(dict.fromkeys(int(x) for x in re.findall(r"\[([0-9]{1,18})\]", row.get("text", ""))))
+    refs, row["quoted_labels"] = _labels(row, materials)
     row["cited"] = [i for i in refs if i in ids]
     row["unmatched"] = [i for i in refs if i not in ids]
     if ("compare" in row or row.get("inquiry") in ("check", "audit")) and row["status"] == "succeeded":
