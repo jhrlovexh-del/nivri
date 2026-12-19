@@ -4,7 +4,7 @@ from . import handoff, profiles, provenance
 from .inbox import external_message
 from .service import execute
 from .store import integer, require
-from .team import member, notify, pending, resolve, tick
+from .team import member, notify, pending, tick
 
 # This is a restricted command set for cooperative adapters, not an authentication mechanism.
 AGENT_OPS = frozenset(
@@ -113,14 +113,35 @@ def sync(s, incoming, closed=()):
 def _mirror(s, batch, closed):
     notifications = tick(s)
     added = cleared = 0
+    # A final source receipt applies to every recipient, including a delayed first delivery.
+    final = set()
+    for i in closed:
+        if not s.last("external_closed", str(i)):
+            s.put("external_closed", str(i))
+    checked = set()
     for i, n in batch:
+        if i not in checked:
+            checked.add(i)
+            if s.last("external_closed", str(i)):
+                final.add(i)
+        if i in final:
+            member(s, n)
+            continue
         subject = f"external.{i}"
         if not notify(s, n, subject, str(i), external_message(i), origin="external").get("duplicate"):
             added += 1
     refs = {str(i) for i in closed}
-    for row in pending(s):
+    # Read the current pending set once in this transaction. Only independent
+    # external notifications are eligible. Never resolve by local subject alone.
+    for row in pending(s) if refs else ():
         ref = row["revision"]
         if row.get("origin") == "external" and ref in refs and row["subject"] == "external." + ref:
-            resolve(s, row["role"], row["id"], f"原收件箱已登记处理 #{ref}")
+            s.put(
+                "resolved",
+                str(row["id"]),
+                role=row["role"],
+                ticket=row["id"],
+                proof=f"原收件箱已登记处理 #{ref}",
+            )
             cleared += 1
     return {"new": added, "closed": cleared, "reviews": notifications["created"]}

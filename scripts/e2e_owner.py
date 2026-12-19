@@ -226,6 +226,7 @@ def main():
         personal()
         expect(dialog.get_by_role("button", name="停用", exact=True)).to_have_count(0)
         expect(dialog).to_contain_text("结课")
+        finished = 153614295494
         sample = 1278455344230334865
         with database(Path(home) / "demo.sqlite3") as s:
             execute(
@@ -243,12 +244,14 @@ def main():
                     urgent=True,
                 ),
             )
-            sync(s, [dict(id=i, role=1) for i in (sample, sample + 1, 32)])
+            assert sync(s, [], [finished])["closed"] == 0
+            sync(s, [dict(id=i, role=1) for i in (sample, sample + 1, 32, finished)])
         page.set_viewport_size(dict(width=1440, height=920))
         page.reload()
         page.locator(".rail").get_by_text("收件箱", exact=False).first.click()
         for width in (1440, 390, 320):
             page.set_viewport_size(dict(width=width, height=920))
+            expect(page.locator(".todo").filter(has_text=str(finished))).to_have_count(0)
             for value in (sample, sample + 1):
                 expect(page.locator(".todo").filter(has_text=str(value))).to_have_count(1)
             assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
