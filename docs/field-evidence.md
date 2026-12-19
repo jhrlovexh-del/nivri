@@ -925,3 +925,51 @@ FROM edges;
 | 相同内容存一次，另带路径索引 | 58,115,394 | 57,768 | 216,044 | 58,389,206 |
 
 两包均用 DEFLATE 级别 6。第一包用通用解压工具，第二包按索引恢复到另一空目录，每个路径各写一份。逐路径比较原件，均还原 1,569 件且未用硬链接。换另一 Python 版本重读清单、50 条工程事件及先前四段接续关系，结果一致。下次通用交接仍选原路径包。第二包仅小 1,930,688 字节，约 3.20%，且需要定制还原步骤。比较只涉及本机文件内容与相对路径，未验证权限、时间戳、跨系统或异机交接。单次打包顺序不同，不宣称提速。技术档案未上传，仓库单独可复核公开提交与核查口径，无法从公开提交还原本地包大小。
+
+## C5、B2 · 从 Debian 到 Alpine 再接回原来的工作
+
+**本次实际交接。** 用[这一份草稿修订](https://github.com/jhrlovexh-del/nivri/commit/7e3593d)对应的技术席位导出。Debian 13 主机通过标准输入传入核过版本的 Nivri 源码、导出和核对步骤。接收端为官方 Python 3.13 Alpine 镜像的 linux/amd64 版本，断网、非特权用户、只读根目录，仅临时目录可写。没有挂载原库。返回的是重新导出的记录，主机在另一空目录重新恢复。
+
+|核对对象|Alpine 3.25.1，musl，Python 3.13.18，SQLite 3.54.1|Debian 13，glibc，Python 3.13.5，SQLite 3.46.1|
+|---|---|---|
+|关库再只读打开|52 条原记录逐行相同|同左|
+|重导对照最初导出|31,892 字节，逐字节相同|同左|
+|工作台上下文|同一待办，当前修订一致，先前 20 个修订均在历史|同左|
+|当前可见记忆、待核、到期复盘|5、0、0|5、0、0|
+
+[恢复入口](https://github.com/jhrlovexh-del/nivri/blob/7e3593d/nivri/store.py#L108-L162)和[工作台读取](https://github.com/jhrlovexh-del/nivri/blob/7e3593d/nivri/team.py#L156-L180)都要核。先验证连续的旧行和实际追加原因，再比校验回执与当前业务状态。这份没有未完成派工或需撤销的授权，不能将“字节完全相同”用作所有档案的通过条件。其他档案应单查按设计停用的记录，不能为了字节相同恢复权限。原件与校验回执只留工程档案。两种用户空间共用 Linux 内核，尚未验证异机或另一种内核。
+
+### B3、C4 · 记录不变时，每日建议为什么改变
+
+**实际差异。** 取同一条已登记记忆的 UTC 事务时刻。两个环境分别读取默认本地日期，再在独立进程内选用 Asia/Shanghai。另核当地时区名和直接使用同一规则文件的结果。实际运行时钟下的读取与对应的定时点核查方向一致。
+
+|时区设置|本地日|探索位置，从零开始|建议|
+|---|---|---:|---|
+|主机默认，UTC−08:00|12 月 19 日|13|相邻方向|
+|容器默认，UTC+00:00|12 月 19 日|13|相邻方向|
+|两边改用上海时区，UTC+08:00|12 月 20 日|0|主线|
+
+1. 取[当时的成员视角和权重](https://github.com/jhrlovexh-del/nivri/blob/7e3593d/nivri/team.py#L124-L127)。本次无自定权重。[每日轮换](https://github.com/jhrlovexh-del/nivri/blob/7e3593d/nivri/roles.py#L104-L112)按当地日序计算。同一席位跨一天，位置由 13 变为 (13 + 7) 对 20 取余，得到 0。按默认权重，0 至 11 对应主线，12 至 16 对应相邻，17 至 19 对应开放探索。
+2. 各取一次完整 context，单列 exploration，其余字段按相同方式编码比较。这次其余字段一致。[巡检空窗](https://github.com/jhrlovexh-del/nivri/blob/7e3593d/nivri/team.py#L226-L238)按 UTC 日期，[复盘到期](https://github.com/jhrlovexh-del/nivri/blob/7e3593d/nivri/learning.py#L359-L365)按实际经过的期限。不要用探索变化推断多跑了一次巡检或记忆丢失。
+3. 原机如需接续同一日的安排，先对照时区设置、有效偏移与日期。无权修改主机配置时只记差异。本次只在进程内核对显示，没有额外触发巡检。这里没有观察到本人改变计划，也未验证跨学期执行。
+
+## A5、B5 · 接收者是真的用了方法，还是只说了谢谢
+
+**本项目先排一类误归属。** [既有提示来源](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/nivri/evolution.py#L131-L165)是同组第一条失败任务。提示文字从[程序预写方法](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/nivri/evolution.py#L19-L53)取出，[附加时](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/nivri/evolution.py#L245-L257)保存来源、代码、版本和文字。即使前后成员不同，也不能据此认定失败者创作了方法。[同题配对](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/nivri/evolution.py#L91-L127)还限定同一成员记录。先核原始建议的提出者及时间，另取接收前作品、实际送达、接收后改动、最终交付和独立复核。只有附加记录就只记程序行为。
+
+**一件能沿原文追到发布物的真实案例。** [PEP 615](https://peps.python.org/pep-0615/) 作者也是 Django [初次兼容提交的发起者](https://github.com/django/django/pull/13877)。跨了项目，尚不能据此算另一个人接手。后续[改为默认实现的请求](https://github.com/django/django/pull/14848)由另一账号发起。这里有两条能分别判定的建议。
+
+|要查的动作|已核原件|判定|
+|---|---|---|
+|接收前|[被评修订](https://github.com/django/django/blob/5f9c5595cf22b02a08d2d3cdd654b8894f000ede/django/utils/timezone.py#L293-L305)检查对象类型时尝试导入 pytz。|即使尚未使用，也可能因检查而导入。|
+|提出方法与答复|[评审原话](https://github.com/django/django/pull/14848#discussion_r708392494)指出这一副作用，给出[原项目的方法](https://github.com/pganssle/pytz-deprecation-shim/blob/47bd4bdd9346cafa6c6d66817082ccce099890ad/src/pytz_deprecation_shim/_common.py#L1-L13)。[接收者致谢](https://github.com/django/django/pull/14848#discussion_r709012474)。|可证提出与回应。单凭致谢不能判采用。|
+|接收后|[合并后的实现](https://github.com/django/django/blob/306607d5b99b6eca6ae2c1e726d8eb32b9b2ca1b/django/utils/timezone.py#L282-L305)明确注明复制来源。先查已装入的模块，未装入就返回。4.0 官方 wheel 中该文件与合并版逐字节相同。|有接收方实际采用并发布的证据。不能据此报节时或另一人已能独立推导。|
+|同一轮另一个建议|[对歧义时间应给用户何种指引的追问](https://github.com/django/django/pull/14848#discussion_r708440093)，[接收方表示暂缓](https://github.com/django/django/pull/14848#discussion_r709921800)。|记录为当时暂缓。不能把上一条的采纳或整份合并套到此处，也不能说以后永远未处理。|
+
+**A3、B11 的适用边界。** 对照[原决议](https://code.djangoproject.com/ticket/32365)和三个版本的发行物。各按 PyPI 的 bdist_wheel 文件名与 SHA-256 核包，再只读比较 django/utils/timezone.py 与同版源码。三版均逐字节相同。
+
+- [3.2](https://pypi.org/pypi/Django/3.2/json) [接受其他时区实现](https://github.com/django/django/blob/3.2/docs/releases/3.2.txt#L661-L662)，[默认仍使用 pytz](https://github.com/django/django/blob/3.2/django/utils/timezone.py#L46-L52)。
+- [4.0](https://pypi.org/pypi/Django/4.0/json) [默认改用 zoneinfo](https://github.com/django/django/blob/4.0/django/utils/timezone.py#L51-L60)，仍可使用过渡设置。引用旧做法时须看实际设置。
+- [5.0](https://pypi.org/pypi/Django/5.0/json) [移除过渡设置和 pytz 支持](https://github.com/django/django/blob/5.0/docs/releases/5.0.txt#L675-L677)。不能因现在已移除就把旧版的合法引用判错。
+
+**X5 单列。** 这是同一技术领域的跨项目采用。缺独立目标领域、事前选法、对照交付和主动停用的反例。未给本项目成员记分。仓库可查历史未见该组原件，原机私有已见集未核，公开后只供复核。

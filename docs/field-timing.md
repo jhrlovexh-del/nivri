@@ -623,3 +623,13 @@ ORDER BY id;
 | 原对号及流程 | 待核 | 待核 | | | | | |
 
 尚未取得原四对的对应原行。不能据此推定它们采用哪个入口，继续通常流程。
+
+## B8、B12 · 速度改善后，什么证据足以撤回改动
+
+**真实撤回记录。** Django 将 UTC 对象换成另一实现。原提交者的[计时记录](https://github.com/django/django/pull/9484)针对一次 timezone.now 调用。改动前 2.77 微秒，改动后 937 纳秒。同为七轮，前者每轮十万次，后者每轮百万次。统一成每次纳秒，按所报均值算 (2770 − 937) ÷ 2770，约少 66.17%。不同内循环次数不能直接比整轮时长。没有逐轮原始时间，不能复算配对离散程度或推广到完整请求。
+
+1. [合入时](https://github.com/django/django/blob/27ca5ce19f5f184018a61611c1bc319113b1d107/django/utils/timezone.py#L54-L79)，utc 常量换了对象，默认时区函数仍调用 pytz。下游[报告兼容性问题](https://github.com/django/django/pull/9484#issuecomment-399169042)后，[原工单](https://code.djangoproject.com/ticket/29514)指回使用方。问题是默认 UTC 时区与原常量不再是同一对象，不能据此说两边时钟读数不同。
+2. 项目先[撤回主线改动](https://github.com/django/django/commit/2ec151e35da93047acfeea1b79c27010f2cb8594)，再[回移撤回](https://github.com/django/django/commit/3a6040246f16f92c7a45e606822d6940d94eae2a)。按 [PyPI 2.1](https://pypi.org/pypi/Django/2.1/json) 公布的 SHA-256 核 wheel，读出 django/utils/timezone.py，与 2.1 分支撤回提交的文件逐字节一致。[发行版](https://github.com/django/django/blob/2.1/django/utils/timezone.py#L55-L77)恢复原常量。这里核了原报告和发布结果，未重新跑性能试验。
+3. **对原四对的具体用法。** 先锁每件交付必须保留的事实、依据和适用范围，再对照两个流程的实际原文。有质量损失时记录何处退化和谁据此决定回退，仍保留实测速度。一个调用的收益不能抵销其他环节的成本，也不能抵销关键质量损失。此案的时间和比例不进入本项目台账。
+
+目前原四对只掌握新流程约慢 22.5% 的交接结论，分段、人工净投入和改动后实效仍缺。保留通常流程。
