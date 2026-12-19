@@ -78,13 +78,24 @@ def shared(answers, meeting):
     return results
 
 
+# SI prefixes whose lowercase spelling is also a prefix. Protect the
+# multi-letter lowercase units that otherwise look like capitalized prose.
+_PREFIXED_UNIT = re.compile(r"[QRYZPM](?:mol|cd|rad|sr|lm|lx|kat)(?![a-zA-Z])")
+
+
 def _shape(text):
     # Preserve separators, decimal points, signs and unit case. Allow the usual
     # initial capital of a word and a single trailing sentence stop.
     value = " ".join(unicodedata.normalize("NFC", text).split())
     if len(value) > 1 and value[-1] in ".。" and value[-2].isalpha():
         value = value[:-1]
-    if len(value) >= 3 and value[0].isupper() and value[1:3].isalpha() and value[1:3].islower():
+    if (
+        len(value) >= 3
+        and value[0].isupper()
+        and value[1:3].isalpha()
+        and value[1:3].islower()
+        and not _PREFIXED_UNIT.match(value)
+    ):
         value = value[0].lower() + value[1:]
     return value
 
@@ -98,8 +109,13 @@ def _contrast(left, right):
         # Locate the difference in the original text, including repeated spaces.
         positions = [m.start() for m in re.finditer(r"\S|\s+", s)]
         i = positions[offset] if offset < len(positions) else len(s)
-        start = max(0, i - 12)
-        return ("…" if start else "") + s[start : i + 16] + ("…" if len(s) > i + 16 else "")
+        # Keep adjacent source lines out of the compact difference preview.
+        lines = r"[\r\n\v\f\x1c-\x1e\x85\u2028\u2029]"
+        before = re.split(lines, s[max(0, i - 12) : i])[-1]
+        after = re.split(lines, s[i : i + 16], maxsplit=1)[0]
+        return (
+            ("…" if i > len(before) else "") + before + after + ("…" if len(s) > i + len(after) else "")
+        )
 
     return dict(roles=[left["role"], right["role"]], left=excerpt(a), right=excerpt(b))
 

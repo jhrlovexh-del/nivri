@@ -250,3 +250,36 @@ def test_no_extra_notice_for_ambiguous_or_identical_evidence(suffix):
         assert not check["shared_links"]
         if not suffix:
             assert check["same_evidence"] == [[1, 2]]
+
+
+@pytest.mark.parametrize("symbol", ["Mmol", "Mmol/L", "Mrad", "Plm", "Ykat", "Zsr", "Qlx", "Rcd"])
+def test_case_sensitive_prefixes_remain_distinct_in_leading_units(symbol):
+    with database() as s:
+        meeting(s)
+        a, b = symbol + " = 2", symbol[0].lower() + symbol[1:] + " = 2"
+        seat(s, 1, "hold", a)
+        seat(s, 2, "compare", b)
+        seat(s, 3, "wait", b)
+        assert symbol not in encode(state(s))
+        check = execute(s, dict(op="reveal", key="round", chair=True))["pressure"]
+        assert check["same_evidence"] == [[2, 3]]
+        assert check["differences"] == [dict(roles=[1, 2], left=a, right=b)]
+        assert not check["decided"]
+
+
+def test_units_keep_a_common_page_visible_without_merging_the_claims():
+    from nivri.response_evidence import compare, shared_links
+
+    page = "https://example.invalid/table"
+    claims = [dict(role=i, evidence=unit + "\n" + page) for i, unit in enumerate(("Mmol", "mmol"), 1)]
+    assert shared_links(claims) == [[dict(role=1, line=2), dict(role=2, line=2)]]
+    similar, differences = compare(claims)
+    assert not similar and differences == [dict(roles=[1, 2], left="Mmol…", right="mmol…")]
+    for claim in claims:
+        claim["evidence"] = page + "\u2028" + claim["evidence"]
+    assert compare(claims)[1] == [dict(roles=[1, 2], left="…Mmol…", right="…mmol…")]
+    for word in ("Study", "Radial", "Molecular"):
+        similar, differences = compare(
+            [dict(role=1, evidence=word + " source."), dict(role=2, evidence=word.lower() + " source")]
+        )
+        assert similar == [[1, 2]] and not differences
