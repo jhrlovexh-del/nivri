@@ -39,12 +39,72 @@ export function Growth({
 }) {
   const mentors = s.members.filter((u: Row) => u.lens === 5);
   const projects = s.projects.filter((p: Row) => p.artifact);
+  const byId = new Map<number, Row>(s.practice.map((x: Row) => [x.id, x]));
+  const retest = (latest: Row) => (
+    <button
+      className="small"
+      onClick={() =>
+        form(
+          "记录延迟变式",
+          "practice",
+          [
+            "exercise",
+            "level",
+            "help",
+            "proof",
+            "bottleneck",
+            "method",
+            "days",
+          ],
+          {
+            role: latest.role,
+            key: latest.key,
+            actor: "human",
+            days: 7,
+            level: latest.level,
+            project: latest.project,
+            retest_of: latest.id,
+          },
+          "自愿记录同等级、无提示的新变式。请据实填写辅助情况，未用提示填 none。跟做和提前练习可另作普通记录。",
+        )
+      }
+    >
+      记录延迟变式
+    </button>
+  );
   return (
     <>
+      {s.older_retests.length > 0 && (
+        <>
+          <h2 className="sub">已到期的早期练习</h2>
+          {s.older_retests.map((id: number) => {
+            const item = byId.get(id)!;
+            return (
+              <section className="panel examReserve" key={id}>
+                <strong>
+                  {item.key} · L{item.level} · #{id}
+                </strong>
+                <p>
+                  {m(item.role).name} ·{" "}
+                  {item.project
+                    ? item.project + " · " + item.project_version
+                    : "通用练习"}
+                </p>
+                <p>
+                  登记于 {localTime(item.at)}，约定复测时间为{" "}
+                  {localTime(item.again)}。可自愿换题复测。
+                </p>
+                {retest(item)}
+              </section>
+            );
+          })}
+        </>
+      )}
       <h2 className="sub">近 180 天的独立练习</h2>
       {!s.learning_review.length && <p>还没有可对照的本人记录。</p>}
       {s.learning_review.map((r: Row) => {
-        const latest = s.practice.find((x: Row) => x.id === r.next_id);
+        const latest = byId.get(r.next_id)!;
+        const previous = byId.get(byId.get(r.first)?.retest_of);
         const current =
           !r.project ||
           s.projects.some(
@@ -60,10 +120,13 @@ export function Growth({
               {r.project ? " · " + r.project : ""}
             </p>
             <p>
-              首次记录 #{r.first} ·{" "}
+              {previous ? "接续记录 #" + previous.id + " 的复测" : "首次记录"} #
+              {r.first} ·{" "}
               {r.retest
                 ? "相隔 " + r.days + " 天的复测 #" + r.retest
-                : "尚无延迟变式记录"}
+                : previous
+                  ? "此后尚无新复测"
+                  : "尚无延迟变式记录"}
               。仅供本人核对，未判定能力提升。
             </p>
             <p>
@@ -74,36 +137,7 @@ export function Growth({
             ) : r.continued ? (
               <p>已有后续记录，请从最近一次练习继续。</p>
             ) : r.due ? (
-              <button
-                className="small"
-                onClick={() =>
-                  form(
-                    "记录延迟变式",
-                    "practice",
-                    [
-                      "exercise",
-                      "level",
-                      "help",
-                      "proof",
-                      "bottleneck",
-                      "method",
-                      "days",
-                    ],
-                    {
-                      role: r.role,
-                      key: r.key,
-                      actor: "human",
-                      days: 7,
-                      level: latest.level,
-                      project: r.project,
-                      retest_of: r.next_id,
-                    },
-                    "自愿记录同等级、无提示的新变式。请据实填写辅助情况，未用提示填 none。跟做和提前练习可另作普通记录。",
-                  )
-                }
-              >
-                记录延迟变式
-              </button>
+              retest(latest)
             ) : (
               <p>可自愿复测 · {localTime(r.again)} 起</p>
             )}

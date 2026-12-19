@@ -167,15 +167,19 @@ def independent(item):
 def due_practices(s):
     """One current exercise per member, project and name. Keep global work separate."""
     versions = {p["key"]: p["version"] for p in s.get("project")}
+    return due_by_scope(s.now, versions, s.get("practice"))
+
+
+def due_by_scope(now, versions, items):
     latest = {}
-    for row in s.get("practice"):
+    for row in items:
         project = row.get("project")
         if project is not None and (
             project not in versions or versions[project] != row.get("project_version")
         ):
             continue
         latest[row["role"], project, row["key"]] = row
-    return [row for row in latest.values() if datetime.fromisoformat(row["again"]) <= s.now]
+    return [row for row in latest.values() if datetime.fromisoformat(row["again"]) <= now]
 
 
 def profile(s, role, *, project=...):

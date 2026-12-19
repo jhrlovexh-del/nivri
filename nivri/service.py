@@ -336,7 +336,8 @@ def state(s):
         meetings=[discussion(s, None, v["key"], "meeting", {}) for v in s.get("council")],
         memories=list(facts.values()),
         practice=list(practice.values()),
-        learning_review=growth.review(s),
+        learning_review=growth.review(s, practice.values()),
+        older_retests=growth.older_retests(s.now, practice.values(), projects),
         route_reviews=growth.routes(s),
         discovery=dict(
             offer=opportunities.scan(s, jobs),

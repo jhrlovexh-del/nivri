@@ -474,3 +474,78 @@ def test_three_distinct_offset_exercises_only_latest_accepts_a_retest():
         rows = state(s)["learning_review"]
         assert [(r["first"], r["next_id"], r["due"]) for r in rows] == [(third, third, True)]
         assert rows[0]["retention"] == "unknown"
+
+
+@pytest.mark.parametrize("delay", [180, 181, 365])
+def test_due_after_review_window_reopens_only_the_tail(tmp_path, delay):
+    db = tmp_path / "delayed.sqlite3"
+    with database(db) as s:
+        projects(s)
+        initial = task(s, days=delay)["id"]
+        started = s.now
+        s.now += timedelta(days=delay, seconds=-1)
+        assert not state(s).get("older_retests", [])
+        with pytest.raises(ValueError, match="复测日"):
+            task(s, exercise="change material", proof="new paper", retest_of=initial)
+    with database(db, now=started + timedelta(days=delay, seconds=1)) as s:
+        before = s.conn.total_changes
+        snapshot = state(s)
+        assert not snapshot["learning_review"]
+        assert snapshot.get("older_retests", []) == [initial]
+        assert s.conn.total_changes == before
+        assert "older_retests" not in agent(s, 1, dict(op="context", project="a"))
+        follow = task(s, exercise="change material", proof="new paper", retest_of=initial)["id"]
+        assert not state(s).get("older_retests", [])
+        (row,) = state(s)["learning_review"]
+        assert row["first"] == follow and not row["verified_gain"]
+        assert row["retention"] == "unknown"
+        assert s.by_id("practice", follow)["retest_of"] == initial
+        with pytest.raises(ValueError, match="已有复测"):
+            task(s, exercise="different", proof="third", retest_of=initial)
+
+
+def test_older_due_respects_help_project_and_newer_practice():
+    with database() as s:
+        projects(s)
+        task(s, days=365)
+        task(s, key="helped", level=3, help="hint", days=365)
+        task(s, project="b", days=365)
+        untied = task(s, project=None, days=365)["id"]
+        s.now += timedelta(days=364)
+        task(s, days=7)
+        p = s.last("project", "b")
+        execute(
+            s,
+            dict(
+                op="advance",
+                key="b",
+                role=1,
+                expected=p["id"],
+                stage=0,
+                version="v2",
+                reason="scope change",
+                proof="new",
+            ),
+        )
+        s.now += timedelta(days=1)
+        assert state(s).get("older_retests", []) == [untied]
+
+
+def test_review_uses_goals_at_practice_time_without_rereading_every_history():
+    with database() as s:
+        setup(s, ["A"], "first goal")
+        task(s, key="previous", project=None, days=365)
+        s.now += timedelta(days=365)
+        for i in range(10):
+            if i == 4:
+                execute(s, dict(op="goal", goal="second goal", authority="demo"))
+            task(s, key=f"entry-{i}", project=None)
+        queries = []
+        s.conn.set_trace_callback(queries.append)
+        snapshot = state(s)
+        assert [r["then"] for r in snapshot["learning_review"]] == ["first goal"] * 4 + [
+            "second goal"
+        ] * 6
+        assert len(snapshot["older_retests"]) == 1
+        assert sum("where kind='practice'" in q for q in queries) == 1
+        assert sum("where kind='goal'" in q for q in queries) <= 2

@@ -1,10 +1,11 @@
 """Local owner records. Never infer the learner's performance from a project result."""
 
+from bisect import bisect_left
 from datetime import datetime, timedelta
 
 from .attempts import family
 from .evidence import locator
-from .learning import independent, text
+from .learning import due_by_scope, independent, text
 from .store import integer, require
 
 USES = ("course", "research", "engineering", "competition")
@@ -49,8 +50,24 @@ def deadline(item):
     return max(moment(item) + timedelta(days=7), datetime.fromisoformat(item["again"]))
 
 
-def review(s):
-    all_items = list(s.get("practice"))
+def older_retests(now, items, projects):
+    """Offer only actionable overdue tails outside the owner's review window."""
+    versions = {p["key"]: p["version"] for p in projects}
+    occupied = {x["retest_of"] for x in items if x.get("retest_of")}
+    return [
+        row["id"]
+        for row in due_by_scope(now, versions, items)
+        if independent(row)
+        and now - moment(row) > WINDOW
+        and row["id"] not in occupied
+        and now >= deadline(row)
+    ]
+
+
+def review(s, all_items=None):
+    if all_items is None:
+        all_items = list(s.get("practice"))
+    goals = None
     later = {x["retest_of"]: x for x in all_items if x.get("retest_of")}
     recent = {x["id"] for x in all_items if timedelta(0) <= s.now - moment(x) <= WINDOW}
     rows = []
@@ -76,14 +93,10 @@ def review(s):
             )
         then = p and p["goal"]
         if not first.get("project"):
-            then = next(
-                (
-                    x["goal"]
-                    for x in reversed([*s.get("start", "team"), *s.get("goal", "team")])
-                    if x["id"] < first["id"]
-                ),
-                None,
-            )
+            if goals is None:
+                goals = sorted([*s.get("start", "team"), *s.get("goal", "team")], key=lambda x: x["id"])
+            pos = bisect_left(goals, first["id"], key=lambda x: x["id"])
+            then = goals[pos - 1]["goal"] if pos else None
         latest = follow or first
         # attach() accepts at most one child. Keep earlier pairs for review,
         # but do not offer an action that would reuse an occupied parent.

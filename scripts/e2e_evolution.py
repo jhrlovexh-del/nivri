@@ -836,6 +836,53 @@ def exercise(page, url, db):
         assert page.evaluate("document.documentElement.scrollWidth") <= width
         snap("growth-dispute-" + str(width))
 
+    with database(db) as s:
+        s.now -= timedelta(days=366)
+        annual = execute(
+            s,
+            dict(
+                op="practice",
+                key="跨年复测",
+                role=4,
+                actor="human",
+                help="none",
+                level=2,
+                days=365,
+                exercise="first annual problem",
+                proof="first annual sheet",
+                method="compare",
+                bottleneck="date",
+            ),
+        )["id"]
+    page.reload()
+    page.get_by_role("button", name="展开侧栏", exact=True).click()
+    page.locator(".rail").get_by_text("个人成长", exact=True).click()
+    overdue = page.locator(".examReserve").filter(has_text="跨年复测")
+    expect(overdue).to_have_count(1)
+    expect(overdue).not_to_contain_text("first annual sheet")
+    for width in (1440, 390, 320):
+        page.set_viewport_size(dict(width=width, height=890))
+        overdue.get_by_role("button", name="记录延迟变式").click()
+        expect(dialog).to_be_visible()
+        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+        if width != 320:
+            page.keyboard.press("Escape")
+            expect(dialog).to_be_hidden()
+    for label, value in [
+        ("题目", "another annual problem"),
+        ("辅助情况（完全独立填 none）", "none"),
+        ("可核对的依据或本地记录位置", "second annual sheet"),
+        ("卡点或常犯错误", "time zone"),
+        ("有效方法", "convert"),
+    ]:
+        dialog.get_by_label(label, exact=True).fill(value)
+    click("保存记录")
+    expect(overdue).to_contain_text(f"接续记录 #{annual}")
+    expect(overdue).to_contain_text("未判定能力提升")
+    expect(overdue.get_by_role("button", name="记录延迟变式")).to_have_count(0)
+    with database(db) as s:
+        assert s.last("practice", "跨年复测")["retest_of"] == annual
+
     # Two expired tasks from separate notes cause a single, owner-dismissable opportunity.
     with database(db) as s:
         s.now -= timedelta(hours=2)
