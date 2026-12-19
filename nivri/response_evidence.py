@@ -59,11 +59,15 @@ def shared(answers, meeting):
     for string, roles in groups.items():
         if len(roles) < 2:
             continue
-        for part in ("question", "material"):
-            match = locate(meeting[part], string)
-            if match:
-                results.append(dict(roles=roles, source=part, **match))
-                break
+        question = locate(meeting["question"], string)
+        material = locate(meeting["material"], string)
+        if question:
+            entry = dict(roles=roles, source="question", **question)
+            if material:
+                entry["material"] = material
+            results.append(entry)
+        elif material:
+            results.append(dict(roles=roles, source="material", **material))
     return results
 
 

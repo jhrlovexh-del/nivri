@@ -2627,7 +2627,14 @@ function App() {
                     {match.source === "question" ? "问题" : "材料"}第{" "}
                     {match.line} 行。
                     {match.count > 1 && "共出现 " + match.count + " 次。"}
-                    先核对是否引用了原文或沿用了示例，再看各自的依据。
+                    {match.material && (
+                      <>
+                        材料第 {match.material.line} 行也有这句话。
+                        {match.material.count > 1 &&
+                          "材料中共出现 " + match.material.count + " 次。"}
+                      </>
+                    )}
+                    按要求摘录可以相同。请核对各自的依据和适用条件。
                   </p>
                 ))}
                 {x.pressure.differences?.map((pair: Row) => (

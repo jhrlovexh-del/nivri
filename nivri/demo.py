@@ -65,7 +65,7 @@ def seed(s):
         2,
         "transfer",
         panel=[2, 3, 4],
-        question="新环境下性能降低，先换模型还是先查采样？",
+        question="请对照「演示样本 A 与 B」。新环境下性能降低，先换模型还是先查采样？",
         material="演示样本 A 与 B",
     )
     call(

@@ -161,7 +161,8 @@ with tempfile.TemporaryDirectory() as tmp:
             btn("揭示意见")
             p.locator(".modal").get_by_role("button", name="揭示意见").click()
             p.locator(".pressure").filter(has_text="同源").wait_for()
-            p.locator(".pressure").filter(has_text="整句也见于材料第 1 行").wait_for()
+            p.locator(".pressure").filter(has_text="整句也见于问题第 1 行").wait_for()
+            p.locator(".pressure").filter(has_text="材料第 1 行也有这句话").wait_for()
             for width in (1440, 390, 320):
                 p.set_viewport_size(dict(width=width, height=900))
                 assert p.evaluate("document.documentElement.scrollWidth<=innerWidth")

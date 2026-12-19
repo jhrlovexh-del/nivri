@@ -53,7 +53,9 @@ def test_repeated_template_and_lossy_evidence_match_are_different(tmp_path):
         view = execute(s, dict(op="reveal", key="round", chair=True))
         p = view["pressure"]
         assert p["same_evidence"] == [[2, 3]]
-        assert p["source_matches"] == [dict(roles=[1, 2], line=2, source="question", count=1)]
+        assert p["source_matches"] == [
+            dict(roles=[1, 2], line=2, source="question", count=1, material=dict(line=1, count=1))
+        ]
         assert p["differences"] == [dict(roles=[1, 2], left="rate 1.5", right="rate 15")]
         assert not view["decision"] and not view["challenges"]
     with database(db) as s:
@@ -202,3 +204,16 @@ def test_first_capital_and_whitespace_do_not_hide_the_actual_differing_value():
     ]
     _, [witness] = compare(rows)
     assert witness["left"].endswith("1.5 mm") and witness["right"].endswith("15 mm")
+
+
+def test_requested_quote_keeps_separate_source_counts():
+    from nivri.response_evidence import shared
+
+    quote = "tool version 3.4.5"
+    answers = [dict(position=quote, role=r) for r in (1, 2)]
+    sources = dict(question=f"Quote [{quote}]", material=f"{quote}0\n{quote}\n{quote}")
+    assert shared(answers, sources) == [
+        dict(roles=[1, 2], source="question", line=1, count=1, material=dict(line=2, count=2))
+    ]
+    sources["material"] = quote + ".1"
+    assert shared(answers, sources) == [dict(roles=[1, 2], source="question", line=1, count=1)]
