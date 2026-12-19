@@ -3,6 +3,7 @@
 import os
 import tempfile
 from argparse import Namespace
+from datetime import timedelta
 from pathlib import Path
 
 from e2e_model import ROOT, backend, workbench
@@ -11,6 +12,7 @@ from playwright.sync_api import expect, sync_playwright
 from nivri.connect import sync
 from nivri.service import execute
 from nivri.store import database
+from nivri.team import tick
 
 
 def main():
@@ -261,6 +263,35 @@ def main():
         expect(page.locator(".todo").filter(has_text=str(sample))).to_have_count(0)
         page.locator(".todo").filter(has_text="同名本地待办").click()
         expect(dialog.get_by_role("button", name="确认处理")).to_be_visible()
+        button("取消")
+        with database(Path(home) / "demo.sqlite3") as s:
+            execute(
+                s,
+                dict(
+                    op="explore",
+                    role=1,
+                    key="review.daily",
+                    version="0",
+                    source="local",
+                    observation="观察",
+                    impact="检查复核链路",
+                    check="核实",
+                    lane="core",
+                    urgent=True,
+                ),
+            )
+            s.now += timedelta(days=1)
+            tick(s)
+        page.reload()
+        page.locator(".rail").get_by_text("收件箱", exact=False).first.click()
+        for width in (1440, 390):
+            page.set_viewport_size(dict(width=width, height=920))
+            page.locator(".todo").filter(has_text="检查复核链路").click()
+            expect(dialog.get_by_role("button", name="确认处理")).to_be_visible()
+            button("取消")
+            page.locator(".todo").filter(has_text="核对重要变化").first.click()
+            expect(dialog).to_contain_text("到期复盘")
+            button("取消")
         assert not calls and not errors, errors
         browser.close()
         print(

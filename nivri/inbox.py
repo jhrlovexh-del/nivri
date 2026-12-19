@@ -1,5 +1,33 @@
 """Project receipts determine the visible queue without mutating past notifications."""
 
+from .learning import PROMPTS
+
+
+def legacy_reflection(s, row):
+    """A prior cycle is identified by a reflect event, never a project or note ID."""
+    if row.get("origin") not in (None, "notice") or row.get("urgent"):
+        return False
+    period = row["subject"].removeprefix("review.")
+    if (
+        not row["subject"].startswith("review.")
+        or period not in PROMPTS
+        or row["message"] != PROMPTS[period]
+    ):
+        return False
+    ref = row["revision"]
+    if ref == "0":
+        return True
+    if not (
+        ref.isascii()
+        and ref.isdecimal()
+        and len(ref) <= 10
+        and not ref.startswith("0")
+        and int(ref) < row["id"]
+    ):
+        return False
+    prev = next(s.get("reflect", f"{row['role']}.{period}", entry_id=int(ref)), None)
+    return bool(prev and prev["role"] == row["role"])
+
 
 def external_message(ref):
     return f"协作记录 #{ref} 有变化。由负责人回原收件箱核对，处理后在来源处登记。"
@@ -85,9 +113,13 @@ def inbox(s):
     for row in s.get("signal"):
         if legacy_external(s, row):
             row["origin"] = "external"
+        elif legacy_reflection(s, row):
+            row["origin"] = "reflection"
         p, r = _source(row, projects, reviews)
         reason = "已处理"
-        receipt = resolved.get(row["id"])
+        # Old reflect commands could emit an unrelated closure for a project.
+        # Keep that history but derive the visible status from project receipts.
+        receipt = None if p else resolved.get(row["id"])
         if not receipt and row["revision"] in ("recheck", "conflict"):
             match = retired.get((row["role"], row["subject"]))
             if match and match["id"] > row["id"]:

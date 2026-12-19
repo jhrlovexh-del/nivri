@@ -2209,7 +2209,9 @@ function App() {
   };
   const openTask = (x: Row) => {
     const linked =
-      x.origin !== "external" && ps.find((p) => p.key === x.subject);
+      x.origin !== "external" &&
+      x.origin !== "reflection" &&
+      ps.find((p) => p.key === x.subject);
     if (x.closed_at) {
       const reviewer = s.reviews.find((r: Row) => r.id === x.closed_by);
       modal({
@@ -2245,7 +2247,7 @@ function App() {
       openProject(linked);
       return;
     }
-    if (x.subject.startsWith("review.")) {
+    if (x.origin === "reflection") {
       const period = x.subject.split(".")[1];
       form(
         m(x.role).name + " · 到期复盘",
@@ -2415,7 +2417,7 @@ function App() {
             ? x.urgent
               ? "需修改"
               : "看结果"
-            : x.subject.startsWith("review.")
+            : x.origin === "reflection"
               ? "复盘"
               : x.origin === "external"
                 ? "协作"

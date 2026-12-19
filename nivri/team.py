@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime
 
-from .inbox import inbox, legacy_external
+from .inbox import inbox, legacy_external, legacy_reflection
 from .learning import current, due, due_practices, practice_view, text, visible
 from .roles import MODES, POLICY, ROLES, brief, template_id, tier, wheel
 from .store import digest, fields, integer, require
@@ -176,14 +176,19 @@ def pending(s):
 
 def notify(s, n, k, revision, message, urgent=False, *, origin="notice"):
     member(s, n)
-    if k.startswith("external.") and origin in ("external", "notice"):
-        old = s.last("signal", digest([n, k, revision]))
-        if old and legacy_external(s, old):
-            if origin == "external":
-                return {"duplicate": True, "id": old["id"]}
-            origin = "local"
-    key = digest([n, k, revision] if origin == "notice" else [n, k, revision, origin])
+    base = [n, k, revision]
+    key = digest(base if origin == "notice" else [*base, origin])
     hit = s.last("signal", key)
+    # A repeated current reminder needs only its own lookup. Consult the old
+    # unscoped key only on a miss, or when a local notice collides with it.
+    if not hit and origin in ("external", "reflection"):
+        old = s.last("signal", digest(base))
+        if old and (legacy_external(s, old) if origin == "external" else legacy_reflection(s, old)):
+            hit = old
+    elif hit and origin == "notice" and (legacy_external(s, hit) or legacy_reflection(s, hit)):
+        origin = "local"
+        key = digest([*base, origin])
+        hit = s.last("signal", key)
     if hit:
         return {"duplicate": True, "id": hit["id"]}
     fields(dict(subject=k, revision=revision, message=message), "subject revision message")
@@ -218,7 +223,7 @@ def tick(s):
             period = item["period"]
             previous = s.last("reflect", f"{n}.{period}")
             revision = str(previous["id"] if previous else 0)
-            event = notify(s, n, "review." + period, revision, item["prompt"])
+            event = notify(s, n, "review." + period, revision, item["prompt"], origin="reflection")
             if not event.get("duplicate"):
                 out.append(event)
         for v in current(s, n):
