@@ -2178,13 +2178,30 @@ function App() {
         </>
       ),
     });
+  const exercises = new Map<string, Row>(
+    s.practice.map((item: Row) => [String(item.id), item]),
+  );
+  const taskMessage = (x: Row) => {
+    const item = exercises.get(x.revision);
+    if (
+      !item ||
+      item.role !== x.role ||
+      x.subject !== "practice." + item.key ||
+      x.message !== "本人练习待复测，换一个输入验证"
+    )
+      return x.message;
+    const scope = item.project
+      ? item.project + " · " + (item.project_version || "版本未记录")
+      : "通用练习";
+    return scope + " · " + item.key + " #" + item.id + " · " + x.message;
+  };
   const openTask = (x: Row) => {
     const linked = ps.find((p) => p.key === x.subject);
     if (x.closed_at) {
       const reviewer = s.reviews.find((r: Row) => r.id === x.closed_by);
       modal({
         title: x.reason,
-        intro: x.message,
+        intro: taskMessage(x),
         body: (
           <>
             <FieldBook
@@ -2238,7 +2255,7 @@ function App() {
     }
     const p = ps.find((y) => x.subject === y.key);
     modal({
-      title: x.message,
+      title: taskMessage(x),
       intro: m(x.role).name + " · " + x.subject + " · " + x.revision,
       body: (
         <>
@@ -2423,7 +2440,7 @@ function App() {
             {archived && x.origin === "review_request"
               ? (ps.find((p) => p.key === x.subject)?.title ?? x.message) +
                 " · 复核申请"
-              : x.message}
+              : taskMessage(x)}
           </strong>
           <ChevronRight size={17} />
         </button>

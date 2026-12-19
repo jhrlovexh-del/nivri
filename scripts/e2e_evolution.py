@@ -696,8 +696,17 @@ def exercise(page, url, db):
                 fix="reject",
             ),
         )
+        s.now += timedelta(days=8)
+        execute(s, dict(op="tick"))
     page.set_viewport_size(dict(width=1440, height=950))
     page.reload()
+    page.locator(".rail").get_by_text("收件箱", exact=False).first.click()
+    notice = page.locator(".todo").filter(has_text="field · v1 · boundary #")
+    expect(notice).to_have_count(1)
+    for width in (1440, 390, 320):
+        page.set_viewport_size(dict(width=width, height=920))
+        snap("practice-notice-" + str(width))
+    page.set_viewport_size(dict(width=1440, height=950))
     page.locator(".rail").get_by_text("个人成长", exact=True).click()
     click("记录延迟变式")
     dialog = page.get_by_role("dialog", name="记录延迟变式")

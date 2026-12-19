@@ -1,6 +1,6 @@
 # Nivri 的 25 项验收表
 
-适用版本 0.54。运行方法见 [README](../README.md)。程序回归在隔离的合成数据上执行，实测另列。表内最后一列是开放的验收条件，不能因程序测试通过而勾销。个人安装记录和身份回执留在本地。
+适用版本 0.55。运行方法见 [README](../README.md)。程序回归在隔离的合成数据上执行，实测另列。表内最后一列是开放的验收条件，不能因程序测试通过而勾销。个人安装记录和身份回执留在本地。
 
 | 测试简称 | 可执行文件 |
 | --- | --- |
@@ -62,6 +62,14 @@
 | C4 持续运行 | [team.tick](../nivri/team.py) · [运行手册](operations.md) | 接续 test_repeat_tick_and_reviews 与契约 test_signals_do_not_multiply 通过。模拟 181 天检查四个周期，连续相同 100 次输入只留一个待办。 | 需已有定时器或启动工作台触发。未完成跨学期运行观测。 |
 | C5 可迁移与回退 | [store](../nivri/store.py) · [operations](operations.md) | 学习 test_migration 和网页测试通过。篡改导出被拒绝，干净副本构建及恢复后可读取同一记录。复问试验 6 次导出后在新库校验恢复，核对历史回答、回执和修订关系。 | 仍需异机、不同操作系统和将来新版本的兼容测试。 |
 | C6 按结果评价 | [exams](../nivri/exams.py) · [team.metrics](../nivri/team.py) · [STATUS](../STATUS.md) | 协作 test_grade 与契约 test_adoption_and_followup 通过。失败、退化、拒绝与不同版本分别留痕。复问区分不变对照、数值、实际引用与原句或算式，保留引用正确但结论错误的反例。冲突与补证均在生成前固定试验。补证后四个分支从同一导出恢复，48 次核对未观察到结论、依据和编号同时符合要求。另做[按方案核验](audit.md) 36 对，给定方案和自行核验均为 0/36 完整有据。放宽输出上限的 9 对单列。0.9 另区分抄录、规则、旧答还原与比较，保留无首答、格式失配和有旧值却选错的反例。0.10 [回归](../tests/test_judgment.py)隔离两值与给定关系。单列首行、全文语义、依据和截断，保留错误比较后行动一致的反例。0.11 [接续试验](continuity.md)分开记录本机规则和成员原答，未以程序纠正后的结果给成员计分。 | 尚无可支持整体提速倍数的真实配对实验。 |
+
+## 0.55 · 两个项目的同名练习
+
+[Python round](https://docs.python.org/3/library/functions.html#round) 在等距时选偶数，[ECMAScript Math.round](https://tc39.es/ecma262/multipage/numbers-and-dates.html#sec-math.round) 选择靠近正无穷的整数。实跑 Python 的 `[round(x) for x in [2.5, -1.5, 2.25]]` 得到 `[2, -2, 2]`，Node 的 `[2.5, -1.5, 2.25].map(Math.round)` 得到 `[3, -1, 2]`。同名不表示同一规则，不交换答案。
+
+B9、C4。[隔离复现](../tests/test_learning_evidence.py)用同一成员的两个项目分别记名 round。模拟第 8 天，旧版较晚到期的第二项遮住第一项。修复后第 8 天仅第一项提醒，第 15 天两项各一条，重复巡检不增加。通用练习单列，改版后不为旧版新发提醒。已生成的历史待办仍需本人处理。[浏览器](../scripts/e2e_evolution.py)核对项目、版本、编号及窄屏布局。未跟踪真实漏报、使用者复测和 X6 迁移。
+
+B8 程序开销。在 0.54 与本版分别对空库调用 demo.seed，随后用 SQLite set_trace_callback 记录一次 team.tick。六成员样例读取 practice 从 6 次到 1 次，增加一次 project 读取，总语句从 71 到 67。此结果不代表耗时或使用者效率。四对外部比较仍慢约 22.5%，保留通常流程。
 
 ## 0.54 · 练习方法与提醒的适用范围
 

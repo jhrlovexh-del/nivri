@@ -308,3 +308,86 @@ def test_project_practice_without_version_remains_owner_history_only():
         tick(s)
         assert "old-note" not in encode(agent(s, 1, dict(op="context", project="a")))
         assert state(s)["practice"][0]["id"] == old["id"]
+
+
+def test_due_practices_do_not_mask_another_project_with_the_same_name():
+    from nivri.team import tick
+
+    with database() as s:
+        projects(s)
+        title = "round"
+        py = task(
+            s, key=title, project="a", exercise="round(2.5)", proof="Python", method="ties to even"
+        )
+        js = task(
+            s,
+            key=title,
+            project="b",
+            exercise="Math.round(2.5)",
+            proof="ECMAScript",
+            method="ties toward positive infinity",
+            days=14,
+        )
+
+        def reminders(rows):
+            return [r["revision"] for r in rows if r["subject"] == "practice." + title]
+
+        def inbox(project):
+            return reminders(agent(s, 1, dict(op="context", project=project))["inbox"])
+
+        s.now += timedelta(days=8)
+        tick(s)
+        assert inbox("a") == [str(py["id"])]
+        assert not inbox("b")
+        s.now += timedelta(days=7)
+        tick(s)
+        tick(s)
+        assert inbox("b") == [str(js["id"])]
+        assert inbox("a") == [str(py["id"])]
+        assert sorted(reminders(state(s)["pending"])) == sorted([str(py["id"]), str(js["id"])])
+
+
+def test_each_scope_keeps_only_the_latest_due_record_before_first_tick():
+    from nivri.team import tick
+
+    with database() as s:
+        projects(s)
+        task(s, project="a")
+        task(s, project="b")
+        general = task(s, project=None)
+        s.now += timedelta(days=8)
+        newer = task(s, project="a", proof="later")
+        execute(
+            s,
+            dict(
+                op="advance",
+                key="b",
+                role=1,
+                stage=0,
+                version="v2",
+                expected=s.last("project", "b")["id"],
+                reason="changed",
+                proof="check",
+            ),
+        )
+
+        def notices():
+            tick(s)
+            return [r["revision"] for r in state(s)["pending"] if r["subject"] == "practice.boundary"]
+
+        assert notices() == [str(general["id"])]
+        s.now += timedelta(days=8)
+        assert sorted(notices()) == sorted([str(general["id"]), str(newer["id"])])
+        assert len(state(s)["practice"]) == 4
+
+
+def test_tick_reads_practices_once_for_the_team():
+    from nivri.team import tick
+
+    with database() as s:
+        seed(s)
+        queries = []
+        s.conn.set_trace_callback(queries.append)
+        tick(s)
+        s.conn.set_trace_callback(None)
+        assert sum("where kind='practice'" in q for q in queries) == 1

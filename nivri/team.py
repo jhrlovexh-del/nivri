@@ -3,7 +3,7 @@
 from datetime import datetime
 
 from .inbox import inbox
-from .learning import current, due, profile, text, visible
+from .learning import current, due, due_practices, profile, text, visible
 from .roles import MODES, POLICY, ROLES, brief, template_id, tier, wheel
 from .store import digest, fields, integer, require
 
@@ -204,7 +204,8 @@ def notify(s, n, k, revision, message, urgent=False, *, origin="notice"):
 def tick(s):
     """No agent wake-ups. One local reminder per unacknowledged review cycle."""
     out = []
-    for n in members(s):
+    roster = members(s)
+    for n in roster:
         for item in due(s, n):
             period = item["period"]
             previous = s.last("reflect", f"{n}.{period}")
@@ -217,11 +218,14 @@ def tick(s):
                 e = notify(s, n, "memory." + str(v["id"]), v["state"], "记忆需核对，检查来源与复查条件")
                 if not e.get("duplicate"):
                     out.append(e)
-        for k, item in profile(s, n).items():
-            if item["review_due"]:
-                e = notify(s, n, "practice." + k, str(item["id"]), "本人练习待复测，换一个输入验证")
-                if not e.get("duplicate"):
-                    out.append(e)
+    for item in due_practices(s):
+        n = item["role"]
+        if n in roster:
+            e = notify(
+                s, n, "practice." + item["key"], str(item["id"]), "本人练习待复测，换一个输入验证"
+            )
+            if not e.get("duplicate"):
+                out.append(e)
     previous = s.last("inspection", "team")
     last = previous or s.last("start", "team")
     gap = (s.now.date() - datetime.fromisoformat(last["at"]).date()).days if last else 0

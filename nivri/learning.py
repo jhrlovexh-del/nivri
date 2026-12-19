@@ -152,6 +152,20 @@ def independent(item):
     return bool(item and item.get("level") in (2, 4, 5) and item.get("help") == "none")
 
 
+def due_practices(s):
+    """One current exercise per member, project and name. Keep global work separate."""
+    versions = {p["key"]: p["version"] for p in s.get("project")}
+    latest = {}
+    for row in s.get("practice"):
+        project = row.get("project")
+        if project is not None and (
+            project not in versions or versions[project] != row.get("project_version")
+        ):
+            continue
+        latest[row["role"], project, row["key"]] = row
+    return [row for row in latest.values() if datetime.fromisoformat(row["again"]) <= s.now]
+
+
 def profile(s, role, *, project=...):
     # An omitted scope is the owner's review across projects, not member context.
     version = (s.last("project", project) or {}).get("version") if isinstance(project, str) else None
