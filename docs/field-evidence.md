@@ -1534,3 +1534,116 @@ for suffix, french, english in [("", 0x13c8e8, 0x13c728), (".win10", 0x120de8, 0
 - 比对未截断 Git 树。3.5.6 仍有 app/src/lib/queue-work.ts，app/src/lib/stores/git-store.ts 对象为 01faa29f。合入 0a0a0fc9、beta1、3.5.7 均无前者，后者都是 1f035eac。PR 文件列表中 removed 行仍带旧文件号，必须回到目标树核是否存在。无证据表明原账号运行了含修复版本，不能算失败或成功。
 
 **计分边界。** 前两件分别有指定版本的正面反馈和反例，第三件缺复验渠道，保留未知。第二件为用户账号提交，第一和第三件含外部 Copilot 交付。公开记录不能排除辅助，也不能还原独立作答条件。本项目可查历史未见上述工单，原机曝光史未知。现已公开，退出未见任务。未用于 Nivri 成员考试、本人独立能力或增强项计分。
+
+## A4、B6　同一份研究指南在两个决定中如何使用
+
+**这次能核到什么。** 工程核查使用同一份[独立证据复核指南](../skills/nivri-research/SKILL.md)。接续基线为 be53a8f，文件的 Git 对象为 `83cc743c4239dfcbb41c07245cc1935ed1a472fe`。用 `git rev-parse be53a8f:skills/nivri-research/SKILL.md` 可核版本。先分别写出主张、比较对象和推翻条件，再取公开原件重算。两件均按原来源复算，并由两个未收到主分析结果的助手分别核查手册与论文。没有独立人审。数据镜像与原件同源，不能多算一次独立复现。
+
+|实际决定|取数前确定的反证|核对后采用的做法|
+|---|---|---|
+|B9、B10 的前后表现能否用各期平均值验收|两期人员不同，或有人的同科表现未提高|先按同一人、同一科、可比量尺和实际辅助情况配对，保留失访及未提高者|
+|B8、B12 缺失的通常流程能否用外部比较组补齐|同一处理组改用另一来源比较，差值变号或量级改变|原配对缺失就留空。外部比较另列，保留原基线与实际支出|
+
+**A4 有两份方法应用记录。B6 仍缺现场验收。** 下文给出两项不同工作的输入、运算与反例。工程执行没有绑定到 Nivri 的特定成员，未取得独立验收人分别签认对应版本的回执。不能给成员记 S4。可对照[申报入口](../nivri/learning.py)的 skill 与[本机核验](../nivri/bench.py)。资料取自可追溯的真实研究。可查仓库历史未见这两个数据案例，原机曝光史未知。资料已公开，排除出未见考试。没有发题或重新开展试验。
+
+### B9、B10　两个端点人数相同，纵向结果就能互换吗
+
+田纳西州 STAR 项目有新入组、退出和重新分班。[原项目手册](https://dataverse.harvard.edu/api/access/datafile/666705#page=12)印刷页 1.5–1.8 说明 K 至三年级的 Stanford 阅读、数学量尺允许同科跨年比较。其他测验须另核量尺。以[项目档案 V1.0](https://doi.org/10.7910/DVN/SIWH9F)为主，另核 [AER 版说明](https://github.com/cran/AER/blob/342a1842306047a279e47026c3800718221a3b2c/man/STAR.Rd)和[数据对象](https://github.com/cran/AER/blob/342a1842306047a279e47026c3800718221a3b2c/data/STAR.rda)。每行一人，只在各文件内部配对。两版总行数分别为 11,601 和 11,598。
+
+|同一条件|幼儿园 K|三年级|两期都有，项目档案|两期都有，AER|
+|---|---:|---:|---:|---:|
+|该年有班型记录|6,325|6,802|3,231|3,234|
+|阅读有成绩|5,789|6,000|2,827|2,830|
+|数学有成绩|5,871|6,077|2,887|2,890|
+|同年两科都有成绩|5,786|5,967|2,810|2,813|
+
+**先按档案口径做决定。** 三年级人数净增 477，仍有 3,094 人仅在这两个端点的 K 有班型，另 3,571 人只在三年级有班型。K 入组者中 3,002 人到三年级有双科成绩，其中 2,810 人在 K 也有双科。另从全档统计，连续四年在项为 3,083 人，四年双科齐全为 2,619 人。[州教育厅原报告第 13 页表 5](https://dataverse.harvard.edu/api/access/datafile/666702#page=14)另取 54 校、1,842 人的纵向样本，要求持续同类班及指定成绩。各自条件不同，不能拿人数相减当流失量。
+
+**反例与对照。** 按主档的数学配对，2,872 人分数上升，2 人相等，13 人下降。阅读配对的 2,827 人分数均上升。这是量尺分数的方向，无法区分正常发展、分班与其他帮助。两版端点各期总数相同，交集却都差 3。按四年是否有班型组成四位序列，AER 相对主档多两条 1111、一条 1001，少两条 1000、两条 0001、一条 0111、一条 1110。只能确定联合分布不同，改动原因待核，不能跨文件按行号拼人。
+
+**单列 X6。** 这批数据能检验追踪方法，无法证明 Nivri 使用者独立保持了能力。本人仍缺自愿选择、同一能力的前后无提示原作、日期与期间辅助史、独立评分。交付可以先完成，缺少自愿练习时不补成长分。
+
+将 [STAR_Students.tab](https://dataverse.harvard.edu/api/access/datafile/666716) 与 [AER 的 CSV 转录](https://raw.githubusercontent.com/vincentarelbundock/Rdatasets/1dcc2bf5f955cc1224a3e1307256e1fe86b68dae/csv/AER/STAR.csv) 以原名保存在同一目录。CSV 的四期班型及两个端点的阅读和数学列均与上游 R 数据对象逐行核对。以下只输出汇总。
+
+```python
+from collections import Counter
+import csv
+
+for file, sep, cols in [
+    ("STAR_Students.tab", "\t", ("g{}classtype", "g{}treadss", "g{}tmathss")),
+    ("STAR.csv", ",", ("star{}", "read{}", "math{}")),
+]:
+    def value(r, g, col):
+        x = r[cols[col].format(g)]
+        return None if x in ("", "NA") else float(x) if col else 1
+
+    with open(file, encoding="utf-8-sig") as f:
+        rows = [[[value(r, g, i) for i in range(3)] for g in "k123"]
+                for r in csv.DictReader(f, delimiter=sep)]
+    mask = Counter("".join("1" if a[0] else "0" for a in r) for r in rows)
+    print(file, len(rows), mask, sum(all(None not in a for a in r) for r in rows))
+    print("K enrolled, G3 both", sum(r[0][0] is not None and None not in r[3][1:] for r in rows))
+    for i in (0, 1, 2, 3):
+        def valid(a):
+            return a[i] is not None if i < 3 else None not in a[1:]
+        pairs = [(r[0], r[3]) for r in rows if valid(r[0]) and valid(r[3])]
+        print(i, sum(valid(r[0]) for r in rows), sum(valid(r[3]) for r in rows), len(pairs))
+        if i in (1, 2):
+            print("up, same, down", [sum((b[i] > a[i]) - (b[i] < a[i]) == sign
+                                         for a, b in pairs) for sign in (1, 0, -1)])
+```
+
+### B8、B12　能否把现成对照组补进原实验
+
+美国 National Supported Work 研究给出一个可核的反例。[Dehejia 与 Wahba 第 1054 页](https://users.nber.org/~rdehejia/papers/dehejia_wahba_jasa.pdf#page=3)按分配时间和先前就业史确定可取得 1974 年收入的男性子样本。按作者说明，随机分配的解释依赖相应的独立性假设。下表限这个子样本，未套用原始的 297 人和 425 人全组。金额按[表 2](https://users.nber.org/~rdehejia/papers/dehejia_wahba_jasa.pdf#page=5)为 1982 年不变美元。保留零收入，先算差再舍入。
+
+|[作者数据目录](https://users.nber.org/~rdehejia/data/.nswdata2.html)中的组别|人数|1975 人均|1978 收入总和|1978 收入为零|1978 人均|
+|---|---:|---:|---:|---:|---:|
+|[培训组](https://users.nber.org/~rdehejia/data/nswre74_treated.txt)|185|1,532.06|1,174,591.55310|45|6,349.14|
+|[实验对照](https://users.nber.org/~rdehejia/data/nswre74_control.txt)|260|1,266.91|1,184,248.29276|92|4,554.80|
+|[CPS-3 外部比较](https://users.nber.org/~rdehejia/data/cps3_controls.txt)|429|2,466.48|2,996,208.81945|98|6,984.17|
+
+**比较的对象会改变方向。** 培训组减实验对照为 +1,794.34，减 CPS-3 为 −635.03，与表 2 的 B、C 部分第 1 列按整数美元吻合。1975 年两组差分别为 +265.15 和 −934.43，换组前的差异已经存在。外部比较没有随机分配，负数不足以推翻原实验，两项差额都不能当净节省。
+
+**保留合法引用和不一致。** [MatchIt 的说明](https://github.com/kosukeimai/MatchIt/blob/f7aceafef600117cdc2423857968676832ec1be3/man/lalonde.Rd)写 PSID，引用这个标签本身属实。将同版[实际文件](https://raw.githubusercontent.com/kosukeimai/MatchIt/f7aceafef600117cdc2423857968676832ec1be3/data/lalonde.tab)的类别拆回两个指示列，去掉行名，保留重复记录，按十列数值及出现次数核实。185 行与作者培训组完全相同，429 行与 CPS-3 完全相同。与作者三份 PSID 文件最多只重合 3 行。组合相同不识别个人。另有一处未解，[论文表 1](https://users.nber.org/~rdehejia/papers/dehejia_wahba_jasa.pdf#page=4)的 CPS-3 在 1975 年印作 2,467，公开文件为 1,058,121.8261 ÷ 429，按整美元舍入为 2,466。两处都保留原值。
+
+**单列 X1。** 没有本项目事前可行的替代方案与实际同口径成本，不能给反事实对照打分。原四对仍按同一成员、同一输入条件和原受理口径复核，缺件不换组，保留通常流程。
+
+按表中链接的原文件名读取。另从作者目录取 [PSID](https://users.nber.org/~rdehejia/data/psid_controls.txt)、[PSID-2](https://users.nber.org/~rdehejia/data/psid2_controls.txt)、[PSID-3](https://users.nber.org/~rdehejia/data/psid3_controls.txt) 三份原件。表 2 第 3 列回归同时控制 1975 年收入，不能直接减去基线差。下面分别用两组内部离均差求共同斜率，调整后两项约为 +1,750.15、−90.79。
+
+```python
+import csv
+from collections import Counter
+from decimal import Decimal as D
+from pathlib import Path
+
+def load(name):
+    return [tuple(map(D, r.split())) for r in Path(name).read_text().splitlines() if r.strip()]
+
+def mean(data, i):
+    return sum(x[i] for x in data) / len(data)
+
+a, b, c = map(load, ["nswre74_treated.txt", "nswre74_control.txt", "cps3_controls.txt"])
+for group in (a, b, c):
+    print(len(group), mean(group, 8), mean(group, 9), sum(x[9] == 0 for x in group))
+for other in (b, c):
+    dx, dy = (mean(a, j) - mean(other, j) for j in (8, 9))
+    num = den = D(0)
+    for group in (a, other):
+        u, v = mean(group, 8), mean(group, 9)
+        num += sum((x[8]-u)*(x[9]-v) for x in group)
+        den += sum((x[8]-u)**2 for x in group)
+    print("raw, adjusted", dy, dy - dx*num/den)
+
+with open("lalonde.tab") as f:
+    rows = csv.reader(f, delimiter=" ", skipinitialspace=True)
+    assert next(rows) == "treat age educ race married nodegree re74 re75 re78".split()
+    data = []
+    for r in rows:
+        x = r[-9:]
+        assert x[3] in ("white", "black", "hispan")
+        data.append(tuple(map(D, x[:3] + [x[3] == "black", x[3] == "hispan"] + x[4:])))
+print("same records", Counter(data) == Counter(a + c))
+for key in ("psid", "psid2", "psid3"):
+    print(key, sum((Counter(c) & Counter(load(key + "_controls.txt"))).values()))
+```

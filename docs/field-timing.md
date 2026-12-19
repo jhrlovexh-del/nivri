@@ -798,3 +798,57 @@ B8、B12 记录同一事项的真实日历时长，B11、C6 用改前改后原�
 **复算。** 从最外层开始，给每层的清单键加上该层相对根目录的前缀，核路径未越界、为普通文件。相同完整路径在不同层的声明摘要必须一致。每次引用加实际文件长度，另记每个路径首次出现的长度，不合并同内容不同路径。第二包的外层已经覆盖全部内层路径，内层声明又要求读取 4,909,717,099 − 271,423,381 ＝ 4,638,293,718 字节，恰等于前包逐层长度和。最深层的同一路径被列了 23 次。两包相互嵌套，不能当两次独立对照。
 
 **决定。** 第二包这部分重复长度占清单总长度约 94.47%。没有取得这批进程的系统读计数，不能当作磁盘读取比例或可省时间。未核包在整个读取期间不可变，继续逐层核对。不跳过历史业务判据，不跨恢复阶段共用旧读数。下一次正常交接由启动方记录整段用时、进程累计读取和存储层读数，分开判断。原四对时间、费用和质量仍缺原机记录，保留通常流程。
+
+## B7、B8、B12　别把推荐、授权和实付填进同一格
+
+**本项目原始要求。** 初版 e3ea5cb 的验收表第 36 行明确，实际预算、执行许可、模型选择和限额由宿主管理。核过交接版 2be14fae 和工程基线 be53a8f。[外发手册](handoff.md)第 42、81 行仍要求另核费用与宿主权限。本段复核现存记录，不授权任何新调用。
+
+|要判的事|原机可查原件|还缺什么就留空|
+|---|---|---|
+|推荐几人，预计多少|[人数计算](../nivri/cooperation.py)的 capacity 与[人选](../nivri/team.py)的 plan。每人费用预估为 0 时不会按金额缩减人数。合计是预估乘实际候选人数，无候选时也可为 0|缺少预估不填 0。看到 0 也要查单价与候选人数，不能判定免费或已获授权|
+|通知谁，谁实际签署|[阶段推进](../nivri/workflow.py)第 27–35、60–64、102–115 行。库内 route 沿用建项值。第 5 阶段写库后再按 critical 重算，在返回结果更新 route，另给首名候选发通知|缺当次返回值时，不能靠库内 route 还原全部复核候选或上限。通知对象、登记签署角色和实际作者分开查|
+|允许使用和实际使用的模型|[转交工具](../scripts/orca_handoff.py)第 127–156、179–192 行。按同库任务号回查 handoff_sent 与 handoff_transport 的请求，再向宿主核对实际请求、会话和模型版本。provider 是目标 agent 标识的摘要|缺宿主模型记录不能凭摘要判同模型。另取事前批准的对象、次数、有效期与金额上限，不用回复反推许可|
+|超时或未回信是否花费|[本机启动](../nivri/engine.py)第 320–341 行先登记运行，启动仍可失败。[回复解析](../nivri/provider.py)允许缺模型名和用量|执行端逐件核终态、用量、重试与取消。付款方逐件核账单、币种、折扣、退款或明确的零收费凭据。失败、无回信和无用量字段都不自动填 0|
+
+**只读定位。** 原机保管人在同一来源的只读一致副本上，按实际版本查第 5 阶段。以下 SQL 适用于上述两版。只列轮次、原建议和角色，不输出正文。先按轮次核对，通知数与实际签署数不能相加。更早的 e3ea5cb 通知没有 origin，不能直接套用此筛选。
+
+```sql
+WITH p AS (
+  SELECT id, ref, payload FROM entries
+  WHERE kind='project' AND json_extract(payload,'$.stage')=5
+)
+SELECT p.id AS round_id, 'stored_route' AS source,
+       json_extract(p.payload,'$.route.tier') AS tier,
+       json_extract(p.payload,'$.route.estimated_cost_milli') AS estimated_milli,
+       NULL AS role, NULL AS result
+FROM p
+UNION ALL
+SELECT p.id, 'review_request', NULL, NULL, json_extract(s.payload,'$.role'), NULL
+FROM p JOIN entries s ON s.kind='signal'
+ AND json_extract(s.payload,'$.origin')='review_request'
+ AND json_extract(s.payload,'$.subject')=p.ref
+ AND json_extract(s.payload,'$.revision')=CAST(p.id AS TEXT)
+UNION ALL
+SELECT p.id, 'review', NULL, NULL, json_extract(r.payload,'$.role'),
+       json_extract(r.payload,'$.result')
+FROM p JOIN entries r ON r.kind='review' AND r.ref=p.ref
+ AND json_extract(r.payload,'$.round')=p.id
+ AND json_extract(r.payload,'$.version')=json_extract(p.payload,'$.version')
+ORDER BY round_id, source;
+```
+
+**核查范围。** 在 be53a8f 随附的工程交接副本校验摘要后只读执行，未见第 5 阶段记录。这只能证明该副本无法提供复核轮次。未取得原机的外投账单、模型运行记录和原四对分段。保留通常流程。
+
+## B8、B12、C5　区分重复核验、进程读取和存储层读取
+
+**新一次正常交接。** 上次对 ede81bc7 的外部采样未命中进程。以下仅记录 be53a8f 另一次真实交接，由启动方读自身累计计数，等待整个嵌套复核返回。单调钟只包住复核命令，耗时 28.418566398 秒。子进程累计用户态 19.816806 秒，内核态 8.443822 秒。未计此前的全量检查和恢复，也未另跑一轮作比较。
+
+|字段|启动前|回收子进程后|差值|
+|---|---:|---:|---:|
+|rchar，字节|857,577|7,297,632,124|7,296,774,547|
+|read_bytes，字节|0|4,096|4,096|
+|syscr，读调用|92|196,358|196,266|
+
+[同版 Linux 说明](https://github.com/gregkh/linux/blob/v6.18.64/Documentation/filesystems/proc.rst#L1816-L1858)指出 rchar 含缓存命中，read_bytes 估计归到进程的存储层读取。核过[组计数](https://github.com/gregkh/linux/blob/v6.18.64/fs/proc/base.c#L3035-L3037)和[子进程归集](https://github.com/gregkh/linux/blob/v6.18.64/kernel/exit.c#L1264-L1265)。差值含启动方自身的少量读取，不能再加子孙计数。24 层清单指定读取 5,184,373,797 字节，与 rchar 差 2,112,400,750 字节，未分解到各操作。
+
+**决策。** 本次没有证据把主要耗时归给存储设备吞吐。保留逐层完整性和历史业务核对。另将上一包按 4,219 份清单文件和 4 份外层凭据逐项核实，完整文件内容 272,263,378 字节，压缩包 132,173,656 字节。解码流及本次实际接收副本均逐路径核对一致，副本没有与原件共用同一文件。原包仍留存，未净释放空间。只证实同机交接，不认定异机恢复、节时或个人使用效率提升。

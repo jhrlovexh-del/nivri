@@ -76,7 +76,7 @@
 |[A1 理解使用者](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/STATUS.md#L537)|旧合成题上，模型误认授权，程序另拦写入|本人原请求、预览、确认或取消与最终写入逐件相连|
 |[A2 从错误学习](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L918)|工程附件漏带纠正后，后续截点能找回原件|新任务是否主动沿用纠正，独立查还有无漏件|
 |[A3 专业知识更新](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L411)|工程核实两个发行系列后保留兼容配置|成员发现变化、核源和修订交付的前后原件|
-|[A4 沉淀技能](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L166-L237)|工程可按来源追查题目重合与冲突|方法版本及在另一项工作中的执行和验收|
+|[A4 沉淀技能](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L166-L237)|已追查材料重合，另有[同版研究指南](field-evidence.md)的两次工程应用|成员与执行版本的绑定、两件产物各自的独立验收|
 |[A5 相互学习](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1329-L1336)|工程限题包可复算，缺原库无法查漏|不同成员获准接收的片段、采用前后作品与净工时|
 |[A6 发现不足](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L688-L698)|工程清单连续仍漏带附件，反查引用才发现|独立抽样的应带全集、复盘前后漏检与误报|
 |[A7 重审定位](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1050)|外部维护交接涉及时间和上传权限|本人月度复审决定，改责时另查权限和实际履职|
@@ -85,10 +85,10 @@
 |[B3 主动探索](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1323-L1327)|工程实读日期与相邻方向建议相符|成员自主发现、投入、采纳与后续价值|
 |[B4 不同思维方式](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/acceptance.md#L47)|程序可分配不同专业视角|本人原备选及各视角互见前提出的新方案|
 |[B5 独立判断与交叉质疑](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1216-L1218)|工程草稿时间线不能证实独立评审|各方揭示前原答、可见内容、质疑和裁定|
-|[B6 技能 S0–S4](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L239-L253)|外部四次合并仅追到两项原需求|同版技能在不同真实任务的两份产物与独立验收|
-|[B7 资源 T0–T4](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/acceptance.md#L50)|程序有风险分档与预算建议|实际选择依据、调用开销、风险与复核结果|
+|[B6 技能 S0–S4](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L239-L253)|外部四次合并仅追到两项原需求。同版指南的两份复算未获独立签认|逐件核对执行成员、原需求、产物及验收决定，未授 S4|
+|[B7 资源 T0–T4](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/acceptance.md#L50)|程序提供风险分档与预算建议。[原机核对](field-timing.md)分离通知、复核与实付|宿主管理实际预算、执行许可、模型选择和限额，逐件取授权与账单|
 |[B8 机会成本](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-timing.md#L697-L710)|工程估计 226 秒，记录差 214 秒|同范围实际人时、被挤任务和替代成本|
-|[B9 本人画像 L0–L5](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L573-L585)|程序能定位交付后的练习登记|本人有日期原作、辅助史与无提示延迟新作|
+|[B9 本人画像 L0–L5](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L573-L585)|程序能定位交付后的练习登记。外部追踪资料中各期总数相同仍可能配对不同|本人有日期原作、辅助史与无提示延迟新作|
 |[B10 保护独立能力](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L764-L805)|工程档案缺本人选择，不能从默认值推定|本人事前选择、约定截止、实际交付和保留决策|
 |[B11 成员考试](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L297-L312)|历史六对只有报告，找回回信改变格式核实数|未见任务的隔离原答、独立依据与逐格裁定|
 |[B12 团队研发](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-timing.md#L5-L23)|原四对交接称新流程慢约 22.5%，保留通常流程|原机配对、分段、质量、返工及费用原件|
