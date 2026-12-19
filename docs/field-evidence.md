@@ -1062,3 +1062,63 @@ print(sorted((int(x + .5), name) for name, x in score.items())[::-1])
 2. [字体修复](https://github.com/py-pdf/pypdf/pull/3600)已合入。[用户报告与答复](https://github.com/py-pdf/pypdf/issues/3603#issuecomment-3763923694)记录开发版已修、发行版尚缺。核对 [6.6.0](https://pypi.org/pypi/pypdf/6.6.0/json) 和 [6.6.1](https://pypi.org/pypi/pypdf/6.6.1/json) 的 wheel，包内 pypdf/_font.py 分别与[修复前](https://github.com/py-pdf/pypdf/blob/affe8eddf185b2875dcfa45090b7d09f06d3ba12/pypdf/_font.py#L57-L60)和[合入后](https://github.com/py-pdf/pypdf/blob/26fd6388754ed167e862bdd7a3eba614da191d34/pypdf/_font.py#L57-L61)逐字节一致。[变更表](https://github.com/py-pdf/pypdf/blob/6.6.1/CHANGELOG.md#L7)列明该修复。距合入 10 天 20:51:16、距用户工单关闭 7 天 23:42:26 才上传。能确认等待仍发生，不能判定又一次失管，两个修复也非同一难度。
 
 **X4 单列。** 优先核对既有负责人、替补、可用时间、发布权限和最后一件用户实际能取得的交付。若已有合格修复，仅训练解题技能不能补足发布权限。要主张新增成员，仍缺调整职责后持续积压、针对性补技能的效果、三种选择的成本和本人决定。上述前后观察不能证明更换负责人导致提速。[本项目角色修订](https://github.com/jhrlovexh-del/nivri/blob/2609c85/nivri/team.py#L34-L54)和[身份文本](https://github.com/jhrlovexh-del/nivri/blob/2609c85/nivri/team.py#L130-L145)须另查本人授权、实际载入、权限和交付。本次未改任何角色。材料在仓库可查历史未见，原机曝光史未知，公开后不作盲题。
+
+## A5、B6、C6 · 接收者确认问题消失，能否把结果归给指定的改动
+
+**先查本项目。** 截至 [c3ecfe8](https://github.com/jhrlovexh-del/nivri/commit/c3ecfe8)，在独立恢复的工程档案上对照封存的事件顺序。三次复用都能定位到更早的同键记录，均为同一席位使用未共享的记忆。其中两次登记在同一秒，回指不同原件。按时间去重会丢一件，按三条登记推断有三位接收者也会错。没有跨席接收原件，没有可据以判断的实验决定。不能外推到原机或其他档案。
+
+**原机取证。** 保管人仅在获准的完整只读副本上运行下列查询。先核表结构和记录格式。第一段依[记录号](https://github.com/jhrlovexh-del/nivri/blob/c3ecfe8/nivri/service.py#L121-L134)查来源，按席位和共享标记筛选。仅输出分类及件数。异席共享仍须核当时的可见范围、版本、实际使用、复核与返工成本。
+
+~~~sql
+WITH uses AS (
+  SELECT CASE
+    WHEN m.id IS NULL OR m.id >= r.id OR m.ref <> r.ref
+      OR json_type(r.payload,'$.entry') IS NOT 'integer'
+      OR json_type(m.payload,'$.role') IS NOT 'integer'
+      OR json_type(r.payload,'$.role') IS NOT 'integer' THEN '待核'
+    WHEN json_extract(m.payload,'$.role') = json_extract(r.payload,'$.role')
+      THEN CASE WHEN json_type(m.payload,'$.shared') = 'false'
+                THEN '同席未共享' ELSE '同席另查共享' END
+    WHEN json_type(m.payload,'$.shared') = 'true' THEN '异席共享待核'
+    ELSE '异席需查权限' END AS category
+  FROM entries r LEFT JOIN entries m
+    ON m.kind='remember' AND m.id=json_extract(r.payload,'$.entry')
+  WHERE r.kind='reuse'
+)
+SELECT category,count(*) AS n FROM uses GROUP BY category;
+~~~
+
+**旧轮无撤回，能证明持续采用吗？** [决定入口](https://github.com/jhrlovexh-del/nivri/blob/c3ecfe8/nivri/service.py#L226-L240)要求同键[最新实验](https://github.com/jhrlovexh-del/nivri/blob/c3ecfe8/nivri/store.py#L51-L65)，按登记号跨席位取最新，撤回也受此约束。新轮登记后，旧轮经这个入口无法补挂撤回。应在全部席位范围先找边界，再按明确的实验号查决定。下表查询结果仅留原机。关联异常另查原件，不能改挂到最近一轮。
+
+~~~sql
+WITH rounds AS (
+  SELECT id,ref,lead(id) OVER (PARTITION BY ref ORDER BY id) AS next_id
+  FROM entries WHERE kind='experiment'
+)
+SELECT a.id AS decision_id,e.id AS experiment_id,e.next_id,
+       json_extract(a.payload,'$.choice') AS choice,
+       CASE WHEN e.id IS NULL OR a.ref <> e.ref OR a.id <= e.id
+              OR json_type(a.payload,'$.experiment') IS NOT 'integer'
+              OR a.id >= e.next_id THEN '待核' ELSE '登记顺序相符' END AS status
+FROM entries a LEFT JOIN rounds e ON e.id=json_extract(a.payload,'$.experiment')
+WHERE a.kind='adoption' ORDER BY a.id;
+~~~
+
+空结果只表示没有决定行。[跟踪条件](https://github.com/jhrlovexh-del/nivri/blob/c3ecfe8/ui/src/main.tsx#L3274-L3290)不能代替届时结果。接收者另给实际使用版本、首次交付与后续失败或撤回原件。复核人按任务分别核 [S4 两份凭据](https://github.com/jhrlovexh-del/nivri/blob/c3ecfe8/nivri/learning.py#L267-L278)。若有[派工成本](https://github.com/jhrlovexh-del/nivri/blob/c3ecfe8/nivri/cooperation.py#L154-L184)，其键是试用派工号，不能当成记忆号或实验号。缺少相互指向的原件就分列，不能按同名、同秒或同人拼接。
+
+### 两份外部回报各能证实什么
+
+前一节字体问题在 [原讨论](https://github.com/py-pdf/pypdf/issues/3603)中未找到发布后用户确认。以下另查有使用者回报的两案。核对 PyPI 每版 JSON 中 sdist 的 SHA-256 和包内文件，与对应源码标签逐字节比较。未执行下载的代码，未见使用者本机环境。仓库可查历史未见此组问题，原机曝光史未知，公开后不作盲测。
+
+**一人两次留言。** [使用者贴出两条 D206 警告](https://github.com/astral-sh/ruff/issues/8271#issuecomment-2093761909)，[另一人追问是否有两个进程](https://github.com/astral-sh/ruff/issues/8271#issuecomment-2093769359)，[原使用者确认升级后消失](https://github.com/astral-sh/ruff/issues/8271#issuecomment-2093770416)。首条经编辑，发帖时间不能当升级时刻。只计一次自报。[旧钩子](https://github.com/astral-sh/ruff-pre-commit/blob/00ca9a349a1f18c907d839441c8687b66a9247b3/pyproject.toml#L5)和[新钩子](https://github.com/astral-sh/ruff-pre-commit/blob/596470fba20d04adc68ec7903ff69a12e5e1a8d3/pyproject.toml#L5)分别固定所报版本。[0.1.2](https://pypi.org/pypi/ruff/0.1.2/json) 的[旧逻辑](https://github.com/astral-sh/ruff/blob/3127c79b29d72f5b38d8a6bc81e069e14085ce11/crates/ruff_cli/src/commands/format.rs#L661-L690)按配置逐个警告。[0.4.2](https://pypi.org/pypi/ruff/0.4.2/json) 的[新逻辑](https://github.com/astral-sh/ruff/blob/77c93fd63c1c072501d297082aa59c741b2d5466/crates/ruff/src/commands/format.rs#L813-L826)还要求启用该规则且使用制表符缩进。触发条件和去重同时改变，缺实际配置和分进程日志，不能把消失单独归功于去重。
+
+**A3、B11 的独立裁决。** [原报告](https://github.com/astral-sh/ruff/issues/1894)与[上游原例](https://github.com/toml-rs/toml/issues/439)在 tool.hatch 下先写 version.source，后开 tool.hatch.version.raw-options 子表。[当期 TOML 1.0.0 规范](https://github.com/toml-lang/toml/blob/8eae5e1c005bc5836098505f85a7aa06568999dd/toml.md#L762-L789)允许给点号键形成的表新增子表。准确引用“重复键”报错应保留。把这里的新增子表判为重复定义则错。直接重新定义 version 表才落入该条禁例。独立依据是规范。[同结构样例](https://github.com/toml-lang/toml-test/blob/d1360d4536989e5a9383579d47ef9a10291aa565/tests/valid/spec/table-9.toml#L1-L9)已随 [Rust 数据包](https://static.crates.io/crates/toml-test-data/toml-test-data-1.3.0.crate)发布，[锁文件](https://github.com/toml-rs/toml/blob/1ad6eb0fe038286f2628e565be229308531ba096/Cargo.lock#L924-L927)摘要相符，但当时程序[明确跳过该例](https://github.com/toml-rs/toml/blob/1ad6eb0fe038286f2628e565be229308531ba096/crates/toml_edit/tests/decoder_compliance.rs#L9)。[上游修订](https://github.com/toml-rs/toml/commit/134560f8be2f1ca87c74ceb8ab8f68eb3a32aa90)才移除忽略项。
+
+**原报告者确认与发行物分列。** [解析器切换](https://github.com/astral-sh/ruff/pull/2116)于 2023 年 1 月 24 日 00:22:42 UTC 合入。[原报告者](https://github.com/astral-sh/ruff/issues/1894#issuecomment-1402239768)当天 16:34:01 明确说 0.0.231 已修好。复核每版源包中的 local_dependencies/ruff/src/settings/pyproject.rs 与 ruff_cli/Cargo.lock，依锁定的 checksum 核依赖包，再以包内 .cargo_vcs_info.json 指向的提交比较[上游合入](https://github.com/toml-rs/toml/pull/460)。
+
+|版本|实际源包内容|能否追到所指上游修复|
+|---|---|---|
+|[0.0.231](https://pypi.org/pypi/ruff/0.0.231/json)|当日 01:38:07 才上传源包，[仍调用旧解析器](https://github.com/astral-sh/ruff/blob/1c3265ef98bd76ade661c14344f9667854e0997f/src/settings/pyproject.rs#L34-L40)，锁定 toml_edit 0.17.1。|[依赖修订早于修复](https://github.com/toml-rs/toml/compare/974bcc4a5faf485fddce8d950cde0cda8fd17cb7...44f0eaafa8f2b983f13b93c56c821fc7ceb5ab97)。不能用上传晚于合入证明已经包含。|
+|[0.0.233](https://pypi.org/pypi/ruff/0.0.233/json)|[已切换解析器](https://github.com/astral-sh/ruff/blob/605416922d193d2261bc8b5ed0de8741691a018d/src/settings/pyproject.rs#L34-L40)，锁定 toml 0.6.0、toml_edit 0.18.0。|[后者对应修订包含上游合入](https://github.com/toml-rs/toml/compare/44f0eaafa8f2b983f13b93c56c821fc7ceb5ab97...bd4cd857957cf80fc6a6020f67851150997ccb7a)。|
+
+按各文件 upload_time_iso_8601 与确认时刻比较，0.0.233 当时已上传 13 个 macOS 或 Linux wheel，两个 Windows wheel 和源包次日才上传。不得据此猜用户装了另一版。保留原报告，所用工件与实际起效原因待核，不给本项目成员记分。
