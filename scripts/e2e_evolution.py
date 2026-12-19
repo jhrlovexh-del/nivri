@@ -16,7 +16,7 @@ from nivri.service import execute
 from nivri.store import database, digest
 
 
-def submit(db, role, *, example=False, review=False, trial=False):
+def submit(db, role, *, example=False, review=False, trial=False, citation=False):
     with database(db) as s:
         [row] = agent(s, role, dict(op="handoff_list"))
         packet = agent(s, role, dict(op="handoff_claim", job=row["job"]))
@@ -36,6 +36,11 @@ def submit(db, role, *, example=False, review=False, trial=False):
                 if example
                 else "今天核对 21 分钟，再记录 16 分钟。",
             )
+        if citation:
+            if review:
+                cmd.update(planned_minutes=20, text="核对练习用时")
+            else:
+                cmd["text"] = "题面引用：“每半场的比赛用时为45分钟”。今天练习20分钟。"
         agent(s, role, cmd)
 
 
@@ -190,6 +195,35 @@ def exercise(page, url, db):
     page.locator(".resumeTask").click()
     expect(page.locator(".handoff").first).to_be_in_viewport()
     expect(page.locator(".handoff").last).to_contain_text("本人已验收")
+    draft.fill("为今天安排练习。\n每半场的比赛用时为45分钟。")
+    click("安排任务")
+    actor = int(dialog.get_by_label("任务成员").input_value())
+    click("选择本次参考记忆")
+    dialog.locator(".memoryOption").filter(has_text="43 分钟").get_by_role("checkbox").check()
+    click("预览派工")
+    click("确认开放领取")
+    box = page.locator(".handoff").last
+    expect(box).to_contain_text("待领取")
+    submit(db, actor, citation=True)
+    click("刷新进度")
+    box.get_by_role("button", name="选择复核人").click()
+    reviewer = dialog.get_by_label("复核人", exact=True)
+    reviewer.select_option(index=1)
+    n = int(reviewer.input_value())
+    dialog.get_by_role("checkbox", name="本次另选项目时间上限").check()
+    click("预览派工")
+    click("确认开放领取")
+    expect(box).to_contain_text("待领取")
+    submit(db, n, review=True, citation=True)
+    click("刷新进度")
+    expect(box).to_contain_text("题面引文含时长，待核对用途")
+    box.locator(".numberDetail summary").click()
+    expect(box).to_contain_text("引文见题面第 2 行")
+    expect(box.locator(".timeMeter")).to_have_count(0)
+    for width in (390, 320, 1440):
+        page.set_viewport_size(dict(width=width, height=920))
+        bottom()
+        snap("citation-" + str(width))
     draft.fill("从样本中提取总数。")
     click("安排任务")
     actor = int(dialog.get_by_label("任务成员").input_value())

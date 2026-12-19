@@ -139,3 +139,32 @@ def test_invalid_historical_label_does_not_approve_or_leak(bad):
     report = review_budget("今天练1分钟。", {"planned_minutes": bad}, 43)
     assert report["check"] == "unverified" and report["reviewer"]["planned_minutes"] is None
     assert "private" not in str(report)
+
+
+@pytest.mark.parametrize(
+    "quote",
+    [
+        "题面引用：“A match lasts for two equal halves of 45 minutes”",
+        '题面原文: "中场休息不得超过15分钟。"',
+        "题面：「每半场45分钟」",
+    ],
+)
+def test_cited_durations_do_not_override_independent_plan_checks(quote):
+    label = dict(planned_minutes=20)
+    text = f"⚽️ 规则。{quote}。今天练习20分钟。"
+    report = review_budget(text, label, 30, task="另一份题面")
+    assert report["check"] == "citation_review"
+    assert "未能在题面定位" in report["reasons"][0]
+    assert all(text[r["start"] : r["end"]] == r["text"] for r in report["spans"])
+    assert review_budget(text, label, None)["check"] == "withheld"
+    assert review_budget(quote, label, 30)["check"] == "citation_review"
+    assert review_budget(text + "再跑20分钟。", label, 30)["check"] == "over_budget"
+    assert review_budget(text + "每日上限45分钟。", label, 30)["check"] == "wrong_limit"
+
+
+def test_quotation_marks_alone_do_not_remove_a_plan():
+    assert review_budget("今天训练“45分钟”。", {}, 30)["check"] == "over_budget"
+    assert (
+        review_budget("题面：“比赛规则”。今天练习20分钟。", dict(planned_minutes=20), 30)["check"]
+        == "consistent"
+    )

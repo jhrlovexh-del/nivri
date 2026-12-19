@@ -18,6 +18,7 @@ const messages: Record<string, string> = {
   over_budget: "计划用时超过已确认上限",
   consistent: "复核人标注的数值符合预算",
   ambiguous: "时间口径不明确，暂缓验收",
+  citation_review: "题面引文含时长，待核对用途",
   annotation_mismatch: "复核标注和原文不一致",
 };
 const terms: Record<string, string> = {
@@ -157,13 +158,15 @@ export function Verdict({ job, author }: { job: Row; author: Row }) {
           </div>
           {!ok && (
             <div className="nextAction">
-              {job.accepted
-                ? "旧验收已失效，请用有效依据新建任务。"
-                : job.status === "fail"
-                  ? "请调整方案后重新派工。"
-                  : !job.source_budget
-                    ? "请新建带有本人时间依据的任务。"
-                    : "请补充复核，原标注会保留。"}
+              {info.check === "citation_review"
+                ? "请对照原题，区分引文和本人计划。无需重复投递。"
+                : job.accepted
+                  ? "旧验收已失效，请用有效依据新建任务。"
+                  : job.status === "fail"
+                    ? "请调整方案后重新派工。"
+                    : !job.source_budget
+                      ? "请新建带有本人时间依据的任务。"
+                      : "请补充复核，原标注会保留。"}
             </div>
           )}
           <details className="numberDetail">

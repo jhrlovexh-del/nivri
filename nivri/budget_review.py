@@ -280,7 +280,50 @@ def _aggregate(spans, reasons):
     return stated, None if ambiguous else max(daily.values(), default=None), ambiguous
 
 
-def review_budget(text, reply, minutes):
+# Only a marked quotation at a sentence boundary is isolated. A quotation
+# can contain an instruction, so matching the source never authorizes a pass.
+_QUOTED = re.compile(
+    r"(?:^|(?<=[。！？；\r\n]))[ \t]*题面(?:引用|原文)?[ \t]*[：:][ \t]*"
+    r'(?:“([^“”\r\n]+)”|「([^「」\r\n]+)」|"([^"\r\n]+)")'
+    r"(?=[ \t]*(?:[。！？；\r\n]|$))"
+)
+
+
+def review_budget(text, reply, minutes, *, task=""):
+    from .response_evidence import locate
+
+    if "题面" not in text:
+        return _check_budget(text, reply, minutes)
+    quotes = []
+    reasons = []
+    masked = list(text)
+    for match in _QUOTED.finditer(text):
+        excerpt = next(part for part in match.groups() if part is not None)
+        if not _extract(excerpt):
+            continue
+        start, end = match.span()
+        # Keep every following span in the original character coordinates.
+        masked[start:end] = "。" * (end - start)
+        quotes.append(
+            dict(start=start, end=end, text=match[0], day="题面引文", kind="ambiguous", minutes=None)
+        )
+        hit = locate(task, excerpt)
+        if hit:
+            reasons.append(f"引文见题面第 {hit['line']} 行。请核对引文时长是否适用于本人。")
+        else:
+            reasons.append("未能在题面定位整段引文，请核对来源与时间用途。")
+    if not quotes:
+        return _check_budget(text, reply, minutes)
+    report = _check_budget("".join(masked), reply, minutes)
+    report["spans"] = sorted(quotes + report["spans"], key=lambda span: span["start"])
+    if report["check"] not in ("wrong_limit", "over_budget", "withheld"):
+        report.update(check="citation_review", planned_minutes=None, ambiguous=True)
+        report["reasons"] = ["引文用时没有直接计入个人计划，也未据此确认通过。"]
+    report["reasons"] = list(dict.fromkeys(reasons + report["reasons"]))
+    return report
+
+
+def _check_budget(text, reply, minutes):
     """Recompute on read, retaining the original independent labels even when they conflict."""
     spans, reasons = _extract(text), []
     stated, planned, ambiguous = _aggregate(spans, reasons)

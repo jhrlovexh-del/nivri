@@ -122,3 +122,26 @@ def test_review_hint_stays_on_review_and_never_selects_memory(tmp_path):
         owner(s, "handoff_accept", job=nxt)
         stats = state(s)["lessons"][0]
         assert stats["wins"] == 0 and stats["repairs"] == 1
+
+
+def test_original_law_quotation_is_not_a_training_session(tmp_path):
+    db, d = fixture(tmp_path)
+    budget = setting(db, d, 30)
+    quote = "A match lasts for two equal halves of 45 minutes"
+    prompt = f"根据以下规则给出今天的练习计划。\n{quote}, which may only be reduced if agreed."
+    answer = f"题面引用：“{quote}”。今天练习20分钟。"
+    with database(db) as s:
+        review = attempt(s, d, budget, prompt, answer, 20)
+        snap = state(s)
+        row = next(r for r in snap["handoffs"] if r["id"] == review)
+        assert row["status"] == "unknown"
+        assert not snap["lessons"]
+        report = row["budget_review"]
+        assert report["check"] == "citation_review"
+        assert report["planned_minutes"] is None
+        assert report["reviewer"]["planned_minutes"] == 20
+        assert "第 2 行" in " ".join(report["reasons"])
+        assert "超" not in " ".join(report["reasons"])
+        assert all(answer[r["start"] : r["end"]] == r["text"] for r in report["spans"])
+        with pytest.raises(ValueError):
+            owner(s, "handoff_accept", job=review)

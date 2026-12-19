@@ -83,11 +83,13 @@ def _budget(s, author, cache):
     return next((r for r in selected if r["layer"] == "user" and "minutes" in r), None)
 
 
-def _review(job, original, reply, budget):
+def _review(s, job, source, original, reply, budget):
     if not original or not reply or reply["result"] != "pass":
         return None
     selected = budget and budget["id"] == job.get("review_budget")
-    report = review_budget(original["text"], reply, budget["minutes"] if selected else None)
+    note = s.by_id("note", source["note"]) if "题面" in original["text"] else None
+    task = note["message"] if note and note["key"] == source["project"] else ""
+    report = review_budget(original["text"], reply, budget["minutes"] if selected else None, task=task)
     if budget or job.get("review_budget") or report["spans"]:
         return report
     return None  # Unrelated tasks with no time evidence or time claims.
@@ -103,7 +105,7 @@ def _state(s, job, cache):
     budget = _budget(s, source, cache)
     format_check = output.inspect_reply(source, original if job["parent"] else reply)
     error = format_check and format_check["error"]
-    report = _review(job, original, reply, budget)
+    report = _review(s, job, source, original, reply, budget)
     check = report and report["check"]
     origin = receipts.source(s, job, cache)
     disputed = origin == "disputed" or (
