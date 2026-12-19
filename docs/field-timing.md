@@ -52,7 +52,7 @@ for label, delta, other in (("受理前", early, late), ("受理后", late, earl
         print("按旧报告，即使这段用时减半仍无法持平")
 ```
 
-脚本按新减通常核算。每段新流程时长至少为该段正差，故两段正差之和不能大于新流程总时长。通过仅说明这四个数在算术上相容。两段差可正可负，差额不是各臂的绝对耗时。各段上界为新总时长减另一段的最低可能时长。若上界小于总差的两倍，在其他开销不变时即使该段减半也不够。未排除不表示有效。上述界只适用于报告数值，实测判断还须计入误差。仅凭说明无法得知哪个具体任务变慢、退化对数、并行等待或实际人工成本。保留通常流程。
+脚本按新减通常核算。每段新流程时长至少为该段正差，故两段正差之和不能大于新流程总时长。通过仅说明这四个数在算术上相容。两段差可正可负，差额不是各臂的绝对耗时。各段上界为新总时长减另一段的最低可能时长。若上界小于总差的两倍，在其他开销不变时即使该段减半也不够。未排除不表示有效。上述界只适用于报告数值，实测判断还须计入误差。仅凭这四个数无法得知哪个具体任务变慢、退化对数、并行等待或实际人工成本。保留通常流程。
 
 ## 路径二 · 原机有标准 JSON 报告
 
@@ -158,3 +158,33 @@ done
 |18:00:00|23:00:00 +05:00|23:00:00 +05:00|
 
 两个相邻真实时点在阿拉木图的表盘上逆序，23 时整段重复，两个读数都合法。阿克托别原已用 UTC+5，不能再减一小时。原机先查事件的偏移、地点与当时的时区数据版本，只有重复小时内的当地钟点时保留两个可能时点，找独立 UTC 记录消歧。若无法唯一确定则只报可证边界，不填精确差额。不得据此认定原四对跨越该事件、机器已正确校时或成员已掌握迁移方法。
+
+## 真实边界 · 重跑清单里的新编号与旧时间
+
+B8、B12、X2。问题是执行更快时是否也能更早拿到结果。先查有无可比的两次执行。2026 年 12 月 19 日只读 FastAPI、Uvicorn、HTTPX、pytest，随后查 Starlette、Pydantic、AnyIO 各自最近 100 个已结束的 GitHub Actions 工作流运行。按同一运行有多次尝试筛选，得到以下全部四批。没有触发工作流。抽取窗口会移动，复核时用表内固定编号。
+
+|公开运行|第二次列出的任务|沿用前次时间的条目|这些条目的执行秒数之和|其他条目的执行秒数之和|其他条目第一次的状态|
+|---|---:|---:|---:|---:|---|
+|[Uvicorn](https://github.com/Kludex/uvicorn/actions/runs/49782912528)|22|20|1357|76|取消、失败|
+|[Starlette](https://github.com/Kludex/starlette/actions/runs/50377983476)|1|0|0|237|失败|
+|[AnyIO 甲](https://github.com/agronholm/anyio/actions/runs/46955825265)|18|16|1783|176|取消、跳过|
+|[AnyIO 乙](https://github.com/agronholm/anyio/actions/runs/45923547837)|17|15|1653|113|失败、跳过|
+
+[GitHub 重跑说明](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs)明确指出，部分重跑会保留未纳入作业的上次输出。[上游工作流](https://github.com/Kludex/uvicorn/blob/4eabd7f34cac686052015f8f8e3312efbee178a9/.github/workflows/main.yml)中的 check 依赖 tests。具体重跑选择未单独核实。两个 API 都来自 GitHub，不能算作两家独立计时服务。
+
+用[运行尝试接口](https://docs.github.com/en/rest/actions/workflow-runs#get-a-workflow-run-attempt)和[作业清单](https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run-attempt)复核。以下只读命令以第一行为例。在可信终端用已配置的 GitHub CLI 运行，不公开原始日志或凭据。
+
+```sh
+run=repos/Kludex/uvicorn/actions/runs/49782912528
+for attempt in 1 2
+do
+  gh api "$run/attempts/$attempt" --jq '[.head_sha,.run_attempt,.run_started_at,.conclusion]'
+  gh api "$run/attempts/$attempt/jobs?per_page=100" --jq '{total_count,jobs:[.jobs[]|{name,id,labels,created_at,started_at,completed_at,conclusion,steps:[.steps[]|{name,number,started_at,completed_at,conclusion}]}]}'
+done
+```
+
+1. 确认提交一致、各批返回数等于 total_count。同名任务两次各唯一，检查标签和步骤。按 UTC 比较。表中旧条目均在第二次 run_started_at 之前已结束，且任务起止、逐步时间和结果与首次完全一致。只凭任务编号不同不能算新执行。
+2. 例如 Python 3.11 ubuntu-latest 的[第一次](https://github.com/Kludex/uvicorn/actions/runs/49782912528/job/153370490104)与[第二次](https://github.com/Kludex/uvicorn/actions/runs/49782912528/job/154122264615)所载执行均为 12 月 16 日 11:11:12 至 11:12:12 UTC。第二条创建于 12 月 17 日 07:18:43 UTC。不能将负等待时间截成零后保留其执行时间。
+3. 对第二次清单逐件计算 completed_at 减 started_at。58 条共 5395 秒，其中 51 条共 4793 秒不能算第二次执行。余下 7 条共 602 秒。执行秒数之和不能解释为用户等待、计费或节约时间。比较前还需两次均成功、时序合法、环境和质量可比。两批 AnyIO 首次跳过的任务各有结束时间早于开始时间一秒的情况，不能补成零时长。这四批没有符合条件的配对，原问题保持未知。
+
+这些外部记录说明应查真实执行来源。Nivri 原机仍需逐件核对派发与回信，不能将上述秒数、批次或失败率移入原四对。公开案例不再用于未见测量。
