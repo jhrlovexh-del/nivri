@@ -263,3 +263,29 @@ print("重复问句组、同段同问组、冲突组、涉及条数", counts)
 ~~~
 
 先固定同一技能版本，按[技能核对](skill-check.md)查此前步骤。执行者负责提供两件不同真实任务的原始交付。复核人分别查实际使用、成果和所指版本的验收，再对照两者是否真为不同任务。失败如实记，缺一件或只能证实一次就保留待核。版本改变须重核，旧批准不得套用。[本机申报](../nivri/learning.py)不能自行签发独立核验结论。以上未取得 S4。
+
+## A3、B11 · 同一日能否共用一个停办标记
+
+**2025 年 1 月 9 日美国全国哀悼日，排程须按服务分开。** NYSE 集团股票与期权市场休市，SEC 的 EDGAR 暂停公众申报，纽约联储的参考利率仍有当日数据。没有依据把所有支付任务顺延一天。三个决定各有主管来源。下列公开案例只作材料复核，已从后续盲题排除。可读历史未见同案，原机曝光史待核。
+
+|要办的事|事前可用依据|事后可核的记录与限制|
+|---|---|---|
+|安排股票交易|[2024 年 11 月 8 日的年历](https://ir.theice.com/press/news-details/2024/NYSE-Group-Announces-2025-2026-and-2027-Holiday-and-Early-Closings-Calendar/default.aspx)在 2025 年 1 月列 1 日和 20 日。[12 月 30 日特别公告](https://ir.theice.com/press/news-details/2024/The-New-York-Stock-Exchange-Will-Close-Markets-on-January-9-to-Honor-the-Passing-of-Former-President-Jimmy-Carter-on-National-Day-of-Mourning/default.aspx)另定 9 日股票与期权休市。|独立发布的 [Cboe 美股逐日表](https://cdn.cboe.com/resources/us/equities/market-statistics/historical-market-volume/market_history_2025.csv)与休市一致。无行不能填零，股票表不能验证期权成交。|
+|提交原须 9 日申报的文件|[SEC 1 月 2 日公告](https://www.sec.gov/newsroom/whats-new/edgar-closed-january-9-2025)规定当日不受理，1 月 10 日或之前完成申报视为及时。具体表单仍要核申报日认定规则。|[日索引](https://www.sec.gov/Archives/edgar/daily-index/2025/QTR1/index.20250109.json)唯一记录的 [原件说明](https://www.sec.gov/Archives/edgar/data/1267395/000000000025000230/0000000000-25-000230-index.htm)为「Form UPLOAD - SEC-generated letter」。虽有 Accepted 时间，发件方是 SEC，不能推断公众申报网站开放。|
+|取 9 日的有效联邦基金利率|[纽约联储 1 月 2 日公告](https://www.newyorkfed.org/markets/opolicy/operating_policy_250102)区分在 9 日发布与以 9 日为对象的利率，两者都安排发布。|[EFFR 定义](https://www.newyorkfed.org/markets/reference-rates/effr)指向上一营业日。按[原始数据](https://markets.newyorkfed.org/api/rates/unsecured/effr/search.json?startDate=2025-01-08&endDate=2025-01-10)的 effectiveDate 取数。连续三天数值相同仍各有成交量，不能按利率去重。|
+
+### 交叉复算和正常对照
+
+下载上表的 Cboe 日表、EFFR 数据和 [SEC 一季度主索引](https://www.sec.gov/Archives/edgar/full-index/2025/QTR1/master.zip)。按各自日期字段精确筛选三天，留存获取版本。依次得到下表。若来源修订，保留差异，先查原因。
+
+|2025 年 1 月|Cboe 的 Day 行数|其中 NYSE (N) 的 Total Trade Count|主索引 Date Filed 行数|其中 Form Type 为 UPLOAD|EFFR 百分数|成交量，十亿美元|
+|---|---:|---:|---:|---:|---:|---:|
+|8 日|19|4,222,266|4,065|26|4.33|105|
+|9 日|0|无行|1|1|4.33|104|
+|10 日|19|4,858,490|4,695|27|4.33|102|
+
+- Cboe 只选 Market Participant 完全等于 NYSE (N) 的行。两天逐行把 Tape A、B、C 的 Trade Count 相加与总数相符。名称含 NYSE 的其他场所不并入。
+- 解压 master.idx，按竖线拆列。以 Filename 对照 1 月 9 日的日索引字段 fileName，两条路径相同，只算一个来源。在原件说明页的完整提交文本（Complete submission text file）只查文件头，可见 `<PRIVATE-TO-PUBLIC>`。[SEC 分发规范第 38 页](https://www.sec.gov/info/edgar/specifications/pds_dissemination_spec.pdf#page=38)说明该标记专用于经批准转为公开的文件。索引所列日期不足以推断首次公开日。相邻两天的总行数也不能直接当作公众申报件数。
+- 纽约联储逐日取 type 为 EFFR 的 percentRate 和 volumeInBillions。不能由利率推断另一项支付服务的运行。按 [Fedwire Funds 月表](https://www.frbservices.org/resources/financial-services/wires/volume-value-stats/fedwire-funds-service-monthly-statistics/)的 1 月笔数 17,617,855 与日均 838,945 复算，商为 21。月表不能单独定位 9 日的中断、可用时段或任何一笔付款。具体支付另核当时适用的服务通知和交易回执。
+
+**判分边界。** 按 B11 分格保留证据。准确引用年历原列的日期，保留该引文。正常对照还要核是否能区分历史原文与当日适用安排。把旧表当成 9 日照常开市的充分依据，行动判断失败。称当日没有任何索引记录，被发函原件推翻。把这封信当成企业成功申报，来源与适用范围失败。单列 X5 只保留可迁移的核查方法「先分清服务、日期含义与记录主体」，休市结论本身不跨服务迁移。没有真实成员原答或独立迁移成绩。
