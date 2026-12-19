@@ -261,3 +261,74 @@ def test_partial_loss_of_a_pair_and_subsequent_withdrawal(tmp_path):
         assert recall(s, project="demo")["verify"][0]["invalid_sources"] == d["evidence"]
         assert runs(s)[0]["missing_evidence"] and not runs(s)[0]["current_evidence"]
         assert not choices(s, 1, s.last("project", "demo"))
+
+
+def test_member_history_only_shows_reuse_of_unlinked_records(tmp_path):
+    from nivri.team import tick
+
+    db, d = fixture(tmp_path)
+    question = dict(op="history", key="usable")
+    with database(db) as s:
+        # Identical member, key and source version. Only the explicit link differs.
+        facts = claim(d)
+        plain = {
+            k: v for k, v in facts.items() if k not in ("project", "project_version", "evidence_ids")
+        }
+        ordinary = execute(s, plain)
+        linked = execute(s, facts)
+        use = dict(op="reuse", key="usable", role=1, version=facts["version"])
+        execute(s, dict(use, entry=ordinary["id"], target="general", proof="ordinary"))
+        execute(
+            s,
+            dict(use, entry=linked["id"], project=d["key"], target="owner target", proof="owner proof"),
+        )
+        assert len(execute(s, dict(question, role=1))["reuse"]) == 2
+        assert [r["proof"] for r in agent(s, 1, question)["reuse"]] == ["ordinary"]
+        assert not agent(s, 2, question)["reuse"]
+    new = revise(db, d)
+    with database(db) as s:
+        tick(s)
+        context = dict(op="context", project=d["key"], role=1)
+        owner = execute(s, context)
+        assert linked["id"] in owner["verify"]
+        subject = f"memory.{linked['id']}"
+        assert subject in [r["subject"] for r in owner["inbox"]]
+        view = agent(s, 1, context)
+        assert linked["id"] not in view["verify"]
+        assert subject not in [r["subject"] for r in view["inbox"]]
+        execute(s, dict(facts, evidence_ids=[new["id"]], replaces=linked["id"], why="updated"))
+        assert [r["target"] for r in agent(s, 1, question)["reuse"]] == ["general"]
+        assert len(execute(s, dict(question, role=1))["reuse"]) == 2
+        export_file(s, tmp_path / "copy")
+    with database() as s:
+        restore_file(s, tmp_path / "copy")
+        assert "owner proof" not in encode(agent(s, 1, question))
+        assert len(execute(s, dict(question, role=1))["reuse"]) == 2
+
+
+def test_history_preserves_normal_shared_use_and_hides_unknown_origin(tmp_path):
+    db, d = fixture(tmp_path)
+    with database(db) as s:
+        plain = {
+            k: v for k, v in claim(d).items() if k not in ("project", "project_version", "evidence_ids")
+        }
+        row = execute(s, dict(plain, shared=True, authority="public extract"))
+        question = dict(op="history", key=row["key"])
+        event = agent(
+            s,
+            2,
+            dict(
+                op="reuse",
+                key=row["key"],
+                entry=row["id"],
+                version=plain["version"],
+                target="notes",
+                proof="shared use",
+            ),
+        )
+        execute(s, dict(op="retire", key=row["key"], role=1, replaces=row["id"], why="new source"))
+        s.put("reuse", row["key"], role=2, entry=999999, proof="unknown", target="old archive")
+        before = s.conn.total_changes
+        assert [r["id"] for r in agent(s, 2, question)["reuse"]] == [event["id"]]
+        assert len(execute(s, dict(question, role=2))["reuse"]) == 2
+        assert s.conn.total_changes == before

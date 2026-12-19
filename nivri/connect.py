@@ -55,6 +55,23 @@ def agent(s, n, d):
     result = execute(s, {**d, "role": n})
     if d["op"] == "history":
         result["practice"] = [x for x in result["practice"] if not x.get("project")]
+        # Older reuse events hold only the memory id, never its project scope.
+        # Resolve even retired originals. Unknown origins stay owner-only.
+        if result["reuse"]:
+            allowed = {
+                row["id"]
+                for row in s.get("remember", d["key"])
+                if "project" not in row
+                and not row.get("evidence_ids")
+                and (row["role"] == n or row.get("shared"))
+            }
+            result["reuse"] = [row for row in result["reuse"] if row["entry"] in allowed]
+    if d["op"] == "context":
+        # Context carries numeric review ids and reminders, unlike recall's rows.
+        linked = {r["id"] for r in s.get("remember") if r.get("evidence_ids")}
+        result["verify"] = [i for i in result["verify"] if i not in linked]
+        hidden = {f"memory.{i}" for i in linked}
+        result["inbox"] = [row for row in result["inbox"] if row["subject"] not in hidden]
     if d["op"] in ("context", "recall"):
         # Only an explicitly selected handoff may include linked claims.
         for field in ("active", "usable", "verify", "archive"):

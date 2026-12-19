@@ -39,7 +39,7 @@ run 接收一个 UTF-8 JSON 文件或标准输入，返回一份 JSON。成功�
 | reflect | role、period 取 daily / weekly / monthly / term，observation、evidence、next_check。非 daily 补 gap、change、test。 |
 | explore | role、key、lane 取 core / adjacent / open，source、version、observation、impact、check。urgent 只在本机提醒。同 key、来源和版本只计一份材料。观察、影响或核查方法不同会返回 explore_note，原样重放去重。通过 history 的 explore_note 查看自己的补充。只有原探索编号能登记 outcome。 |
 | outcome | role、key、entry 关联探索编号，used 为是否实际改变行动，spent 为实际分钟，proof 为证据。每项取最后一次核对。若有补充观察，须阅读原探索与全部补充，在 reviewed_note 填入该探索最后一条补充的整数编号。无补充时省略。旧结果未关联最新补充时保留历史，暂不纳入建议。统计上次调整后近 180 天的结果，三类各至少 3 项时按每分钟采用数建议挪动 5 个百分点，仍由本人确认。 |
-| history | role、key，查该成员相关的项目、复核、技能、试验、练习或成绩记录。 |
+| history | role、key，查该成员相关的项目、复核、技能、试验、练习或成绩记录。成员入口只返回能追溯到可见非项目记忆的复用记录。本人通过 run 可查完整复用历史。 |
 | state / tick | 查看本人概况，或运行到期检查。独立命令 status、tick 也可用。 |
 
 ## 记忆与能力
