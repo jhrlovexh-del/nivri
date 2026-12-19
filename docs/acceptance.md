@@ -2,6 +2,8 @@
 
 适用版本 0.85。运行方法见 [README](../README.md)。程序回归在隔离的合成数据上执行，实测另列。表内最后一列是开放的验收条件，不能因程序测试通过而勾销。个人安装记录和身份回执留在本地。
 
+真实工作请查[逐项取证与判分](field-evidence.md)和[B8、B12 原机复算](field-timing.md)。
+
 | 测试简称 | 可执行文件 |
 | --- | --- |
 | 契约 | [test_contract.py](../tests/test_contract.py) |
