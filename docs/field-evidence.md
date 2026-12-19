@@ -870,3 +870,58 @@ FROM edges;
 **独立复算。** 按[发布日程](https://peps.python.org/pep-0619/)和官方页面 [a7](https://www.python.org/downloads/release/python-3100a7/)、[b1](https://www.python.org/downloads/release/python-3100b1/)、[3.10.0](https://www.python.org/downloads/release/python-3100/)、[3.11.0](https://www.python.org/downloads/release/python-3110/) 取 XZ 源码包，逐包比对下载表中同一行的校验值。仅用于核对文件。只读提取 Python/compile.c、Python/future.c、Lib/__future__.py，前三包另取 Doc/whatsnew/3.10.rst。与相应发行标签同路径文件逐字节一致。未安装或运行这些版本。
 
 **边界。** [3.14 默认延迟求值](https://github.com/python/cpython/blob/v3.14.0/Doc/whatsnew/3.14.rst#L148-L167)也不能解读为一律存字符串。[显式导入的兼容行为](https://github.com/python/cpython/blob/v3.14.0/Doc/whatsnew/3.14.rst#L3369-L3379)仍在。判分依次记引文适用期、撤回依据、目标版本做法。只证外部变更，未测本项目成员。仓库历史未见该材料，未核原机私有已见集，公开后不进盲测。
+
+## B5、B6 · 两次合并、两份发行包和几次独立判断
+
+**实务问题。** 整理带日期列的 CSV 时，整数索引可能被误读成字符串。有人据主线发布说明认为修复要等 pandas 3.2，另有一份标注 3.1.2 的交付。应核哪份程序，能否把两条意见计作独立评审？
+
+**先沿原件查动作。** 限 read_csv 使用 pyarrow、开启日期解析、索引未能解析成日期的这次修订。时间均为 UTC。只复核原有公开工作，未重放报错示例。
+
+| 2026 年 | 可核实的原件 | 足以支持的判断 |
+| --- | --- | --- |
+| 11 月 3 日提出，11 月 11 日合并 | [主线请求](https://github.com/pandas-dev/pandas/pull/71873)及[主线提交](https://github.com/pandas-dev/pandas/commit/5fa9a0224b32b35f47381ad9be0990c1fda17a70) | 原改动的说明写入 v3.2.0.rst。引用这一文件无错。它没有排除随后回移。 |
+| 11 月 30 日 10:02:57 | [对目标分支的质疑](https://github.com/pandas-dev/pandas/pull/71873#issuecomment-7275043588) | 发言者根据问题自 3.1.0 出现，问是否应进 3.1.x。晚于主线合并，早于回移请求。 |
+| 10:10:55、10:11:20、12:06:05 | [回移请求](https://github.com/pandas-dev/pandas/pull/72438)、[说明手工回移](https://github.com/pandas-dev/pandas/pull/71873#issuecomment-7275249571)、[回移提交](https://github.com/pandas-dev/pandas/commit/04981bf96aca306364934d4f5652bd924a69f2e9) | 先开请求，25 秒后才在原帖贴链接，随后合入 3.1.x。提问、贴链接、发起和合入回移对应同一账号。不能把两条留言算成两名独立复核人。 |
+| 17:15:19，取到秒 | [3.1.2 源码包](https://pypi.org/pypi/pandas/3.1.2/json)与[发行说明第 18 行](https://github.com/pandas-dev/pandas/blob/c00460c6f8607524c07f0b506fb232256e1dded2/doc/source/whatsnew/v3.1.2.rst#L18) | 已能在 3.1.2 发行物定位相应实现。时间取源码包上传时间，不用最早一个二进制包的时间。 |
+
+**复核同源与差异。** 各取合并提交相对直接父提交的补丁。忽略块行号和上下文，保留增删号、顺序及空白。解析器文件的 12 行增删与测试文件的 70 行增删在两边逐一相同。两个文件的完整对象号却各自不同。文档各加一行，路径和表述均变。一件修复有两次落地，能分别记录分支工作。既不能靠文件号不同判为两次独立发明，也不能以相同改动否定适配工作。
+
+**B5 与 B6 分判。** 在 GitHub 的两份请求元数据中比较 user.id、merged_by.id 与原讨论两条留言的 user.id。两次请求的 reviews 均未返回正式评审条目。这不排除其他渠道有人评过。Nivri 的[同页提示](https://github.com/jhrlovexh-del/nivri/blob/5ff29ae/nivri/response_evidence.py#L153-L166)只比较特定格式的独行网址，另有证据结构条件。[技能记录](https://github.com/jhrlovexh-del/nivri/blob/5ff29ae/nivri/learning.py#L220-L237)按任务和凭据字段分别查重复。不同网址通过字面区分后仍要追同一原需求。B5 要查各自揭示前的原判与独立依据，B6 要查两项独立需求、实际使用同版方法的交付和验收。仅凭这条公开链，两项均不能给本项目加分。
+
+**X3 单列。** 这里能核实一条有理由的异议，以及同一人随后做了什么。若评“主线合并前是否提出”，时间次序已排除。若评“回移前是否提出”，次序成立。没有未受提示的独立证明、本人取舍和其他备选的记录，不认定异议单独促成决定。
+
+## A3、B11、C5 · 引对了项目，还能找回当时那一版吗
+
+[pandas 官方引用说明](https://pandas.pydata.org/about/citing.html)同时给出系列编号和替换成使用版本的要求。引方法论文、软件系列、具体版本，各自回答不同问题。[Zenodo 的版本说明](https://support.zenodo.org/help/en-gb/1-upload-deposit/97-what-is-doi-versioning)区分系列与版本。2026 年 12 月 19 日查[系列登记](https://api.datacite.org/dois/10.5281/zenodo.3509134)时，version 为 v3.1.2，最后一个 HasVersion 却是 v3.1.1 的编号。列表顺序不能代替版本证据。后续查询须标明取证日期，不能要求活动目录永远复现此排序。
+
+| 指定版本 | 档案及 ZIP 字节数 | 目录名末尾对应的标签对象 | ZIP 注释对应的提交 |
+| --- | ---: | --- | --- |
+| 3.1.1 | [23955360](https://zenodo.org/records/23955360) · 6,344,518 | [879e4c4](https://api.github.com/repos/pandas-dev/pandas/git/tags/879e4c400082f8e15ede076275d7615490f4dcc5) | [3dcc6fb](https://github.com/pandas-dev/pandas/blob/3dcc6fbbbebc5e85dd3e83fe49b382ca7735cae1/pandas/io/parsers/arrow_parser_wrapper.py#L413-L428) |
+| 3.1.2 | [24692789](https://zenodo.org/records/24692789) · 6,348,386 | [fa0ed0e](https://api.github.com/repos/pandas-dev/pandas/git/tags/fa0ed0ef95c0f1b791606a7af5caca0f35eaa1b9) | [c00460c](https://github.com/pandas-dev/pandas/blob/c00460c6f8607524c07f0b506fb232256e1dded2/pandas/io/parsers/arrow_parser_wrapper.py#L413-L429) |
+
+1. 逐版核 [DataCite 第一条登记](https://api.datacite.org/dois/10.5281/zenodo.23955360)与[第二条登记](https://api.datacite.org/dois/10.5281/zenodo.24692789)的 IsVersionOf、版本、仓库标签及 Zenodo 文件校验值。先核完整标签对象，再沿 object.sha 到提交。表中仅缩写便于阅读。目录后缀与提交开头不同，在这两件中均有明确原因。
+2. 独立从 PyPI 取 [3.1.1](https://pypi.org/pypi/pandas/3.1.1/json) 和 [3.1.2](https://pypi.org/pypi/pandas/3.1.2/json) 的 sdist，以各自公布的 SHA-256 核对。去掉各包顶层目录，逐版比较 `pandas/io/parsers/arrow_parser_wrapper.py` 与 `pandas/tests/io/parser/test_parse_dates.py`。两条发布渠道的同版文件均逐字节一致。对文件运行 `git hash-object`，3.1.2 两项分别对应回移提交的 ea22bbf8 和 ddd99329，3.1.1 均不同。新版只在转为日期时间或原列被识别为日期、时间等指定条件下写回解析值。未安装或运行，不能宣称所有输入均已验证。
+3. 两个 Zenodo ZIP 都找不到 doc 目录。[对应导出规则](https://github.com/pandas-dev/pandas/blob/c00460c6f8607524c07f0b506fb232256e1dded2/.gitattributes#L63-L74)明确排除它。查说明须回到对应提交。不能据包中缺文档判引文伪造，也不能只带系列网址就承诺离线复核。
+
+这组真实材料在本仓库旧题中未找到，尚未核原机私有已见集。现在已公开，不进入盲测。登记与托管记录追到同一软件项目，不重复计算独立作者或独立试题。
+
+## A2、A6、C5 · 修复以后，实际引用的附件还能否找回
+
+**从使用记录反查。** 固定[当前取证截点](https://github.com/jhrlovexh-del/nivri/commit/5ff29ae)之前的五份工程档案，保留各自的原始清单。从每条 reuse 的 entry 找回原经验，按来源版本与路径展开，再按用途对照原件。另查后写入的漏带纠正记录。只读本工程资料。
+
+| 使用所指的工作 | 能找回的原件 | 容易重复计算的地方 |
+| --- | --- | --- |
+| [文档交付](https://github.com/jhrlovexh-del/nivri/commit/790b755) | 增量与全量的逐文件核对，原判据、修订前后的文档和时间精度复算 | 两条经验用于同次文档交付。三次使用并不对应三项工作。 |
+| [已有安装依据](https://github.com/jhrlovexh-del/nivri/blob/a140129/README.md#L21-L26)及随后复核 | 版本对应的 README 在末份档案有七个字节完全相同的副本。按当时入口核安装日志与产物。 | 实际调阅经验晚于安装，只能证明用来复核，不能声称指导了首次安装。 |
+| [漏带纠正](https://github.com/jhrlovexh-del/nivri/commit/fef1cfe) | 早期六份清单、十件已列附件、当时核对步骤 | 纠正记录仍在，先前三次使用的原条目没有因恢复而增加。 |
+
+从 fef1cfe 到 [5972fc9](https://github.com/jhrlovexh-del/nivri/commit/5972fc9)、[d7b074b](https://github.com/jhrlovexh-del/nivri/commit/d7b074b)、[d652086](https://github.com/jhrlovexh-del/nivri/commit/d652086)、5ff29ae，逐段核前一清单摘要和先前导出事件前缀。四次分别只追加一对停用与更新，未新增复用。各次所带修订目录的同路径内容分别改变 2、3、2、3 件，与对应分支活动的逐文件变化相合。十件旧附件在五个截点均可按内容找回。复用与纠正仍限同席。没有发现这些附件再次遗漏，不能推出以后不会漏，也不证明接手者掌握了方法。
+
+**交接取舍。** 将末份档案实际打成两个只在本地保留的包。先按路径列全 1,565 件清单文件，加上顶层清单、恢复数据库、恢复回执、接续记录。每份文件先取长度和摘要，摘要相同再逐字节比较。完整目录有 1,569 个路径，合计 137,652,697 字节。按内容唯一只剩 1,009 份，合计 132,286,396 字节。路径与用途必须逐条保留。
+
+| 本次交接方式 | 压缩后文件数据 | 压缩后额外路径索引 | ZIP 结构 | 总字节 |
+| --- | ---: | ---: | ---: | ---: |
+| 直接保留原路径 | 60,048,914 | 0 | 270,980 | 60,319,894 |
+| 相同内容存一次，另带路径索引 | 58,115,394 | 57,768 | 216,044 | 58,389,206 |
+
+两包均用 DEFLATE 级别 6。第一包用通用解压工具，第二包按索引恢复到另一空目录，每个路径各写一份。逐路径比较原件，均还原 1,569 件且未用硬链接。换另一 Python 版本重读清单、50 条工程事件及先前四段接续关系，结果一致。下次通用交接仍选原路径包。第二包仅小 1,930,688 字节，约 3.20%，且需要定制还原步骤。比较只涉及本机文件内容与相对路径，未验证权限、时间戳、跨系统或异机交接。单次打包顺序不同，不宣称提速。技术档案未上传，仓库单独可复核公开提交与核查口径，无法从公开提交还原本地包大小。
