@@ -1918,7 +1918,12 @@ function App() {
       modal({
         title: "每日可用时间",
         intro,
-        base: { op: "budget", ...base, days: 7, minutes: current?.minutes },
+        base: {
+          op: "budget",
+          ...base,
+          days: 7,
+          minutes: current?.state === "active" ? current.minutes : undefined,
+        },
         fields: ["source", "minutes", "days"],
         body: <BudgetHistory snapshot={snapshot} project={p} stop={stop} />,
       });

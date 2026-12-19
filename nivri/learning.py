@@ -36,6 +36,15 @@ def current(s, role):
             else ("recheck" if datetime.fromisoformat(v["until"]) <= s.now else "active")
         )
     shown = [v for v in items.values() if "state" in v]
+    # A time allowance belongs to the release confirmed by the owner.
+    versions = {}
+    for item in shown:
+        if item["layer"] == "user" and item.get("project") and item["state"] == "active":
+            key = item["project"]
+            if key not in versions:
+                versions[key] = (s.last("project", key) or {}).get("version")
+            if not versions[key] or item.get("version") != versions[key]:
+                item["state"] = "recheck"
     provenance.check_links(s, shown)
     for v in shown:
         if v["state"] == "active":

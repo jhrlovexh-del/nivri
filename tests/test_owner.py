@@ -388,3 +388,66 @@ async def check_web(tmp_path):
         assert (
             await c.post(route, json=dict(submit, change=stop, permit=previewed["permit"]))
         ).status_code == 200
+
+
+def test_daily_time_needs_confirmation_for_a_different_release():
+    from nivri.references import choices
+
+    owner = OwnerChanges()
+    with database() as s:
+        setup(s, ["A", "B"])
+
+        def run(op, **fields):
+            return execute(s, dict(op=op, role=1, key="release", **fields))
+
+        run("project", title="Release preparation", version="3.13.0", goal="Review schedule")
+
+        def latest():
+            return dict(key="release", expected=s.last("project", "release")["id"])
+
+        def change(previous, minutes):
+            request = dict(
+                op="budget",
+                **latest(),
+                previous=previous,
+                source=f"每天 {minutes} 分钟",
+                minutes=minutes,
+                days=7,
+            )
+            return owner.action(s, "demo", preview(owner, s, request)[0])["id"]
+
+        def advance(version, proof):
+            run(
+                "advance",
+                stage=0,
+                expected=latest()["expected"],
+                version=version,
+                reason="check schedule",
+                proof=proof,
+            )
+
+        old = change(0, 30)
+        advance("3.13.0", "PEP 719")
+        read = dict(project="release")
+        assert agent(s, 1, dict(op="context", **read))["active"][0]["id"] == old
+        plan = dict(op="plan", role=1, kind="project", **read)
+        assert execute(s, plan)["available_minutes"] == 30
+        advance("3.14.0", "PEP 745")
+        assert "available_minutes" not in execute(s, plan)
+        assert not choices(s, 1, s.last("project", "release"))
+        context = agent(s, 1, dict(op="context", **read))
+        assert not context["active"] and context["verify"] == [old]
+        recall = agent(s, 1, dict(op="recall", **read))
+        assert not recall["usable"] and recall["verify"][0]["id"] == old
+        budget = owner.action(s, "demo", dict(op="budget_view", **latest()))
+        assert budget["current"]["state"] == "recheck"
+        assert budget["current"]["version"] == "3.13.0"
+        assert not list(s.get("retire"))
+        new = change(old, 15)
+        assert agent(s, 1, dict(op="context", **read))["active"][0]["id"] == new
+        assert s.last("retire", "daily-minutes")["target"] == old
+        assert execute(s, plan)["available_minutes"] == 15
+        assert [m["id"] for m in choices(s, 1, s.last("project", "release"))] == [new]
+        advance("3.13.0", "return to previous release")
+        assert "available_minutes" not in execute(s, plan)
+        assert not agent(s, 1, dict(op="context", **read))["active"]

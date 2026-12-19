@@ -1,11 +1,15 @@
 """Owner actions in Chrome with an empty temporary installation and a local model stub."""
 
 import os
+import tempfile
 from argparse import Namespace
 from pathlib import Path
 
 from e2e_model import ROOT, backend, workbench
 from playwright.sync_api import expect, sync_playwright
+
+from nivri.service import execute
+from nivri.store import database
 
 
 def main():
@@ -13,7 +17,8 @@ def main():
     out = os.getenv("NIVRI_SCREENSHOTS")
     with (
         backend(args) as (port, model, calls),
-        workbench(args, port, model) as url,
+        tempfile.TemporaryDirectory() as home,
+        workbench(args, port, model, home=home) as url,
         sync_playwright() as pw,
     ):
         browser = pw.chromium.launch(channel="chrome", headless=True)
@@ -88,11 +93,37 @@ def main():
         expect(dialog).to_contain_text("尚未设置")
         button("取消")
         page.locator(".tab").first.locator("button").first.click()
+        with database(Path(home) / "demo.sqlite3") as s:
+            old = s.last("remember", "daily-minutes")
+            key = old["project"]
+            project = s.last("project", key)
+            execute(
+                s,
+                dict(
+                    op="advance",
+                    key=key,
+                    role=old["role"],
+                    expected=project["id"],
+                    stage=0,
+                    version="v2",
+                    reason="new release",
+                    proof="new schedule",
+                ),
+            )
+        page.reload()
+        open_time()
+        expect(dialog).to_contain_text("原记录适用于 v1，当前项目为 v2")
+        expect(dialog).not_to_contain_text("约需")
+        expect(dialog.get_by_label("每天可用的分钟数")).to_have_value("")
+        capture("new-version")
+        button("取消")
         page.locator("[title=切换明暗主题]").click()
         page.set_viewport_size(dict(width=390, height=844))
         page.locator(".inspector").wait_for(state="hidden")
         button("切换详情")
         open_time()
+        expect(dialog).to_contain_text("已暂停使用")
+        capture("new-version-mobile")
         proposal("开学后，每天留 20 分钟做这项验证。", 20)
         expect(review).to_contain_text("每天 30 分钟")
         expect(review).to_contain_text("每天 20 分钟")
