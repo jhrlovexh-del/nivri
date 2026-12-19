@@ -194,3 +194,36 @@ def test_expired_confirmation_and_changed_role(tmp_path, monkeypatch):
         rt.action(db, "personal", dict(d, op="model_run", permit=preview["permit"]))
     with database(db) as s:
         assert not runs(s)
+
+
+def test_finished_receipt_cannot_leave_an_unlocked_busy_slot(tmp_path, monkeypatch):
+    from contextlib import contextmanager
+
+    from nivri import engine
+
+    db, request = fixture(tmp_path)
+    rt = Runtime(LocalModel("unit", 8001), infer=answer)
+    committed = threading.Event()
+    observations = []
+
+    @contextmanager
+    def observe(path):
+        with database(path) as s:
+            yield s
+            finished = bool(list(s.get("run_end")))
+        # A separate reader can now see the receipt. Observe the exact
+        # scheduling boundary without sleeping or relying on thread speed.
+        if finished and not committed.is_set():
+            observations.append(rt.active is None or rt.slot.locked())
+            committed.set()
+
+    monkeypatch.setattr(engine, "database", observe)
+    preview = rt.action(db, "personal", request)
+    rt.action(db, "personal", dict(request, op="model_run", permit=preview["permit"]))
+    assert committed.wait(5)
+    assert observations == [True]
+    second = rt.action(db, "personal", request)
+    rt.action(db, "personal", dict(request, op="model_run", permit=second["permit"]))
+    assert wait(db)["status"] == "succeeded"
+    with database(db) as s:
+        assert len(list(s.get("run_end"))) == 2

@@ -370,7 +370,9 @@ class Runtime:
             finally:
                 timer.cancel()
             elapsed = int((time.monotonic() - start) * 1000)
-            with database(path) as s:
+            # Use the admission lock only for final publication, never for inference.
+            # A sender observing the committed receipt must also see a free slot.
+            with self.slot, database(path) as s:
                 if s.last("run_end", str(job)):
                     return
                 project = s.last("project", basis["project"])
@@ -390,6 +392,8 @@ class Runtime:
                 ):
                     status, result = "stale", dict(error="stale")
                 _finish(s, job, status, elapsed_ms=elapsed, **result)
+                if self.active and self.active[2] is control:
+                    self.active = None
         finally:
             with self.slot:
                 if self.active and self.active[2] is control:
