@@ -775,6 +775,10 @@ def exercise(page, url, db):
         ("如何修正", "reject"),
     ]:
         dialog.get_by_label(label, exact=True).fill(value, timeout=1700)
+    dialog.get_by_label("题目", exact=True).fill("sam\u00adple A")
+    click("保存记录")
+    expect(dialog).to_contain_text("仅改变软连字符")
+    dialog.get_by_label("题目", exact=True).fill("sample B")
     click("保存记录")
     page.get_by_text("相隔 8 天的复测", exact=False).first.wait_for()
     page.locator(".rail").get_by_text("收件箱", exact=False).first.click()
@@ -851,6 +855,19 @@ def exercise(page, url, db):
         snap("growth-dispute-" + str(width))
 
     with database(db) as s:
+        s.put(
+            "practice",
+            "旧依据待查",
+            role=4,
+            level=2,
+            exercise="prior source",
+            proof="\u00ad",
+            help="none",
+            bottleneck="missing proof",
+            method="read",
+            again=s.now.isoformat(),
+            project=None,
+        )
         s.now -= timedelta(days=366)
         annual = execute(
             s,
@@ -872,6 +889,9 @@ def exercise(page, url, db):
     page.get_by_role("button", name="展开侧栏", exact=True).click()
     page.locator(".rail").get_by_text("个人成长", exact=True).click()
     overdue = page.locator(".examReserve").filter(has_text="跨年复测")
+    old = page.locator(".examReserve").filter(has_text="旧依据待查")
+    expect(old).to_contain_text("作答依据可能只有软连字符")
+    expect(old.get_by_role("button", name="记录延迟变式")).to_have_count(0)
     expect(overdue).to_have_count(1)
     expect(overdue).not_to_contain_text("first annual sheet")
     for width in (1440, 390, 320):

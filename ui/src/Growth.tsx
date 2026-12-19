@@ -132,7 +132,17 @@ export function Growth({
             <p>
               卡点 · {r.bottleneck} · 方法 · {r.method}
             </p>
-            {!current ? (
+            {r.recheck_fields.length > 0 && (
+              <p className="counter">
+                {r.recheck_fields
+                  .map((k: string) => (k === "exercise" ? "题目" : "作答依据"))
+                  .join("和")}
+                可能只有软连字符或与早期记录仅有排版差异。请核对原件，暂不判断是否独立。
+              </p>
+            )}
+            {!r.eligible ? (
+              <p>原题或依据缺少可核对的内容，请另记练习。</p>
+            ) : !current ? (
               <p>项目版本已改变，请另记练习。</p>
             ) : r.continued ? (
               <p>已有后续记录，请从最近一次练习继续。</p>

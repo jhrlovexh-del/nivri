@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 
 from .attempts import family
 from .evidence import locator
-from .learning import due_by_scope, independent, text
+from .learning import due_by_scope, independent, reported_unaided, text
 from .store import integer, require
 
 USES = ("course", "research", "engineering", "competition")
@@ -16,7 +16,40 @@ def moment(item):
     return datetime.fromisoformat(item["at"])
 
 
+_SOFT_HYPHEN = "\u00ad"
+_COMPARE = ("exercise", "proof")
+
+
+def _material(value):
+    # Ignore optional hyphenation only for practice independence. Keep source
+    # text, literal quotes, prior trials and member scores untouched.
+    return family(value.replace(_SOFT_HYPHEN, ""))
+
+
+def _legacy_rechecks(items):
+    if not any(_SOFT_HYPHEN in row[k] for row in items for k in _COMPARE):
+        return {}
+    seen = set()
+    discretionary = set()
+    flags = {}
+    for row in items:
+        for k in _COMPARE:
+            raw = row[k]
+            key = (k, _material(raw))
+            soft = _SOFT_HYPHEN in raw
+            if (soft and not raw.replace(_SOFT_HYPHEN, "").strip()) or (
+                row.get("retest_of") and (key in discretionary or (soft and key in seen))
+            ):
+                flags.setdefault(row["id"], []).append(k)
+            seen.add(key)
+            if soft:
+                discretionary.add(key)
+    return flags
+
+
 def attach(s, role, key, d, data, level):
+    for k in _COMPARE:
+        require(data[k].replace(_SOFT_HYPHEN, "").strip(), "题目和依据不能只包含软连字符或空白")
     project = d.get("project")
     if project is not None:
         p = s.last("project", project)
@@ -36,12 +69,12 @@ def attach(s, role, key, d, data, level):
     )
     require(independent(first) and independent(dict(level=level, **data)), "两次均需无提示独立完成")
     require(s.now >= deadline(first), "尚未到延迟复测日，可作为普通练习另存")
+    exercise, proof = (_material(data[k]) for k in _COMPARE)
     for r in s.get("practice"):
         require(r.get("retest_of") != first["id"], "已有复测，请从最近一次继续")
         require(
-            family(r["exercise"]) != family(data["exercise"])
-            and family(r["proof"]) != family(data["proof"]),
-            "请使用新变式和单独的作答凭据",
+            _material(r["exercise"]) != exercise and _material(r["proof"]) != proof,
+            "请使用新变式和单独的作答凭据。仅改变软连字符或标点不能证明独立。",
         )
     data["retest_of"] = first["id"]
 
@@ -67,18 +100,19 @@ def older_retests(now, items, projects):
 def review(s, all_items=None):
     if all_items is None:
         all_items = list(s.get("practice"))
+    warnings = _legacy_rechecks(all_items)
     goals = None
     later = {x["retest_of"]: x for x in all_items if x.get("retest_of")}
     recent = {x["id"] for x in all_items if timedelta(0) <= s.now - moment(x) <= WINDOW}
     rows = []
     for first in all_items:
-        if not independent(first) or first["id"] not in recent:
+        if not reported_unaided(first) or first["id"] not in recent:
             continue
         follow = later.get(first["id"])
         if not follow and first.get("retest_of") in recent:
             continue
         if follow and (
-            not independent(follow) or moment(follow) < deadline(first) or moment(follow) > s.now
+            not reported_unaided(follow) or moment(follow) < deadline(first) or moment(follow) > s.now
         ):
             follow = None
         p = s.by_id("project", first["project_id"]) if first.get("project_id") else None
@@ -101,6 +135,7 @@ def review(s, all_items=None):
         # attach() accepts at most one child. Keep earlier pairs for review,
         # but do not offer an action that would reuse an occupied parent.
         continued = latest["id"] in later
+        recheck = sorted(set(warnings.get(first["id"], []) + warnings.get(latest["id"], [])))
         rows.append(
             dict(
                 first=first["id"],
@@ -112,12 +147,14 @@ def review(s, all_items=None):
                 at=first["at"],
                 retest=follow and follow["id"],
                 days=(moment(follow) - moment(first)).days if follow else None,
-                retention="reported" if follow else "unknown",
+                recheck_fields=recheck,
+                retention="reported" if follow and not recheck else "unknown",
                 verified_gain=False,
                 next_id=latest["id"],
                 again=deadline(latest).isoformat(),
                 continued=continued,
-                due=not continued and s.now >= deadline(latest),
+                eligible=independent(latest),
+                due=not continued and independent(latest) and s.now >= deadline(latest),
                 bottleneck=latest["bottleneck"],
                 method=latest["method"],
             )

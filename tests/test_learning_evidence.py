@@ -668,3 +668,113 @@ def test_repeated_old_reminders_share_one_inspection_history():
         s.conn.set_trace_callback(calls.append)
         assert tick(s)["created"] == 0
         assert sum("kind='inspection'" in q for q in calls) <= 2
+
+
+@pytest.mark.parametrize("field", ["exercise", "proof"])
+@pytest.mark.parametrize("reverse", [True, False])
+def test_discretionary_hyphen_is_not_a_new_attempt_or_proof(field, reverse):
+    from nivri.response_evidence import locate
+
+    with database() as s:
+        projects(s)
+        a = "An extra\u00adordinarily long English word!"
+        b = a.replace("\u00ad", "")
+        if reverse:
+            a, b = b, a
+        first = task(s, **{field: a})["id"]
+        s.now += timedelta(days=8)
+        kwargs = dict(exercise="different", proof="new sheet", retest_of=first)
+        kwargs[field] = b
+        with pytest.raises(ValueError, match="新变式"):
+            task(s, **kwargs)
+        assert s.by_id("practice", first)[field] == a
+        assert len(list(s.get("practice"))) == 1
+        assert locate(a, b) is None
+        assert locate(a, a) == dict(line=1, count=1)
+        kwargs[field] = "Compare line breaks with and without U+00AD"
+        assert task(s, **kwargs)["id"] > first
+
+
+@pytest.mark.parametrize("field", ["exercise", "proof"])
+def test_an_invisible_break_alone_is_not_a_practice_record(field):
+    with database() as s:
+        projects(s)
+        with pytest.raises(ValueError):
+            task(s, **{field: "\u00ad \u00ad"})
+        assert not list(s.get("practice"))
+
+
+def test_legacy_discretionary_hyphen_pair_keeps_both_originals_and_needs_review():
+    with database() as s:
+        projects(s)
+        first = task(s, exercise="extra\u00adordinarily")["id"]
+        s.now += timedelta(days=8)
+        follow = s.put(
+            "practice",
+            "boundary",
+            role=1,
+            level=2,
+            project="a",
+            project_version="v1",
+            exercise="extraordinarily",
+            proof="another",
+            help="none",
+            bottleneck="date",
+            method="read",
+            retest_of=first,
+            again=(s.now + timedelta(days=7)).isoformat(),
+        )
+        changes = s.conn.total_changes
+        (row,) = state(s)["learning_review"]
+        assert row["first"] == first and row["retest"] == follow["id"]
+        assert row.get("recheck_fields") == ["exercise"]
+        assert row["retention"] == "unknown" and not row["verified_gain"]
+        assert s.conn.total_changes == changes
+
+
+def test_candidate_is_compared_once_per_field(monkeypatch):
+    from nivri import growth
+
+    with database() as s:
+        projects(s)
+        first = task(s)["id"]
+        for i in range(99):
+            task(s, exercise=f"unique {i}", proof=f"paper {i}")
+        s.now += timedelta(days=8)
+        calls = []
+        original = growth.family
+
+        def count(text):
+            calls.append(text)
+            return original(text)
+
+        monkeypatch.setattr(growth, "family", count)
+        task(s, retest_of=first, exercise="new problem", proof="new worksheet")
+        assert calls.count("new problem") == calls.count("new worksheet") == 1
+        assert len(calls) <= 202
+
+
+def test_invisible_legacy_proof_is_flagged_even_without_a_duplicate():
+    with database() as s:
+        projects(s)
+        old = s.put(
+            "practice",
+            "boundary",
+            role=1,
+            level=2,
+            exercise="initial",
+            proof="\u00ad",
+            help="none",
+            bottleneck="sample",
+            method="check",
+            again=(s.now + timedelta(days=7)).isoformat(),
+        )
+        rows = state(s)["learning_review"]
+        assert rows[0]["recheck_fields"] == ["proof"]
+        assert s.by_id("practice", old["id"])["proof"] == "\u00ad"
+        s.now += timedelta(days=8)
+        assert not state(s)["learning_review"][0]["due"]
+        with pytest.raises(ValueError):
+            task(s, project=None, retest_of=old["id"], exercise="fresh problem", proof="real worksheet")
+        s.now += timedelta(days=180)
+        assert old["id"] not in state(s)["older_retests"]

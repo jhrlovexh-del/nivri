@@ -159,9 +159,15 @@ def practice(s, role, k, d):
     )
 
 
-def independent(item):
+def reported_unaided(item):
     # L3 is a walkthrough, not a stronger form of L2.
     return bool(item and item.get("level") in (2, 4, 5) and item.get("help") == "none")
+
+
+def independent(item):
+    return reported_unaided(item) and all(
+        item.get(k, "").replace("\u00ad", "").strip() for k in ("exercise", "proof")
+    )
 
 
 def due_practices(s):
