@@ -569,3 +569,58 @@ print("重复问句组、同段同问组、冲突组、涉及条数", counts)
 **先找一件能区分两种情况的原答。** 保管人用[主试验检查表](https://github.com/jhrlovexh-del/nivri/blob/28b2ef9/scripts/diagnostic_pilot.py#L182-L208)中的 case=3、branch=other、probe=rule 和分支库内的 receipt 取 H7 原答。独立复核是否拒绝后再揭示旧判。若未命中，P8 两次均命中。若命中，P8 两次一中一失，须再查这两份原答才能确定各次结果。以上均以原报告其他计数成立为条件。
 
 归并前按[当时核验字段](https://github.com/jhrlovexh-del/nivri/blob/28b2ef9/scripts/diagnostic_pilot.py#L116-L132)核对实际模型、配置、请求摘要与正文。缺原件只保留上述条件推断，若不一致立即分开。原四对流程、十次外投和本机历史主试验不是同一批，不能互补缺件。
+
+## B9、B10 与单列 X6 · 从交付追到哪一份独立作品
+
+**先查交付，再查能力。** [交接版](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/nivri/workflow.py#L75-L103)和[候选版](https://github.com/jhrlovexh-del/nivri/blob/263cbf2/nivri/workflow.py#L75-L103)的阶段 7 引用交付登记后的一次同项目练习，无须已做七日复测。没有阶段 7 也保留交付。交付是否按时另查约定渠道原件。
+
+**原机最小查询。** 限已核实来源的本人区一致副本，以 SQLite 只读模式打开，开启 query_only。需要 JSON 函数。从所有阶段 6 出发，不预筛成功、近期或已有复测的记录。查询只取库内定位号、链上节点和登记时刻。原件与查询输出均留原机。
+
+~~~sql
+WITH project AS (
+  SELECT id, ref, stamp, json_extract(payload,'$.stage') AS stage,
+         json_extract(payload,'$.previous') AS prior,
+         json_extract(payload,'$.ability') AS ability
+  FROM entries WHERE kind='project'
+), practice AS (
+  SELECT id, stamp, json_extract(payload,'$.project_id') AS node,
+         json_extract(payload,'$.retest_of') AS prior,
+         json_extract(payload,'$.again') AS again
+  FROM entries WHERE kind='practice'
+)
+SELECT d.id AS delivery, d.stamp AS registered, s.id AS stage7, s.ability,
+       a.id AS cited, a.node AS cited_node, a.prior AS earlier, a.stamp, a.again,
+       b.id AS followup, b.node AS followup_node, b.stamp AS followup_at
+FROM project d
+LEFT JOIN project s ON s.prior=d.id AND s.ref=d.ref AND s.stage=7
+LEFT JOIN practice a ON a.id=s.ability
+LEFT JOIN practice b ON b.prior=a.id
+WHERE d.stage=6
+ORDER BY d.id, s.id, a.id, b.id;
+~~~
+
+1. **B10。** 以同一来源库中的 delivery 去重。无 stage7 只说明未找到这条后继。正常路径应有 delivery < cited < stage7，且 cited_node 指向该次交付。另核项目、版本、复核人与交付原件。ability 有值而 cited 缺失要查断链。若练习没有挂到阶段 7，仍须单查全部 practice。不能以联查为空否定实际作答。
+2. **B9。** [早期界面](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/ui/src/Growth.tsx#L90-L99)与[候选界面](https://github.com/jhrlovexh-del/nivri/blob/263cbf2/ui/src/Growth.tsx#L59-L68)自动填 human。[交接版写入](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/nivri/learning.py#L115-L143)和[候选版写入](https://github.com/jhrlovexh-del/nivri/blob/263cbf2/nivri/learning.py#L136-L170)均检查 actor，但普通 practice 行不保存它。按库内 actor=human 过滤会漏件。角色、等级、help 和 proof 都不能单独证明作者与独立性。本人用原稿及操作记录说明做了什么、何时得到何种提示，独立阅卷人据此核定。
+3. **X6。** cited 自己也可能是复测。沿 earlier 查前一件，沿 followup 逐次查后继，逐边核对[前述实际开答与到期线](https://github.com/jhrlovexh-del/nivri/blob/263cbf2/docs/field-evidence.md#L326-L340)。[复测关联](https://github.com/jhrlovexh-del/nivri/blob/263cbf2/nivri/growth.py#L50-L83)检查项目与版本标签，不要求两个节点号相等。后继在阶段 7 登记时节点可以不同。沿 previous 核有无[退回重做](https://github.com/jhrlovexh-del/nivri/blob/263cbf2/nivri/workflow.py#L56-L76)，不能只按版本名拼接。见到一对多、回路、跨库同号或缺件即待核。[近期回看](https://github.com/jhrlovexh-del/nivri/blob/263cbf2/nivri/growth.py#L100-L158)有时间窗口且按前件建字典，不能据此排除全库冲突。
+
+只带出各步能核、缺件、冲突的数量及原因。未取得项目本人原作、辅助史或延迟考核，不增加成长成绩。
+
+## B9 与单列 X6 · 相隔一周的高分，可能沿用上一期成绩
+
+[英国开放大学研究的数据字典](https://pmc.ncbi.nlm.nih.gov/articles/PMC5704676/)与 [UCI 归档](https://archive.ics.uci.edu/dataset/349/open+university+learning+analytics+dataset)中的 OULAD.names 都将 is_banked 定义为沿用上期开课的评测结果。日期是相对本期开课日的提交日。两处同源。以下是公开匿名数据的重算，未接触个人身份、答卷或学习内容。
+
+- 用 id_assessment 将 studentAssessment.csv 连到 assessments.csv，再按 code_module 和 code_presentation 连 courses.csv。保留全部 173912 行，学生号与评测号组合不重复。173 个分数为问号，按缺失处理，不填零。1909 条结转涉及 523 个匿名学生号，其中有 166 条满分。全部结转日值为 −1，同日另有 18 条未标结转。只看日期会误删。
+- 在同一匿名学生、模块、开课期内，按 date_submitted 先分日，再按日升序配对相邻的两个有记录日期。先保留缺分与结转，避免删去中间记录后跨日重配。135180 组相邻记录中 113624 组相差至少 7 个日历日，其中 2559 组恰差 7 日。没有开答时刻，不能据此认定间隔达 168 小时。
+- 间隔至少 7 日且较早日含结转的有 263 组。其中 1 组当日混有非结转，另 262 组较早日全为结转。在后者里，1 组缺分，余下 261 组两日分数都齐。各取两日最低和最高分，晚日最低大于早日最高的有 39 组，晚日最高低于早日最低的有 97 组，两日所有分数相等的有 2 组，另 123 组取决于选哪一件。四项合计 261。
+- 把日差收紧到至少 8 日，仍有 39 组无论怎样选都分数上升。其早日凭据都来自以往开课期。没有原作时间、同等难度与辅助记录，不能拿本期登记日代替独立基线。未标结转也不能自动认定是独立新作。
+
+**用于原机。** 每份作品另记原作、首次使用和后续引用，重复引用可作来源，不增加作答次数。若找到结转前的原件，只在原始时间和实际条件下单独复核。此案例未见于可查项目历史，原机曝光史未知，公开后不作盲题。
+
+## B11、C6 · 原答还在，旧入口为什么不能复算
+
+先查每一件原始派发、已收原信和当时的独立评分表，再决定可否使用旧脚本。以下只在已确认适用 [2be14fae 的核对入口](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/scripts/review_receipts.py#L41-L87)时成立，尚未查明原四对是否发生这些情况。
+
+1. **正式复核改变当前派工。** [原派发与复核](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/nivri/handoff.py#L189-L271)共用待办材料号作 handoff.ref。复核一写入，原派工就不再是该材料最新一条。新派工又有 parent，不满足旧入口条件。另查后续复核的 parent、原派工号和各自回执。不能把复核人的答复当作原答。
+2. **恢复库可能已有停用记录。** [应用恢复](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/nivri/store.py#L146-L159)会给当时最新且处于 submitted 等状态的任务[追加停用](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/nivri/handoff.py#L195-L203)。优先找原件已入库、复核或恢复前的只读一致快照。若只有后来的库，查 handoff_stop 的 reason 是否为 restore，列为现入口不能复算。禁止删行、伪造早期状态或重发。
+3. **原件匹配不保证评分挂对。** handoff.ref 是材料号，handoff_sent 等子记录的 ref 是派工号，输入清单的 ref 是题内匿名编号。按来源库与派工号对上原请求、原信封，再对照评分纸上的原答定位、评分时间、逐项理由与阅卷人。旧入口从输入清单读取六项 criteria 和 errors，校验取值，不能从原信恢复评分人或排除评分错挂。
+4. **未配对也要找评分原件。** 若交接十次、九件、四对确用此路径，九件均要有评分输入。[汇总](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/scripts/review_receipts.py#L110-L157)的质量与错误仅来自八件配对项，无法倒推第九件。缺评分单、缺回信、入口不可读分栏登记。已收件不能因其中一栏未知改作模型答错。
