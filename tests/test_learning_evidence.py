@@ -1,0 +1,393 @@
+"""An owner-entered exercise or project link never establishes a learning gain by itself."""
+
+from datetime import timedelta
+
+import pytest
+
+from nivri.connect import agent
+from nivri.demo import seed
+from nivri.service import execute, state
+from nivri.store import database, encode
+from nivri.team import setup
+
+
+def task(s, **kw):
+    return execute(
+        s,
+        dict(
+            op="practice",
+            role=1,
+            key="boundary",
+            project="a",
+            level=2,
+            actor="human",
+            help="none",
+            exercise="explain input A",
+            proof="paper A",
+            method="derive",
+            bottleneck="missing condition",
+        )
+        | kw,
+    )
+
+
+def projects(s):
+    setup(s, ["A", "B"])
+    for name in ("a", "b"):
+        execute(s, dict(op="project", key=name, role=1, version="v1", title=name, goal="early goal"))
+
+
+def test_history_is_owner_only_and_has_no_fabricated_growth(tmp_path):
+    db = tmp_path / "owner.sqlite3"
+    with database(db) as s:
+        projects(s)
+        assert not state(s)["learning_review"]
+        first = task(s)["id"]
+        now = s.now
+        assert "paper A" not in encode(agent(s, 1, dict(op="context", project="b")))
+        assert "paper A" not in encode(agent(s, 1, dict(op="context")))
+        assert "paper A" not in encode(agent(s, 1, dict(op="history", key="boundary")))
+        assert state(s)["learning_review"][0]["retention"] == "unknown"
+        execute(s, dict(op="goal", goal="later", authority="demo"))
+    with database(db, now=now + timedelta(days=7, minutes=1)) as s:
+        second = task(s, retest_of=first, exercise="derive input B", proof="paper B")["id"]
+        (row,) = state(s)["learning_review"]
+        assert row["first"] == first and row["retest"] == second and row["days"] == 7
+        assert row["retention"] == "reported" and row["then"] == "early goal"
+        assert not row["verified_gain"]
+        assert not row["due"]
+        with pytest.raises(ValueError):
+            task(s, retest_of=first, exercise="other", proof="paper C")
+        s.now += timedelta(days=8)
+        assert state(s)["learning_review"][0]["due"]
+        s.now += timedelta(days=181)
+        assert not state(s)["learning_review"]
+        assert len(state(s)["practice"]) == 2
+
+
+@pytest.mark.parametrize(
+    "days,bad",
+    [
+        (6, {}),
+        (7, dict(exercise="EXPLAIN input A!")),
+        (8, dict(proof="paper A.")),
+        (7, dict(project="b")),
+        (7, dict(role=2)),
+        (8, dict(level=3)),
+        (7, dict(help="hint", level=3)),
+        (7, dict(retest_of=True)),
+    ],
+)
+def test_do_not_upgrade_assistance_replay_or_wrong_scope(days, bad):
+    with database() as s:
+        projects(s)
+        first = task(s)["id"]
+        s.now += timedelta(days=days)
+        with pytest.raises(ValueError):
+            task(s, **(dict(retest_of=first, proof="paper B", exercise="unseen") | bad))
+        assert len(list(s.get("practice"))) == 1
+
+
+def test_route_requires_artifact_and_bases_at_each_use():
+    with database() as s:
+        seed(s)
+        before = state(s).get("learning_review", [])
+        p = s.last("project", "field")
+        assert p["artifact"] and not state(s)["route_reviews"]
+        data = dict(
+            op="route_review",
+            key=p["key"],
+            role=5,
+            expected=p["id"],
+            previous=0,
+            course="used",
+            course_basis="lab report A",
+            research="possible",
+            research_basis="needs control group",
+            engineering="used",
+            engineering_basis="replay log",
+            competition="unsuitable",
+            competition_basis="rules exclude",
+            displaced="optional reading",
+            next_check="review capacity",
+        )
+        for bad in (
+            dict(role=3),
+            dict(expected=1),
+            dict(project="wrong"),
+            dict(research="auto"),
+            dict(course_basis=""),
+            dict(competition_basis=" "),
+        ):
+            with pytest.raises(ValueError):
+                execute(s, data | bad)
+        with pytest.raises(ValueError):
+            agent(s, 5, data)
+        receipt = execute(s, data)
+        (row,) = state(s)["route_reviews"]
+        assert row["used"] == ["course", "engineering"] and row["artifact"] == p["artifact"]
+        assert not row["due"] and not row["historical"]
+        assert state(s)["learning_review"] == before
+        with pytest.raises(ValueError):
+            execute(s, data)
+        s.now += timedelta(days=180)
+        assert state(s)["route_reviews"][0]["due"]
+        execute(s, dict(data, previous=receipt["id"], research="used", research_basis="replication"))
+        views = state(s)["route_reviews"]
+        assert views[0]["historical"] and not views[1]["due"]
+        assert len(state(s)["members"]) == 6
+
+
+def test_explanation_does_not_retest_debugging_and_project_revision_is_separate():
+    with database() as s:
+        projects(s)
+        first = task(s, level=4, counterexample="empty", fix="guard")["id"]
+        s.now += timedelta(days=10)
+        follow = dict(retest_of=first, exercise="check B", proof="paper B")
+        with pytest.raises(ValueError):
+            task(s, **follow)
+        p = s.last("project", "a")
+        execute(
+            s,
+            dict(
+                op="advance",
+                role=1,
+                expected=p["id"],
+                proof="new",
+                stage=0,
+                reason="reframe",
+                key="a",
+                version="v2",
+            ),
+        )
+        with pytest.raises(ValueError):
+            task(s, **follow, level=4, counterexample="missing", fix="retry")
+
+
+@pytest.mark.parametrize("other", ["log-21", "ｌｏｇ-２１", " log-21 "])
+def test_same_artifact_can_have_many_uses_but_each_use_needs_evidence(other):
+    with database() as s:
+        seed(s)
+        p = s.last("project", "field")
+        data = dict(
+            op="route_review",
+            key=p["key"],
+            role=5,
+            expected=p["id"],
+            previous=0,
+            course="used",
+            course_basis="log-21",
+            research="possible",
+            research_basis="pending",
+            engineering="used",
+            engineering_basis=other,
+            competition="unsuitable",
+            competition_basis="pending",
+            displaced="reading",
+            next_check="next term",
+        )
+        with pytest.raises(ValueError):
+            execute(s, data)
+        assert not state(s)["route_reviews"]
+        item = execute(s, dict(data, engineering_basis="log-22"))
+        execute(s, dict(data, engineering_basis="log-22", previous=item["id"]))
+        assert len(state(s)["route_reviews"]) == 2
+        before = s.last("route_review", p["key"])
+        payload = {k: v for k, v in before.items() if k not in {"key", "id", "at"}}
+        s.put("route_review", p["key"], **dict(payload, engineering_basis=other))
+        row = state(s)["route_reviews"][-1]
+        assert row["shared_bases"] == ["course", "engineering"]
+        assert not row["used"] and row["engineering_basis"] == other
+
+
+def test_old_suffix_lesson_stays_in_history_without_cross_scope_reminders():
+    from nivri.team import tick
+
+    with database() as s:
+        projects(s)
+
+        def switch(version):
+            execute(
+                s,
+                dict(
+                    op="advance",
+                    key="a",
+                    role=1,
+                    expected=s.last("project", "a")["id"],
+                    version=version,
+                    stage=0,
+                    proof="pathlib",
+                    reason="runtime change",
+                ),
+            )
+
+        def context(**scope):
+            return agent(s, 1, dict(op="context", **scope))
+
+        switch("3.13")
+        key = "suffix-note-private"
+        first = task(
+            s,
+            key=key,
+            exercise="PurePosixPath('note.').suffix",
+            proof="3.13 run",
+            method="empty suffix",
+        )
+        s.now += timedelta(days=8)
+        tick(s)
+        assert key in context(project="a")["profile"]
+
+        def reminders(view):
+            return [r["revision"] for r in view["inbox"] if r["subject"] == "practice." + key]
+
+        assert reminders(context(project="a")) == [str(first["id"])]
+        assert key not in encode(context(project="b"))
+        assert key not in encode(context())
+        switch("3.14")
+        assert key not in encode(context(project="a"))
+        assert state(s)["learning_review"][0]["version"] == "3.13"
+        assert first["id"] == state(s)["learning_review"][0]["first"]
+        second = task(s, key=key, proof="3.14 run", method="single dot")
+        assert context(project="a")["profile"][key]["id"] == second["id"]
+        assert "3.13 run" not in encode(context(project="a"))
+        assert not reminders(context(project="a"))
+        assert any(r["subject"] == "practice." + key for r in state(s)["pending"])
+        s.now += timedelta(days=8)
+        tick(s)
+        assert reminders(context(project="a")) == [str(second["id"])]
+
+
+def test_practice_prefix_alone_does_not_hide_unrelated_notices():
+    from nivri.team import tick
+
+    with database() as s:
+        projects(s)
+        general = task(s, project=None, key="general")
+        task(s)
+        execute(
+            s,
+            dict(
+                op="signal",
+                role=1,
+                key="practice.boundary",
+                revision="announcement",
+                message="group notice",
+            ),
+        )
+        s.now += timedelta(days=8)
+        tick(s)
+        inbox = agent(s, 1, dict(op="context"))["inbox"]
+        assert any(row["message"] == "group notice" for row in inbox)
+        assert any(
+            row["subject"] == "practice.general" and row["revision"] == str(general["id"])
+            for row in inbox
+        )
+        assert [row["revision"] for row in inbox if row["subject"] == "practice.boundary"] == [
+            "announcement"
+        ]
+
+
+def test_project_practice_without_version_remains_owner_history_only():
+    from nivri.team import tick
+
+    with database() as s:
+        projects(s)
+        old = s.put(
+            "practice",
+            "old-note",
+            role=1,
+            project="a",
+            level=1,
+            again=s.now.isoformat(),
+            exercise="old example",
+            proof="legacy file",
+            help="hint",
+            bottleneck="input",
+            method="inspect",
+        )
+        tick(s)
+        assert "old-note" not in encode(agent(s, 1, dict(op="context", project="a")))
+        assert state(s)["practice"][0]["id"] == old["id"]
+
+
+def test_due_practices_do_not_mask_another_project_with_the_same_name():
+    from nivri.team import tick
+
+    with database() as s:
+        projects(s)
+        title = "round"
+        py = task(
+            s, key=title, project="a", exercise="round(2.5)", proof="Python", method="ties to even"
+        )
+        js = task(
+            s,
+            key=title,
+            project="b",
+            exercise="Math.round(2.5)",
+            proof="ECMAScript",
+            method="ties toward positive infinity",
+            days=14,
+        )
+
+        def reminders(rows):
+            return [r["revision"] for r in rows if r["subject"] == "practice." + title]
+
+        def inbox(project):
+            return reminders(agent(s, 1, dict(op="context", project=project))["inbox"])
+
+        s.now += timedelta(days=8)
+        tick(s)
+        assert inbox("a") == [str(py["id"])]
+        assert not inbox("b")
+        s.now += timedelta(days=7)
+        tick(s)
+        tick(s)
+        assert inbox("b") == [str(js["id"])]
+        assert inbox("a") == [str(py["id"])]
+        assert sorted(reminders(state(s)["pending"])) == sorted([str(py["id"]), str(js["id"])])
+
+
+def test_each_scope_keeps_only_the_latest_due_record_before_first_tick():
+    from nivri.team import tick
+
+    with database() as s:
+        projects(s)
+        task(s, project="a")
+        task(s, project="b")
+        general = task(s, project=None)
+        s.now += timedelta(days=8)
+        newer = task(s, project="a", proof="later")
+        execute(
+            s,
+            dict(
+                op="advance",
+                key="b",
+                role=1,
+                stage=0,
+                version="v2",
+                expected=s.last("project", "b")["id"],
+                reason="changed",
+                proof="check",
+            ),
+        )
+
+        def notices():
+            tick(s)
+            return [r["revision"] for r in state(s)["pending"] if r["subject"] == "practice.boundary"]
+
+        assert notices() == [str(general["id"])]
+        s.now += timedelta(days=8)
+        assert sorted(notices()) == sorted([str(general["id"]), str(newer["id"])])
+        assert len(state(s)["practice"]) == 4
+
+
+def test_tick_reads_practices_once_for_the_team():
+    from nivri.team import tick
+
+    with database() as s:
+        seed(s)
+        queries = []
+        s.conn.set_trace_callback(queries.append)
+        tick(s)
+        s.conn.set_trace_callback(None)
+        assert sum("where kind='practice'" in q for q in queries) == 1
