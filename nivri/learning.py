@@ -314,6 +314,17 @@ def outcome(s, role, k, d):
     entry = integer(d["entry"], 1)
     source = next((x for x in s.get("explore", k) if x["id"] == entry and x["role"] == role), None)
     require(source, "探索与成员不符")
+    if "source_revision" in d:
+        revision = max(
+            row["id"]
+            for kind in ("explore", "explore_note")
+            for row in s.get(kind, k)
+            if row["source"] == source["source"]
+        )
+        require(
+            integer(d["source_revision"], 1) == revision,
+            "同一来源的观察已变化，请刷新后重新核对版本",
+        )
     if "previous" in d:
         previous = integer(d["previous"])
         latest_result = next(

@@ -1712,6 +1712,18 @@ function Thread({
     </div>
   );
 }
+function sourceContext(item: Row, signals: Row[]) {
+  const related = signals.filter(
+    (other) => other.key === item.key && other.source === item.source,
+  );
+  const latest = related.reduce(
+    (id, other) => Math.max(id, other.notes?.at(-1)?.id ?? other.id),
+    item.id,
+  );
+  const others = related.filter((other) => other.id !== item.id);
+  return { latest, others };
+}
+
 function ExplorationEvidence({
   item,
   outcomes,
@@ -3376,7 +3388,8 @@ function App() {
                   )}
                   <button
                     className="small"
-                    onClick={() =>
+                    onClick={() => {
+                      const { latest, others } = sourceContext(x, s.signals);
                       modal({
                         title: "核对探索结果",
                         fields: ["used", "spent", "proof"],
@@ -3390,14 +3403,37 @@ function App() {
                               .filter((r: Row) => r.entry === x.id)
                               .at(-1)?.id ?? 0,
                           reviewed_note: x.notes?.at(-1)?.id,
+                          source_revision: latest,
                         },
                         intro:
                           "同一材料可以多次使用。请定位本次行动的记录，同一凭据只计一次。",
                         body: (
-                          <ExplorationEvidence item={x} outcomes={s.outcomes} />
+                          <>
+                            <ExplorationEvidence
+                              item={x}
+                              outcomes={s.outcomes}
+                            />
+                            {others.length > 0 && (
+                              <details>
+                                <summary>
+                                  查看同一来源的其他版本（{others.length}）
+                                </summary>
+                                <p>
+                                  只记录 {x.version}{" "}
+                                  的使用结果。其他版本供对照，不能直接替换。
+                                </p>
+                                {others.map((other) => (
+                                  <ExplorationEvidence
+                                    key={other.id}
+                                    item={other}
+                                  />
+                                ))}
+                              </details>
+                            )}
+                          </>
                         ),
-                      })
-                    }
+                      });
+                    }}
                   >
                     {s.balance.recheck.includes(x.id)
                       ? "复核补充观察"

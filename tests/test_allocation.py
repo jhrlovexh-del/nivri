@@ -321,3 +321,49 @@ def test_correcting_source_only_does_not_overwrite_an_intervening_review():
                 execute(s, dict(revised, previous=stale, proof="other use"))
         assert s.last("outcome", target["key"])["proof"] == "field log row 1"
         assert balance(s)["changed"]
+
+
+def test_version_context_is_stable_until_a_related_observation_changes():
+    import pytest
+
+    with database() as s:
+        setup(s, ["A", "B"])
+        common = dict(
+            op="explore",
+            key="windows-paths",
+            source="CPython ntpath.isabs",
+            role=1,
+            version="3.12.14",
+            lane="core",
+            observation="/records → True",
+            impact="check root",
+            check="ntpath.isabs('/records')",
+        )
+        first = execute(s, common)
+        change = dict(
+            op="outcome",
+            key=common["key"],
+            role=1,
+            entry=first["id"],
+            used=False,
+            spent=1,
+            proof="pending",
+            previous=0,
+            source_revision=first["id"],
+        )
+        second = execute(s, dict(common, version="3.13.5", role=2, observation="/records → False"))
+        with pytest.raises(ValueError, match="来源"):
+            execute(s, change)
+        assert not list(s.get("outcome"))
+        change.update(source_revision=second["id"])
+        extra = execute(s, dict(common, version="3.13.5", role=2, observation="C:/records → True"))
+        with pytest.raises(ValueError, match="来源"):
+            execute(s, change)
+        change.update(source_revision=extra["id"])
+        execute(s, dict(common, key="another-topic"))
+        execute(s, dict(common, source="CPython ntpath.ISABS"))
+        assert execute(s, common)["duplicate"]
+        execute(s, change)
+        result = s.last("outcome", common["key"])
+        assert result["entry"] == first["id"] and not result["used"]
+        assert len(list(s.get("outcome"))) == 1

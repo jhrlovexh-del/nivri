@@ -927,6 +927,16 @@ def exercise(page, url, db):
             ),
         )
         execute(s, dict(probe, role=2, observation="工具 2.1", check="默认路径"))
+        path = dict(
+            probe,
+            key="windows-paths",
+            source="CPython ntpath.isabs",
+            role=1,
+            check="ntpath.isabs('/records')",
+        )
+        execute(s, dict(path, version="3.12.14", observation="/records → True"))
+        execute(s, dict(path, role=2, version="3.13.5", observation="/records → False"))
+        execute(s, dict(path, source="unrelated", observation="different manual"))
         prior = s.last("weights", "team")
     page.set_viewport_size(dict(width=1440, height=920))
     page.reload()
@@ -945,6 +955,22 @@ def exercise(page, url, db):
         notice.scroll_into_view_if_needed()
         assert page.evaluate("document.documentElement.scrollWidth") <= width
         snap("evidence-allocation-" + str(width))
+    path_card = page.locator(".card").filter(has_text="CPython ntpath.isabs · 3.12.14")
+    path_card.get_by_role("button", name="核对结果").click()
+    dialog = page.locator(".modal")
+    dialog.get_by_text("查看同一来源的其他版本（1）").click()
+    expect(dialog).to_contain_text("只记录 3.12.14")
+    expect(dialog).to_contain_text("/records → True")
+    expect(dialog).to_contain_text("3.13.5")
+    expect(dialog).to_contain_text("/records → False")
+    expect(dialog).not_to_contain_text("different manual")
+    for width in (1440, 390, 320):
+        page.set_viewport_size(dict(width=width, height=920))
+        assert dialog.evaluate("e=>e.scrollWidth<=e.clientWidth+1")
+    page.keyboard.press("Escape")
+    expect(dialog).to_be_hidden()
+    with database(db) as s:
+        assert not list(s.get("outcome", "windows-paths"))
     click("复核补充观察")
     dialog = page.locator(".modal")
     expect(dialog).to_contain_text("first-use")
