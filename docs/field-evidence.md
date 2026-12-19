@@ -135,3 +135,30 @@ print(old, new, old - new)
 - 另按编号只取两条件齐全者。逐行先算后测减前测，再按编号算助手条件减课堂条件，63 个为正、53 个为负、6 个持平。该描述未控制授课顺序和主题差异，不能据此把人分成获益或受损两类。
 
 **用于本项目的决定**　按 B10 先尊重本人选择并核真实交付。B9 另核无提示原作，保留辅助使用情况。X6 只对同人同技能、到期、难度可比且未见的独立作品作逐维比较，另报未配原因和全部参与分母。两例都没有提供 Nivri 使用者的上述证据。
+
+## B11、C6 · 换语言、换版本后还能算新题吗
+
+**决定**　若原题或其译文已经曝光，不把对应译文当作独立的新任务。只见过同一篇文章时，另查实际可见的段落、问题、提示和要求判断的事实。不能仅按文章名认定看过答案。以下公开材料已用于审计，全部退出本项目未见测量。未向任何成员投递。原机曝光史未知。
+
+### 出题前，保管人查来源
+
+记录来源、文件版本、原始编号、父题及翻译关系、要求判断的事实、允许使用的依据。先查发布方说明，再核对具体段落与题面，最后对照实际曝光记录。仅有题号、翻译相似或文本匹配都不能单独证明语义等价。缺少必要来源时留待核。
+
+- [XQuAD 论文附录 B](https://arxiv.org/pdf/1910.11856v3#page=12)说明抽自 SQuAD 1.1 开发集，并翻译整段及其对应问题。[SQuAD 2.0 论文第 4 节](https://arxiv.org/pdf/1806.03822v1#page=3)说明旧题筛选与不可作答题的来源。开发集与训练集、隐藏测试集分开讨论。
+- 复算用 [SQuAD 固定目录](https://github.com/rajpurkar/SQuAD-explorer/tree/eee5fdbf62f8613a7812b03419e6b29617b74fd1/dataset) 的 dev-v1.1、dev-v2.0 两份 JSON 和 [XQuAD 固定目录](https://github.com/google-deepmind/xquad/tree/7d30520c717524000f0d9d2f9c10a069acd9d285) 的 xquad.en、xquad.zh 两份 JSON。逐层展开 data、paragraphs、qas。每份先确认 id 唯一。保留原始大小写、空白与标点。
+- XQuAD 英中各 1190 条，按 id 全数对应。英文的 id、title、context、question 四字段逐条与 1.1 相符。英中对应问句逐字相同为零，按本项目[近似分组](../nivri/attempts.py)相同也为零。来源映射仍成立，不能据此断言翻译无误。内建[成员考试](../nivri/exams.py)只对本库生成的题面排重，并未导入这些题。
+- 同一批英文记录在 2.0 中，按文章标题有 837 条能找到对应文章，再要求同段落剩 825 条，再要求原题号和问句一致剩 817 条。对每条英文记录只查是否存在匹配，不按连接产生的行数计数。其余 373 条不自动成为未见题。X5 的独立迁移和 X6 的独立复测仍须另找材料。
+
+### 阅卷前，复核人查可答性
+
+在 2.0 开发集 11873 条中，按 question 原文分组有 9 个多行组，各含两条。加上 title 和 context 后仍有 7 个多行组，其中 4 组的 is_impossible 相反。再按[项目评分脚本第 37–110 行](https://github.com/rajpurkar/SQuAD-explorer/blob/eee5fdbf62f8613a7812b03419e6b29617b74fd1/evaluate-v2.0.py#L37-L110)核对答案列表是否为空及清洗后是否存在非空参考。四组均一边要求非空、一边要求空。固定相同输出和相同弃答决定时，每组两条无法同时精确命中。这里没有运行模型。
+
+|原始定位|复核发现|处理|
+|---|---|---|
+|Steam_engine 与 Economic_inequality 各两组|同段同问却有相反的可答性要求。以 Steam_engine 中朗肯循环一组为例，原段明说排热位置，[MIT 讲义 8.5](https://web.mit.edu/16.unified/www/FALL/thermodynamics/notes/node65.html)与[俄亥俄大学教材第 8 章](https://people.ohio.edu/urieli/thermo/Applied/Chapt.7_11/Chapter8a.html)可核物理过程。|保留四组八条及原标记，另列争议。逐组查依据，不把一组的专业结论套给其余三组。|
+|Southern_California 和 Fresno,_California 的洛杉矶人口问题|问句相同，前者给出城市人口，与[美国人口普查局 2010 年加州表](https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2010_place_list_06.txt)的 GEOID 0644000、POP10 相符。后者只给出该市与另一城市的距离，人口另有所指。|按给定段落分别判断。外部资料能佐证数值，不能把缺失事实补进原段，也不能当作当前人口。|
+|Steam_engine 中两段关于活塞构想的问题|一段明确归属，另一段只陈述使用行为。|分别核对“提出”和“使用”。同问异据不能直接合并。|
+
+A3 的另一个边界是日期。XQuAD 中 Apollo_program 第一段对应的五个问题共用一段材料，涉及不同事实。[联合小组报告](https://ntrs.nasa.gov/api/citations/19970013297/downloads/19970013297.pdf#page=354)与[编年史第 99–100 页](https://www.nasa.gov/wp-content/uploads/2023/03/sp-4009part1.pdf#page=115)区分 1961 年 7 月 7 日约定设立与 20 日正式组成。原文只到月份，引用有效。[同期信函与备忘录](https://ntrs.nasa.gov/api/citations/19990116994/downloads/19990116994.pdf#page=149)可核职务与别称。[当事人发言](https://ntrs.nasa.gov/api/citations/19960014824/downloads/19960014824.pdf#page=64)和[历史回顾](https://www.nasa.gov/history/60-years-ago-nasa-decides-on-lunar-orbit-rendezvous-for-moon-landing/)可核两个团队表态的先后。不要把局部先后推广为所有个人的绝对排序。机构史料可能共享档案，不重复计独立见证。
+
+**判分决定**　先确定任务是仅据原文、核对历史事实，还是作出当前决定。遇到相反标记，保留来源评分和独立复核两栏，记录受影响题数、证据、裁决人及理由。裁决前争议格按 U 报告，流程失败另计。不能删掉争议行抬高成绩，不能预先把机器判错归因于成员。以上结论仅限公开来源，未动用项目待核数字对。
