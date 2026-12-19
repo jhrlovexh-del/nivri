@@ -4,7 +4,7 @@ import secrets
 from datetime import datetime, timedelta
 
 from . import channels, output, profiles, receipts, references, response_evidence, wire
-from .budget_review import review_budget
+from .budget_review import may_quote, review_budget
 from .store import clean, digest, fields, integer, require
 from .team import member, resolve
 
@@ -87,7 +87,7 @@ def _review(s, job, source, original, reply, budget):
     if not original or not reply or reply["result"] != "pass":
         return None
     selected = budget and budget["id"] == job.get("review_budget")
-    note = s.by_id("note", source["note"]) if "题面" in original["text"] else None
+    note = s.by_id("note", source["note"]) if may_quote(original["text"]) else None
     task = note["message"] if note and note["key"] == source["project"] else ""
     report = review_budget(original["text"], reply, budget["minutes"] if selected else None, task=task)
     if budget or job.get("review_budget") or report["spans"]:

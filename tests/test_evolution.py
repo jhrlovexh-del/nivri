@@ -145,3 +145,29 @@ def test_original_law_quotation_is_not_a_training_session(tmp_path):
         assert all(answer[r["start"] : r["end"]] == r["text"] for r in report["spans"])
         with pytest.raises(ValueError):
             owner(s, "handoff_accept", job=review)
+
+
+@pytest.mark.parametrize(
+    "excerpt",
+    [
+        "The time limit is longer than 20 hours.",
+        "The user is warned before time expires and given at least 20 seconds to extend the time limit with a simple action",
+    ],
+)
+def test_accessibility_quotation_does_not_become_work_or_a_lesson(tmp_path, excerpt):
+    db, d = fixture(tmp_path)
+    budget = setting(db, d, 30)
+    prompt = f"区分规则和今天的安排。\n{excerpt}"
+    answer = f"📖 原文如下。\r\n   > {excerpt}\r\n\r\n今天校对 12 分钟。"
+    with database(db) as s:
+        review = attempt(s, d, budget, prompt, answer, 12)
+        snap = state(s)
+        row = next(r for r in snap["handoffs"] if r["id"] == review)
+        assert row["status"] == "unknown" and not snap["lessons"]
+        report = row["budget_review"]
+        assert report["check"] == "citation_review"
+        assert "第 2 行" in report["reasons"][0]
+        assert report["planned_minutes"] is None and report["reviewer"]["planned_minutes"] == 12
+        assert all(answer[r["start"] : r["end"]] == r["text"] for r in report["spans"])
+        with pytest.raises(ValueError):
+            owner(s, "handoff_accept", job=review)

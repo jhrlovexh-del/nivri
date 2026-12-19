@@ -168,3 +168,22 @@ def test_quotation_marks_alone_do_not_remove_a_plan():
         review_budget("题面：“比赛规则”。今天练习20分钟。", dict(planned_minutes=20), 30)["check"]
         == "consistent"
     )
+
+
+def test_markdown_excerpt_requires_a_task_match_and_keeps_the_remaining_commitment():
+    task = "题目\nThe time limit is longer than 20 hours.\nThe time limit is longer than 20 hours."
+    line = "> The time limit is longer than 20 hours."
+
+    def check(text):
+        return review_budget(text, dict(planned_minutes=12), 30, task=task)
+
+    report = check(line + "\n\n今天校对 12 分钟。")
+    assert report["check"] == "citation_review"
+    assert "共出现 2 次" in report["reasons"][0]
+    over = check(line + "\n\n今天校对 12 分钟，再记录 25 分钟。")
+    assert over["check"] == "over_budget" and over["planned_minutes"] == 37
+    assert check(line.replace("20 hours", "21 hours"))["check"] == "over_budget"
+    assert check("> 今天练习 55 分钟。")["check"] == "over_budget"
+    assert check("今天练习 > 55 分钟。")["check"] == "over_budget"
+    assert check("    " + line)["check"] == "over_budget"
+    assert check("> 外部示例。\n今天练习12分钟。")["check"] == "consistent"

@@ -283,16 +283,21 @@ def _aggregate(spans, reasons):
 # Only a marked quotation at a sentence boundary is isolated. A quotation
 # can contain an instruction, so matching the source never authorizes a pass.
 _QUOTED = re.compile(
+    r"(?:^|(?<=[\r\n])) {0,3}>[ \t]+(?P<block>[^> \t\r\n][^\r\n]*)|"
     r"(?:^|(?<=[。！？；\r\n]))[ \t]*题面(?:引用|原文)?[ \t]*[：:][ \t]*"
     r'(?:“([^“”\r\n]+)”|「([^「」\r\n]+)」|"([^"\r\n]+)")'
     r"(?=[ \t]*(?:[。！？；\r\n]|$))"
 )
 
 
+def may_quote(text):
+    return "题面" in text or ">" in text
+
+
 def review_budget(text, reply, minutes, *, task=""):
     from .response_evidence import locate
 
-    if "题面" not in text:
+    if not may_quote(text):
         return _check_budget(text, reply, minutes)
     quotes = []
     reasons = []
@@ -301,15 +306,20 @@ def review_budget(text, reply, minutes, *, task=""):
         excerpt = next(part for part in match.groups() if part is not None)
         if not _extract(excerpt):
             continue
+        hit = locate(task, excerpt)
+        # A greater-than sign can also introduce a bound or the writer's
+        # own plan. Do not remove a Markdown line without a source match.
+        if match["block"] and not hit:
+            continue
         start, end = match.span()
         # Keep every following span in the original character coordinates.
         masked[start:end] = "。" * (end - start)
         quotes.append(
             dict(start=start, end=end, text=match[0], day="题面引文", kind="ambiguous", minutes=None)
         )
-        hit = locate(task, excerpt)
         if hit:
-            reasons.append(f"引文见题面第 {hit['line']} 行。请核对引文时长是否适用于本人。")
+            repeats = f"共出现 {hit['count']} 次。" if hit["count"] > 1 else ""
+            reasons.append(f"引文见题面第 {hit['line']} 行。{repeats}请核对引文时长是否适用于本人。")
         else:
             reasons.append("未能在题面定位整段引文，请核对来源与时间用途。")
     if not quotes:
