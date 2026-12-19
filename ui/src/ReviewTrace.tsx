@@ -98,6 +98,16 @@ function QuoteContext({ task, matches }: { task: string; matches: Row[] }) {
         <b>
           原题第 {hit.line} 行 · 第 {current + 1} 处，共 {matches.length} 处
         </b>
+        {hit.component && (
+          <div>
+            {hit.component} ·{" "}
+            {hit.component === "VALARM"
+              ? "提醒重复间隔"
+              : hit.component === "VEVENT"
+                ? "活动时长"
+                : "待办用时"}
+          </div>
+        )}
         <div className="quoteLine">
           {chars.slice(0, hit.start).join("")}
           <mark className="part-ambiguous">

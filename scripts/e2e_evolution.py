@@ -41,7 +41,7 @@ def submit(db, role, *, example=False, review=False, trial=False, citation=False
                 cmd.update(planned_minutes=20, text="核对练习用时")
             else:
                 cmd["text"] = (
-                    "题面引用：“每半场的比赛用时为45分钟”。\n> The time limit is longer than 20 hours.\n> 60 minutes or more\n> 159Q 7H\n> 10’020 minutes\n电感：7 H。今天练习20分钟。"
+                    "题面引用：“每半场的比赛用时为45分钟”。\n> The time limit is longer than 20 hours.\n> 60 minutes or more\n> 159Q 7H\n> 10’020 minutes\n> DURATION:PT15M\n电感：7 H。今天练习20分钟。"
                 )
         agent(s, role, cmd)
 
@@ -198,7 +198,7 @@ def exercise(page, url, db):
     expect(page.locator(".handoff").first).to_be_in_viewport()
     expect(page.locator(".handoff").last).to_contain_text("本人已验收")
     draft.fill(
-        "为今天安排练习。\n每半场的比赛用时为45分钟。\nThe time limit is longer than 20 hours.\n🚆 arrival delayed by 60 minutes or more.\nDeparture or arrival delay of 60 minutes or more.\n159Q 7H\n示例 10’020 minutes"
+        "为今天安排练习。\n每半场的比赛用时为45分钟。\nThe time limit is longer than 20 hours.\n🚆 arrival delayed by 60 minutes or more.\nDeparture or arrival delay of 60 minutes or more.\n159Q 7H\n示例 10’020 minutes\nBEGIN:VEVENT\nDURATION:PT15M\nBEGIN:VALARM\nTRIGGER:-PT30M\nREPEAT:2\nDURATION:PT15M\nEND:VALARM\nEND:VEVENT"
     )
     click("安排任务")
     actor = int(dialog.get_by_label("任务成员").input_value())
@@ -230,7 +230,15 @@ def exercise(page, url, db):
     group = box.locator(".quoteContext").filter(has_text="10’020 minutes")
     expect(group).to_contain_text("原题第 7 行")
     expect(group.locator("mark")).to_have_text("10’020 minutes")
-    context = box.locator(".quoteContext").filter(has_text="共 2 处")
+    calendar = box.locator(".quoteContext").filter(has_text="DURATION:PT15M")
+    expect(calendar.locator("mark")).to_have_text("DURATION:PT15M")
+    expect(calendar).to_contain_text("VEVENT · 活动时长")
+    expect(calendar).to_contain_text("原题第 9 行")
+    calendar.get_by_role("button", name="下一处").click()
+    expect(calendar).to_contain_text("VALARM · 提醒重复间隔")
+    expect(calendar).to_contain_text("原题第 13 行")
+    context = box.locator(".quoteContext").filter(has_text="60 minutes or more")
+    expect(context).to_contain_text("共 2 处")
     expect(context).to_contain_text("原题第 4 行")
     expect(context.locator("mark")).to_have_text("60 minutes or more")
     expect(context.get_by_role("button", name="上一处")).to_be_disabled()
@@ -244,6 +252,11 @@ def exercise(page, url, db):
     for width in (390, 320, 1440):
         page.set_viewport_size(dict(width=width, height=920))
         bottom()
+        calendar.scroll_into_view_if_needed()
+        expect(calendar).to_contain_text("VALARM · 提醒重复间隔")
+        calendar.get_by_role("button", name="上一处").click()
+        expect(calendar).to_contain_text("VEVENT · 活动时长")
+        calendar.get_by_role("button", name="下一处").click()
         snap("citation-" + str(width))
     draft.fill("从样本中提取总数。")
     click("安排任务")

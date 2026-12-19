@@ -26,7 +26,7 @@ def verify(dest, handover_python=None):
         (work / "docs/integration.md").read_text("utf-8"),
         re.M,
     )
-    assert len(history) == len(set(history)) == 77
+    assert len(history) == len(set(history)) == 78
     handover_tip = "2be14fae3a31f0e04eda74bb77b1f9f6e5bf7708"
     assert handover_tip in history
     for older, newer in zip(history, history[1:] + ["HEAD"]):

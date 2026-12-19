@@ -11,6 +11,42 @@ from fractions import Fraction
 from .clock_ranges import mentions_range
 from .response_evidence import grouped_at, locate
 
+# RFC 5545 sections 3.3.6 and 3.8.2.5. A duration can describe an
+# appointment, a to-do or the delay between alarms. Never sum it on sight.
+_TIME_PART = r"T(?:[0-9]+H(?:[0-9]+M(?:[0-9]+S)?)?|[0-9]+M(?:[0-9]+S)?|[0-9]+S)"
+_CALENDAR = re.compile(
+    rf"(?<![a-z0-9_])P(?:[0-9]+W|[0-9]+D(?:{_TIME_PART})?|{_TIME_PART})(?![a-z0-9_])", re.I | re.ASCII
+)
+_CALENDAR_NOTE = "请按日历原文区分活动时长、待办用时、提醒提前量和重复间隔，再确认本人用时。"
+
+
+def _components(task):
+    """Only attribute standalone properties in balanced calendar excerpts."""
+    stack = []
+    found = {}
+    for i, line in enumerate(task.splitlines(), 1):
+        marker = re.fullmatch(r"(BEGIN|END):([A-Z0-9-]+)", line, re.I | re.ASCII)
+        if marker:
+            kind, name = marker[1].upper(), marker[2].upper()
+            if kind == "BEGIN":
+                stack.append((name, []))
+            elif stack and stack[-1][0] == name:
+                component, rows = stack.pop()
+                found.update(dict.fromkeys(rows, component))
+            else:
+                stack.clear()
+        elif stack:
+            component, rows = stack[-1]
+            prop, _, value = line.partition(":")
+            if (
+                component in ("VALARM", "VEVENT", "VTODO")
+                and prop.upper() == "DURATION"
+                and _CALENDAR.fullmatch(value)
+            ):
+                rows.append(i)
+    return found
+
+
 _NUM = r"\d+(?:[.．]\d+)?|半|[零〇一二两三四五六七八九十百千]+"
 _AMOUNT = re.compile(
     rf"(?P<num>{_NUM})\s*(?P<unit>个?\s*半?\s*(?:小时|钟头)半?|时(?!间)|刻钟|分(?!析|贝|之|频|辨率)钟?|秒钟?|"
@@ -158,7 +194,7 @@ def _extract(text):
     example = False
     prefix = ""
     for pos, clause, stop in _clauses(text):
-        if mentions_range(clause):
+        if mentions_range(clause) or _CALENDAR.search(clause):
             spans.append(
                 dict(
                     start=pos,
@@ -269,7 +305,9 @@ def _aggregate(spans, reasons):
                 reasons.append(f"原文中的 {_number(value)} 分钟不属于当前计划，未计入。")
         elif kind == "ambiguous":
             ambiguous = True
-            if any(grouped_at(span["text"], m.start() - 1) for m in _AMOUNT.finditer(span["text"])):
+            if _CALENDAR.search(span["text"]):
+                reasons.append(_CALENDAR_NOTE)
+            elif any(grouped_at(span["text"], m.start() - 1) for m in _AMOUNT.finditer(span["text"])):
                 reasons.append("数字中可能有分组符，请核对完整数值和单位，不能只按末三位计时。")
             elif any(m["unit"] in _ELECTRICAL for m in _AMOUNT.finditer(span["text"])):
                 reasons.append("请核对单位。大写 H、S 可表示亨利、西门子，若指用时请写小时、秒。")
@@ -332,11 +370,24 @@ def review_budget(text, reply, minutes, *, task=""):
     quotes = []
     reasons = []
     masked = list(text)
+    components = None
+    locations = {}
     for match in _QUOTED.finditer(text):
         excerpt = next(part for part in match.groups() if part is not None)
         if not _extract(excerpt):
             continue
-        hit = locate(task, excerpt, positions=True)
+        # Cache exact text only within this task. Each quotation still has
+        # its own offsets in the reply and every occurrence in the source.
+        if excerpt not in locations:
+            result = locate(task, excerpt, positions=True)
+            if result and _CALENDAR.search(excerpt):
+                if components is None:
+                    components = _components(task)
+                for location in result["matches"]:
+                    if component := components.get(location["line"]):
+                        location["component"] = component
+            locations[excerpt] = result
+        hit = locations[excerpt]
         # A greater-than sign can also introduce a bound or the writer's
         # own plan. Do not remove a Markdown line without a source match.
         if match["block"] and not hit:
@@ -355,6 +406,8 @@ def review_budget(text, reply, minutes, *, task=""):
             )
         else:
             reasons.append("未能在题面定位整段引文，请核对来源与时间用途。")
+        if _CALENDAR.search(excerpt):
+            reasons.append(_CALENDAR_NOTE)
     if not quotes:
         return _check_budget(text, reply, minutes)
     report = _check_budget("".join(masked), reply, minutes)
