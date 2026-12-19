@@ -1,0 +1,88 @@
+.panel.quantityLab {
+  padding: clamp(12px, 2vw, 20px);
+  margin-bottom: 16px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.quantityLab summary {
+  cursor: pointer;
+  font-weight: 600;
+  line-height: 1.6;
+  padding: 5px 0;
+}
+.quantityLab fieldset {
+  display: grid;
+  min-width: 0;
+  gap: 14px;
+  padding: 0;
+  border: 0;
+}
+.quantityLab label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.quantityLab :is(input, textarea, select) {
+  max-width: 100%;
+  min-width: 0;
+  width: 100%;
+  font: inherit;
+  padding: 9px;
+  color: var(--text);
+  border-radius: 8px;
+  border: 1px solid var(--edge);
+  background: var(--paper);
+}
+.quantityLab button {
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: var(--button);
+  color: var(--text);
+  white-space: normal;
+}
+.quantityLab button:first-child {
+  background: var(--highlight);
+  color: var(--mint);
+}
+.quantityLab .quantityRefine {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--rail);
+}
+.quantityLab textarea {
+  resize: vertical;
+}
+.quantityLab p {
+  line-height: 1.7;
+  margin: 0.6em 0;
+}
+.quantityLab fieldset > div {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.quantityLab [role="alert"] {
+  color: var(--mint);
+}
+.quantityResult {
+  border-left: 2px solid var(--mint);
+  padding-left: 12px;
+  margin: 18px 0;
+}
+
+.quantityLab label.measureChoice {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  line-height: 1.55;
+  cursor: pointer;
+}
+.quantityLab .measureChoice input {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  accent-color: var(--mint);
+  margin: 0;
+}
