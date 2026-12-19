@@ -807,3 +807,66 @@ FROM t;
 **X6 单列，查出题当时。** [早期说明](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/docs/learning-review.md#L12)的原依据有效要求符合[旧实现](https://github.com/jhrlovexh-del/nivri/blob/dc392a7/nivri/drills.py#L57-L64)。[后续修订](https://github.com/jhrlovexh-del/nivri/commit/348e4122eec0aa5b8683fe4921ada198ac813248)允许自然到期后自愿换题。按[交接版](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/nivri/drills.py#L57-L125)核 standalone 为真的题，沿题的 ref 找 handoff，再沿 review_budget 找 remember。逐项核同源旧答已到 again、预算自然到期且未被 retire 停用、当时项目节点未变、同源开关未关闭。作答前发生的变化另查，勿用今天的状态倒推。
 
 答错或自报有辅助，again 只加一天。答对且自报无辅助才加七天。standalone 说明换题入口，again 是可再练的时刻。均不能证明实际间隔、未见、独立作答或进步。仍须由本人和独立阅卷人按前述 168 小时口径核两件有日期的作品、实际开答与帮助记录。
+
+## A1、B2 · 有新旧两行，能证明使用者改过主意吗
+
+**本工程实际发生的反例。** 截至[第一份快照对应的提交](https://github.com/jhrlovexh-del/nivri/commit/d7b074b)，工程技术席位有 17 次资料替换。[下一次推送](https://github.com/jhrlovexh-del/nivri/compare/d7b074b...d652086)后重取，新增一次。每次都有相邻同秒的停用和写入，旧号相符，期限也恰为整天。它们都来自程序按草稿活动更新的知识层。把这种形状当成本人纠正，就会连这些工程维护也算进去。
+
+核查依据是两个只读恢复副本、写入调用记录、逐次分支活动及相应提交。调用使用普通 remember、knowledge、一天期限，没有提交本人确认。[普通入口](https://github.com/jhrlovexh-del/nivri/blob/d652086/nivri/service.py#L112-L118)允许知识层省略意图字段，[写入路径](https://github.com/jhrlovexh-del/nivri/blob/d652086/nivri/learning.py#L85-L94)直接以本事务取时起算。Git 提交可查版本变化，单凭仓库不能重建本地记录。两份副本只差一次替换，不能相加。此处未观察到个人层答复，不估计个人误写率。
+
+**保管人复算。** 每个来源库分别在只读一致副本、query_only 和有效 JSON 下运行。按停用目标和后继所指旧号连接，核同一键、角色、层级与范围。不输出原号、正文、角色或绝对时间。
+
+~~~sql
+WITH m AS (
+  SELECT id,ref,stamp,json_extract(payload,'$.role') AS role,
+         json_extract(payload,'$.layer') AS layer,
+         json_extract(payload,'$.scope') AS scope,
+         CASE WHEN json_type(payload,'$.replaces')='integer'
+              THEN json_extract(payload,'$.replaces') END AS old
+  FROM entries WHERE kind='remember'
+), r AS (
+  SELECT id,ref,stamp,json_extract(payload,'$.role') AS role,
+         CASE WHEN json_type(payload,'$.target')='integer'
+              THEN json_extract(payload,'$.target') END AS old
+  FROM entries WHERE kind='retire'
+), edges AS (
+  SELECT a.layer,r.id AS rid,b.id AS bid,
+         r.stamp=b.stamp AND r.id+1=b.id AS adjacent
+  FROM r JOIN m a ON a.id=r.old AND a.id<r.id
+  JOIN m b ON b.old=a.id AND b.id>r.id
+  WHERE a.ref=r.ref AND a.ref=b.ref AND a.role=r.role AND a.role=b.role
+    AND a.layer=b.layer AND a.scope=b.scope
+)
+SELECT (SELECT count(*) FROM r) AS stops,
+       (SELECT count(*) FROM m WHERE old IS NOT NULL) AS successors,
+       count(*) AS links,count(DISTINCT rid) AS linked_stops,
+       count(DISTINCT bid) AS linked_successors,
+       count(*) FILTER(WHERE adjacent) AS same_tick,
+       count(*) FILTER(WHERE layer='user') AS personal,
+       count(*) FILTER(WHERE layer='knowledge') AS knowledge
+FROM edges;
+~~~
+
+| 截点 | 停用 | 有整数前件的后继 | 配对行 | 不同停用 | 不同后继 | 相邻同秒 | 个人层配对 | 知识层配对 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| d7b074b | 17 | 17 | 17 | 17 | 17 | 17 | 0 | 17 |
+| d652086 | 18 | 18 | 18 | 18 | 18 | 18 | 0 | 18 |
+
+1. **B2 按变更计数。** 一次替换写[两行](https://github.com/jhrlovexh-del/nivri/blob/d652086/nivri/learning.py#L128-L133)。配对数大于任一去重数，先查多重指向。两边总数与各自配对去重数之差另查。没有后继可能是单独停用。非整数引用、重复替换同一旧号、异项目或断链都回原库核，不能仅凭合计相等放行。项目资料[撤回](https://github.com/jhrlovexh-del/nivri/blob/d652086/nivri/provenance.py#L218-L221)另查 withdrawal 的 note。
+2. **A1 按决定计数。** [早期入口](https://github.com/jhrlovexh-del/nivri/blob/8a1fc0c/nivri/service.py#L70-L74)在用户层写入时要求确认标签，当时[直接写入](https://github.com/jhrlovexh-del/nivri/blob/8a1fc0c/nivri/learning.py#L56-L90)，不能倒推走过新版预览。[后续入口](https://github.com/jhrlovexh-del/nivri/blob/d652086/nivri/owner.py#L94-L118)还可自动补前件与更正理由。需对照原时点本人请求、实际展示的预览、确认或取消及写入结果。缺一环就标出哪一步未知。
+3. **独立复核人先看请求，遮住写入结果。** 将举例、咨询、要求变更、明确确认、撤回、无法判断分开。同一请求的预览重试折回一件，内容改变或有新决定另列。再查是否写入、对象和范围是否正确、旧值何时停止生效。只有已知未授权却实际写入才算误写，已确认未写入或写错另报。必须从全部请求起查，包括没写入的，不可用上述配对数作请求分母。
+
+## A3、B11 · 正式版能否照用预发布版的默认设置
+
+**真实新场景。** 维护旧版 Python 工具时，需要决定依赖字符串形式的注解能否省掉显式导入。先核说法产生时是否准确，再查目标发行版。不得把原文合法引用与当前执行建议合并判错。
+
+| 时点与一手材料 | 实际可判的范围 |
+| --- | --- |
+| [3.10.0a7 发布说明](https://github.com/python/cpython/blob/v3.10.0a7/Doc/whatsnew/3.10.rst#L488-L499)，2021 年 4 月 6 日 | 当时确实写明改为默认。[该版编译器](https://github.com/python/cpython/blob/v3.10.0a7/Python/compile.c#L2059-L2079)对函数形参注解直接走转字符串路径。引用该预发布版无错。 |
+| [撤回提交](https://github.com/python/cpython/commit/b0544ba77cf86074fb1adde00558c67ca75eeea1)和[决定说明](https://bugs.python.org/issue38605#msg391515)，4 月 21 日 | 延后至最早 3.11。保留原提案和撤回事实，不能把“最早”读成已承诺。 |
+| [3.10.0b1](https://github.com/python/cpython/blob/v3.10.0b1/Python/compile.c#L2154-L2164)，5 月 3 日，及[3.10.0 正式版](https://github.com/python/cpython/blob/v3.10.0/Python/compile.c#L2157-L2167)，10 月 4 日 | 根据 CO_FUTURE_ANNOTATIONS 选择路径。普通模块不能依赖默认字符串化。要获得该行为应保留显式导入。 |
+| [3.10.0 的预测](https://github.com/python/cpython/blob/v3.10.0/Lib/__future__.py#L145-L147)与[3.11.0 实际登记](https://github.com/python/cpython/blob/v3.11.0/Lib/__future__.py#L145-L147) | 前者写 3.11.0 alpha 0，但[字段说明](https://github.com/python/cpython/blob/v3.10.0/Lib/__future__.py#L24-L36)说明未来版本是预测。后者已改为 None，[编译器](https://github.com/python/cpython/blob/v3.11.0/Python/compile.c#L2417-L2427)仍看标志。 |
+
+**独立复算。** 按[发布日程](https://peps.python.org/pep-0619/)和官方页面 [a7](https://www.python.org/downloads/release/python-3100a7/)、[b1](https://www.python.org/downloads/release/python-3100b1/)、[3.10.0](https://www.python.org/downloads/release/python-3100/)、[3.11.0](https://www.python.org/downloads/release/python-3110/) 取 XZ 源码包，逐包比对下载表中同一行的校验值。仅用于核对文件。只读提取 Python/compile.c、Python/future.c、Lib/__future__.py，前三包另取 Doc/whatsnew/3.10.rst。与相应发行标签同路径文件逐字节一致。未安装或运行这些版本。
+
+**边界。** [3.14 默认延迟求值](https://github.com/python/cpython/blob/v3.14.0/Doc/whatsnew/3.14.rst#L148-L167)也不能解读为一律存字符串。[显式导入的兼容行为](https://github.com/python/cpython/blob/v3.14.0/Doc/whatsnew/3.14.rst#L3369-L3379)仍在。判分依次记引文适用期、撤回依据、目标版本做法。只证外部变更，未测本项目成员。仓库历史未见该材料，未核原机私有已见集，公开后不进盲测。

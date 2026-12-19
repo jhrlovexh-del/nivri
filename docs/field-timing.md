@@ -606,3 +606,20 @@ ORDER BY id;
 |只有中间受理时点取整，两端完整|前后段各 4 秒，方向相反，全程不受影响|
 
 若能核实的全程差额大于对应上界，单靠这项取整无法消除差距。只知道约 22.5% 时，不能据此断言差额多少秒。尚未取得原四对工作簿或逐件时间，继续通常流程。
+
+## B8、B12 · 能否从预算到期时间找回预览记录
+
+**先判适用性。** 只核原有资料，不补造日志。用途是核对事前时间额度及派工引用。预算预览、派工预览、实际发送分开。不要将此处的时间填入 t0、t1、t2。
+
+1. 原机保管人核同一来源、工作区、写入版本与实际入口。限[交接版预算写入](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/nivri/owner.py#L46-L74)及同逻辑，要求有原始预览确认路径的独立凭据。取项目、节点、版本、角色和原任务实际选入的预算号，找到本人区对应的 remember。仅有同项目、相同分钟数、固定确认文字或同一天都不够。停用本身不生成新的到期行。
+2. 确认使用[默认 UTC 整秒事务时钟](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/nivri/store.py#L70-L100)。排除定制时钟、代填、演示和来源未核实的导入。令 C 为该条 stamp，U 为其 until。按[当时写入](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/nivri/learning.py#L102-L112)，U 等于获确认的预览事务取时 P 加整数天 d。[确认入口](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/nivri/owner.py#L186-L226)要求 0 ≤ C−P < 300 秒，也有独立的进程计时限制。
+3. 以整数秒取差 S = U−C。只在 S > 0 时算 `d = (S + 86399) // 86400`，再求 `P = U − 86400 × d 秒`。因为确认窗口小于一天，向上取整只可能得到一个天数。要求 1 ≤ d ≤ 730 且 0 ≤ C−P ≤ 299 秒，另与原期限选择和预览凭据核对。不满足则查错行、时钟或异版，不把越界值裁到边界。
+4. [早期写法](https://github.com/jhrlovexh-del/nivri/blob/8a1fc0c/nivri/learning.py#L80-L90)直接在写入事务取时加天数，也会算出 C−P 为零。[实际工程的知识层替换](field-evidence.md)同样如此。公式只能核对已知路径，不能反向证明曾有预览、本人点击或提交完成。只带出可核件数、相对秒差及缺件原因。
+
+**先排不可能的绑定。** 对无父任务的原派工，若是[锁定题面路径](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/nivri/wire.py#L35-L52)，禁止附加 memory_ids。题面本身可以合法写到时间，不能因此判定选入了某条预算。若原始未锁定任务明确选入该预算，另查[引用有效性](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/nivri/references.py#L9-L15)和[首次保存回执](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/nivri/handoff.py#L343-L348)。在这一路径下，原库首次成功写入回执的事务取时 H 应满足 H < U。到期当秒已[转入待核](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/nivri/learning.py#L33-L36)，[引用失效](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/nivri/handoff.py#L64-L72)会使[任务不再可交](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/nivri/handoff.py#L111-L118)。重交同一答复可能只返回旧编号，不能用重交时间。满足不等式仍需查停用、节点变化和原件。它不说明实际投入、等待或节时。
+
+| 原机逐件填，原号留当地 | 入口与时钟可核 | 题面锁定或原选入依据 | S 秒 | d 天 | C−P 秒 | U−H 秒，仅适用时 | 冲突或缺件 |
+| --- | --- | --- | ---: | ---: | ---: | ---: | --- |
+| 原对号及流程 | 待核 | 待核 | | | | | |
+
+尚未取得原四对的对应原行。不能据此推定它们采用哪个入口，继续通常流程。
