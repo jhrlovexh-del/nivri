@@ -448,3 +448,61 @@ done
 各列两两相减，先合计五行，再分别扣一行。45 个组合中，40 个每次严格同向，4 个有反向，1 个只遇到零而无反向。以 3.12 减 3.11 为例，五行差为 −4、−5、6、5、1 秒，累计 +3，依次删除后为 +7、+8、−3、−2、+2。第三行的 [3.11](https://github.com/pallets/flask/actions/runs/31532319231/job/93915093908) 与 [3.12](https://github.com/pallets/flask/actions/runs/31532319231/job/93915093841) 时间重叠，两者不能相加作墙钟。
 
 单看按时序加入第五行，前四行累计已有方向的 42 个组合都没有反转，其余 3 个原本持平。未另选窗口追求反转。这些组合共享作业，时间只到秒，未控制缓存和执行机，只能核算公开记录中的方向，不能估算失败成本、重复材料效应或 Nivri 的速度。
+
+## B8、B12 · 哪一件即便大幅缩短也不改变在途时间
+
+**先排除口径相同、来源不同的数字。** [交接后的算例](https://github.com/jhrlovexh-del/nivri/pull/44)中 10 秒与 12.25 秒恰好也差 22.5%。[临时材料](https://github.com/jhrlovexh-del/nivri/blob/121e3cb/tests/test_receipt_review.py#L128-L156)只造一对，[程序检查](https://github.com/jhrlovexh-del/nivri/blob/121e3cb/tests/test_receipt_review.py#L270-L292)固定回信并改变受理时刻。这些值不能填进原机四对。另查从交接到本草稿基线的历史说明，未见可绑定到该批的两臂发出数或分组余量。
+
+### 本工程的原始并行记录
+
+[同期说明](https://github.com/jhrlovexh-del/nivri/blob/1fa3600/docs/receipt-review.md#L75)记录每秒 100 刻度，截点 3689。下表来自另存的三行观测。起点读 Linux [进程状态第 22 项](https://man7.org/linux/man-pages/man5/proc_pid_stat.5.html)，减最早启动值。每轮先取 [CLOCK_BOOTTIME](https://man7.org/linux/man-pages/man3/clock_gettime.3.html)，再查状态。进程消失、被替换或进入僵尸状态时写入该轮取时。它不保证是实际退出时刻，半秒轮询间隔也不能当作误差上界。
+
+|原行|相对起点|首次判定已结束的轮次取时|截至 3689 的长度|整行长度|单独去掉该行减少的覆盖|
+|---|---:|---:|---:|---:|---:|
+|一|0|5380|3689|5380|0|
+|二|2692|7334|997|4642|0|
+|三|0|8942|3689|8942|1608|
+
+起点和轮次取时为原始刻度，后三列均按半开区间复算。到书面截点，累计 8375，覆盖 3689，对应 [83.75 和 36.89 秒](https://github.com/jhrlovexh-del/nivri/blob/1fa3600/STATUS.md#L16)。两处文字同源。三行记录印证起点和后续观测，未单独保留 3689 的采样行。同期三份输出文件相对创建时间约为 0、26.918、0 秒，末写约为 53.194、73.142、89.243 秒。仅作旁证，不据此绑定进程身份。
+
+算到三行各自终点，恰有一、二、三项重叠的长度分别为 1608、4646、2688 刻度。各算一次为 89.42 秒，按重数相加为 189.64 秒。第二行长 46.42 秒，全部落在第三行内。若其他区间固定，即使移去第二行，在途时间也不会减少。第三行最多能独自减少 16.08 秒。移除只是检验上限，未取消实际工作，不能报节时、人工或外部四对成绩。
+
+### 在原机筛选单件改法
+
+仅适用于改一件新流程、该件起点不动、终点提前且其他任务的起止都不变。若节省会传导到后续任务或改变排队，须另取联动证据。对受理前提速，只有能证明实际回件也会提前时才可把缩短量当作回件提前量。
+
+把下面代码**接在路径三的 bounds.py 末尾**。沿用已核实的八件时点与同一个相对原点。每件必定覆盖的区间取最晚开始至最早结束，倒置时为空。可能覆盖取最早开始至最晚结束。候选某件即使缩至零，其他件的必有区间仍在。用这些区间的并集减去通常流程可能覆盖的并集，就得到改后覆盖差下界。该件可能区间中未被其他件必有区间覆盖的长度，就是单改这一件可减少的覆盖上界。累计差下界另算。单位均为微秒。
+
+~~~python
+def covered(windows):
+    total = 0
+    right = None
+    for start, end in sorted(windows):
+        if end <= start:
+            continue
+        if right is None or start > right:
+            right = start
+        if end > right:
+            total += end - right
+            right = end
+    return total
+
+windows = {"B": {}, "C": {}}
+for row in rows[1:]:
+    if row[2] not in ("M", "U"):
+        lo, hi = map(number, row[4:6])
+        end_lo, end_hi = map(number, row[8:10])
+        windows[row[1]][row[2]] = ((hi, end_lo), (lo, end_hi))
+
+base = covered(outer for inner, outer in windows["B"].values())
+base_sum = sum(p["B"]["全程"][1] for p in pairs.values())
+for key, (_, outer) in windows["C"].items():
+    fixed = [inner for k, (inner, _) in windows["C"].items() if k != key]
+    floor = covered(fixed)
+    cap = covered(fixed + [outer]) - floor
+    remaining = sum(p["C"]["全程"][0] for k, p in pairs.items() if k != key)
+    print("配对号、覆盖可减少上界、改后覆盖差下界、改后累计差下界",
+          key, cap, floor - base, remaining - base_sum)
+~~~
+
+任一差下界大于零，改这一件不足以使两种口径都不慢。等于零可排除两者都严格更快。两者都小于零只表示未排除。改多件时须重新算并集，不能把单件上界相加。还需查质量、返工、实际验收时间和逐组稳定性。原四对未获同批时点，不据此选定瓶颈。
