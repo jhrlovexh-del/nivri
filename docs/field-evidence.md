@@ -498,3 +498,19 @@ print("重复问句组、同段同问组、冲突组、涉及条数", counts)
 问合金时据牌号认定，规范写法保留 2024。引用新表原文 2,024 合法。明确指对合金而带逗号的答复，格式与事实分判。不能把牌号读成数量或年份，也不据此批量转换项目中待核的 104 对数字。
 
 以上只核题源和判据。三题均缺项目成员未见原答与独立复判，未测知识更新、成员表现或使用者成长。选出的分歧不用于推算整表差错率。
+
+## B11、C6 · 一件获高分的原答能否证明画款正确
+
+**实际发现**　上节先根据图录与百科判断，再查 SALT-NLP 已公开的 GPT-4.1 作答。画作题唯一获 10 分的原答把 60 里弗尔直接归给 Camp-fire，并称有十八世纪交易记录，未指明可定位的账册或页码。该条阅卷说明以符合参考值 60 为由给分。保留原分，但不能据此认定画款已证实。40 件画作答复中未发现给出 200 的原答，不能声称实际发生了答 200 被扣分。
+
+**复核入口**　分别取[无前缀表](https://huggingface.co/datasets/SALT-NLP/simpleqa-verified-context-baseline-gpt41/tree/e4d08b9e5c9411f702f0cecbda675878d1939945/data)与[有前缀表](https://huggingface.co/datasets/SALT-NLP/simpleqa-verified-ctx-screen-gpt41/tree/7684bf03b4a5d16c8623f23a5b88f0658f6bb9ea/data)中唯一的 Parquet。原文件每份 10000 行、500 个问题。文件行从零起算，重排后改用下列字段。两题的 question 均为核实版原文另加请求简短解释的同一句，ground_truth 与核实版对应值相同。不可把 question_id 当作 original_index。
+
+|核实版原编号|文件行与 question_id|无前缀|有前缀|独立查证到哪里|
+|---|---|---|---|---|
+|3153 画款|7200–7219，360|20 件均为 0|19 件为 0，仅第 7219 行为 10|定位 has_context 为真、context_id 为 9、repeat_no 为 1，读 response 和 explanation。满分项的画名与价格组合和百科冲突，未解决题意。|
+|2176 签署|100–119，5|20 件均为 10|20 件均为 10|40 件终答均写明 October 16, 2002，签署日有公法和总统声明支持。未逐句核准背景说明。|
+|3352 牌号|两表均未匹配到题文|无记录|无记录|不作零分或漏答。|
+
+[论文方法](https://arxiv.org/html/2607.12963v1#S3.p1)与[字段说明](https://github.com/SALT-NLP/illusion-of-robustness/blob/411ceecd714068d161ab5ff307015a7e0eba8fd6/contextual_qa/qa/output.py#L30-L39)可帮助读表。无前缀的 repeat_no 为 0–19，有前缀的每题十个 context_id 各有 0、1 两次。每道已匹配题的 40 件终答逐字互异，不能按行号硬配同一份答卷。两题均未见 [error] 占位、Grader failed 或未解析标记。[公开实现](https://github.com/SALT-NLP/illusion-of-robustness/blob/411ceecd714068d161ab5ff307015a7e0eba8fd6/contextual_qa/qa/trials.py#L54-L85)在失败时也可能记零，[正常判决](https://github.com/SALT-NLP/illusion-of-robustness/blob/411ceecd714068d161ab5ff307015a7e0eba8fd6/contextual_qa/core/grading.py#L10-L40)才把错、对映射为 0、10。未核到当时运行的确切代码和服务回执。
+
+这是外部答案与模型阅卷记录。不能按分差归因于前缀，不能计作项目成绩、X2 静默比较或本人进步。保留争议原答与原分，复核人若找不到指名同一幅画的交易凭据，继续暂缓。
