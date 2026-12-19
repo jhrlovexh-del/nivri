@@ -52,16 +52,13 @@ def deadline(item):
 def review(s):
     all_items = list(s.get("practice"))
     later = {x["retest_of"]: x for x in all_items if x.get("retest_of")}
+    recent = {x["id"] for x in all_items if timedelta(0) <= s.now - moment(x) <= WINDOW}
     rows = []
     for first in all_items:
-        if not independent(first) or not timedelta(0) <= s.now - moment(first) <= WINDOW:
+        if not independent(first) or first["id"] not in recent:
             continue
         follow = later.get(first["id"])
-        if (
-            first.get("retest_of")
-            and not follow
-            and any(x["id"] == first["retest_of"] and s.now - moment(x) <= WINDOW for x in all_items)
-        ):
+        if not follow and first.get("retest_of") in recent:
             continue
         if follow and (
             not independent(follow) or moment(follow) < deadline(first) or moment(follow) > s.now
@@ -88,6 +85,9 @@ def review(s):
                 None,
             )
         latest = follow or first
+        # attach() accepts at most one child. Keep earlier pairs for review,
+        # but do not offer an action that would reuse an occupied parent.
+        continued = latest["id"] in later
         rows.append(
             dict(
                 first=first["id"],
@@ -103,7 +103,8 @@ def review(s):
                 verified_gain=False,
                 next_id=latest["id"],
                 again=deadline(latest).isoformat(),
-                due=s.now >= deadline(latest),
+                continued=continued,
+                due=not continued and s.now >= deadline(latest),
                 bottleneck=latest["bottleneck"],
                 method=latest["method"],
             )

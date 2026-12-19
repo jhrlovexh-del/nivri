@@ -71,6 +71,8 @@ export function Growth({
             </p>
             {!current ? (
               <p>项目版本已改变，请另记练习。</p>
+            ) : r.continued ? (
+              <p>已有后续记录，请从最近一次练习继续。</p>
             ) : r.due ? (
               <button
                 className="small"

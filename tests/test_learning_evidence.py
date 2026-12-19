@@ -435,3 +435,42 @@ def test_member_profile_and_reminders_share_one_read():
         agent(s, 1, dict(op="context", project="a"))
         s.conn.set_trace_callback(None)
         assert sum("where kind='practice'" in q for q in queries) == 1
+
+
+def test_three_distinct_offset_exercises_only_latest_accepts_a_retest():
+    from datetime import datetime, timezone
+
+    # Real local calendar transitions, simulated practice dates and owner entries.
+    with database(now=datetime(2024, 3, 31, 18, tzinfo=timezone.utc)) as s:
+        projects(s)
+        first = task(s, exercise="London 2024-03-31 skipped hour", proof="worksheet London")["id"]
+        s.now += timedelta(days=7)
+        second = task(
+            s,
+            retest_of=first,
+            exercise="Lord Howe 2024-04-07 repeated half hour",
+            proof="worksheet Lord Howe",
+        )["id"]
+        s.now += timedelta(days=7)
+        third = task(
+            s,
+            retest_of=second,
+            exercise="Casablanca 2024-04-14 offset and DST flag",
+            proof="worksheet Casablanca",
+        )["id"]
+        rows = state(s)["learning_review"]
+        assert [(r["first"], r["retest"]) for r in rows] == [(first, second), (second, third)]
+        assert not any(r["due"] for r in rows)
+        assert rows[0]["continued"] and not rows[1]["continued"]
+        s.now += timedelta(days=7)
+        rows = state(s)["learning_review"]
+        assert [r["next_id"] for r in rows if r["due"]] == [third]
+        assert not any(r["verified_gain"] for r in rows)
+        assert len(list(s.get("practice"))) == 3
+        s.now += timedelta(days=160)
+        rows = state(s)["learning_review"]
+        assert [(r["first"], r["next_id"], r["due"]) for r in rows] == [(second, third, True)]
+        s.now += timedelta(days=7)
+        rows = state(s)["learning_review"]
+        assert [(r["first"], r["next_id"], r["due"]) for r in rows] == [(third, third, True)]
+        assert rows[0]["retention"] == "unknown"

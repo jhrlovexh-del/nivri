@@ -773,6 +773,25 @@ def exercise(page, url, db):
     click("保存记录")
     page.get_by_text("相隔 8 天的复测", exact=False).first.wait_for()
     with database(db) as s:
+        s.now -= timedelta(days=24)
+        previous = None
+        for city in ("London", "Lord Howe", "Casablanca"):
+            entry = dict(
+                op="practice",
+                role=4,
+                key="offset checks",
+                actor="human",
+                help="none",
+                level=2,
+                exercise=f"offset in {city}",
+                proof=f"worksheet {city}",
+                method="compare offsets",
+                bottleneck="boundary",
+            )
+            if previous:
+                entry["retest_of"] = previous
+            previous = execute(s, entry)["id"]
+            s.now += timedelta(days=8)
         p = s.last("project", "field")
         s.put(
             "route_review",
@@ -794,6 +813,16 @@ def exercise(page, url, db):
         )
     page.reload()
     page.locator(".rail").get_by_text("个人成长", exact=True).click()
+    history = page.locator(".examReserve").filter(has_text="offset checks")
+    expect(history).to_have_count(2)
+    expect(history.first).to_contain_text("已有后续记录")
+    expect(history.get_by_role("button", name="记录延迟变式")).to_have_count(1)
+    history.last.get_by_role("button", name="记录延迟变式").click()
+    expect(dialog).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(dialog).to_be_hidden()
+    with database(db) as s:
+        assert len(list(s.get("practice", "offset checks"))) == 3
     warning = page.get_by_text("依据重复，待复查", exact=False)
     expect(warning).to_have_count(2)
     for width in (1440, 390, 320):
