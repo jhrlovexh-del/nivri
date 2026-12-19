@@ -54,7 +54,7 @@ run 接收一个 UTF-8 JSON 文件或标准输入，返回一份 JSON。成功�
 - case 由本人给出错误经验编号 entry、prompt、expected、basis。check_case 省略答案可取题，另带 answer、version、proof 可重复判定并留存每次失败。只比较去掉首尾空格的文本，不运行任意脚本。取题与交卷均会重新检查原经验。更正、过期或冲突后，原成绩标为 historical，新依据需要用另一个 key 建题。
 - practice 带 actor 为 human、level（0 至 5）、exercise、proof、help、bottleneck、method，可选复习间隔 days 和关联项目 project。独立解释 L2 和 L4 以上要求 help 为 none。L4 另带 counterexample、fix。L5 再加 improvement、teaching。只存实际练习，不拿代理的产物代替个人成绩。成员 context 中，项目练习与对应的复测提醒仅在指定对应项目且版本一致时出现。旧练习仍留在本人历史，缺少项目版本的项目练习不自动带入。指定项目时，同名练习优先显示当前项目版本的最新一条，缺少适用记录才显示通用练习。未指定项目只显示该成员的通用练习。按名称选择不表示判定方法正确。巡检按成员、项目和练习名分别检查当前版本的最新记录。通用练习单列。收件箱注明练习编号和适用项目，历史提醒不会自动结项。
 - skill 的每一版都从 stage 0 开始，带 version、proof。1 增加 method，2 增加 procedure、limits，3 增加 tool、tests、rollback、passed 为 true。4 带 receipts 数组，至少两项，每项 task 与 evidence 需分别不同，real 与 passed 均为 true。降级带 reason。所有这些字段仅构成申报。仅内置字段检查器可按[本机对照步骤](skill-check.md)单独核验。其他工具只存定位，不执行提供的命令。
-- experiment 带 candidate、baseline、sample、metric、source、risk、rollback、old_ms、new_ms、old_errors、new_errors、cases、safe。只有相同样本下至少 3 例、安全确认、无退步且至少一项改善才建议试点。adoption 必须带最新 experiment 编号、choice（adopt / decline / revert）、authority、evidence、followup。复用后再测同 key 新一轮，不自动安装。
+- experiment 带 candidate、baseline、sample、metric、source、risk、rollback、old_ms、new_ms、old_errors、new_errors、cases、safe。可附 old_failed_cases、new_failed_cases 两个整数数组。按同一份固定样本从 1 编号，每份不得重复，长度等于对应错误件数。零错误可省略清单。双方都有错误却缺清单时不能试点，发现新增错项即拒绝。旧记录仍保留，工作台会标出须复查的旧建议，不能直接采用。只有相同样本下至少 3 例、安全确认、无退步且至少一项改善才建议试点。adoption 必须带最新 experiment 编号、choice（adopt / decline / revert）、authority、evidence、followup。复用后再测同 key 新一轮，不自动安装。
 
 ## 项目
 

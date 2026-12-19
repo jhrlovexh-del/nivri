@@ -1,6 +1,6 @@
 # Nivri 的 25 项验收表
 
-适用版本 0.80。运行方法见 [README](../README.md)。程序回归在隔离的合成数据上执行，实测另列。表内最后一列是开放的验收条件，不能因程序测试通过而勾销。个人安装记录和身份回执留在本地。
+适用版本 0.81。运行方法见 [README](../README.md)。程序回归在隔离的合成数据上执行，实测另列。表内最后一列是开放的验收条件，不能因程序测试通过而勾销。个人安装记录和身份回执留在本地。
 
 | 测试简称 | 可执行文件 |
 | --- | --- |
@@ -62,6 +62,18 @@
 | C4 持续运行 | [team.tick](../nivri/team.py) · [运行手册](operations.md) | 接续 test_repeat_tick_and_reviews 与契约 test_signals_do_not_multiply 通过。模拟 181 天检查四个周期，连续相同 100 次输入只留一个待办。 | 需已有定时器或启动工作台触发。未完成跨学期运行观测。 |
 | C5 可迁移与回退 | [store](../nivri/store.py) · [operations](operations.md) | 学习 test_migration 和网页测试通过。篡改导出被拒绝，干净副本构建及恢复后可读取同一记录。复问试验 6 次导出后在新库校验恢复，核对历史回答、回执和修订关系。 | 仍需异机、不同操作系统和将来新版本的兼容测试。 |
 | C6 按结果评价 | [exams](../nivri/exams.py) · [team.metrics](../nivri/team.py) · [STATUS](../STATUS.md) | 协作 test_grade 与契约 test_adoption_and_followup 通过。失败、退化、拒绝与不同版本分别留痕。复问区分不变对照、数值、实际引用与原句或算式，保留引用正确但结论错误的反例。冲突与补证均在生成前固定试验。补证后四个分支从同一导出恢复，48 次核对未观察到结论、依据和编号同时符合要求。另做[按方案核验](audit.md) 36 对，给定方案和自行核验均为 0/36 完整有据。放宽输出上限的 9 对单列。0.9 另区分抄录、规则、旧答还原与比较，保留无首答、格式失配和有旧值却选错的反例。0.10 [回归](../tests/test_judgment.py)隔离两值与给定关系。单列首行、全文语义、依据和截断，保留错误比较后行动一致的反例。0.11 [接续试验](continuity.md)分开记录本机规则和成员原答，未以程序纠正后的结果给成员计分。 | 尚无可支持整体提速倍数的真实配对实验。 |
+
+## 0.81 · 同批样本的新增错项
+
+B12、B8、C6 增加[程序检查](../tests/test_paired_failures.py)。用 [PyPA 版本排序示例](https://packaging.python.org/en/latest/specifications/version-specifiers/#summary-of-permitted-suffixes-and-relative-ordering) 的先后顺序作目标。每行把右项再左项各占一行送入 GNU coreutils 9.7，分别执行 `LC_ALL=C sort`、`LC_ALL=C sort -V`。可用 `packaging.version.Version(left) < packaging.version.Version(right)` 逐行核对。
+
+| 序号 | 应在前 | 应在后 | 普通排序符合 | 版本排序符合 |
+| --- | --- | --- | --- | --- |
+| 1 | 1.0a2.dev456 | 1.0a12.dev456 | 否 | 是 |
+| 2 | 1.0+abc.7 | 1.0.post456 | 是 | 否 |
+| 3 | 1.0a1 | 1.0b2 | 是 | 是 |
+
+两种排序各有一处不符合 Python 的要求。这仅说明排序语义不同。把实测错项和假设的 20 → 10 毫秒送入对照，0.80 建议小试，现指出第 2 组新增错误并拒绝。没有测量这两种排序的速度。复核仍需确认输入相同、编号稳定、结果真实，同一组内错误类型改变仍需人工查阅。X2 单列，未取得真实成员静默对照或使用者成长证据。四对慢约 22.5%，维持通常流程。
 
 ## 0.80 · 日历引文的用途
 

@@ -228,7 +228,7 @@ def execute(s, d):
         require(exp and exp["id"] == d["experiment"], "需要同轮实验")
         require(
             d["choice"] in ("adopt", "decline", "revert")
-            and (d["choice"] != "adopt" or exp["decision"] == "pilot"),
+            and (d["choice"] != "adopt" or l.experiment_view(exp)["decision"] == "pilot"),
             "对照未通过",
         )
         return s.put(
@@ -347,7 +347,7 @@ def state(s):
         proof_lab=evidence_lab.snapshot(s),
         quantity_lab=quantity_lab.snapshot(s),
         **skills,
-        experiments=list(s.get("experiment")),
+        experiments=[l.experiment_view(row) for row in s.get("experiment")],
         adoptions=list(s.get("adoption")),
         weights=(s.last("weights", "team") or {}).get("values", [60, 25, 15]),
         signals=list(signals.values()),

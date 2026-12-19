@@ -284,6 +284,33 @@ def skill(s, role, k, d):
     )
 
 
+def _failed_cases(d, key, count, size):
+    if key not in d:
+        return None if count else []
+    values = d[key]
+    require(
+        isinstance(values, list)
+        and len(values) == count
+        and all(type(i) is int and 1 <= i <= size for i in values)
+        and len(set(values)) == count,
+        "错项须按同一批样本从 1 编号，不重复、不超范围，数量与错误数一致",
+    )
+    return sorted(values)
+
+
+def experiment_view(row):
+    """Keep historical decisions intact while applying the paired safeguard."""
+    if not row.get("new_errors"):
+        return row
+    if row.get("old_failed_cases") is None or row.get("new_failed_cases") is None:
+        return row | {
+            "missing_positions": True,
+            "recorded_decision": row["decision"],
+            "decision": "hold" if row["decision"] == "pilot" else row["decision"],
+        }
+    return row
+
+
 def experiment(s, role, k, d):
     """Smaller time and error counts are better. Proposals never trigger installation."""
     data = text(d, "candidate baseline sample metric source risk rollback")
@@ -293,12 +320,20 @@ def experiment(s, role, k, d):
     b = integer(d["new_errors"])
     n = integer(d["cases"], 1)
     require(max(a, b) <= n, "errors exceed cases")
+    before = _failed_cases(d, "old_failed_cases", a, n)
+    after = _failed_cases(d, "new_failed_cases", b, n)
+    added = None
+    if not b:
+        added = []
+    elif before is not None and after is not None:
+        added = sorted(set(after).difference(before))
+    safe = d.get("safe") is True
     disposition = "hold"
-    if b > a or d.get("safe") is not True:
+    if b > a or not safe or added:
         disposition = "reject"
-    elif n >= 3 and new <= old and (b < a or new < old):
+    elif added is not None and n >= 3 and new <= old and (b < a or new < old):
         disposition = "pilot"
-    return s.put(
+    receipt = s.put(
         "experiment",
         k,
         role=role,
@@ -308,8 +343,13 @@ def experiment(s, role, k, d):
         new_ms=new,
         old_errors=a,
         new_errors=b,
+        safe=safe,
+        old_failed_cases=before,
+        new_failed_cases=after,
+        added_failures=added,
         **data,
-    ) | {"decision": disposition}
+    )
+    return receipt | {"decision": disposition, "added_failures": added}
 
 
 def due(s, role):

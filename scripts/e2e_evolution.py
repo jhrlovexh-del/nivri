@@ -449,6 +449,37 @@ def exercise(page, url, db):
     page.set_viewport_size(dict(width=1440, height=925))
     page.reload()
     page.locator(".rail").get_by_text("实验室", exact=True).click()
+    click("新建对照")
+    comparison = page.get_by_role("dialog", name="评估新工具")
+    comparison.get_by_label("成员", exact=True).select_option(index=1)
+    comparison.get_by_label("风险检查").select_option("true")
+    for field, value in {
+        "记录名称": "sort-pairs",
+        "候选方法": "sort -V",
+        "现有方法": "sort",
+        "来源": "PyPA",
+        "固定样本": "three pairs",
+        "对照指标": "order",
+        "样本数": "3",
+        "原耗时（毫秒）": "20",
+        "新耗时（毫秒）": "10",
+        "原错误数": "1",
+        "新错误数": "1",
+        "原错项序号（选填）": "1",
+        "新错项序号（选填）": "2",
+        "风险": "order",
+        "回退方式": "restore",
+    }.items():
+        comparison.get_by_label(field, exact=True).fill(value)
+    click("保存记录")
+    shifted = page.locator(".card").filter(has_text="sort-pairs")
+    for width in (1440, 390, 320):
+        page.set_viewport_size(dict(width=width, height=925))
+        expect(shifted).to_contain_text("不建议采用")
+        expect(shifted).to_contain_text("新增错项 2")
+        shifted.scroll_into_view_if_needed()
+        snap(f"shifted-{width}")
+    page.set_viewport_size(dict(width=1440, height=925))
     # A local report stays a preview until confirmed. It cannot change a skill or send tasks.
     from nivri.relations import summarize
 

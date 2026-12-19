@@ -233,6 +233,8 @@ const labels: Row = {
   new_ms: "新耗时（毫秒）",
   old_errors: "原错误数",
   new_errors: "新错误数",
+  old_failed_cases: "原错项序号（选填）",
+  new_failed_cases: "新错项序号（选填）",
   safe: "风险检查",
   observation: "实际观察",
   next_check: "下次检查条件",
@@ -395,6 +397,7 @@ function Modal({
     },
     [],
   );
+  const positions = ["old_failed_cases", "new_failed_cases"];
   const daily = v.base?.op === "budget";
   const personal =
     daily ||
@@ -501,6 +504,20 @@ function Modal({
       const obj: Row = { ...(v.base || {}) };
       for (const k of shown) {
         const val = String(form[k] ?? v.base?.[k] ?? "").trim();
+        if (positions.includes(k)) {
+          if (!val) continue;
+          const items = val.split(/[,，]/).map((item) => item.trim());
+          if (
+            !items.every(
+              (item) =>
+                /^[1-9][0-9]*$/.test(item) &&
+                Number.isSafeInteger(Number(item)),
+            )
+          )
+            throw Error("请用逗号分隔从 1 开始的错项序号");
+          obj[k] = items.map(Number);
+          continue;
+        }
         if (k === "project" && !val) continue;
         if (!val) throw Error("请填写" + fieldName(k));
         obj[k] = numeric.includes(k)
@@ -619,7 +636,7 @@ function Modal({
                       <input
                         aria-label={fieldName(k)}
                         autoFocus={i === 0}
-                        required={k !== "project"}
+                        required={k !== "project" && !positions.includes(k)}
                         type={numeric.includes(k) ? "number" : "text"}
                         min={daily ? 1 : undefined}
                         max={daily ? (k === "minutes" ? 1440 : 730) : undefined}
@@ -2587,23 +2604,31 @@ function App() {
     [
       "新建对照",
       () =>
-        form("评估新工具", "experiment", [
-          "role",
-          "key",
-          "candidate",
-          "baseline",
-          "source",
-          "sample",
-          "metric",
-          "cases",
-          "old_ms",
-          "new_ms",
-          "old_errors",
-          "new_errors",
-          "risk",
-          "rollback",
-          "safe",
-        ]),
+        form(
+          "评估新工具",
+          "experiment",
+          [
+            "role",
+            "key",
+            "candidate",
+            "baseline",
+            "source",
+            "sample",
+            "metric",
+            "cases",
+            "old_ms",
+            "new_ms",
+            "old_errors",
+            "new_errors",
+            "old_failed_cases",
+            "new_failed_cases",
+            "risk",
+            "rollback",
+            "safe",
+          ],
+          {},
+          "同一批样本按固定顺序从 1 编号。请用逗号分隔各方法答错的序号。双方都有错误时，缺一份清单就不能建议小试。",
+        ),
     ],
     [
       "生成考题",
@@ -3193,6 +3218,25 @@ function App() {
                   {x.old_ms} ms → {x.new_ms} ms　·　错误 {x.old_errors} →{" "}
                   {x.new_errors}
                 </p>
+                {x.old_errors || x.new_errors ? (
+                  <p>
+                    原错项{" "}
+                    {x.old_failed_cases?.join("、") ||
+                      (x.old_errors ? "未列出" : "无")}{" "}
+                    → 新错项{" "}
+                    {x.new_failed_cases?.join("、") ||
+                      (x.new_errors ? "未列出" : "无")}
+                  </p>
+                ) : null}
+                {x.added_failures?.length > 0 && (
+                  <p>新增错项 {x.added_failures.join("、")}</p>
+                )}
+                {x.missing_positions && (
+                  <p>
+                    {x.recorded_decision === "pilot" && "原记录建议小试。"}
+                    无法逐项核对，请用同批样本补齐错项后重新登记。
+                  </p>
+                )}
                 {s.adoptions
                   .filter((a: Row) => a.experiment === x.id)
                   .map((a: Row) => (
