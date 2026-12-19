@@ -2621,6 +2621,26 @@ function App() {
               </div>
               <section className="budgetInfo pressure">
                 <strong>决定前先看反证</strong>
+                {x.pressure.source_matches?.map((match: Row) => (
+                  <p key={"match-" + match.roles.join()}>
+                    成员 {match.roles.join("、")} 的判断相同，整句也见于
+                    {match.source === "question" ? "问题" : "材料"}第{" "}
+                    {match.line} 行。
+                    {match.count > 1 && "共出现 " + match.count + " 次。"}
+                    先核对是否引用了原文或沿用了示例，再看各自的依据。
+                  </p>
+                ))}
+                {x.pressure.differences?.map((pair: Row) => (
+                  <div key={"difference-" + pair.roles.join()}>
+                    <p>依据写法不同，请对照原文中的符号、空格和大小写。</p>
+                    <p>
+                      成员 {pair.roles[0]}　<code>{pair.left}</code>
+                    </p>
+                    <p>
+                      成员 {pair.roles[1]}　<code>{pair.right}</code>
+                    </p>
+                  </div>
+                ))}
                 {x.pressure.same_evidence.map((ids: number[]) => (
                   <p key={ids.join()}>
                     可能同源 · 成员 {ids.join("、")}{" "}

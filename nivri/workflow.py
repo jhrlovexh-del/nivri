@@ -168,6 +168,6 @@ def discussion(s, n, k, op, d):
             opinions=[{k: v for k, v in r.items() if k != "configuration"} for r in answers],
             challenges=list(s.get("challenge", k)),
             decision=s.last("decide", k),
-            pressure=pressure(answers, s.last("decide", k)),
+            pressure=pressure(answers, s.last("decide", k), meeting),
         )
     return result

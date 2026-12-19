@@ -132,3 +132,8 @@
   color: var(--mint);
   padding: 6px 0;
 }
+
+.pressure code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

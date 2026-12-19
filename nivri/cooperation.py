@@ -2,7 +2,7 @@
 
 from collections import Counter
 
-from . import attempts, profiles
+from . import profiles, response_evidence
 from .evidence import locator
 from .learning import text
 from .store import digest, integer, require
@@ -56,15 +56,16 @@ def gaps(s, projects, members):
     ]
 
 
-def pressure(answers, decision):
-    groups = {}
+def pressure(answers, decision, meeting):
+    similar, contrasts = response_evidence.compare(answers)
     backends = {}
     for a in answers:
         if a.get("configuration"):
             backends.setdefault(a["configuration"], []).append(a["role"])
-        groups.setdefault(attempts.family(a["evidence"]), []).append(a["role"])
     return dict(
-        same_evidence=[r for r in groups.values() if len(r) > 1],
+        same_evidence=similar,
+        differences=contrasts,
+        source_matches=response_evidence.shared(answers, meeting),
         same_backend=[r for r in backends.values() if len(r) > 1],
         counterexamples=[
             dict(role=a["role"], test=a["falsifier"], unknown=a["unknowns"]) for a in answers

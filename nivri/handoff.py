@@ -3,7 +3,7 @@
 import secrets
 from datetime import datetime, timedelta
 
-from . import channels, output, profiles, receipts, references, wire
+from . import channels, output, profiles, receipts, references, response_evidence, wire
 from .budget_review import review_budget
 from .store import clean, digest, fields, integer, require
 from .team import member, resolve
@@ -153,6 +153,11 @@ def _state(s, job, cache):
             status = "stale"
     transport = s.last("handoff_transport", key) if reply else None
     matched = origin == "matched"
+    match = None
+    if not job["parent"] and reply and reply["result"] == "done":
+        note = s.by_id("note", job["note"])
+        if note and note["key"] == job["project"]:
+            match = response_evidence.locate(note["message"], reply["text"])
     return dict(
         job,
         status=status,
@@ -162,6 +167,7 @@ def _state(s, job, cache):
         **({"channel": channel} if channel else {}),
         awaiting_mail=status == "claimed" and origin == "pending",
         assistant_match=transport.get("assistant_match") if matched else None,
+        **({"source_match": match} if match else {}),
         format_check=format_check,
         format_error=error,
         budget_check=check,

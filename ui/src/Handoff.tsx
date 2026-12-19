@@ -436,6 +436,14 @@ export function Handoff(props: Props) {
           {job.format_error} 原回信已保留。可重新派工，没有自动重发。
         </div>
       )}
+      {showReply && author?.source_match && (
+        <div className="metaLine">
+          整条答复已出现在原任务第 {author.source_match.line} 行。
+          {author.source_match.count > 1 &&
+            "共出现 " + author.source_match.count + " 次。"}
+          请核对任务是否要求摘录。若答复沿用了示例，请另查实际结果。
+        </div>
+      )}
       {showReply && <Verdict job={job} author={author!} />}
       <div className="jobActions">
         {(assignable || review) && (

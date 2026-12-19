@@ -12,12 +12,12 @@ from nivri.connect import agent
 from nivri.store import database
 
 
-def reply(db, role, review=False, with_budget=False):
+def reply(db, role, review=False, with_budget=False, *, example=False):
     with database(db) as s:
         [job] = agent(s, role, {"op": "handoff_list"})
         assert job["review"] == review
         packet = agent(s, role, dict(op="handoff_claim", job=job["job"]))
-        assert ("43 分钟" in packet["message"]) == (not review or with_budget)
+        assert ("43 分钟" in packet["message"]) == ((not review and not example) or with_budget)
         cmd = dict(
             op="handoff_reply",
             job=job["job"],
@@ -179,6 +179,28 @@ def exercise(page, url, db):
         size(width)
         box.scroll_into_view_if_needed()
         snap(f"disputed-{width}")
+
+    # A second request includes an example, not a selected memory. A literal reply
+    # stays visible with its location, and still needs an independent reviewer.
+    size(1440)
+    page.get_by_label("类型", exact=True).select_option("request")
+    page.get_by_label("关联成员", exact=True).select_option(str(owner))
+    draft.fill("给出实际计划。\n示例为「计划用 17 分钟，先检查实验条件」。")
+    click("保存到项目")
+    click("准备派工")
+    click("预览派工")
+    click("确认开放领取")
+    fresh = page.locator(".handoff").filter(has_text="待领取")
+    expect(fresh).to_have_count(1)
+    reply(db, owner, example=True)
+    click("刷新进度")
+    notice = page.get_by_text("整条答复已出现在原任务第 2 行", exact=False)
+    expect(notice).to_have_count(1)
+    for width in (1440, 390, 320):
+        size(width)
+        notice.scroll_into_view_if_needed()
+        expect(notice).to_be_visible()
+        snap(f"literal-{width}")
 
 
 def main():
