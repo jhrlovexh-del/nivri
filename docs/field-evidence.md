@@ -1210,3 +1210,32 @@ WHERE a.kind='adoption' ORDER BY a.id;
 **独立核题。** [联合国 WPP 2024 中方案](https://population.un.org/wpp/assets/Excel%20Files/1_Indicator%20(Standard)/CSV_FILES/WPP2024_Demographic_Indicators_Medium.csv.gz)取 2025 年 1 月与 7 月人口预测，另查[世界银行 2025 年人口](https://api.worldbank.org/v2/country/DEU;COL;ESP;POL;ARG;CAN;MYS;AUS;MEX;JPN;FRA;ITA/indicator/SP.POP.TOTL?format=json&date=2025&per_page=100)（数据更新于 2026-12-16）。每对均为表中第一国更多。两库数值和单位各自保留，来源可能重合。作者列举次序不能证明实际界面次序。
 
 **本项目判定。** B10 按本人选择，先交付就保留交付时间，不强制先答。若有自愿首答，分别查实际收件和首次看见建议的时点。B9 分开保留改对、改错与未改的原作。X6 另查撤助后到期的未见变式。本次工程库截至第 64 条记录没有本人选择、首答、收件与延迟原作链。此研究在可查仓库历史未见，原机曝光待核。只支持外部当次改判，不证明能力变化。
+
+## B5、C3、C6 · 提交、评审和独立意见怎样对上
+
+**本库有无可复查的评审。** 2026-12-19 21:51 UTC，工作分支仍在 da7e194。用 GitHub GraphQL 顺创建时间取库内全部请求，核到末页。reviews、reviewThreads、comments、reviewRequests 四个连接均未返回记录。另用逐项接口核 #43、#81、#83、#84 的评审和行内讨论，结果一致。仅限查询时可见的渠道，不能据此认定没有线下评审或已完成盲评。
+
+**时间线的反例。** 对[交接草稿](https://github.com/jhrlovexh-del/nivri/pull/43)取 timelineItems 的节点类型至末页。91 条提交、2 条交叉引用。只取请求评审、撤销请求、提交评审、驳回评审、转为待审、转回草稿六类，nodes 为空、filteredCount 为 0，totalCount 仍是 93。[同一工作草稿](https://github.com/jhrlovexh-del/nivri/pull/84)当时未筛选的节点里另有一条 [PullRequestRevisionMarker](https://docs.github.com/en/graphql/reference/objects#pullrequestrevisionmarker)，仅表示查询者的提交查看位置。不得当作审阅者已读正文。按实际节点类型和来源编号对账。
+
+**正对照。** 同时取 [CPython 的一项实际审阅](https://github.com/python/cpython/pull/164075)，六类中取得四次请求、两次评审。将[评审记录](https://api.github.com/repos/python/cpython/pulls/164075/reviews)按账户编号去重，两次来自同一账号，分别指向两份提交。
+
+1. [第一稿](https://github.com/python/cpython/commit/9e670cef1307ce6e16be3166683351d17888f702)改了超时处理及其测试。[第二稿](https://github.com/python/cpython/commit/b81ac07609222be486c0451bbd2bac1400d29a7f)只增加发行说明。2026-12-19 17:23:47 UTC 的[行内意见](https://github.com/python/cpython/pull/164075#discussion_r4989022032)只说不需要这条说明。不能据此说评审人反对超时修复。
+2. [下一提交](https://github.com/python/cpython/commit/36f0c07a2c4a431b822199f44f36e8954a9f89f3)只移除同一路径、同一文件对象。17:31:03 批准的是移除后的提交。18:00:31 合入。按四份提交的 tree 比较，首稿、末稿、[合入稿](https://github.com/python/cpython/commit/122ab8a113920cd160ffd4a502e563763aaf3954)相同。仅比较首尾会漏掉中间的真实变化。改动符合意见，仍缺作者明确说明改动原因。
+
+**本机怎样配回席位。** [议事入口](https://github.com/jhrlovexh-del/nivri/blob/e1dc9f8/nivri/workflow.py#L132-L172)中 submitted 按席位排序，commitments 沿[写入顺序](https://github.com/jhrlovexh-del/nivri/blob/e1dc9f8/nivri/store.py#L51-L62)。不能按下标把两列配成一份原件。揭示后按同一议题的 opinion 核席位与摘要。reveal 只登记首次揭示。challenge 未要求交回阅读记录，decide 可以在没有 challenge 时写入。主席收束与成员改变判断分开查。
+
+### B11 与单列 X2 · 原答有关联号，能证明成员看到了它吗
+
+[早期请求](https://github.com/jhrlovexh-del/nivri/blob/e66bf79/nivri/engine.py#L113-L120)带上旧答，当时没有独立重答标记。[后来的两种复问](https://github.com/jhrlovexh-del/nivri/blob/8363fc3/nivri/engine.py#L111-L142)都保留 revisit 和 prior_receipt，但只有给旧答的分支附加旧答正文和相应系统指令。核生成时的版本、逐件请求体、服务接收记录与回执。[汇总标记](https://github.com/jhrlovexh-del/nivri/blob/8363fc3/scripts/revision_pilot.py#L207-L228)为假不能推出逐件都给了旧答。
+
+[既有六组报告](https://github.com/jhrlovexh-del/nivri/blob/8363fc3/docs/revision.md#L18-L34)中，24 个换材料的题对按事后规则汇总，两轮数值均合当时标准的有 11 对，兼有正确新编号的 7 对，再有原句或算式的 2 对。这 2 对均出自独立重答。不能称作看到旧答后承认错误。各组[各自建立初答库](https://github.com/jhrlovexh-del/nivri/blob/8363fc3/scripts/revision_pilot.py#L247-L261)，题号相同不能证明共用一份原答。这里只核历史合成题的报告口径，未取得逐件原信，不新增模型或静默比较成绩。
+
+### B5 · 评审人明确说读过另一份意见之后
+
+[ICLR 2024 审稿指南](https://iclr.cc/Conferences/2024/ReviewerGuide)安排答辩后讨论和改评。[该论坛的一份意见](https://openreview.net/forum?id=edETIhDTwL&noteId=y0at0BwtbA)明确写道 “I have read the rebuttal and the other reviews.” 随后说明，其他评审指出原创性有限、消融研究不足，自己因此降到录用线下。两份同审意见确曾提及消融，其中一份是提问。降分者自己也写到原创性有限。可证有明确的阅读与改判自述，不能断定全部理由来自别人。
+
+- [公开文本归档](https://huggingface.co/datasets/smallari/openreview-iclr2024-peer-reviews-RAW/tree/259c437a57a69bd13659daf56c60c678fbfc92cf/data)按论坛编号查 raw 表，从零计第 587 行，三份终评为 3、3、5，最终拒稿。[另一份意见归档](https://huggingface.co/datasets/JerMa88/ICLR_Peer_Reviews_2024/tree/11bfdf95016fc58f3a34a690dd11de036dbf8222)中同一意见号 y0at0BwtbA 的创建和修改日期为 2023-10-29、11-23（UTC）。修改时点不能直接当改分时点。原站接口本次未能读取，归档同源。
+- [Paper Copilot 的前后快照](https://github.com/papercopilot/iclr-insights/blob/e20a90fff5265ded468e6279a0f911cf490dd5ea/dataset/iclr2024_threshold6_7407_reviewers.json#L137063-L137080)列出 3→3、3→3、6→5，初评分来自[事后匹配](https://github.com/papercopilot/iclr-insights/blob/e20a90fff5265ded468e6279a0f911cf490dd5ea/README.md#L13-L34)。初评原版待核。不能把自述降分扩写成已独立证实确切初分。
+- **跟踪标记能否证明总分没动。** 取同表 tracing_score 为 −1 的 4,363 个不同论文编号，逐份将四列按分号拆开。16,569 对记录的 confidence、correctness、technical_novelty 前后相同，但 rating 有 894 对不同。再按论文分别排序两端总评分，保留重复分，709 篇的序列仍不同。即使舍弃逐人匹配也不能据该标记判总分不变。
+
+这是外部真人评审，已知看过额外信息。无法证明首次独立形成、同一输入下的静默比较或本项目成员改变判断。两份外部案例在项目可查历史未见，原机曝光待核，公开后不作盲题。
