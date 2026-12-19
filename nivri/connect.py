@@ -82,15 +82,37 @@ def agent(s, n, d):
     return result
 
 
+def _external_id(value):
+    # Store external IDs only in decimal strings, never SQLite integer keys
+    # or JSON numbers interpreted through a browser's floating-point type.
+    return integer(value, 1, (1 << 64) - 1)
+
+
 def sync(s, incoming, closed=()):
     """Mirror only stable positive integer IDs. Never infer closure from a missing row."""
-    notifications = tick(s)
-    added = cleared = 0
-    closed = {integer(i, 1) for i in closed}
+    closed = {_external_id(i) for i in closed}
+    batch = {}
     for row in incoming:
         require(set(row) == {"id", "role"}, "only id and role allowed")
-        i, n = integer(row["id"], 1), integer(row["role"], 1)
+        i, n = _external_id(row["id"]), integer(row["role"], 1)
         require(i not in closed, "inconsistent source")
+        batch[i, n] = None
+    # A caller may catch a mapping error inside its own transaction.
+    s.conn.execute("SAVEPOINT mirror_batch")
+    try:
+        result = _mirror(s, batch, closed)
+    except BaseException:
+        s.conn.execute("ROLLBACK TO mirror_batch")
+        raise
+    finally:
+        s.conn.execute("RELEASE mirror_batch")
+    return result
+
+
+def _mirror(s, batch, closed):
+    notifications = tick(s)
+    added = cleared = 0
+    for i, n in batch:
         subject = f"external.{i}"
         message = f"协作记录 #{i} 有变化。由负责人回原收件箱核对，处理后在来源处登记。"
         if not notify(s, n, subject, str(i), message).get("duplicate"):

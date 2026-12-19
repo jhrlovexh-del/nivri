@@ -8,6 +8,7 @@ from pathlib import Path
 from e2e_model import ROOT, backend, workbench
 from playwright.sync_api import expect, sync_playwright
 
+from nivri.connect import sync
 from nivri.service import execute
 from nivri.store import database
 
@@ -223,6 +224,26 @@ def main():
         personal()
         expect(dialog.get_by_role("button", name="停用", exact=True)).to_have_count(0)
         expect(dialog).to_contain_text("结课")
+        sample = 1278455344230334865
+        with database(Path(home) / "demo.sqlite3") as s:
+            sync(s, [dict(id=i, role=1) for i in (sample, sample + 1)])
+        page.set_viewport_size(dict(width=1440, height=920))
+        page.reload()
+        page.locator(".rail").get_by_text("收件箱", exact=False).first.click()
+        for width in (1440, 390, 320):
+            page.set_viewport_size(dict(width=width, height=920))
+            for value in (sample, sample + 1):
+                expect(page.locator(".todo").filter(has_text=str(value))).to_have_count(1)
+            assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+        page.locator(".todo").filter(has_text=str(sample + 1)).click()
+        expect(page.get_by_role("dialog", name="协作记录")).to_contain_text(str(sample + 1))
+        with database(Path(home) / "demo.sqlite3") as s:
+            assert sync(s, [], [sample])["closed"] == 1
+        page.set_viewport_size(dict(width=1440, height=920))
+        page.reload()
+        page.locator(".rail").get_by_text("收件箱", exact=False).first.click()
+        expect(page.locator(".todo").filter(has_text=str(sample + 1))).to_have_count(1)
+        expect(page.locator(".todo").filter(has_text=str(sample))).to_have_count(0)
         assert not calls and not errors, errors
         browser.close()
         print(

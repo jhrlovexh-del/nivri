@@ -156,3 +156,83 @@ def test_exploration_feedback():
         assert s.last("weights", "team") is None
         execute(s, dict(op="weights", values=[55, 25, 20], evidence="review"))
         assert not balance(s)["changed"]
+
+
+def test_external_uint64_identifiers_survive_restore_and_close_independently(tmp_path):
+    from nivri.store import export_file, restore_file
+
+    # Published X-GM-MSGID example. Neighbour and max are synthetic controls.
+    sample = 1278455344230334865
+    keys = [sample, sample + 1, 2**64 - 1]
+    assert float(sample) == float(sample + 1)
+    events = [dict(id=i, role=1) for i in keys]
+    with database() as s:
+        setup(s, ["A"])
+        assert sync(s, events)["new"] == 3
+        assert sync(s, reversed(events))["new"] == 0
+        assert [r["revision"] for r in pending(s)] == list(map(str, keys))
+        export_file(s, tmp_path / "snapshot")
+    with database() as s:
+        restore_file(s, tmp_path / "snapshot")
+        assert sync(s, [], [sample])["closed"] == 1
+        assert sync(s, events)["new"] == 0
+        assert [r["subject"] for r in pending(s)] == ["external." + str(k) for k in keys[1:]]
+        assert sync(s, [], keys)["closed"] == 2
+        assert not pending(s)
+
+
+@pytest.mark.parametrize("bad", [0, -1, 2**64, True, 123.0, "001"])
+def test_invalid_event_does_not_leave_a_partial_batch(bad):
+    with database() as s:
+        setup(s, ["A"])
+        with pytest.raises(ValueError):
+            sync(s, [dict(id=99, role=1), dict(id=bad, role=1)])
+        assert not pending(s)
+        with pytest.raises(ValueError):
+            sync(s, [], closed=[bad])
+        assert not list(s.get("inspection"))
+
+
+def test_failed_role_mapping_rolls_back_only_the_current_batch():
+    with database() as s:
+        setup(s, ["A", "B"])
+        first = dict(id=71, role=1)
+        assert sync(s, [first])["new"] == 1
+        events = [dict(id=72, role=2), dict(id=73, role=3)]
+        with pytest.raises(ValueError):
+            sync(s, events, closed=[71])
+        assert [row["subject"] for row in pending(s)] == ["external.71"]
+        events[-1]["role"] = 1
+        assert sync(s, events, closed=[71]) == dict(new=2, closed=1, reviews=0)
+
+
+def test_duplicate_batch_checks_every_row_but_notifies_each_role_once(monkeypatch):
+    from nivri import connect
+
+    calls = []
+    notify = connect.notify
+
+    def observed(s, n, subject, *args):
+        calls.append((n, subject))
+        return notify(s, n, subject, *args)
+
+    monkeypatch.setattr(connect, "notify", observed)
+    with database() as s:
+        setup(s, ["A", "B"])
+        events = [dict(id=42, role=n) for _ in range(50) for n in (1, 2)]
+        with pytest.raises(ValueError):
+            sync(s, events + [dict(events[0], body="private")])
+        assert not calls
+        assert sync(s, iter(events))["new"] == 2
+        assert calls == [(1, "external.42"), (2, "external.42")]
+        assert sync(s, [], [42])["closed"] == 2
+
+
+def test_unknown_member_preserves_unrelated_changes_and_rolls_back_inspection():
+    with database() as s:
+        setup(s, ["A"])
+        with pytest.raises(ValueError, match="没有这个成员"):
+            sync(s, [dict(id=1, role=1), dict(id=2, role=2)])
+        assert not list(s.get("inspection")) and not pending(s)
+        assert sync(s, [dict(id=1, role=1)])["new"] == 1
+        assert len(list(s.get("inspection"))) == 1
