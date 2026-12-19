@@ -73,6 +73,10 @@ def _amounts(clause):
     for m in _AMOUNT.finditer(clause):
         if m["unit"] == "分" and _SCORE.search(clause[: m.start()]):
             continue
+        # An unresolved numeric separator must not leave a standalone
+        # duration made from just the trailing digits.
+        if re.search(r"\d[,，٫]$", clause[: m.start()]):
+            return [(0, len(clause), None)]
         if len(m["num"]) > 12 or re.search(r"[.．]\d{7}|[一二两三四五六七八九]{2}", m["num"]):
             return [(0, len(clause), None)]
         unit = m["unit"].lower()
@@ -95,6 +99,14 @@ def _amounts(clause):
 def _clauses(text):
     pos = 0
     for end in _BREAK.finditer(text):
+        if (
+            end.group() in ",，"
+            and end.start()
+            and end.end() < len(text)
+            and text[end.start() - 1].isdigit()
+            and text[end.end()].isdigit()
+        ):
+            continue
         yield pos, text[pos : end.start()], end.group()
         pos = end.end()
     yield pos, text[pos:], ""
@@ -306,7 +318,7 @@ def review_budget(text, reply, minutes, *, task=""):
         excerpt = next(part for part in match.groups() if part is not None)
         if not _extract(excerpt):
             continue
-        hit = locate(task, excerpt)
+        hit = locate(task, excerpt, positions=True)
         # A greater-than sign can also introduce a bound or the writer's
         # own plan. Do not remove a Markdown line without a source match.
         if match["block"] and not hit:
@@ -318,6 +330,7 @@ def review_budget(text, reply, minutes, *, task=""):
             dict(start=start, end=end, text=match[0], day="题面引文", kind="ambiguous", minutes=None)
         )
         if hit:
+            quotes[-1]["matches"] = hit["matches"]
             repeats = f"共出现 {hit['count']} 次。" if hit["count"] > 1 else ""
             reasons.append(f"引文见题面第 {hit['line']} 行。{repeats}请核对引文时长是否适用于本人。")
         else:

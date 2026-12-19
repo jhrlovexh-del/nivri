@@ -187,3 +187,55 @@ def test_markdown_excerpt_requires_a_task_match_and_keeps_the_remaining_commitme
     assert check("今天练习 > 55 分钟。")["check"] == "over_budget"
     assert check("    " + line)["check"] == "over_budget"
     assert check("> 外部示例。\n今天练习12分钟。")["check"] == "consistent"
+
+
+def test_each_rail_citation_has_a_local_position_not_a_copy_of_the_task():
+    import json
+
+    phrase = "60 minutes or more"
+    lines = [
+        "🛤 if your arrival is delayed by 60 minutes or more.",
+        "If your rail service has a delay at departure or arrival of 60 minutes or more,",
+        "a delay of 60 minutes or more due to this missed connection",
+        "160 minutes or more",
+        "1,60 minutes or more",
+        "unrelated note",
+    ]
+    report = review_budget(
+        "> " + phrase + "\n今天核对12分钟。", dict(planned_minutes=12), 30, task="\r\n".join(lines)
+    )
+    assert report["check"] == "citation_review"
+    matches = report["spans"][0]["matches"]
+    assert [item["line"] for item in matches] == [1, 2, 3]
+    for item in matches:
+        assert set(item) == {"line", "start", "end"}
+        assert lines[item["line"] - 1][item["start"] : item["end"]] == phrase
+    assert not any(line in json.dumps(report, ensure_ascii=False) for line in lines)
+
+
+def test_two_mentions_in_one_line_keep_both_positions():
+    line = "需核对 15 分钟 / 15 分钟"
+    report = review_budget("> 15 分钟", {}, 30, task=line)
+    hits = report["spans"][0]["matches"]
+    assert len(hits) == 2
+    assert hits[0]["end"] < hits[1]["start"]
+    assert {x["line"] for x in hits} == {1}
+
+
+@pytest.mark.parametrize("reading", ["1,60", "١٫٦٠", "1，60", "1,600"])
+def test_unresolved_numeric_separator_cannot_be_used_as_a_shorter_duration(reading):
+    from nivri.response_evidence import locate
+
+    text = f"今天练习{reading} minutes"
+    suffix = reading[2:] + " minutes"
+    assert locate(text, suffix) is None
+    report = review_budget(text, dict(planned_minutes=60), 30)
+    assert report["check"] == "ambiguous"
+    assert report["planned_minutes"] is None
+    assert all(span["minutes"] is None for span in report["spans"])
+    assert any(reading in span["text"] for span in report["spans"])
+
+
+def test_independent_clauses_and_dot_decimal_remain_readable():
+    assert review_budget("今天练习1.60 minutes", {}, 30)["planned_minutes"] == 1.6
+    assert review_budget("今天练习1分钟,60分钟", {}, 30)["planned_minutes"] == 61

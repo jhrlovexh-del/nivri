@@ -10,7 +10,7 @@ def _word(ch):
     return ch.isalnum() or ch == "_" or unicodedata.category(ch).startswith("M")
 
 
-def locate(source, reply):
+def locate(source, reply, *, positions=False):
     """An entire nontrivial single-line reply is present literally in a task.
 
     Use exact boundaries, including inside repeated examples. No user regex, no
@@ -27,6 +27,7 @@ def locate(source, reply):
         return None
     first = None
     count = 0
+    matches = []
     for number, text in enumerate(source.splitlines(), 1):
         pos = 0
         while (at := text.find(needle, pos)) != -1:
@@ -38,17 +39,23 @@ def locate(source, reply):
                 continue
             if at and needle[0].isdigit() and text[at - 1] in "+-−.‐/":
                 continue
+            if at >= 2 and needle[0].isdigit() and text[at - 1] in ",，٫" and text[at - 2].isdigit():
+                continue
             if (
                 needle[-1].isdigit()
                 and end + 1 < len(text)
-                and text[end] in ".,/"
+                and text[end] in ".,，٫/"
                 and text[end + 1].isdigit()
             ):
                 continue
             if first is None:
                 first = number
             count += 1
-    return dict(line=first, count=count) if first is not None else None
+            if positions:
+                matches.append(dict(line=number, start=at, end=end))
+    if first is None:
+        return None
+    return dict(line=first, count=count, **({"matches": matches} if positions else {}))
 
 
 def shared(answers, meeting):

@@ -82,7 +82,63 @@ function FormatTrace({ author }: { author: Row }) {
   );
 }
 
-export function Verdict({ job, author }: { job: Row; author: Row }) {
+function QuoteContext({ task, matches }: { task: string; matches: Row[] }) {
+  const [index, setIndex] = useState(0);
+  const current = Math.min(index, matches.length - 1);
+  const hit = matches[current];
+  // Same line boundaries and Unicode code points as Python splitlines().
+  const line = task.split(/\r\n|[\n\r\v\f\u001c-\u001e\u0085\u2028\u2029]/u)[
+    hit.line - 1
+  ];
+  if (!line) return null;
+  const chars = Array.from(line);
+  return (
+    <div className="quoteContext">
+      <div aria-live="polite">
+        <b>
+          原题第 {hit.line} 行 · 第 {current + 1} 处，共 {matches.length} 处
+        </b>
+        <div className="quoteLine">
+          {chars.slice(0, hit.start).join("")}
+          <mark className="part-ambiguous">
+            {chars.slice(hit.start, hit.end).join("")}
+          </mark>
+          {chars.slice(hit.end).join("")}
+        </div>
+      </div>
+      {matches.length > 1 && (
+        <div className="quoteControls">
+          <button
+            type="button"
+            className="small"
+            disabled={!current}
+            onClick={() => setIndex(current - 1)}
+          >
+            上一处
+          </button>
+          <button
+            type="button"
+            className="small"
+            disabled={current === matches.length - 1}
+            onClick={() => setIndex(current + 1)}
+          >
+            下一处
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function Verdict({
+  job,
+  author,
+  task,
+}: {
+  job: Row;
+  author: Row;
+  task: string;
+}) {
   const info = job.budget_review;
   const text = author?.reply?.text;
   const ok = info?.check === "consistent";
@@ -181,6 +237,9 @@ export function Verdict({ job, author }: { job: Row; author: Row }) {
             {info.spans.map((x: Row) => (
               <div key={x.start}>
                 {x.day} · {terms[x.kind]}　{x.text}
+                {x.matches?.length > 0 && (
+                  <QuoteContext task={task} matches={x.matches} />
+                )}
               </div>
             ))}
           </details>

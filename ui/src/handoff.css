@@ -376,6 +376,23 @@
   margin: 0 0 6px;
   padding-left: 16px;
 }
+.quoteContext {
+  margin: 6px 0 12px;
+  padding: 8px 10px;
+  border-inline-start: 2px solid var(--mint);
+  background: var(--paper);
+}
+.quoteLine {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin-top: 4px;
+}
+.quoteControls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
 .lessonFoot {
   justify-content: space-between;
 }

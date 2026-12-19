@@ -444,7 +444,7 @@ export function Handoff(props: Props) {
           请核对任务是否要求摘录。若答复沿用了示例，请另查实际结果。
         </div>
       )}
-      {showReply && <Verdict job={job} author={author!} />}
+      {showReply && <Verdict job={job} author={author!} task={note.message} />}
       <div className="jobActions">
         {(assignable || review) && (
           <button
