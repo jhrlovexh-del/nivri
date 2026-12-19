@@ -16,6 +16,12 @@
 行号,配对号,材料组,方法,先后,核验状态,时间来源与误差界,t0,t1,t2,前段,后段,总时长,首次可读,验收时刻,人工分钟,返工分钟,费用与币种,六项判定,错误,缺失或争议
 ~~~
 
+**先看原机留下了什么。** 有旧版说明走路径一，有 JSON 汇总走路径二，有逐件时间走路径三。三者并存时分别复算、核对差异，不能把同源转录当成独立证据。
+
+- 只有库副本时，查[当时发送顺序](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/scripts/orca_handoff.py#L158-L227)和[事务取时](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/nivri/store.py#L20-L99)。领取在发送调用前，绑定在调用返回后，事务时间截至秒。库内三个写入时间不能代替三次事件。不要从总时长中扣掉轮询间隔。
+- 优先找当时清单的 `started`、`ack` 与对应信封的 `created_at`，逐个对照独立日志。确认受理的含义和计时边界相同。只有时长时不补绝对时间。没有受理时点时仍可核总耗时。
+- [原件核对](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/scripts/review_receipts.py#L40-L86)要求当前匹配、原任务且状态为 `submitted`。已结清的任务可能在现库查验失败。另查当时的只读一致快照，禁止改回旧状态。把已有原件但不可重验与确实未取得原件分栏。
+
 ## 路径一 · 原机只留有旧版说明文字
 
 先找当时保存的 `--explain` 原输出。核对报告时间、执行提交、实际两种方法与投递批次。标题应为投递 10 次、原件 9 份、配成 4 对。分母相同仍可能是另一批。无法核对时停在「来源待核」。不需要重投或上传整份输出。
@@ -124,6 +130,95 @@ print("脚本标记的退化对数", r["regressions"], "保留通常流程，缺
 - [旧版逐件计算](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/scripts/review_receipts.py#L69-L86)先把总时长、前段分别舍入到整数毫秒，再[按臂汇总相减](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/scripts/review_receipts.py#L148-L162)。直接逐件舍入后段再相加可能与旧报告不同。四对总差与前差各自仅舍入就可能相差约 4 毫秒，后差约 8 毫秒。原机另按原始精度算三段，注明时钟及来源误差，保留两种结果。
 - `regressions` 查的是任一维损失或该对的错误数上升。若旧错误消失、新错误出现，数量可能不变。逐对按原答位置列出新增和消失的具体错误，不能据零标记断言无新增错误。
 
+## 路径三 · 原机有逐件时间，缺少可用汇总
+
+保管人与复核人按上表对账后，仅摘时间界限到库外 `events.csv`。本模板只核原批次，表头下按已核实的派发时点 t0 先后填十行，允许受理及回件交错。行号为 1 到 10，臂为 B（通常）或 C（新流程）。四对各取一个不同的随机正整数配对号，相同材料共用一个随机正整数组号。未配原件在配对号填 U，缺件填 M，两者仅填行号、臂、配对号，保留七个空字段，原有资料留在上表。分母变化需另报，不套此表。
+
+统一到 UTC 后选早于所有事件的同一起点。每个时点填相对起点的最早、最晚**整数微秒**，计入时钟误差和取整，向外取界。不得将误差未知填成零。仅有受理时点缺失或其误差无界时，留空该行两个受理字段。派发或回件无界时，整批总差待核。以下计算以原件另证事件顺序为前提，观察值逆序先查原因，不靠调换时间修补。
+
+~~~csv
+row,arm,pair,group,start_lo,start_hi,ack_lo,ack_hi,end_lo,end_hi
+~~~
+
+保存下段为同目录的 `bounds.py`，在该目录离线运行 `python -I -B bounds.py`。结果只在原机核查，不上传输出。每段的上下界分别取可能的最短、最长时长。总时长直接用首尾算，避免把同一受理时点的误差加两次。
+
+```python
+import csv
+
+def check(ok):
+    if not ok:
+        raise SystemExit("待核，检查分母、配对、材料、时序和精度")
+
+def number(s):
+    check(0 < len(s) <= 20 and s.isascii() and s.isdecimal() and str(int(s)) == s)
+    return int(s)
+
+def span(a, b):
+    return max(0, b[0] - a[1]), b[1] - a[0]
+
+with open("events.csv", encoding="utf-8-sig", newline="") as f:
+    rows = list(csv.reader(f, strict=True))
+check(len(rows) == 11 and rows[0] == (
+    "row,arm,pair,group,start_lo,start_hi,ack_lo,ack_hi,end_lo,end_hi".split(",")))
+pairs, groups, other = {}, {}, {}
+earliest = 0
+for i, row in enumerate(rows[1:], 1):
+    check(len(row) == 10 and row[0] == str(i) and row[1] in ("B", "C"))
+    arm, key, group = row[1:4]
+    if key in ("M", "U"):
+        check(key not in other and not any(row[3:]))
+        other[key] = arm
+        continue
+    check(number(key) > 0 and number(group) > 0)
+    check(groups.setdefault(key, group) == group)
+    pair = pairs.setdefault(key, {})
+    check(arm not in pair)
+    a, c = tuple(map(number, row[4:6])), tuple(map(number, row[8:]))
+    check(a[0] <= a[1] and c[0] <= c[1] and a[0] <= c[1])
+    earliest = max(earliest, a[0])
+    check(earliest <= min(a[1], c[1]))
+    times = {"全程": span(a, c)}
+    if any(row[6:8]):
+        lo, hi = map(number, row[6:8])
+        b = max(lo, a[0]), min(hi, c[1])
+        check(b[0] <= b[1] and earliest <= hi)
+        times.update(前段=span(a, b), 后段=span(b, c))
+        times["全程"] = span((a[0], min(a[1], hi)), (max(c[0], lo), c[1]))
+    pair[arm] = times
+check(set(other) == {"U", "M"} and len(pairs) == 4)
+check(all(set(p) == {"B", "C"} for p in pairs.values()))
+print("未配、缺件所属臂", other["U"], other["M"])
+for phase in ("全程", "前段", "后段"):
+    diff = {}
+    for k, p in pairs.items():
+        if phase not in p["B"] or phase not in p["C"]:
+            continue
+        b, c = p["B"][phase], p["C"][phase]
+        diff[k] = (c[0] - b[1], c[1] - b[0])
+        print(phase, "配对号、通常界、新流程界、差额界", k, b, c, diff[k])
+    if len(diff) != 4:
+        print(phase, "可核对数", len(diff), "缺受理界限，不合计")
+        continue
+    for skip in [None] + sorted(set(groups.values())):
+        kept = [d for k, d in diff.items() if groups[k] != skip]
+        if kept:
+            print(phase, "全体" if skip is None else "去掉材料组 " + skip,
+                  "累计差额界（微秒）", tuple(map(sum, zip(*kept))))
+        else:
+            print(phase, "只有一个材料组，方向稳定性未知")
+```
+
+输出为新减通常。上界小于零才支持该口径严格缩短，下界大于零才支持变慢。区间触零或跨零须分别报持平可能或方向未定。时钟误差相关或时点范围重叠时，逐件求和的界限可能偏宽。删去任一材料组后重新判断，不对单个成员逐行删题。缺受理时仅对资料齐全的对列分段，整批只核全程。该表不能独立证明配对、质量、费用或实际返工。
+
+### B8 单独对账
+
+由排期人取当时计划，由工时保管人取真实占用区间，由项目负责人核对哪些原定工作实际延后。每人先合并自身重叠工作区间再求和，等待只有实际占人时才进人工。返工已含在总投入中时仅分列。项目等待、人员投入和费用分别报，不相加。截止变更另查原因，无因果凭据就只报同期延误。
+
+~~~text
+任务代号,原估人工分钟,实投去重分钟,其中返工分钟,偏差=实投-原估,原预算,实付,币种,凭据状态
+受挤任务代号,原截止,变更记录,实际完成,延误分钟（完成减原截止与零取大者）,挤占依据,当时可行替代,结果范围与来源
+~~~
+
 ## 如何据此决策
 
 - **B8** 对每个项目并列原估计、实际和偏差（实际减估计），列出被挤掉的任务、原截止、实际延误及替代选择依据。人工按真实投入去重，注明返工是否已包含。并行等待按区间并集单报。无事前预测时只报实际，无法观察的替代收益保留区间或未知。
@@ -188,3 +283,13 @@ done
 3. 对第二次清单逐件计算 completed_at 减 started_at。58 条共 5395 秒，其中 51 条共 4793 秒不能算第二次执行。余下 7 条共 602 秒。执行秒数之和不能解释为用户等待、计费或节约时间。比较前还需两次均成功、时序合法、环境和质量可比。两批 AnyIO 首次跳过的任务各有结束时间早于开始时间一秒的情况，不能补成零时长。这四批没有符合条件的配对，原问题保持未知。
 
 这些外部记录说明应查真实执行来源。Nivri 原机仍需逐件核对派发与回信，不能将上述秒数、批次或失败率移入原四对。公开案例不再用于未见测量。
+
+## B8、B12 的公开决策案例 · 能否沿用另一项开发研究的节时比例
+
+**结论为不能。** 下列研究在可查仓库历史中未找到相同材料，原机曝光史未知。已公开，排除出盲题。A3、B11 可据此检查引用的适用条件，X5 单列跨项目迁移边界。没有将任何数字写入原批次。
+
+- [METR 原论文第二版](https://arxiv.org/pdf/2507.09089v2)第 8 页图 4 分别展示事前预计耗时比 0.76 和实际报告的原始均值比 1.34。第 9 页脚注 12 与附录 D.1 说明，按任务事前无辅助耗时预测调整后，主结果为慢 19%。两处实际比较的引用都有效。事后主观估计快 20% 仍属估计。论文第 6 页说明总实现时间由开发者自报，含评审前后工作，部分评审后时间经插补。不能将其称为独立秒表测量。
+- 逐列合计第 46 页表 7 的 16 名开发者，再合计表 8 的 14 个仓库，两次都是允许使用 136 件、不允许 110 件。两表同源，既不能构成 136 对，也不能用两组总时间之比代替均值比。此处核实了分母，未从逐件数据重估回归。[同团队后续说明](https://metr.org/blog/2026-02-24-uplift-update/)披露了参与者和任务选择问题，老参与者子组与新参与者的区间均跨零。不能用后来一次点估计改写上一批结果。
+- [另一团队的 Copilot 研究](https://arxiv.org/pdf/2302.06590v1)第 4–6 页以建库至首次通过全部指定检查的提交计时。随机分组为 45 人、50 人，完成任务和调查的各 35 人。只在完成任务的条件下，用公布的平均分钟数算得 (160.89 − 71.17) / 160.89 ≈ 55.76%。完成率差异的置信区间含零。该结果不能外推为所有受派者节约的时间。两项研究有独立样本，任务、工具与计时终点不同，不能互作复现。
+
+原机应先对齐全体投递、成对可核、实际验收三个分母。四对各臂件数相同，累计比才与两臂算术均值之比相等。缺件及未配另列。若只有完成者的回信，不能给全体投递宣布节时，更不能用开发者体感抵消返工。
