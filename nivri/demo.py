@@ -73,7 +73,7 @@ def seed(s):
         2,
         "transfer",
         position="先查采样",
-        evidence="样本 B 的缺失率较高",
+        evidence="样本 B 的缺失率较高\nhttps://example.invalid/sample",
         falsifier="统一采样后差距仍在",
         unknowns="设备批次",
     )

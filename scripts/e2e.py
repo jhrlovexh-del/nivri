@@ -154,7 +154,14 @@ with tempfile.TemporaryDirectory() as tmp:
             for person in ("3", "4"):
                 btn("提交独立意见")
                 p.locator(".modal select").select_option(person)
-                for i, value in enumerate(["演示样本 A 与 B", "同源材料 A", "缺少样本", "未核成本"]):
+                for i, value in enumerate(
+                    [
+                        "演示样本 A 与 B",
+                        "同源材料 A\nhttps://example.invalid/sample",
+                        "缺少样本",
+                        "未核成本",
+                    ]
+                ):
                     p.locator(".modal input,.modal textarea").nth(i).fill(value)
                 save()
                 assert p.locator(".pressure").count() == 0
@@ -163,6 +170,10 @@ with tempfile.TemporaryDirectory() as tmp:
             p.locator(".pressure").filter(has_text="同源").wait_for()
             p.locator(".pressure").filter(has_text="整句也见于问题第 1 行").wait_for()
             p.locator(".pressure").filter(has_text="材料第 1 行也有这句话").wait_for()
+            p.locator(".pressure").filter(
+                has_text="成员 2 第 2 行、成员 3 第 2 行、成员 4 第 2 行列出相同网址"
+            ).wait_for()
+            assert "example.invalid" not in p.locator(".pressure").inner_text()
             for width in (1440, 390, 320):
                 p.set_viewport_size(dict(width=width, height=900))
                 assert p.evaluate("document.documentElement.scrollWidth<=innerWidth")

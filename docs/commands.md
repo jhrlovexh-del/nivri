@@ -98,6 +98,8 @@ run 接收一个 UTF-8 JSON 文件或标准输入，返回一份 JSON。成功�
 
 ## 圆桌与评测
 
+- 可在 opinion 的 evidence 中把完整 HTTP(S) 网页地址单列一行。揭示后 shared_links 按相同地址分组，给出各成员首次出现的行号。只比较带非空路径的逐字相同地址，跳过查询、片段和含 @ 的地址。不访问网页，不推断不同网址的来源独立性。
+
 - council 带 role、key、question、material、panel 成员编号数组。opinion 带 role、key、position、evidence、falsifier、unknowns。收齐前 meeting 加 key 只显示题面、已提交者与摘要。本人用 reveal 带 key、chair 为 true 揭示。challenge 带 role、key、target、reason、evidence。本人 decide 带 key、chair 为 true、decision、dissent、reopen 即可保留分歧或暂缓。开会不会执行方案。
 - exam 带 role、version。把生成题面交给对应成员，收答案后用 grade 带 role、key、answers 两个短字符串、seconds、cost_milli、repeats、fit（0 至 2）、receipt。前 3 项指标按参考答案计算，后 4 项人工录入。费用按同一币种的千分之一计。只与同成员、同类题、不同版本的上一次记录比较。两道题只作冒烟检查。
 - exam 可加 holdout 为 true，单独封存一题。工作台和本机命令用 exam_open、role、key 首次开题。生成器为本地合成模板，避免重复题面，不保证题族独立。未开题不能评分。执行失败用 exam_failure、role、key、receipt、seconds、cost_milli 登记，结束本次尝试。exam_counts 按成员、绑定、版本、题型及用途分开。登记数据未经独立核验。开题、登记均不投递。

@@ -608,7 +608,9 @@ function Modal({
                         placeholder={
                           daily
                             ? "用自己的话说明这个项目每天能投入多少时间"
-                            : undefined
+                            : v.base?.op === "opinion" && k === "evidence"
+                              ? "写明依据。如需对照来源，请把不含查询参数和片段的完整网页地址单独写一行。"
+                              : undefined
                         }
                         value={val}
                         onChange={(e) => change(k, e.target.value)}
@@ -2668,6 +2670,16 @@ function App() {
               </div>
               <section className="budgetInfo pressure">
                 <strong>决定前先看反证</strong>
+                {x.pressure.shared_links?.map(
+                  (locations: Row[], index: number) => (
+                    <p key={"page-" + index}>
+                      {locations
+                        .map(({ role, line }) => `成员 ${role} 第 ${line} 行`)
+                        .join("、")}
+                      列出相同网址。请打开各自的「审阅依据」核对引文。共同引用无法说明判断相同或彼此独立。
+                    </p>
+                  ),
+                )}
                 {x.pressure.source_matches?.map((match: Row) => (
                   <p key={"match-" + match.roles.join()}>
                     成员 {match.roles.join("、")} 的判断相同，整句也见于

@@ -64,6 +64,7 @@ def pressure(answers, decision, meeting):
             backends.setdefault(a["configuration"], []).append(a["role"])
     return dict(
         same_evidence=similar,
+        shared_links=response_evidence.shared_links(answers),
         differences=contrasts,
         source_matches=response_evidence.shared(answers, meeting),
         same_backend=[r for r in backends.values() if len(r) > 1],

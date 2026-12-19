@@ -113,3 +113,19 @@ def compare(answers):
         for other in groups[1:]:
             contrasts.append(_contrast(groups[0][0], other[0]))
     return similar, contrasts
+
+
+def shared_links(answers):
+    """Report only locations of identical standalone page URLs, without fetching."""
+    pages = {}
+    for answer in answers:
+        shape = _shape(answer["evidence"])
+        for number, line in enumerate(answer["evidence"].splitlines(), 1):
+            page = line.strip()
+            if re.fullmatch(r"https?://[A-Za-z0-9.-]+(?::[0-9]+)?/[^\s?#@<>]+", page):
+                pages.setdefault(page, {}).setdefault(answer["role"], (number, shape))
+    return [
+        [dict(role=role, line=line) for role, (line, _) in seats.items()]
+        for seats in pages.values()
+        if len({shape for _, shape in seats.values()}) > 1
+    ]

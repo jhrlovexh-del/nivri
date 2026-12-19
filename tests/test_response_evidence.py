@@ -217,3 +217,36 @@ def test_requested_quote_keeps_separate_source_counts():
     ]
     sources["material"] = quote + ".1"
     assert shared(answers, sources) == [dict(roles=[1, 2], source="question", line=1, count=1)]
+
+
+def test_distinct_claims_can_cite_the_same_page_only_after_reveal(tmp_path):
+    path = tmp_path / "round"
+    url = "https://example.invalid/record"
+    with database(path) as s:
+        meeting(s)
+        seat(s, 1, "approved", "majority\n" + url + "\n" + url)
+        seat(s, 2, "objected", url + "\ndissent")
+        seat(s, 3, "defer", url + "/separate")
+        hidden = encode(state(s))
+        assert url not in hidden and "shared_links" not in hidden
+        view = execute(s, dict(op="reveal", key="round", chair=True))
+        check = view["pressure"]
+        assert check["shared_links"] == [[dict(role=1, line=2), dict(role=2, line=1)]]
+        assert not check["same_evidence"] and not check["decided"]
+        assert url not in encode(check)
+    with database(path) as s:
+        assert execute(s, dict(op="meeting", key="round")) == view
+
+
+@pytest.mark.parametrize("suffix", ["?q=sample", "#excerpt", " as an example", ""])
+def test_no_extra_notice_for_ambiguous_or_identical_evidence(suffix):
+    url = "https://example.invalid/article" + suffix
+    with database() as s:
+        meeting(s)
+        seat(s, 1, "hold", "one\n" + url)
+        seat(s, 2, "act", ("two" if suffix else "one") + "\n" + url)
+        seat(s, 3, "other", "another source")
+        check = execute(s, dict(op="reveal", key="round", chair=True))["pressure"]
+        assert not check["shared_links"]
+        if not suffix:
+            assert check["same_evidence"] == [[1, 2]]
