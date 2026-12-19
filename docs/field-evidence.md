@@ -1471,3 +1471,23 @@ for suffix, french, english in [("", 0x13c8e8, 0x13c728), (".win10", 0x120de8, 0
 **可证边界。** 按 original_commit_id、原始行范围、in_reply_to_id 和评审正式提交时刻配对。公开账号显示 User 类评审对 Bot 原稿施加具体要求，无法独立核实账号背后的代写、辅助或全部初始提示。意见直接针对可见实稿，未查到两位评审互不可见的依据，不能作为两份隔离初判。只核交付内容及顺序，未核部署和对读者实际影响。不计 Nivri 成员表现、学习或通过项。
 
 以上案例仅作外部交付核查。仓库可查历史未见这些工单和批注，原机曝光史未知。公开后退出未见材料，未向本项目成员投递。
+
+## A3、B11、C6　“下一版会带上修正”是否等于“下一版首次修好”
+
+**实物支持前半句，推翻后半句。** [巴西葡语工单及截图](https://github.com/microsoft/PowerToys/issues/40775)指明 0.92.1 右键菜单的 Nova+，同屏另有普通的 Novo。提报人说设置页已是 Novo+。本次只核菜单。[8 月的跟进](https://github.com/microsoft/PowerToys/issues/40775#issuecomment-5178923781)将问题转交本地化团队。[10 月 30 日的关单说明](https://github.com/microsoft/PowerToys/issues/40775#issuecomment-6519918185)说修正将随下一次发行交付，未声称那是首次。10 月 21 日的安装包中，两处对应巴西葡语菜单资源已经是 Novo+。
+
+**固定同一项。** 查[原报版本的资源](https://github.com/microsoft/PowerToys/blob/484789b3f9f32b955c2e19f53fb4192e13f77fe4/src/modules/NewPlus/NewShellExtensionContextMenu/resources.resx#L120-L122)、[变更后版本的编号](https://github.com/microsoft/PowerToys/blob/9673c84ffac3bcc55e75fbecaedcda9e7d698530/tools/build/convert-resx-to-rc.ps1#L18-L26)、[语言映射](https://github.com/microsoft/PowerToys/blob/9673c84ffac3bcc55e75fbecaedcda9e7d698530/tools/build/convert-resx-to-rc.ps1#L65-L73)、[普通](https://github.com/microsoft/PowerToys/blob/9673c84ffac3bcc55e75fbecaedcda9e7d698530/src/modules/NewPlus/NewShellExtensionContextMenu/shell_context_menu.cpp#L18-L21)和 [Win10](https://github.com/microsoft/PowerToys/blob/9673c84ffac3bcc55e75fbecaedcda9e7d698530/src/modules/NewPlus/NewShellExtensionContextMenu.win10/shell_context_menu_win10.cpp#L77-L86)菜单取值。五个发行标签的脚本都从 context_menu_item_new 开始编号，取资源 101。[语言标识](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-lcid/63d3d639-7fd2-4afb-abbe-0d5b5551eef8)须取 0x0416 巴西葡语。0x0816 是葡萄牙葡语，五包中始终为 Novo+，代入会漏掉原问题。
+
+下表每行各取对应发行的 PowerToysUserSetup x64 资产，按官方编号取件，完整 SHA-256 均与发行接口一致。两种菜单库按普通、Win10 排列，偏移从文件头零位计。每行是同一事项的一个时间点。
+
+|发行元数据|资产编号|外层 CAB 偏移和内部流|巴西葡语块偏移|两库菜单值|
+|---|---:|---|---|---|
+|[0.92.1](https://api.github.com/repos/microsoft/PowerToys/releases/230538076)|270815412|664592 · cab4.cab|0x126588、0x10bc88|Nova+|
+|[0.101.2362.0](https://api.github.com/repos/microsoft/PowerToys/releases/369031301)|528872352|1222648 · cab3.cab|0x13cb98、0x121098|Nova+|
+|[0.102.2933.0](https://api.github.com/repos/microsoft/PowerToys/releases/407565171)|661591415|1222456 · cab4.cab|0xfe198、0xe1a98|Novo+|
+|[0.102.3001](https://api.github.com/repos/microsoft/PowerToys/releases/425258793)|681125864|1222360 · cab4.cab|0xfe198、0xe1a98|Novo+|
+|[0.102.3101](https://api.github.com/repos/microsoft/PowerToys/releases/436250286)|716419441|1222128 · cab4.cab|0xfe398、0xe1a98|Novo+|
+
+**独立复读。** 参照上文法语案例，从外层 CAB 取 a2，再按表中流名取两库。未运行安装程序。用资源目录读取器与 objdump 分别定位 RT_STRING 第 7 块，核对两种葡语语言号。每块都是 82 字节。前五槽均为空，第六个长度字段在块首加 10 处，小端值为 5。块首加 12 起取 10 字节按 UTF-16LE 解码得表中标签。下两项都是 Abrir modelos、Modelos。两版偏移相同仍分别核实，未跨版套用。第二行沿用前述法语案例的同一原包，只增查葡语资源。
+
+**判分。** 正确引用截图里的 Nova+ 是保留原证。把另一语言、普通菜单的 Novo、设置页或译者说明当成所报扩展的显示证据，均不能成立。可判“这个包的指定资源符合请求”，未核运行时选用的语言、首次内部修复、用户复验或设置页。没有证据把这次改动记给前案的机器人。见[时间原值与判据](field-timing.md)。可查仓库历史未见这件工单，原机曝光史未知。该例已公开，退出未见任务，不计本项目成绩。
