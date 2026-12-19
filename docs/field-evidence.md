@@ -322,3 +322,53 @@ print("重复问句组、同段同问组、冲突组、涉及条数", counts)
 |是否所有 Excel 版本都不用引号|[勘误 5464](https://www.rfc-editor.org/errata/eid5464)以 Excel 2010 为例提议删历史括注，被驳回。审查以原文发布时为准。[微软的生命周期记录](https://learn.microsoft.com/en-us/lifecycle/products/excel-2010)表明该版本晚于原文。[微软现行 CSV 导出说明](https://support.microsoft.com/en-us/office/excel-formatting-and-features-that-are-not-transferred-to-other-file-formats-8fdd91a3-792e-4aef-a5bb-46f603d0e585)对所列版本说明含逗号的单元格会加双引号。驳回不保证原描述至今通用。|
 
 原文和两份勘误来自同一发布机构。另核 [CPython 3.12.10 读字段的分支](https://github.com/python/cpython/blob/v3.12.10/Modules/_csv.c#L804-L835)和 [Go 1.24.0 的处理](https://github.com/golang/go/blob/go1.24.0/src/encoding/csv/reader.go#L381-L405)。宽松读取成功不能代替按指定格式验收。[分段复算模板](field-timing.md)使用严格读取。遇到不符时封存原件，在副本记录出处、具体字符、修订依据与重新导出的差异。格式修订不能改变原始时间或替缺失事件补值。
+
+## B9、B10 与单列 X6 · 原作何时开始，登记何时到期
+
+**原机复核单。** 本人出示原作和辅助史，交付人指出约定渠道，保管人只在原机对照收件与编辑记录。复核人每个事件填一行，不能用交稿日推定开答日。没有开始记录时，完稿通常只给开答设上界。
+
+|事件|原件位置与事件含义|原时区、精度与误差|最早、最晚可能 UTC，边界能否取到|
+|---|---|---|---|
+|D 约定渠道完成交付|按约定核送达，另列截止及是否含端点|||
+|S 交付后练习实际开答|核首次独立操作及此前有无提示|||
+|F 上次独立作品完稿|核原稿版本及作者|||
+|R 复测实际开答|核新题首次可见时间及首次操作|||
+
+1. **B9 查作者。** [练习登记](https://github.com/jhrlovexh-del/nivri/blob/790b7558751702f5f2bd0af9e7f996d1465ff74b/nivri/learning.py#L136-L170)中的 `actor=human` 是申报，[成员字段](https://github.com/jhrlovexh-del/nivri/blob/790b7558751702f5f2bd0af9e7f996d1465ff74b/nivri/service.py#L78-L79)不能识别实际执笔者。先核同一人和同一技能，不能从连续登记推断无提示、等级或增长。
+2. **B10 查先后。** [交付页](https://github.com/jhrlovexh-del/nivri/blob/790b7558751702f5f2bd0af9e7f996d1465ff74b/nivri/workflow.py#L88-L101)能核登记顺序。按约定比较 D 和截止，另查 S > D。可确认同时开答和交付时，不支持“交付后”。只有秒级显示相同则先核精度。没有练习仍可独立判交付。
+3. **X6 分两次核。** [登记到期线](https://github.com/jhrlovexh-del/nivri/blob/790b7558751702f5f2bd0af9e7f996d1465ff74b/nivri/growth.py#L60-L83) T 取上一条登记加 168 小时与其 `again` 的较晚者，查本次登记是否达到 T。现场再按保守口径核 R ≥ max(F + 168 小时，T)。补录过线不能排除提前看题、提前作答。通过时间核查后才按 X6 的三项分别阅卷。
+4. **缺时分怎么办。** 已知当地日期，按该地当日零点至次日零点的左闭右开区间分别换算，不能一律加 24 小时。回拨重名时刻保留两个可能，缺时区或遇不存在的时刻查原件。对所有相容时点，结论全真才记满足，全假记不满足，有真有假记未知，无相容时点记冲突待核。须保留端点开闭和同一时钟的共同误差。
+
+### 真实周报的三个间隔和一个空档
+
+[美国劳工部总表](https://oui.doleta.gov/unemploy/claims_arch.asp)确有“8:30am EST”，照引无误。以下只按各期首页标明的 **8:30 A.M. (Eastern) 禁发截止**，以纽约当地时间解释。按[美国换时规定](https://www.govinfo.gov/content/pkg/USCODE-2024-title15/html/USCODE-2024-title15-chap6-subchapIX-sec260a.htm)、[海军天文台日历](https://aa.usno.navy.mil/api/daylightsaving?year=2025)和 [IANA 2025a](https://data.iana.org/time-zones/releases/tzdata2025a.tar.gz) 的 America/New_York 交叉核算，不把总表缩写硬套为全年固定偏移。
+
+|两期首页|两个 UTC 时点|相隔|
+|---|---|---|
+|[2025-03-06](https://oui.doleta.gov/press/2025/030625.pdf) 至 [03-13](https://oui.doleta.gov/press/2025/031325.pdf)|13:30 至 12:30|167 小时|
+|[2025-03-13](https://oui.doleta.gov/press/2025/031325.pdf) 至 [03-20](https://oui.doleta.gov/press/2025/032025.pdf)|12:30 至 12:30|168 小时|
+|[2024-10-31](https://oui.doleta.gov/press/2024/103124.pdf) 至 [11-07](https://oui.doleta.gov/press/2024/110724.pdf)|12:30 至 13:30|169 小时|
+
+复算时先逐端换 UTC 再相减。用 [Python 同一个时区对象直接相减](https://docs.python.org/3.12/library/datetime.html#datetime-objects)，这三段均得 168 小时。另据[英国下议院 3 月 26 日](https://whatson.parliament.uk/commons/2025-03-26/)及[4 月 2 日议程](https://whatson.parliament.uk/commons/2025-04-02/)，两次首相质询均排当地正午。按[英国换时令第 2 条](https://www.legislation.gov.uk/uksi/2002/262/article/2/made)，2025 年 3 月 30 日进入夏令时，排定间隔同为 167 小时。
+
+原选 2025 年 10 月 30 日、11 月 6 日在[11 月 20 日首页停发说明](https://oui.doleta.gov/press/2025/112025.pdf)覆盖的 10 月 2 日至 11 月 13 日内。另有统计数据也不能填两期时点。2024 年秋季另列。以上只核公开事件的时间含义，不能证明服务器实发、收到、开场或任何人实际作答。材料已见，不作盲题。
+
+## B11、C6 · 两个 12/18 有多少组真的重合
+
+[历史主试验](https://github.com/jhrlovexh-del/nivri/blob/9d61e5e2a13aaef1bf8562b661a36a64a6ba0b07/docs/judgment.md#L33-L54)记录了 1.5B 本机模型实际作答。题目由程序构造。以下按报告复算，未取得逐题原答做盲审，不计真实业务成绩。
+
+**能从报告确定什么。** 在[同一批底层值](https://github.com/jhrlovexh-del/nivri/blob/efdccf4c815b52aca35eedeeb9473557d810edff/scripts/judgment_cases.py#L26-L75)中，比较短答在可比的 12 组全对，应暂缓的 6 组全选“不同”。完整判断要求同时给对关系、行动和依据。全文复读有 12 组满足，另有 2 组按错误关系行动、4 组行动不清。完整判断按严格首行计为 0/18，仍须保留全文结果。
+
+令 k 为应暂缓的 6 组中完整判断有据的组数。两组已知错例分别占两层各一组。两个 71 口径不同却判相同，故 k ≤ 5。云杉换成云松却判相同，故可比层最多对 11 组，k ≥ 1。由此可复算交叉表。
+
+|按各自判据|完整有据|完整未达标|
+|---|---|---|
+|短答正确|12 − k|k|
+|短答错误|k|6 − k|
+
+命中标记不同的有 2k 组，可能为 2、4、6、8 或 10。另看两步可辨的 14 组，关系选项有 k + 2 组不同，其中两组已知错例的短答均为“不同”，完整判断均为“相同”。两个 71 一组两项都错但选项仍变。其余四组留在分母，不推断其关系。两类任务要求不同，不能按两列差额声称进步或退化。
+
+**保管人怎样消除区间。** 只读取原机既存档案，禁止重发。先核主试验批次、权重版本及建档记录。按[旧版核对逻辑](https://github.com/jhrlovexh-del/nivri/blob/9d61e5e2a13aaef1bf8562b661a36a64a6ba0b07/scripts/judgment_pilot.py#L68-L128)查 `summary.json` 中每项 `checks` 的 `case`、`receipt`、`expected`、`status`，再由[本库回执](https://github.com/jhrlovexh-del/nivri/blob/9d61e5e2a13aaef1bf8562b661a36a64a6ba0b07/nivri/engine.py#L34-L44)回到原请求和原答。阅卷人先看原题原答，独立落判后再揭示旧分。摘要和首行标志不能代替原答。
+
+- 先查 `both-4`、`both-5`、`both-10`、`both-11`、`both-16`、`both-17` 六份原答，按两步和依据逐份计 k。核对已知错例 `both-5` 与另一层的 `both-13`。有缺件则保留可能范围，若与旧报告矛盾先查批次及判据，不强套交叉表。
+- 要定位每一组，再按零基编号 0 至 17 对齐 `short-n` 与 `both-n`。不能只按值拼接，0 与 5、7 与 11 各自同值但可比性不同。奇数组逆序，5 和 13 均先问完整判断。独立决策短答、先解释追加组、浏览器生成及后来本机规则重放均分列，不能用来补缺。
