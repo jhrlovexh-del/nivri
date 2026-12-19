@@ -41,7 +41,7 @@ def submit(db, role, *, example=False, review=False, trial=False, citation=False
                 cmd.update(planned_minutes=20, text="核对练习用时")
             else:
                 cmd["text"] = (
-                    "题面引用：“每半场的比赛用时为45分钟”。\n> The time limit is longer than 20 hours.\n> 60 minutes or more\n\n今天练习20分钟。"
+                    "题面引用：“每半场的比赛用时为45分钟”。\n> The time limit is longer than 20 hours.\n> 60 minutes or more\n> 159Q 7H\n电感：7 H。今天练习20分钟。"
                 )
         agent(s, role, cmd)
 
@@ -198,7 +198,7 @@ def exercise(page, url, db):
     expect(page.locator(".handoff").first).to_be_in_viewport()
     expect(page.locator(".handoff").last).to_contain_text("本人已验收")
     draft.fill(
-        "为今天安排练习。\n每半场的比赛用时为45分钟。\nThe time limit is longer than 20 hours.\n🚆 arrival delayed by 60 minutes or more.\nDeparture or arrival delay of 60 minutes or more."
+        "为今天安排练习。\n每半场的比赛用时为45分钟。\nThe time limit is longer than 20 hours.\n🚆 arrival delayed by 60 minutes or more.\nDeparture or arrival delay of 60 minutes or more.\n159Q 7H"
     )
     click("安排任务")
     actor = int(dialog.get_by_label("任务成员").input_value())
@@ -220,11 +220,13 @@ def exercise(page, url, db):
     expect(box).to_contain_text("待领取")
     submit(db, n, review=True, citation=True)
     click("刷新进度")
-    expect(box).to_contain_text("题面引文含时长，待核对用途")
+    expect(box).to_contain_text("题面引文待核对单位和用途")
     box.locator(".numberDetail summary").click()
     expect(box).to_contain_text("引文见题面第 2 行")
     expect(box).to_contain_text("引文见题面第 3 行")
     expect(box.locator(".numberDetail")).to_contain_text("> The time limit is longer than 20 hours.")
+    expect(box).to_contain_text("引文见题面第 6 行。请核对单位")
+    expect(box.locator(".numberDetail")).not_to_contain_text("420 分钟")
     context = box.locator(".quoteContext").filter(has_text="共 2 处")
     expect(context).to_contain_text("原题第 4 行")
     expect(context.locator("mark")).to_have_text("60 minutes or more")

@@ -16,6 +16,13 @@ _AMOUNT = re.compile(
     r"hours?|hrs?|h|minutes?|mins?|seconds?|secs?|s)(?![a-z])",
     re.I,
 )
+# SI symbols are case sensitive. Only exclude a value with an adjacent quantity name.
+_FIELD_START = r'^[ \t]*(?:题面(?:引用|原文)?[ \t]*[：:])?[ \t>“「"]*'
+_FIELD_END = r"[ \t]*(?:为|是|[:：=])?[ \t]*$"
+_ELECTRICAL = {
+    "H": re.compile(_FIELD_START + r"(?:电感(?:量|值)?|inductance)" + _FIELD_END, re.I),
+    "S": re.compile(_FIELD_START + r"(?:电导(?:值)?|conductance)" + _FIELD_END, re.I),
+}
 _BREAK = re.compile(r"[，,。！？!?；;、\n\r]|(?<!\d)\.(?!\d)")
 _SCORE = re.compile(
     r"(?:满分|总分|得分|每题|扣了?|得了|考了|成绩(?:提升|提高|增加|下降)了?)\s*(?:是|为)?\s*$"
@@ -71,6 +78,13 @@ def _amounts(clause):
     parts = []
     last_unit = None
     for m in _AMOUNT.finditer(clause):
+        if m["unit"] in _ELECTRICAL:
+            if _ELECTRICAL[m["unit"]].search(clause[: m.start()]):
+                continue
+            # Never join an unresolved symbol to an adjacent duration.
+            parts.append((m.start(), m.end(), None))
+            last_unit = 0
+            continue
         if m["unit"] == "分" and _SCORE.search(clause[: m.start()]):
             continue
         # An unresolved numeric separator must not leave a standalone
@@ -254,7 +268,10 @@ def _aggregate(spans, reasons):
                 reasons.append(f"原文中的 {_number(value)} 分钟不属于当前计划，未计入。")
         elif kind == "ambiguous":
             ambiguous = True
-            reasons.append("时间范围、次数或适用日期不明确，请核对原句。")
+            if any(m["unit"] in _ELECTRICAL for m in _AMOUNT.finditer(span["text"])):
+                reasons.append("请核对单位。大写 H、S 可表示亨利、西门子，若指用时请写小时、秒。")
+            else:
+                reasons.append("时间范围、次数或适用日期不明确，请核对原句。")
         elif kind == "limit":
             limits.add(value)
         elif kind == "total":
@@ -332,7 +349,9 @@ def review_budget(text, reply, minutes, *, task=""):
         if hit:
             quotes[-1]["matches"] = hit["matches"]
             repeats = f"共出现 {hit['count']} 次。" if hit["count"] > 1 else ""
-            reasons.append(f"引文见题面第 {hit['line']} 行。{repeats}请核对引文时长是否适用于本人。")
+            reasons.append(
+                f"引文见题面第 {hit['line']} 行。{repeats}请核对单位及引文是否涉及本人用时。"
+            )
         else:
             reasons.append("未能在题面定位整段引文，请核对来源与时间用途。")
     if not quotes:
@@ -341,7 +360,7 @@ def review_budget(text, reply, minutes, *, task=""):
     report["spans"] = sorted(quotes + report["spans"], key=lambda span: span["start"])
     if report["check"] not in ("wrong_limit", "over_budget", "withheld"):
         report.update(check="citation_review", planned_minutes=None, ambiguous=True)
-        report["reasons"] = ["引文用时没有直接计入个人计划，也未据此确认通过。"]
+        report["reasons"] = ["引文内容没有直接计入个人计划，也未据此确认通过。"]
     report["reasons"] = list(dict.fromkeys(reasons + report["reasons"]))
     return report
 

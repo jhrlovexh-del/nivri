@@ -18,7 +18,7 @@ const messages: Record<string, string> = {
   over_budget: "计划用时超过已确认上限",
   consistent: "复核人标注的数值符合预算",
   ambiguous: "时间口径不明确，暂缓验收",
-  citation_review: "题面引文含时长，待核对用途",
+  citation_review: "题面引文待核对单位和用途",
   annotation_mismatch: "复核标注和原文不一致",
 };
 const terms: Record<string, string> = {
