@@ -283,6 +283,52 @@ for phase in ("全程", "前段", "后段"):
 
 输出为新减通常。上界小于零才支持该口径严格缩短，下界大于零才支持变慢。区间触零或跨零须分别报持平可能或方向未定。时钟误差相关或时点范围重叠时，逐件求和的界限可能偏宽。删去任一材料组后重新判断，不对单个成员逐行删题。缺受理时仅对资料齐全的对列分段，整批只核全程。该表不能独立证明配对、质量、费用或实际返工。
 
+### 受理日志遗失时，能否排除仅缩短发送调用的方案
+
+**先核口径。** 取[交接时的发送程序](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/scripts/orca_handoff.py#L156-L192)逐行查。先提交领取事务，执行一次发送调用，收到成功返回和消息编号后才开绑定事务。[成功返回](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/scripts/orca_handoff.py#L27-L37)没有记录平台受理时刻。[信封摘要](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/scripts/orca_handoff.py#L104-L123)只覆盖正文，[旧复核工具](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/scripts/review_receipts.py#L53-L70)另从清单和信封取三时点。请求和正文匹配仍须核时间来源。
+
+**原机摘录。** 逐件核对同一任务、领取号、请求和回执的唯一关联。下表每行只在原机留一份，填秒或换算成上表的整数微秒。确认当时用的是[默认 UTC 截秒](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/nivri/store.py#L20-L21)且[在事务开始时取时](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/nivri/store.py#L80-L99)。若是导入数据、注入时间、另一个发送路径、时钟跳变未界定或回执有争议，先停用这些界限。
+
+|取证项|摘录或换算|在上表中怎么用|
+|---|---|---|
+|领取及绑定|领取记录秒 A，绑定记录秒 B，取两时点覆盖的最大校时误差 e 秒。L = A − e，U = B + 1 秒 + e。|仅在能证原始 t0 落于发送调用内时，填 start_lo = L，start_hi = U。若 t0 为整个脚本启动，另取启动界。|
+|受理|区分客户端返回、平台接收与任务真正开始。|无同口径依据时两个 ack 字段均留空。不得填 B。|
+|原信创建|从原信及校时证据换算 E低、E高。若另能确认原信先于入库，取首次保存该回信事务的秒数 H，R = H + 1 秒 + 该时钟最大误差。|结束下界取 E低，上界可收紧为 min(E高，R)。若缺可信创建时间，能证同一请求在 t0 之后回信且 t0 在调用内时，仅用 [L，R] 作宽界，注明来源。|
+
+[当场核实](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/scripts/orca_handoff.py#L205-L232)和[事后从原收件箱恢复](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/scripts/orca_handoff.py#L305-L328)都是先取得回信、后开保存事务。只认**首次**实际保存，没有新写入的重复读取不能当 H。即使同一秒也不能判耗时为零。时间顺序无解、无法对账或原批派发顺序不明时，不运行上表的整批复算。
+
+**判定。** 令每件结束区间为 [P，Q]。当 t0 位于调用内时，全程界为 [max(0，P − U)，Q − L]。哪怕发送调用耗时归零、调用之外的耗时不变，仍至少要等 max(0，P − U)。原因是调用结束最迟为 U。不要从这个下界再扣一次调用时长。
+
+1. 四件新流程的该下界之和减去四件通常的上界之和。差值严格大于零，则单靠压缩发送调用无法追平。逐组剔除后另报稳定性。差值不大于零，只能说未排除。
+2. 若原报告另能给出可信的累计差下界 G，即使原起点早于领取，只要确证覆盖整个调用，也可把四件新流程的 U − L 相加。若合计小于 G，同样排除。G 要扣除记录精度和校时误差，不能仅凭“慢约 22.5%”代入秒数。
+3. 要扩大到“受理前整段”，还需证明该段完整落在所用界内。排队联动、并发重排和质量改变不在这项算术判断内。原四对未取得这些界限，不能据此选定瓶颈或宣称改善。
+
+**公开实录，单独压缩哪一段能追平。** 按公开记录返回次序，在 Sphinx 仓库先找一次运行有两次合格尝试的记录，再查同一头提交、工作流、触发类型和作业的相邻两份成功运行。下表是首次找到的合格组合。两个不同运行编号下均只含一个 `verbose` 作业，均为首次尝试，步骤名称及顺序一致。为便于复算，取[作业字段定义](https://github.com/github/rest-api-description/blob/26817cbfa03e1800bb2f5b225023d5b60201b951/descriptions/api.github.com/api.github.com.json#L172927-L172945)中的 `created_at`、`started_at`、`completed_at`，不用工作流的起止时间。单位秒，时间为 UTC。
+
+|Sphinx 作业|创建、开始、结束|前段＋后段＝全程|安装 graphviz|渲染文档|
+|---|---|---|---|---|
+|[2026-12-14](https://api.github.com/repos/sphinx-doc/sphinx/actions/jobs/151617781683)|11:49:05、11:49:07、11:49:39|2＋32＝34|4|16|
+|[2026-12-15](https://api.github.com/repos/sphinx-doc/sphinx/actions/jobs/152364502052)|08:00:27、08:00:29、08:01:17|2＋48＝50|19|12|
+
+后一次渲染少用 4 秒，整项却多用 16 秒。以下只问“删去这一段，其余不变”能否在算术上排除持平。各时点放宽 ±1 秒是敏感性分析，未取得实际校时误差。
+
+- 去掉慢件创建到开始的等待，仍差 48 − 34 = 14 秒。四个端点最多改变 4 秒，差额仍在 10 至 18 秒内，可以排除仅靠这段持平。
+- 只去掉慢件的渲染，按显示值仍差 50 − 12 − 34 = 4 秒。三段六个时点，保守差额为 −2 至 10 秒。这个误差假设下，不能再排除持平，也不能断言可行。
+
+[14 日运行](https://github.com/sphinx-doc/sphinx/actions/runs/49279344226)与[15 日运行](https://github.com/sphinx-doc/sphinx/actions/runs/49493146870)都指向[同一头提交的工作流](https://github.com/sphinx-doc/sphinx/blob/d32c62e63a90c9dddb09590f01888f1a976d2be9/.github/workflows/builddoc.yml)。默认检出可随[合并引用](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request)变化。不能断言工作树、环境或产出质量相同，不能把差额归因于某个工具。公开数据已见，只核时段和算术，不计入原四对、成员或 X 项。
+
+### C5 · 恢复时单独核对生成报告的工具
+
+在原机留存**采集器、运行代码、报告工具**各自的完整提交或当时实际文件。与[交付记录](https://github.com/jhrlovexh-del/nivri/blob/3e66432/docs/integration.md#L72-L77)核对。旧端[迁移检查](https://github.com/jhrlovexh-del/nivri/blob/3e66432/scripts/check_upgrade.py#L23-L63)只取 `nivri/` 和 `nivri.py`，没有据此还原报告工具。可在完整副本只读运行 `git rev-parse REV:nivri REV:nivri.py REV:scripts/review_receipts.py`，把 REV 换成原提交。原机有未提交改动时需另查实存文件。
+
+|实际提交|复核结果|不能推断|
+|---|---|---|
+|[2ad593b 至 121e3cb](https://github.com/jhrlovexh-del/nivri/compare/2ad593b...121e3cb)|两者均标 0.46.0，两个迁移对象相同。前者的报告工具与 2be14fae 相同，后者才在新流程更慢时增列持平需要节省的秒数和单段可行性。|旧简报缺持平行，不能判定未变慢、原件丢失或没有测过分段。|
+|[1e8d383 至 b41423f](https://github.com/jhrlovexh-del/nivri/compare/1e8d383...b41423f)|两者均标 0.49.0，报告工具相同，后者在写最终回执时持有任务槽锁并清理相应活动任务。|工具一致不能证明运行时代码一致。|
+|[688f1eb 至 ea97dd0](https://github.com/jhrlovexh-del/nivri/compare/688f1eb...ea97dd0)|这次只有说明文件改变。|提交不同也不足以证明工具变化。|
+
+三组中后一提交分别与取样时的草稿 #44、#47、#48 一致。版本标识只用于追溯。原报告与今天的离线重算分别保存，缺少实际执行来源时不倒推原机用过哪份。以上不证明异机恢复成功。
+
 ### B8 单独对账
 
 由排期人取当时计划，由工时保管人取真实占用区间，由项目负责人核对哪些原定工作实际延后。每人先合并自身重叠工作区间再求和，等待只有实际占人时才进人工。返工已含在总投入中时仅分列。项目等待、人员投入和费用分别报，不相加。截止变更另查原因，无因果凭据就只报同期延误。
