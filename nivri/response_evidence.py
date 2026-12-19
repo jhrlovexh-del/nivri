@@ -10,6 +10,14 @@ def _word(ch):
     return ch.isalnum() or ch == "_" or unicodedata.category(ch).startswith("M")
 
 
+_GROUP = re.compile(r"['’٬ \u00a0\u2009\u202f]\d{3}(?!\d)")
+
+
+def grouped_at(text, index):
+    """A possible grouping boundary, never permission to convert the number."""
+    return index > 0 and text[index - 1].isdecimal() and bool(_GROUP.match(text, index))
+
+
 def locate(source, reply, *, positions=False):
     """An entire nontrivial single-line reply is present literally in a task.
 
@@ -38,6 +46,10 @@ def locate(source, reply, *, positions=False):
             ):
                 continue
             if at and needle[0].isdigit() and text[at - 1] in "+-−.‐/":
+                continue
+            if (needle[0].isdecimal() and grouped_at(text, at - 1)) or (
+                needle[-1].isdecimal() and grouped_at(text, end)
+            ):
                 continue
             if at >= 2 and needle[0].isdigit() and text[at - 1] in ",，٫" and text[at - 2].isdigit():
                 continue

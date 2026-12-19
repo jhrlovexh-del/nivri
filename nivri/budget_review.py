@@ -9,6 +9,7 @@ from collections import defaultdict
 from fractions import Fraction
 
 from .clock_ranges import mentions_range
+from .response_evidence import grouped_at, locate
 
 _NUM = r"\d+(?:[.．]\d+)?|半|[零〇一二两三四五六七八九十百千]+"
 _AMOUNT = re.compile(
@@ -89,7 +90,7 @@ def _amounts(clause):
             continue
         # An unresolved numeric separator must not leave a standalone
         # duration made from just the trailing digits.
-        if re.search(r"\d[,，٫]$", clause[: m.start()]):
+        if grouped_at(clause, m.start() - 1) or re.search(r"\d[,，٫]$", clause[: m.start()]):
             return [(0, len(clause), None)]
         if len(m["num"]) > 12 or re.search(r"[.．]\d{7}|[一二两三四五六七八九]{2}", m["num"]):
             return [(0, len(clause), None)]
@@ -268,7 +269,9 @@ def _aggregate(spans, reasons):
                 reasons.append(f"原文中的 {_number(value)} 分钟不属于当前计划，未计入。")
         elif kind == "ambiguous":
             ambiguous = True
-            if any(m["unit"] in _ELECTRICAL for m in _AMOUNT.finditer(span["text"])):
+            if any(grouped_at(span["text"], m.start() - 1) for m in _AMOUNT.finditer(span["text"])):
+                reasons.append("数字中可能有分组符，请核对完整数值和单位，不能只按末三位计时。")
+            elif any(m["unit"] in _ELECTRICAL for m in _AMOUNT.finditer(span["text"])):
                 reasons.append("请核对单位。大写 H、S 可表示亨利、西门子，若指用时请写小时、秒。")
             else:
                 reasons.append("时间范围、次数或适用日期不明确，请核对原句。")
@@ -324,8 +327,6 @@ def may_quote(text):
 
 
 def review_budget(text, reply, minutes, *, task=""):
-    from .response_evidence import locate
-
     if not may_quote(text):
         return _check_budget(text, reply, minutes)
     quotes = []
