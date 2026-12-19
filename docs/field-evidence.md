@@ -637,7 +637,7 @@ ORDER BY d.id, s.id, a.id, b.id;
 
 **复核人如何验。** 保留原导出与来源附件，只在副本上操作。先核对应提交的模块，再用该版的 database 和 restore_file 恢复。退出事务后以只读方式重开，核 integrity_check 和按 id 排序的 entries 五列，逐行对原导出正文。经 team.context 找原待办和当前版本，经 learning.current 找归档。再用 export_file 写新文件，比对校验尾和完整字节。最后从当前及历史的 source 找附件，将各次分支活动的末次提交、当时草稿头与记录 version 三方对齐。本次 15 处均对上。缺附件只能核库内状态。附件并未随单个导出文件自动传送。
 
-仅在同一台 Linux 上完成。档案没有触发[恢复时的派工停用](https://github.com/jhrlovexh-del/nivri/blob/d510f8a/nivri/store.py#L150-L162)。其他档案若按设计追加停用，须核旧记录前缀和追加原因，严禁为追求字节一致而删行。异机、其他操作系统及含新功能数据的回退仍待证。
+仅在同一台 Linux 上完成。档案没有触发[恢复时的派工停用](https://github.com/jhrlovexh-del/nivri/blob/d510f8a/nivri/store.py#L155-L160)。其他档案若按设计追加停用，须核旧记录前缀和追加原因，严禁为追求字节一致而删行。异机、其他操作系统及含新功能数据的回退仍待证。
 
 ## A5、B5 · 哪条评审意见改变了实际交付
 
@@ -812,7 +812,7 @@ FROM t;
 
 **本工程实际发生的反例。** 截至[第一份快照对应的提交](https://github.com/jhrlovexh-del/nivri/commit/d7b074b)，工程技术席位有 17 次资料替换。[下一次推送](https://github.com/jhrlovexh-del/nivri/compare/d7b074b...d652086)后重取，新增一次。每次都有相邻同秒的停用和写入，旧号相符，期限也恰为整天。它们都来自程序按草稿活动更新的知识层。把这种形状当成本人纠正，就会连这些工程维护也算进去。
 
-核查依据是两个只读恢复副本、写入调用记录、逐次分支活动及相应提交。调用使用普通 remember、knowledge、一天期限，没有提交本人确认。[普通入口](https://github.com/jhrlovexh-del/nivri/blob/d652086/nivri/service.py#L112-L118)允许知识层省略意图字段，[写入路径](https://github.com/jhrlovexh-del/nivri/blob/d652086/nivri/learning.py#L85-L94)直接以本事务取时起算。Git 提交可查版本变化，单凭仓库不能重建本地记录。两份副本只差一次替换，不能相加。此处未观察到个人层答复，不估计个人误写率。
+核查依据是两个只读恢复副本、写入调用记录、逐次分支活动及相应提交。调用使用普通 remember、knowledge、一天期限，没有提交本人确认。[普通入口](https://github.com/jhrlovexh-del/nivri/blob/d652086/nivri/service.py#L112-L118)允许知识层省略意图字段，[写入路径](https://github.com/jhrlovexh-del/nivri/blob/d652086/nivri/learning.py#L90-L125)直接以本事务取时起算。Git 提交可查版本变化，单凭仓库不能重建本地记录。两份副本只差一次替换，不能相加。此处未观察到个人层答复，不估计个人误写率。
 
 **保管人复算。** 每个来源库分别在只读一致副本、query_only 和有效 JSON 下运行。按停用目标和后继所指旧号连接，核同一键、角色、层级与范围。不输出原号、正文、角色或绝对时间。
 
@@ -937,7 +937,7 @@ FROM edges;
 |工作台上下文|同一待办，当前修订一致，先前 20 个修订均在历史|同左|
 |当前可见记忆、待核、到期复盘|5、0、0|5、0、0|
 
-[恢复入口](https://github.com/jhrlovexh-del/nivri/blob/7e3593d/nivri/store.py#L108-L162)和[工作台读取](https://github.com/jhrlovexh-del/nivri/blob/7e3593d/nivri/team.py#L156-L180)都要核。先验证连续的旧行和实际追加原因，再比校验回执与当前业务状态。这份没有未完成派工或需撤销的授权，不能将“字节完全相同”用作所有档案的通过条件。其他档案应单查按设计停用的记录，不能为了字节相同恢复权限。原件与校验回执只留工程档案。两种用户空间共用 Linux 内核，尚未验证异机或另一种内核。
+[恢复入口](https://github.com/jhrlovexh-del/nivri/blob/7e3593d/nivri/store.py#L108-L160)和[工作台读取](https://github.com/jhrlovexh-del/nivri/blob/7e3593d/nivri/team.py#L156-L180)都要核。先验证连续的旧行和实际追加原因，再比校验回执与当前业务状态。这份没有未完成派工或需撤销的授权，不能将“字节完全相同”用作所有档案的通过条件。其他档案应单查按设计停用的记录，不能为了字节相同恢复权限。原件与校验回执只留工程档案。两种用户空间共用 Linux 内核，尚未验证异机或另一种内核。
 
 ### B3、C4 · 记录不变时，每日建议为什么改变
 
@@ -1356,3 +1356,22 @@ WHERE a.kind='adoption' ORDER BY a.id;
 [十月撤回提交](https://github.com/Automattic/wp-calypso/commit/060ef9731f3678e1fdbb4763eb7abd218bf8f732)涉及六份服务器所需文件，均在三月清单中、均未出现在十月最终差异里。单看最终清单会漏掉这六份返工。逐一核起点、转换、恢复和合入四版，六份都曾改变，又恢复到起点全文。例如 sections.js 第 45 行的[原版](https://github.com/Automattic/wp-calypso/blob/0beb33acd652fe64aa71e48f7c4245e26dbc2e93/client/sections.js#L45)、[转换版](https://github.com/Automattic/wp-calypso/blob/f0dbd066f0e888cf0ea02733049aeba9c16e7cb1/client/sections.js#L45)和[合入版](https://github.com/Automattic/wp-calypso/blob/38040768fba5ee8539ebd69204a817f644aa15f3/client/sections.js#L45)。[另一个组件](https://github.com/Automattic/wp-calypso/blob/38040768fba5ee8539ebd69204a817f644aa15f3/client/blocks/author-selector/index.jsx#L249)保留了转换。
 
 **决定**　三月自报仅归该次转换。不能挪给十月，也不能拿玩笑中的整周末作人工对照。缺学习、复核、返工和旧流程同口径实耗，净节省未知。外部案例只校准取证，不计项目成员技能、节时或本人成长。可查历史未见同案，原机曝光待核，公开后不进入盲题。
+
+## A2、A6、C5 · 固定了出处，离线交接能否复核原引
+
+**影响决定的一处缺件。** 在 [36b2996 的计时表](https://github.com/jhrlovexh-del/nivri/blob/36b2996/docs/field-timing.md#L136)核原四对时，链接所指的[旧说明](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/docs/receipt-review.md#L14-L18)能从仓库取回，当次工程离线档案却连这段原文都没找到。恢复后可直接确认，missing 由调用者声明，表示该任务无法评分。要另查独立投递台账、信封和截止记录。不能据此断言无信或两种流程各投五次。没有找回私人回信或分段计时。
+
+**先限定查什么。** 只取该提交的现场证据与原机计时两份文档，逐行抽取指向本仓库文件的 GitHub blob 直链。外部来源、相对路径、讨论、活动和提交页不计。保留两篇中的每次出现。用完整提交号和路径读 Git 原文件，核摘要后比原字节，另记改名与嵌入。离线端只查当时档案的普通文件，不拆包内的其他压缩文件。
+
+|核对单位|本次结果|
+|---|---|
+|出现位置|现场证据 146 处，计时 73 处。合计 219 处，对应 215 个不同网址、130 种提交与路径组合、98 种文件内容。|
+|独立文件|173 处可在原路径后缀找回相同内容，9 处改名后找到。余下 37 处缺独立原文件，涉及 29 种内容共 749,903 字节。|
+|连续全文|上述 29 种里，较早的现场证据全文 85,845 字节嵌在新版开头。余下 28 种共 664,058 字节没找到连续全文。|
+|引段|上述 37 处有 18 处能找到连续原引段，另 19 处找不到。按原文件指定行之间的字节比较，去掉段末换行。单句在别处出现不能替代原件。|
+
+**为什么不能直接改读最新文件。** 两处原引没有行号。另有两处在同一份仅有 160 行的 store.py 中引到了第 162 行。本次把派工停用定位到 155–160 行，恢复入口定位到 108–160 行。另把期限依据从传入时刻的调用扩至实际加天数的运算。这些修正保留原版和原主张。
+
+其余 215 处行号有效。用 36b2996 同路径同一行段对照，有 141 处相同，74 处不同。后者中 38 处可在该文件别处唯一找到原段，另 36 处没找到完整相同的连续行。比如[旧版第 82–83 行](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/scripts/review_receipts.py#L82-L83)分别取整毫秒。[交付版同位置](https://github.com/jhrlovexh-del/nivri/blob/36b2996/scripts/review_receipts.py#L82-L83)已在处理列表，[真正的计时入口](https://github.com/jhrlovexh-del/nivri/blob/36b2996/scripts/review_receipts.py#L128-L129)也改了。旧引本身合法，未按差异数计错。
+
+**交接纠正。** 原档案保留。另存两份来源文档、逐处定位表和 98 份按内容去重的原文件，共 2,109,345 字节原文件内容。另一解释器只读补包，逐个重算文件对象号与摘要，再按原文抽取链接。219 处都能定位原件，同时仍报出历史两处越界。核对修订稿时须另读修订稿的引用集合，不能把修正倒写回历史。补包留工程区，未含个人记录。离线校验不能独立证明提交归属或引文适用，仍可从固定提交按路径取原文复核。本次未观察到成员自行纠错或使用者掌握。
