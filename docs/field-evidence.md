@@ -1239,3 +1239,25 @@ WHERE a.kind='adoption' ORDER BY a.id;
 - **跟踪标记能否证明总分没动。** 取同表 tracing_score 为 −1 的 4,363 个不同论文编号，逐份将四列按分号拆开。16,569 对记录的 confidence、correctness、technical_novelty 前后相同，但 rating 有 894 对不同。再按论文分别排序两端总评分，保留重复分，709 篇的序列仍不同。即使舍弃逐人匹配也不能据该标记判总分不变。
 
 这是外部真人评审，已知看过额外信息。无法证明首次独立形成、同一输入下的静默比较或本项目成员改变判断。两份外部案例在项目可查历史未见，原机曝光待核，公开后不作盲题。
+
+## A3、B11、C6 · 股息从 0.82 变成 0.205，算降了四分之三吗
+
+**同一持股权益下，两次宣派金额持平。** [Apple 7 月公告](https://www.apple.com/newsroom/2020/07/apple-reports-third-quarter-results/)的 0.82 美元是当时每旧股金额。拆成四股后，[10 月公告](https://www.apple.com/newsroom/2020/10/apple-reports-fourth-quarter-results/)的 0.205 美元是每新股金额。引用 0.82 合法。按一股旧股一直持有到下一登记日、不增减持计算，4 × 0.205 = 0.82 美元。不能把旧公告原文改成 0.205。
+
+|2020 年事件|宣布|除息|登记|应付|当时每股美元|
+|---|---|---|---|---|---:|
+|拆股前一次现金股息|7 月 30 日|8 月 7 日|8 月 10 日|8 月 13 日|0.82|
+|拆股后一次现金股息|10 月 29 日|11 月 6 日|11 月 9 日|11 月 12 日|0.205|
+
+[发行人历史表](https://investor.apple.com/dividend-history/default.aspx)明注金额未作拆股调整。同为 7 月 30 日宣布的另一行是拆股，登记日 8 月 24 日，[8 月 28 日拆股](https://investor.apple.com/faq/default.aspx)，8 月 31 日是按新股数交易的第一天。[标普道琼斯指数公告](https://press.spglobal.com/2020-08-24-Salesforce-com-Amgen-and-Honeywell-International-Set-to-Join-Dow-Jones-Industrial-Average)独立确认 4:1，指数除数也在 8 月 31 日开盘前调整。指数生效时间不能代替股息支付日。
+
+**跨来源核账。** 在 [Nasdaq 现金记录](https://api.nasdaq.com/api/quote/AAPL/dividends?assetclass=stocks)按宣布日取 2019-10 至 2021-04，按除息和支付两个日期连接 [Digrin 的 Dividends 表](https://www.digrin.com/stocks/detail/AAPL/)。七次各唯一匹配，前四次的汇编金额等于 Nasdaq 的四分之一，后三次相同。汇编的 2020 年 8 月和 11 月都是 0.2050。可用于核对调整方向，不能替代当时原文。另查 2021 年 1 月及 4 月宣派，已是同一股数口径，0.205 到 0.22 每股确实增加了 0.015 美元。
+
+**相同报表期间也要核申报版本。** 在 [SEC 每股宣派记录](https://data.sec.gov/api/xbrl/companyconcept/CIK0000320193/us-gaap/CommonStockDividendsPerShareDeclared.json)按申报编号、起止日和美元每股查值。再查报表同名事实及其 contextRef 指向的期间。SEC 汇总和报表来自同一申报，不能作为两份独立事实。
+
+- 同为 2020-03-29 至 06-27，[当年季报](https://www.sec.gov/Archives/edgar/data/320193/000032019320000062/aapl-20200627.htm)列 0.82，[次年比较栏](https://www.sec.gov/Archives/edgar/data/320193/000032019321000065/aapl-20210626.htm)列 0.205，后者说明已追溯调整。这两行都指 4 月宣派。不能用截止 6 月的季度字段证明 7 月新宣派，尽管公告标题写的是第三财季。
+- 同为 2019-09-29 至 2020-06-27，累计数分别为 2.36 和 0.59。按 Nasdaq 的三期当时金额，0.77 + 0.77 + 0.82 = 2.36。换成拆后口径再加 7 月一笔，0.59 + 0.205 = 0.795，与[截至 9 月 26 日年报](https://www.sec.gov/Archives/edgar/data/320193/000032019320000096/aapl-20200926.htm)一致。[下一季度](https://www.sec.gov/Archives/edgar/data/320193/000032019321000010/aapl-20201226.htm)的 0.205 指 10 月宣派，不能再次计入上一财年。
+
+**自然年不能照抄财年。** 按 2020 自然年除息日、统一拆后口径，0.77 ÷ 4 + 0.82 ÷ 4 + 0.82 ÷ 4 + 0.205 = 0.8075。[行情汇编的年度栏](https://companiesmarketcap.com/apple/dividends/)显示 0.81，逐笔栏显示 0.19、0.20、0.20、0.20，后者相加仅 0.79。引用展示值合法，不能拿分项显示精度推断年度原始数据错误，也不能拿 0.81 覆盖截至 9 月的 0.795。
+
+**项目中 104 对的核查范围。** [交接版示例](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/docs/handoff.md#L95-L103)说明怎样核引文。可查验收表中最早出现[这批数字的限制](https://github.com/jhrlovexh-del/nivri/blob/da38892/docs/acceptance.md#L67-L80)时，列出的格式示例没有逐对原件编号。未从这些示例、草稿说明或发布附件找回两侧原文。逐对先留来源版次、原文位置、单位与分母、适用时点和所问行为，分别核原引、换算和采用。任一侧未知就原样保留。本例在可查历史未见，原机曝光待核，不抵扣 104 对，也不计模型或本人分数。
