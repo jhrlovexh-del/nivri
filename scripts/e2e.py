@@ -201,6 +201,9 @@ with tempfile.TemporaryDirectory() as tmp:
                 p.locator(".modal input").nth(i).fill(value)
             save()
             p.locator(".examCounts summary").click()
+            p.locator(".examCounts").get_by_text(
+                "普通题和封存题共用本库出题历史", exact=False
+            ).wait_for()
             p.locator(".examCounts p").filter(has_text="B2").filter(has_text="执行失败 1").wait_for()
             for width in (1440, 390, 320):
                 p.set_viewport_size(dict(width=width, height=900))

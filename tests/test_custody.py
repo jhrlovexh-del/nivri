@@ -66,7 +66,9 @@ def test_reserve_reopen_release_failure_and_baseline(tmp_path):
 def test_previously_seen_questions_are_not_holdouts(monkeypatch):
     with database() as s:
         setup(s, ["A", "B"])
-        monkeypatch.setattr("nivri.exams.make", lambda lens: ("identical trial", ["a", "b"]))
+        monkeypatch.setattr(
+            "nivri.exams.make", lambda lens, index=None: ("identical trial", ["a", "b"])
+        )
         paper(s, holdout=False)
         with pytest.raises(ValueError):
             paper(s)

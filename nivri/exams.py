@@ -11,9 +11,13 @@ LABELS = ["正确率", "遗漏率", "事实错误数", "用时秒", "费用", "�
 NAMES = ["参赛资格", "开源热度", "边界测试", "统计口径", "能力判断", "来源去重"]
 
 
-def make(lens):
-    a = randbelow(68) + 10
-    b = a + 1 + randbelow(20)
+VARIANTS = 68 * 20
+
+
+def make(lens, index=None):
+    offset, gap = divmod(randbelow(VARIANTS) if index is None else index, 20)
+    a = offset + 10
+    b = a + 1 + gap
     if lens == 1:
         return (
             f"新规要求至少 {b} 名成员。去年允许单人。现有 {a} 人。还差几人？能按去年的规则直接报吗？",
@@ -154,9 +158,14 @@ def issue(s, n, d):
     lens = member(s, n)["lens"]
     hold = d.get("holdout", False)
     require(type(hold) is bool, "请指定是否封存")
-    excluded = {x["question"] for x in s.get("exam") if hold or x.get("holdout")}
-    for _ in range(32):
-        question, expected = make(lens)
+    excluded = {x["question"] for x in s.get("exam")}
+    # Lazy Fisher-Yates over parameter pairs. Different pairs can render the same prompt.
+    swaps = {}
+    for remaining in range(VARIANTS, 0, -1):
+        position = randbelow(remaining)
+        index = swaps.get(position, position)
+        swaps[position] = swaps.get(remaining - 1, remaining - 1)
+        question, expected = make(lens, index)
         if question not in excluded:
             break
     else:
@@ -181,11 +190,18 @@ def issue(s, n, d):
     )
 
 
-def ledger(s):
+def ledger(s, grade_rows=None):
     """Only released questions are visible. Keep every issued item in its original cohort."""
     groups = {}
     pending_items = []
     reserved = []
+    seen = set()
+    stamps = {}
+    if grade_rows is None:
+        grade_rows = s.get("grade")
+    grades = {x["key"]: x["values"] for x in grade_rows}
+    failures = {x["key"]: x for x in s.get("exam_failure")}
+    released = {x["key"] for x in s.get("exam_open")}
     for x in s.get("exam"):
         role, key = x["role"], x["key"]
         pool = "holdout" if x.get("holdout") else "practice"
@@ -199,6 +215,7 @@ def ledger(s):
                 binding_id=x.get("binding_id"),
                 pool=pool,
                 issued=0,
+                repeated=0,
                 graded=0,
                 failed=0,
                 reserved=0,
@@ -209,19 +226,26 @@ def ledger(s):
             ),
         )
         row["issued"] += 1
-        grade = s.last("grade", key)
-        failure = s.last("exam_failure", key)
-        if grade:
+        if x["question"] in seen:
+            row["repeated"] += 1
+        seen.add(x["question"])
+        grade = grades.get(key)
+        failure = failures.get(key)
+        if grade is not None:
             row["graded"] += 1
-            row["seconds"] += grade["values"][3]
-            row["cost_milli"] += grade["values"][4]
-        elif failure:
+            row["seconds"] += grade[3]
+            row["cost_milli"] += grade[4]
+            continue
+        if failure:
             row["failed"] += 1
             row["seconds"] += failure["seconds"]
             row["cost_milli"] += failure["cost_milli"]
-        elif not profiles.same_exam(x, profiles.exam_stamp(s, role)):
+            continue
+        if role not in stamps:
+            stamps[role] = profiles.exam_stamp(s, role)
+        if not profiles.same_exam(x, stamps[role]):
             row["stale"] += 1
-        elif x.get("holdout") and not s.last("exam_open", key):
+        elif x.get("holdout") and key not in released:
             row["reserved"] += 1
             reserved.append({k: x[k] for k in ("key", "role", "version", "suite", "at")})
         else:

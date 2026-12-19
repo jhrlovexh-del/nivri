@@ -284,6 +284,7 @@ def state(s):
     by_id = t.members(s)
     team = []
     gaps = t.metrics(s)
+    grades = list(s.get("grade"))
     for n, m in by_id.items():
         lane, hint = t.exploration(s, n)
         stamp = profiles.exam_stamp(s, n)
@@ -297,11 +298,7 @@ def state(s):
                 due=t.due(s, n),
                 gaps=gaps[n],
                 latest_grade=next(
-                    (
-                        r
-                        for r in reversed(list(s.get("grade")))
-                        if r["role"] == n and profiles.same_exam(r, stamp)
-                    ),
+                    (r for r in reversed(grades) if r["role"] == n and profiles.same_exam(r, stamp)),
                     None,
                 ),
             )
@@ -354,8 +351,8 @@ def state(s):
         balance=l.balance(s),
         outcomes=list(s.get("outcome")),
         lenses=[r.title for r in ROLES.values()],
-        grades=list(s.get("grade")),
-        **exams.ledger(s),
+        grades=grades,
+        **exams.ledger(s, grades),
         inspection=s.last("inspection", "team"),
         reviews=list(s.get("review")),
         notes=provenance.annotate(notes(s), owned),

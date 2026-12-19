@@ -2902,6 +2902,9 @@ function App() {
       {s.exam_counts.length > 0 && (
         <details className="panel examCounts">
           <summary>查看出题、故障与用时</summary>
+          <p>
+            普通题和封存题共用本库出题历史。换数字仍属同一题族，不能证明跨题族能力。
+          </p>
           {s.exam_counts.map((r: Row, i: number) => (
             <p key={i}>
               {m(r.role).name} · {r.version} ·{" "}
@@ -2911,6 +2914,12 @@ function App() {
               出题 {r.issued} · 封存 {r.reserved} · 待交 {r.pending} · 已评分{" "}
               {r.graded} · 执行失败 {r.failed} · 已失效 {r.stale}
               <br />
+              {r.repeated > 0 && (
+                <>
+                  历史重复题面 {r.repeated} 份，不能作为未见题。
+                  <br />
+                </>
+              )}
               登记用时 {r.seconds} 秒 · 费用 {r.cost_milli} 千分单位
             </p>
           ))}
