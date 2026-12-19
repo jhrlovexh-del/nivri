@@ -468,3 +468,33 @@ print("重复问句组、同段同问组、冲突组、涉及条数", counts)
 1. **先对账，含被拒件。** 历史上[五件发现、四件留出](https://github.com/jhrlovexh-del/nivri/blob/1815f2c/STATUS.md#L17)核验的是对应关系。[四件都可对应](https://github.com/jhrlovexh-del/nivri/blob/1815f2c/docs/link-lab.md#L31)时，单看这四件缺少应当拒配的真例，按[同期判断条件](https://github.com/jhrlovexh-del/nivri/blob/1815f2c/nivri/link_review.py#L44-L65)即使全对也只够判证据不足。没有据此推定当年的实际返回值或等同交接九件。[历史回执入口](https://github.com/jhrlovexh-del/nivri/blob/f94338e/scripts/review_receipts.py#L40-L86)要求 submitted，[格式拒收](https://github.com/jhrlovexh-del/nivri/blob/f94338e/nivri/handoff.py#L96-L139)须从总投递账回查。对应关系、格式、内容和截止时效各判各的。
 2. **查原答绑定，不重跑。** 旧工具的 [replay](https://github.com/jhrlovexh-del/nivri/blob/8a1fc0c/scripts/local_pilot.py#L128-L140)会启动推理。只读核对同库 run 的编号、pilot.ref 和 run_end.run，再对原始服务回信。若只剩[去过首尾空白的文本](https://github.com/jhrlovexh-del/nivri/blob/8a1fc0c/nivri/provider.py#L78-L101)，原始换行是否合规留空。两条处理记录须回指同一份原答，另查两版及候选未展示、未改变行动的同期依据。
 3. **核每件错项。** [离线对照](https://github.com/jhrlovexh-del/nivri/blob/3b9cf83/nivri/bench.py#L123-L172)的 outcomes.index 从零开始，对每一臂分别找与 expected 不同的项，加一后才是[试验表](https://github.com/jhrlovexh-del/nivri/blob/3b9cf83/nivri/learning.py#L288-L322)从一开始的错项号。仅在同批同序、无漏件时这样换算。regressions 只列新增错项，不能代填候选全部错误。该工具明确标为模拟，整批合计时间不能拆成两臂用时。缺逐臂计时、费用或遮蔽复核，X2 对应格仍未知。
+
+## A3、B11 · 参考答案改了，旧答一定错吗
+
+从上节两张公开表里按差异选三题，均在上述十题之外。下列编号依次为原表和核实版去表头后的零基行号，核实版的 original_index 必须等于前者。选题已看过参考答案，只供查证，不能再用作盲题。三个判法分开保留。
+
+### 3153 → 715 · 暂停用 58–62 判错
+
+旧题问 Watteau 把 Camp-fire 卖给 Sirois 多少钱，答 200。核实版在画名后加 first，改为 60 里弗尔，容许 58–62。要区分「卖给此人的第一幅画」与「这幅画的首次售价」。
+
+- [Gersaint 1744 年图录印刷页 177–178](https://archive.org/details/cabinetdefeumque00gers/page/178/mode/2up)先写部队出发，Sirois 以 60 购入。再委托配画（le pendant），从 Valenciennes 寄回，画的是军队停驻，索价 200 并获支付，接着明确写两幅画（Ces deux Tableaux）。[另一扫描本](https://archive.org/details/raisonnedesdiver00gers/page/178/mode/2up)只作辨字复核。作者称买主为其岳父。这是早期记述，未见交易收据。
+- [1911 年《大英百科全书》第 28 卷第 417 页](https://en.wikisource.org/wiki/Page:EB1911_-_Volume_28.djvu/435)将 60 写在 The Departing Regiment 的叙述中，明确把 Camp-Fire 连到 200。现代[作品目录的来源与考释][wat-camp]也把首幅和配画分开。但百科所列 Coats 旧藏在[另一题名的摹本条目 2][wat-copy]中又有讨论，不能仅凭英文名认定现存实物。
+- **判读**　按百科所指作品，答 200 有依据。按首笔交易，60 有依据。未找到同一幅 Camp-fire 先卖 60 后卖 200 的记录。若仍指名该画且用 first 限定，保留歧义，暂停据新区间扣分。恢复单值判分须补能把具体作品、交易顺序与价格连在一起的来源。
+
+[wat-camp]: http://watteau-abecedario.org/Camp_Volant.htm
+[wat-copy]: http://watteau-abecedario.org/Detachement_faisant_alte_copies.htm#c2
+
+### 2176 → 494 · 所问事件已改变
+
+旧题问 agreed on，新题问 signed into law。用 H.J.Res. 114 串起 2002 年的记录。
+
+- [10 月 2 日总统公文](https://www.govinfo.gov/content/pkg/PPP-2002-book2/html/PPP-2002-book2-doc-pg1707.htm)支持当天宣布与两院两党领袖达成协议，不能推出首次私下议定时刻。[公法 107–243 末页](https://www.govinfo.gov/content/pkg/PLAW-107publ243/pdf/PLAW-107publ243.pdf#page=6)与[总统签署声明](https://www.govinfo.gov/content/pkg/PPP-2002-book2/html/PPP-2002-book2-doc-pg1814.htm)均支持 10 月 16 日签署。两答各有适用范围。
+- [10 月 10 日国会记录](https://www.govinfo.gov/content/pkg/CREC-2002-10-10/html/CREC-2002-10-10-pt1-PgD1072.htm)的 Iraq Resolution 段与[参院表决表](https://www.senate.gov/legislative/LIS/roll_call_votes/vote1072/vote_107_2_00237.htm)均为第 237 次、77 对 23。表决时钟为 11 日 00:50，记录末尾载 11 日 01:44 散会。引用会议记录的 10 日或表决日的 11 日均有出处。把这些日期填成签署日才与新题冲突。
+
+### 3352 → 773 · 牌号与年份同形
+
+题文未改，旧答为 2024，新答为 2,024。[综述第 4 页](https://www.researchgate.net/publication/319901238_Aluminium_Metal_Matrix_Composites_-_A_Review)与[所引论文第 219 页摘要](https://thescipub.com/ajas/ajassp.2013.219.229.pdf#page=1)都指 Aluminium 2024。[铝业协会登记表 PDF 第 9 页](https://www.aluminum.org/sites/default/files/2026-01/Teal%20Sheets%20December%202025.pdf#page=9)中，No. 为 2024 的美国牌号登记年为 1954。另一行的斯洛文尼亚牌号 2030A 登记年才是 2024。第 38 页说明四位数字命名体系。
+
+问合金时据牌号认定，规范写法保留 2024。引用新表原文 2,024 合法。明确指对合金而带逗号的答复，格式与事实分判。不能把牌号读成数量或年份，也不据此批量转换项目中待核的 104 对数字。
+
+以上只核题源和判据。三题均缺项目成员未见原答与独立复判，未测知识更新、成员表现或使用者成长。选出的分歧不用于推算整表差错率。
