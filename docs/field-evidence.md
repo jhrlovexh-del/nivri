@@ -1022,3 +1022,43 @@ print(sorted((int(x + .5), name) for name, x in score.items())[::-1])
 全批 22 个整数分逐一相符，vicuna-13b 为 1021，koala-13b 为 974。这里只复算在线列，[当期榜表代码](https://github.com/lm-sys/FastChat/blob/e2f6a4b88ea9a1fb7a6fd546b097c82a702cf836/fastchat/serve/monitor/elo_analysis.py#L214-L231)另用重采样中位数。分数来自全部对手。公开标签只证实记录了哪种选择，[普通榜评价偏好](https://help.arena.ai/articles/9441325417-how-to-see-ai-rankings-in-factuality-leaderboards)。不能单凭“双方都差”判两份原答都有事实错误。若缺独立依据和原答，B11 对应事实格仍为未知，C6 分列明确选择、平局、双方都差和后续采用。
 
 **X5 单列。** 这次能证实外部跨领域采用和修改，不能认定本项目成员已迁移技能。对持续学习或中途换版的团队，混算全期固定胜率会掩盖变化，应停用该解释，分版另核。仍缺本项目接收者事前选法、独立交付、可比对照及实际遇到反例后停用的原件。不能报 S4、成员成绩或本人成长。
+
+## B9、B10 与单列 X6 · 两次相隔一周，就能证明独立完成吗
+
+**先核实际经历。** 同一人能无提示作答、按约定日期复测、期间未再受助，三者分别留证。[普通练习入口](https://github.com/jhrlovexh-del/nivri/blob/2609c85/ui/src/Growth.tsx#L43-L68)允许另记提前练习。[复测登记](https://github.com/jhrlovexh-del/nivri/blob/2609c85/nivri/growth.py#L50-L84)按指定上一件查到期，未关联的同技能跟练不会自动重设日期。[回看结果](https://github.com/jhrlovexh-del/nivri/blob/2609c85/nivri/growth.py#L142-L157)明确保留 verified_gain 为假。不能从 reported 推断一周内没有反馈。
+
+|谁在原机核什么|判据与缺口|
+|---|---|
+|本人及交付人核 B10|先核本人保留的推导或决定、实际交付、是否自愿。反馈发生在首次作答之前、期间或交稿之后分别记录。后来的帮助不能倒推首稿受助。|
+|保管人核 B9|取首作、延迟新作各自首次开答和首次交卷的实际时刻，保留时区。查同技能的普通练习、跟做、通用练习、未挂接的记录及库外反馈。记录每次帮助内容与受助对象，分别核两次独立程度。缺记录不能写成无提示。|
+|复核人单列 X6|照旧核登记到期日。另算新作首次开答减首作实际交卷，以及新作首次开答减末次相关反馈结束。间隔不明单列。中途练习不扣分，有辅导就限缩对持续保持的解释。仍须按上表核同人、未见变式和两份原作。|
+
+**真实对照。** [原研究摘要](https://pubmed.ncbi.nlm.nih.gov/20804289/)区分原题、同域新推理与跨域新推理。另一团队[复用原材料并增加对照](https://pmc.ncbi.nlm.nih.gov/articles/PMC5183614/#T2)，核对[出版方原表](https://www.frontiersin.org/journals/psychology/articles/10.3389/fpsyg.2016.01977/xml/nlm)及 [PDF 第 5–7 页](https://pmc-oa-opendata.s3.amazonaws.com/PMC5183614.1/PMC5183614.1.pdf#page=5)。后两份是同一研究。第一项实验中五分钟和一周是不同人群，表 1 的 0.57 和 0.59 不能相减报个人进步。以下只算第二项实验。
+
+- 55 人中按论文排除 1 人，54 人各经历三种学习方式，每种两篇材料。三轮后隔一周做跨域新题。每篇四题，每人共 24 题。表 2 的正确比例均值依次是提取练习附反馈 0.64、重读加同样关键信息 0.53、纯重读 0.40。换成信息相近的对照，差距由约 24 缩至 11 个百分点。每篇每轮学习时间分别约 302.56、201.76、120 秒，练习和用时另缺一人的数据。不能把差距全归给主动回想，更不能据此承诺提速。
+- 十人误跳首题，各按同篇另三题均值填补。固定论文分母和等权重，每种方式 54 × 2 × 4 = 432 个题位。十个填补值各可在 0 和 1 之间变化，每个只影响一边，前两种方式均值差最多变 10/432。再给两项公开均值各留 0.005 的舍入误差，下界为 0.64 − 0.53 − 0.01 − 10/432，约 7.685 个百分点。可确认在这些假设下方向不变，不能由此保证换填后仍显著、每人均受益或某人已经进步。删除整人或改变权重须重算。本人作品的缺件保持未知，不照搬填补。
+
+该研究未提供本项目本人的两份原作、逐次无提示凭据或精确满七天的时刻。可查仓库历史未见这组材料，原机曝光史未核，公开后不作盲题。未增加个人或成员成绩。
+
+## A6、A7、C1 与单列 X4 · 修复合入后，谁负责让下游拿到它
+
+**A6 定位漏接。** [修复合入](https://github.com/py-pdf/pypdf/pull/294)后，[下游明确请求发布 PyPDF2](https://github.com/py-pdf/pypdf/issues/445)。现存 [PyPI 索引](https://pypi.org/pypi/PyPDF2/json)在 1.26.0 与 1.27.0 间没有其他带文件的版本。按 UTC 从 2017 年 1 月 5 日合入至 2022 年 4 月 7 日首件上传，经过 1,918 天 15:13:36。从 2018 年 7 月 23 日用户请求起算为 1,354 天 01:25:00。下文时长均舍去不足一秒。未知承诺期限、已删除的工件和实际安装时点。
+
+- [回复提及另一项目](https://github.com/py-pdf/pypdf/issues/445#issuecomment-410510905)。查 [PyPDF4 1.27.0](https://pypi.org/pypi/PyPDF4/1.27.0/json) 的源包，2018 年 8 月 7 日已上传。按各自索引核对文件 SHA-256，仅读取包内 merger.py。该文件与[原修复](https://github.com/py-pdf/pypdf/blob/2f6d2da5650a9f4e935f239d22e0b3c06926fa28/PyPDF2/merger.py#L116)逐字节一致。即便文件完全相同，也不能写成 PyPDF2 当年已发布。
+- [PyPDF2 1.27.0](https://pypi.org/pypi/PyPDF2/1.27.0/json) 的源包和 wheel 均与[本包标签](https://github.com/py-pdf/pypdf/blob/ceb2bb2ff7e1e9b69796eb8847f1bae2b7c8cb62/PyPDF2/merger.py#L116)一致。相对原修复，第 241 行局部变量多了下划线。第 116 行仍检查 seek 和 read。这次文件整体不同，修复仍在。原问题应追发布环节。
+
+**A7、C1 查职责。** [早期治理说明](https://github.com/py-pdf/pypdf/blob/7592257855b619d1d13752afac052147377a3c3f/docs/meta/project-governance.md#L40-L47)称维护者缺少时间、无人接替，专门提到上传权限。多年后[另一轮交接](https://github.com/py-pdf/pypdf/issues/3063)由已经活跃的维护者接任，文档、构建、代码托管与发包权限分列，前任保留应急能力。[关闭说明](https://github.com/py-pdf/pypdf/issues/3063#issuecomment-2646324138)确认交接完成。只能确认当事人记录，不能还原每个权限的生效时刻或每件包的操作者。
+
+**交接后有没有再等发布？** 按 [pypdf 索引](https://pypi.org/pypi/pypdf/json)的 releases，保留三段十进制版本号，各取未撤回文件最早的 upload_time_iso_8601。以交接工单关闭后首个完整 UTC 日为界，前后各 365 天，左闭右开。仅比较同窗相邻版本的上传间隔。该工单关闭前三分多钟已有 5.3.0 上传，工单时点不能拿来精确划分个人贡献。
+
+|UTC 窗口|间隔中位数|最长间隔|对应版本|
+|---|---:|---:|---|
+|2024-02-11 至 2025-02-10|28.41 天|98 天 05:20:12|4.2.0 → 4.3.0|
+|2025-02-10 至 2026-02-10|14.04 天|56 天 04:16:30|5.4.0 → 5.5.0|
+
+中位间隔缩短，仍有两种不同的后续结果。
+
+1. [旧包文档请求](https://github.com/py-pdf/pypdf/issues/3301#issuecomment-2923268312)得到明确拒绝，旧名称不再发版。不能记作无人接手。
+2. [字体修复](https://github.com/py-pdf/pypdf/pull/3600)已合入。[用户报告与答复](https://github.com/py-pdf/pypdf/issues/3603#issuecomment-3763923694)记录开发版已修、发行版尚缺。核对 [6.6.0](https://pypi.org/pypi/pypdf/6.6.0/json) 和 [6.6.1](https://pypi.org/pypi/pypdf/6.6.1/json) 的 wheel，包内 pypdf/_font.py 分别与[修复前](https://github.com/py-pdf/pypdf/blob/affe8eddf185b2875dcfa45090b7d09f06d3ba12/pypdf/_font.py#L57-L60)和[合入后](https://github.com/py-pdf/pypdf/blob/26fd6388754ed167e862bdd7a3eba614da191d34/pypdf/_font.py#L57-L61)逐字节一致。[变更表](https://github.com/py-pdf/pypdf/blob/6.6.1/CHANGELOG.md#L7)列明该修复。距合入 10 天 20:51:16、距用户工单关闭 7 天 23:42:26 才上传。能确认等待仍发生，不能判定又一次失管，两个修复也非同一难度。
+
+**X4 单列。** 优先核对既有负责人、替补、可用时间、发布权限和最后一件用户实际能取得的交付。若已有合格修复，仅训练解题技能不能补足发布权限。要主张新增成员，仍缺调整职责后持续积压、针对性补技能的效果、三种选择的成本和本人决定。上述前后观察不能证明更换负责人导致提速。[本项目角色修订](https://github.com/jhrlovexh-del/nivri/blob/2609c85/nivri/team.py#L34-L54)和[身份文本](https://github.com/jhrlovexh-del/nivri/blob/2609c85/nivri/team.py#L130-L145)须另查本人授权、实际载入、权限和交付。本次未改任何角色。材料在仓库可查历史未见，原机曝光史未知，公开后不作盲题。
