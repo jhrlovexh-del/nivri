@@ -1491,3 +1491,46 @@ for suffix, french, english in [("", 0x13c8e8, 0x13c728), (".win10", 0x120de8, 0
 **独立复读。** 参照上文法语案例，从外层 CAB 取 a2，再按表中流名取两库。未运行安装程序。用资源目录读取器与 objdump 分别定位 RT_STRING 第 7 块，核对两种葡语语言号。每块都是 82 字节。前五槽均为空，第六个长度字段在块首加 10 处，小端值为 5。块首加 12 起取 10 字节按 UTF-16LE 解码得表中标签。下两项都是 Abrir modelos、Modelos。两版偏移相同仍分别核实，未跨版套用。第二行沿用前述法语案例的同一原包，只增查葡语资源。
 
 **判分。** 正确引用截图里的 Nova+ 是保留原证。把另一语言、普通菜单的 Novo、设置页或译者说明当成所报扩展的显示证据，均不能成立。可判“这个包的指定资源符合请求”，未核运行时选用的语言、首次内部修复、用户复验或设置页。没有证据把这次改动记给前案的机器人。见[时间原值与判据](field-timing.md)。可查仓库历史未见这件工单，原机曝光史未知。该例已公开，退出未见任务，不计本项目成绩。
+
+## B11、C6　同一提报账号的复验能证明什么
+
+三件公开交付按提报账号、实际版本、交付物和反馈范围分开核查。用工单与评论的 user.id 核对账号，区分引用和本人陈述。保留编辑时间。以下时刻均为 UTC。
+
+|原问题|能证实的结果|不能据此判定|
+|---|---|---|
+|PowerToys 托盘入口|原提报人称升级后入口恢复，发行包确实增加该项|点击后的结果、所有配置可见或全部归功于机器人|
+|Terminal 初始行数|原账号在含改动的指定版本仍报告差异，工单重开|所有配置都失败，或改动造成原问题|
+|GitHub Desktop 后台处理|原账号称问题仍在，当时仅预览渠道包含改动|该账号已试过含修正的版本|
+
+### 有版本、有实物、有本人反馈
+
+1. **报告。** [PowerToys #42618](https://github.com/microsoft/PowerToys/issues/42618) 在 2025-10-19 报告 v0.95.0 右击托盘图标缺 Quick access。[该版本的菜单](https://github.com/microsoft/PowerToys/blob/fd2a3915ef76465434fcba1351a6448a6990476f/src/runner/runner.base.rc#L9-L18)第 11 行从 Settings 开始，表内没有 ID_QUICK_ACCESS_MENU_COMMAND。
+2. **谁真的改了。** [#42676](https://github.com/microsoft/PowerToys/pull/42676) 的开头有占位符，正文另有 Fixes microsoft/PowerToys#42618。[工单时间线](https://api.github.com/repos/microsoft/PowerToys/issues/42618/timeline?per_page=100)的事件 21377541860 也指向合入提交。[PR 时间线](https://api.github.com/repos/microsoft/PowerToys/issues/42676/timeline?per_page=100)有 10 月 20 日 18:19:28–18:27:59 的 copilot_work_started / finished。[两个提交](https://api.github.com/repos/microsoft/PowerToys/pulls/42676/commits)均是同一 Copilot Bot 账号。由[计划稿](https://github.com/microsoft/PowerToys/blob/76a3fd5c0459112b7a9b7f10e3403d4d9927a977/src/runner/runner.base.rc#L9-L18)到 [18:25:57 的改稿](https://github.com/microsoft/PowerToys/blob/fc6daf47257569a60d124cce1713980c729f4238/src/runner/runner.base.rc#L11)，整份文件只插入第 11 行，恢复该菜单项。两条 User 批准均指向改稿。[合入](https://github.com/microsoft/PowerToys/commit/503bcbdf2d44d2002293bc35c23846e7d572c58c)在 12 月 5 日。
+3. **版本与复验。** 改稿、合入、[0.97.0](https://github.com/microsoft/PowerToys/blob/bdaf644f02ce3dede42be60440d8f4114f103ed8/src/runner/runner.base.rc#L11)、[0.97.1](https://github.com/microsoft/PowerToys/blob/5466ab6cf86e3b2bed1dee061bc435534e063d6c/src/runner/runner.base.rc#L11)的菜单资源逐行一致。[0.97.1 正式发布](https://api.github.com/repos/microsoft/PowerToys/releases/280562785)在 2026-01-28 07:04:21。[工单原作者的回复](https://github.com/microsoft/PowerToys/issues/42618#issuecomment-3820364712)于 1 月 29 日 21:12:29 创建，21:13:17 更新，现存文本明确写 “I just updated to 0.97.1 from 0.95 and it is back there”。核对 issue_url 和两侧 user.id 均匹配，保留同账号结论，无需公开身份。实际报告的是升级后入口重新出现。无法推知首次恢复的版本、菜单点击结果或具体机器配置。
+4. **同版本反例。** [另一个用户需求 #44810](https://github.com/microsoft/PowerToys/issues/44810)要求禁用时隐藏。[后续 #44982](https://github.com/microsoft/PowerToys/pull/44982)由 User 账号提交，2026-01-23 合入，另见 0.97.1 的发布说明。同版 [tray_icon.cpp 第 203 行](https://github.com/microsoft/PowerToys/blob/5466ab6cf86e3b2bed1dee061bc435534e063d6c/src/runner/tray_icon.cpp#L203)读取开关，[第 253–257 行](https://github.com/microsoft/PowerToys/blob/5466ab6cf86e3b2bed1dee061bc435534e063d6c/src/runner/tray_icon.cpp#L253-L257)在关闭时移除该项。因此有恢复和自述复验的证据，不能保证所有设置均显示，也不能把最终版本的全部行为归因给机器人。
+
+**发行实物。** 只读以下两个 x64 用户包，均核过官方资产完整摘要。按前文方法取外层 CAB 的 a2，再从 cab1.cab 精确取 PowerToys.exe。第二包还有名称以 PowerToys.exe 结尾的另一文件，不能按后缀挑第一份。未运行任何发行程序。
+
+|官方发行记录|资产编号|外层 CAB 偏移|菜单在程序内的偏移与字节数|第一条命令|
+|---|---:|---:|---|---|
+|[0.95.0](https://api.github.com/repos/microsoft/PowerToys/releases/251062817)|304793419|1228840|0x137c40，126|40002 Settings|
+|[0.97.1](https://api.github.com/repos/microsoft/PowerToys/releases/280562785)|347014756|1236384|0x149040，178|40006 Quick access，后接制表符和 Left-click|
+
+两版均按[菜单资源类型 4](https://learn.microsoft.com/en-us/windows/win32/menurc/resource-types)、[菜单号 102](https://github.com/microsoft/PowerToys/blob/5466ab6cf86e3b2bed1dee061bc435534e063d6c/src/runner/resource.base.h#L16-L23)、语言号 1033 定位。读[标准头](https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-menuitemtemplateheader)和[菜单结构](https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-menuitemtemplate)。两包第一条子命令均从表头加 18 字节处开始。先读两字节选项，再读小端命令号和以零结束的 UTF-16LE 文本。新版多出的 52 字节正好是该项。跳过它，余下命令顺序、文字和分隔均一致。[旧版已有点击处理](https://github.com/microsoft/PowerToys/blob/fd2a3915ef76465434fcba1351a6448a6990476f/src/runner/tray_icon.cpp#L114-L118)，仅凭处理函数存在会误判旧版菜单完整。
+
+### 版本明确，反例出现后工单重开
+
+- [Terminal #8527](https://github.com/microsoft/terminal/issues/8527) 涉及初始行列数。[#8584](https://github.com/microsoft/terminal/pull/8584) 修订初始高度，PR 由用户账号提交。合入与[关单](https://api.github.com/repos/microsoft/terminal/issues/8527/timeline?per_page=100)均为 2020-12-15 20:29:09 UTC。当前 closed_at 为空，不能用它抹去当时关闭。
+- [1.5.10271.0](https://github.com/microsoft/terminal/releases/tag/v1.5.10271.0) 于 2021-01-28 18:00:16 UTC 发布，距合入 43 天 21:31:07。说明仅称有 padding 时应更可靠。核[回移对象](https://github.com/microsoft/terminal/commit/9e9c0bea831afd71b5efcd77c915e784ea92ad03)明记原合入 e943785e 及工单和 PR。按[历史比较](https://github.com/microsoft/terminal/compare/9e9c0bea8...v1.5.10271.0)，发行标记领先回移 10 次提交、落后 0 次。回移和[发行版文件](https://github.com/microsoft/terminal/blob/v1.5.10271.0/src/cascadia/TerminalApp/AppLogic.cpp)同为 c97dab3e6a8af21d26d15239e8bda27b27a5a70b。不可要求主线原文件与回移后整份文件相同。
+- [发布通知](https://github.com/microsoft/terminal/issues/8527#issuecomment-769269048)晚于发布 60 秒。再查[原提报账号回复](https://github.com/microsoft/terminal/issues/8527#issuecomment-770408624)，距发布 2 天 22:28:35。引用他人说法后的本人原文中写有 “WT 1.5.10271.0 has the same issue”。同一段说明不带标签行启动有 30 行，带标签行只有 28 行。 [后续补充](https://github.com/microsoft/terminal/issues/8527#issuecomment-772622054)明确不用预览版。
+- 3 月 30 日 22:09:24 UTC 距首个反证 58 天 05:40:33。[另一个账号明确重新打开](https://github.com/microsoft/terminal/issues/8527#issuecomment-810611349)，时间线同时有 reopened。原账号[次日又报 1.6.10571.0](https://github.com/microsoft/terminal/issues/8527#issuecomment-811531795)。本次只核首个明确版本的文件。证实发行版带回移且原账号在这一版报告反例，未直接检查提报人的安装、环境或实际运行，无法断言所有配置失败或修复造成了问题。
+
+### 已有改动，复验渠道不明
+
+[Desktop #21700](https://github.com/desktop/desktop/issues/21700) 首报 3.5.5 x64。焦点移开时处理暂停。[#21739](https://github.com/desktop/desktop/pull/21739) 由 Copilot Bot 提交。2026-03-05 UTC，[平台记录](https://api.github.com/repos/desktop/desktop/issues/21739/timeline?per_page=100)工作 08:44:42–08:53:24，14:53:15 合入，14:53:17 关单。工作区间 522 秒，只反映会话记录。
+
+- 3 月 10 日 21:55:08 发布 [3.5.6](https://github.com/desktop/desktop/releases/tag/release-3.5.6)，23:43:25 发布 [3.5.7-beta1](https://github.com/desktop/desktop/releases/tag/release-3.5.7-beta1)。
+- [原账号](https://github.com/desktop/desktop/issues/21700#issuecomment-4040621653) 3 月 11 日 16:50:00 留言，16:53:23 更新。去除称呼后的现存文字为 “is #21739 in the latest update? It's still not working”。两个时刻均在上述发布之后，但未说明实际渠道或版本。不能把首报 3.5.5 移用到复验。3 月 23 日[维护方回应](https://github.com/desktop/desktop/issues/21700#issuecomment-4108671235)修复只在 beta，之后进入正式发行。[稳定 3.5.7](https://github.com/desktop/desktop/releases/tag/release-3.5.7) 于 3 月 31 日 16:19:01 发布，距合入 26 天 01:25:46。
+- 比对未截断 Git 树。3.5.6 仍有 app/src/lib/queue-work.ts，app/src/lib/stores/git-store.ts 对象为 01faa29f。合入 0a0a0fc9、beta1、3.5.7 均无前者，后者都是 1f035eac。PR 文件列表中 removed 行仍带旧文件号，必须回到目标树核是否存在。无证据表明原账号运行了含修复版本，不能算失败或成功。
+
+**计分边界。** 前两件分别有指定版本的正面反馈和反例，第三件缺复验渠道，保留未知。第二件为用户账号提交，第一和第三件含外部 Copilot 交付。公开记录不能排除辅助，也不能还原独立作答条件。本项目可查历史未见上述工单，原机曝光史未知。现已公开，退出未见任务。未用于 Nivri 成员考试、本人独立能力或增强项计分。
