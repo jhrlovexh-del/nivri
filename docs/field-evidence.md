@@ -1286,3 +1286,22 @@ WHERE a.kind='adoption' ORDER BY a.id;
 ~~~
 
 中位数 7 秒。P 与平台活动整秒相同的有 23 次，另 4 次晚一秒。不能由此认定两钟同步。S 早于事务提交。这些差值没有逐次测到旧依据实际返回，更不能换算成成员误用次数或用户等待。
+
+## A3、B2、C6 · 同写 2023b，贝鲁特的时间规则相同吗
+
+**不能只看上游标签。** 要还原一份当地记录，先分清所问的是公告、设备规则还是机构当日实际执行。以下时间均在 2023 年。
+
+- 黎巴嫩国家通讯社[3 月 23 日通报](https://www.nna-leb.gov.lb/ar/news/228364/تأجيل-بدء-العمل-بالتوقيت-الصيفي-الى-منتصف-ليل-20-2)称改到当地 4 月 20 日接 21 日午夜。引用临时通报中的 4 月是合法的。[3 月 27 日内阁消息](https://www.nna-leb.gov.lb/en/news/122643/mikati-urges-everyone-to-shoulder-their-responsibi)又改为周三接周四午夜，即 3 月 29 日接 30 日。此处核到通讯社标题与摘要，未取得签署文件全文。
+- [BBC 3 月 26 日现场报道](https://www.bbc.com/news/world-middle-east-65079574)称 LBCI 和 MTV 当日已拨快。[国家通讯社 27 日报道](https://www.nna-leb.gov.lb/ar/news/228892/مدارس-صور-والنبطية-على-التوقيت-الشتوي)称苏尔地区私校按冬令时开门。缺具体机构和偏移时，两种当地记录都须保留。不能用现行表追认当地全部设备的历史。
+
+**哪一层撤回了规则。** 从 [IANA 发行档案](https://data.iana.org/time-zones/releases/)分别取 tzdata2023a、2023b、2023c。读 asia 中未注释的 Lebanon 规则和 NEWS。a 与 c 的生效规则相同，都按 3 月最后一个星期日。b 单列 4 月 21 日。c 选择回到 a，不能用它证明内阁宣布的具体时间就是 3 月 26 日。
+
+|接收方与可查原件|出现了什么改变|能证明到哪一步|
+|---|---|---|
+|Alpine [2023b-r0](https://github.com/alpinelinux/aports/commit/4ce1ba8b57defd49ab3b84d75222ce826daa50b8) → [2023b-r1 配方](https://github.com/alpinelinux/aports/blob/9aebae205b92a240eb3b257a424c4f92d4de9042/main/tzdata/APKBUILD#L6-L20) → [2023c-r0](https://github.com/alpinelinux/aports/commit/eb627afdbd4a252b076e7554a4d5eedfc57e0145)|3 月 27 日保留 b，修订号变为 1。[撤回补丁](https://github.com/alpinelinux/aports/blob/9aebae205b92a240eb3b257a424c4f92d4de9042/main/tzdata/0001-Revert-2023b-s-data-changes.patch#L94-L104)把 4 月那行保留成注释。次日换 c 再删除该补丁。|打包方已改选法，找得到原句不能证明仍然执行。|
+|[PyPI 的 tzdata](https://pypi.org/pypi/tzdata/json) 2023.1、2023.2、2023.3|依次声明 a、b、c。每包 597 份以 TZif 开头的文件，逐路径按原字节比较，相邻两次仅 Asia/Beirut 变动，首尾相同。|实际分发过临时规则。只读 wheel 里的表，不用当前系统替代。|
+|Moment Timezone [0.5.42](https://registry.npmjs.org/moment-timezone/-/moment-timezone-0.5.42.tgz) 与 [0.5.43](https://registry.npmjs.org/moment-timezone/-/moment-timezone-0.5.43.tgz)|data/packed/latest.json 分别标 b 和 c。350 个 zones 条目按名称比较仅 Asia/Beirut 变化。按包内解码说明对第五段的六十进制分钟差逐次累加，春季跳变分别为 UTC 4 月 20 日 22:00 和 3 月 25 日 22:00，秋季均为 10 月 28 日 21:00。|与 Python 包可交叉读数，二者共用上游，不能当作两次独立政策决定。|
+
+**用实际发布时间复算。** [npm 登记](https://registry.npmjs.org/moment-timezone)的 0.5.43 发布于 3 月 31 日 10:12:53.366 UTC。在 b 表对应当地 12:12:53.366，在 c 表是 13:12:53.366。PyPI 的 2023.3 wheel 于 3 月 29 日 01:41:02.776275 UTC 上传。两个登记时刻相差约 56 小时 32 分，不能据此推定任何设备滞后多久。
+
+本项目复核时按发行方、上游版、下游修订和实际读取的数据文件定位。没有当时生效文件或偏移，跨系统事件先后待核。未见本项目成员独立选版或个人迁移原作。此案例在可查历史未见，原机曝光待核，公开后不再作盲题。
