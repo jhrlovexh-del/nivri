@@ -1122,3 +1122,27 @@ WHERE a.kind='adoption' ORDER BY a.id;
 |[0.0.233](https://pypi.org/pypi/ruff/0.0.233/json)|[已切换解析器](https://github.com/astral-sh/ruff/blob/605416922d193d2261bc8b5ed0de8741691a018d/src/settings/pyproject.rs#L34-L40)，锁定 toml 0.6.0、toml_edit 0.18.0。|[后者对应修订包含上游合入](https://github.com/toml-rs/toml/compare/44f0eaafa8f2b983f13b93c56c821fc7ceb5ab97...bd4cd857957cf80fc6a6020f67851150997ccb7a)。|
 
 按各文件 upload_time_iso_8601 与确认时刻比较，0.0.233 当时已上传 13 个 macOS 或 Linux wheel，两个 Windows wheel 和源包次日才上传。不得据此猜用户装了另一版。保留原报告，所用工件与实际起效原因待核，不给本项目成员记分。
+
+## B5、B11、C6 · 真实助手评审中，接收者采纳了哪一部分
+
+两组都是既有公开评审。按发布账号、被审修订和问题分别查证，重复提及只记一处。可核助手账号公开发出的意见，不能识别底层模型、规则参与或未公开提示。未重新请求评审。
+
+### 诊断被采纳，第一种改法被拒绝
+
+在 [Gemini CLI 的公开评审](https://github.com/google-gemini/gemini-cli/pull/30894)中，Gemini Code Assist [首次指出赋值风险并建议整体展开对象](https://github.com/google-gemini/gemini-cli/pull/30894#discussion_r4964691121)，[第二次在同一修订建议把处理移入读取函数](https://github.com/google-gemini/gemini-cli/pull/30894#discussion_r4964727779)。[提交方回复](https://github.com/google-gemini/gemini-cli/pull/30894#discussion_r4964781875)明确肯定诊断、拒绝整体展开。[第二次回复](https://github.com/google-gemini/gemini-cli/pull/30894#discussion_r4964803424)指向同一补丁。不能把两轮合成两个独立判断，也不能把最后的写法全归给第一轮。
+
+|要判的主张|独立复核与结论|
+|---|---|
+|旧代码一定崩溃吗|[原函数](https://github.com/google-gemini/gemini-cli/blob/689ab3fd5f947213776a15989a707f3a3f60f3ec/packages/core/src/agents/registry.ts#L605-L644)只给 toolConfig 定义 getter。需是本地定义、有覆盖项且 tools 为真值，才走到[后置赋值](https://github.com/google-gemini/gemini-cli/blob/689ab3fd5f947213776a15989a707f3a3f60f3ec/packages/core/src/agents/registry.ts#L686-L692)。ECMA-262 规定[无 setter 的写入失败](https://tc39.es/ecma262/2025/multipage/ordinary-and-exotic-objects-behaviours.html#sec-ordinarysetwithowndescriptor)，在[严格模式](https://tc39.es/ecma262/2025/multipage/ecmascript-language-source-code.html#sec-strict-mode-code)下[抛 TypeError](https://tc39.es/ecma262/2025/multipage/ecmascript-data-types-and-values.html#sec-putvalue)。有条件成立。|
+|整体展开能保持原语义吗|[展开复制](https://tc39.es/ecma262/2025/multipage/abstract-operations.html#sec-copydataproperties)会读取可枚举自有属性的值，因而可能当场调用 getter。直接以后一对象的同名字段覆盖，也没有保留逐项合并。拒绝有依据。|
+|最后实际改了什么|[修正提交](https://github.com/google-gemini/gemini-cli/commit/84cc9c6ae2a340d385ab294834632aba1aa54b96)的 registry.ts 与合入版逐字节一致。[读取时选择工具](https://github.com/google-gemini/gemini-cli/blob/25d44b76576fee9bed782102ef03e4c84a9ab29d/packages/core/src/agents/registry.ts#L642-L646)，无覆盖时保留原定义。[分项合并仍在，后置赋值已去掉](https://github.com/google-gemini/gemini-cli/blob/25d44b76576fee9bed782102ef03e4c84a9ab29d/packages/core/src/agents/registry.ts#L673-L688)。只能证实进入合并文件，未查到终端使用效果。|
+
+### 同一行的意见来自谁
+
+[另一份评审](https://github.com/dotnet/docs/pull/57190)的两条意见都指向原稿第 64 行。核对平台的审查号、账号类型、原修订和逐条回复。三条回复均由提交方账号发出。
+
+- Copilot [只指出两页的修改日期未更新](https://github.com/dotnet/docs/pull/57190#discussion_r4879244177)。[原表页](https://github.com/dotnet/docs/blob/4a2282d0d716abae5ca86a8cc27952062dacedb2/docs/standard/base-types/standard-numeric-format-strings.md#L4)与[原类型页](https://github.com/dotnet/docs/blob/4a2282d0d716abae5ca86a8cc27952062dacedb2/docs/csharp/language-reference/builtin-types/floating-point-numeric-types.md#L4)分别为 10/22/2024、01/14/2026。[合入表页](https://github.com/dotnet/docs/blob/1a06b736b1bf6a598f07c5ab88764392017f6e0e/docs/standard/base-types/standard-numeric-format-strings.md#L4)和[合入类型页](https://github.com/dotnet/docs/blob/1a06b736b1bf6a598f07c5ab88764392017f6e0e/docs/csharp/language-reference/builtin-types/floating-point-numeric-types.md#L4)都改为 12/10/2026。保留原文件日期写法。
+- 另一个成员账号[纠正精度说明](https://github.com/dotnet/docs/pull/57190#discussion_r4879335848)。按 .NET 10 源码，整数 42 的[内部表示](https://github.com/dotnet/runtime/blob/v10.0.0/src/libraries/System.Runtime.Numerics/src/System/Numerics/BigInteger.cs#L52-L62)走[小整数分支](https://github.com/dotnet/runtime/blob/v10.0.0/src/libraries/System.Runtime.Numerics/src/System/Number.BigInteger.cs#L765-L783)，R5 转为 D5，[十进制格式](https://github.com/dotnet/runtime/blob/v10.0.0/src/libraries/System.Private.CoreLib/src/System/Number.Formatting.cs#L1743-L1756)至少五位，得到 00042。[浮点 R 格式](https://github.com/dotnet/runtime/blob/v10.0.0/src/libraries/System.Private.CoreLib/src/System/Number.Formatting.cs#L508-L516)忽略精度。[最终表格](https://github.com/dotnet/docs/blob/1a06b736b1bf6a598f07c5ab88764392017f6e0e/docs/standard/base-types/standard-numeric-format-strings.md#L64)明确分开两种类型。
+- 该成员账号还[区分最少有效数字与最短字符串](https://github.com/dotnet/docs/pull/57190#discussion_r4879336117)，[合入稿](https://github.com/dotnet/docs/blob/1a06b736b1bf6a598f07c5ab88764392017f6e0e/docs/standard/floating-point.md#L295)采用前者。两个数字判断均不能归给 Copilot，账号类型也不能证明写作时无人辅助。这些格式结论不用于互换待核的 104 对数字。
+
+**X3 单列。** 第一案既有[自动审查设置](https://github.com/google-gemini/gemini-cli/blob/689ab3fd5f947213776a15989a707f3a3f60f3ec/.gemini/config.yaml#L4-L12)，也有[提交方点名请求](https://github.com/google-gemini/gemini-cli/pull/30894#issuecomment-7811149905)。第二案的[平台时间线](https://api.github.com/repos/dotnet/docs/issues/57190/timeline)在 2026 年 12 月 10 日 21:01:52 UTC 同时请求机器人和另一账户审阅。受邀审阅不能单独证明主动发起，也不能断言事前指定了反例。仍缺本项目成员原始指令、独立原答、本人取舍及后续效果。可查仓库历史未见这组评审，原机曝光史未知，公开后不作盲题。

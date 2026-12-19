@@ -661,3 +661,18 @@ ORDER BY id;
 - 三组为两对、一对、一对。双对组含两种顺序。除余量外仅再取该组任一对的有符号差，另一对由该组差减出。每次删组后重算两个顺序各自的均值再取半和。
 
 填好的表和余量只留原机。原批 D、先发分布及可定位的剔除行尚缺。即使 M 不大于零，也不能排除材料、队列、成员差异，不能证明改动有效。保留通常流程。
+
+## B8、B12、A3、B2 · 原报告只剩文字，怎么排除用错版本
+
+本项目确实遇到过来源行号变动。工程档案中的对账提醒引用[交接版 149–153 行](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/scripts/review_receipts.py#L149-L153)。本次重查，[当前同一行号](https://github.com/jhrlovexh-del/nivri/blob/5de765f/scripts/review_receipts.py#L149-L153)已在算区间并集。原五行移到 [220–224 行](https://github.com/jhrlovexh-del/nivri/blob/5de765f/scripts/review_receipts.py#L220-L224)，逐字节一致。后段仍由总时长减前段，不能作为独立时间证据。提醒本来限定了用途，因此保留。变的是上游每件时长精度。
+
+保管人先查保存时的命令、脚本修订和未经编辑的输出。仅对本仓可查历史中由原脚本直接生成、已有有效配对的报告，按下表筛掉不相容的版本。不能只靠一个特征认定唯一版本。
+
+|原件还留着什么|可排除什么|仍须查什么|
+|---|---|---|
+|旧式总耗时说明，三位小数|单凭三位不能排除后来版本。早期[每件先取整毫秒](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/scripts/review_receipts.py#L82-L83)，新版本遇到相关合计均为整毫秒也可显示三位。|逐件时点和实际生成版本。不可用小数位数倒推时钟分辨率。|
+|出现“持平需节省”|[增加持平说明](https://github.com/jhrlovexh-del/nivri/blob/121e3cb/scripts/review_receipts.py#L207-L221)之后才有，不能当作交接版当时的原生输出。|是否后来离线复算。没有这句时还需查是否满足触发条件。|
+|全量配对报告含 covered_ms 和 shared_ms|[加入在途并集](https://github.com/jhrlovexh-del/nivri/blob/1fa3600/scripts/review_receipts.py#L193-L207)之前的原脚本不会写这两列。|分开逐件累计与覆盖时长，不能按相同单位互换。|
+|说明中总秒数有六位或九位小数|[微秒版](https://github.com/jhrlovexh-del/nivri/blob/67c4eb9/scripts/review_receipts.py#L205-L223)可有六位，[纳秒版](https://github.com/jhrlovexh-del/nivri/blob/739dda4/scripts/review_receipts.py#L252-L284)可有三、六或九位。六位不能唯一定位微秒版。|显示位数由多列合计共同决定，不能只看某一列末尾有几个零。|
+
+后来的输出可能仍来自同一批原件。新旧报告必须先核批次与生成时点，不能算两批独立观测。原四对的生成文件仍缺，约 22.5% 只作交接结论，保留通常流程。
