@@ -409,3 +409,27 @@ print("重复问句组、同段同问组、冲突组、涉及条数", counts)
 **核到发行物。** 从 [PyPI 7.0.0](https://pypi.org/pypi/pytest/7.0.0/json) 的 `urls` 找到对应 wheel。按该文件的 SHA-256 核对归档，直接读取 `pytest-7.0.0.dist-info/METADATA`，可见 `Requires-Dist: tomli (>=1.0.0)`，与[正式版配置](https://github.com/pytest-dev/pytest/blob/7.0.0/setup.cfg#L50)一致。核查无需安装。首次合并配置的合法引文仍带上限。描述正式包时，不能复制那条旧声明。
 
 **本项目的决定。** 允许 pytest 8 与 9，[冻结依赖](https://github.com/jhrlovexh-del/nivri/blob/a140129/uv.lock#L355-L358)当前取 9.2.0。核 [8.4.2](https://github.com/pytest-dev/pytest/blob/bfae4224fd554d3d7f2c277a4cc092b6ec6af3ae/src/_pytest/config/findpaths.py#L70-L93) 和 [9.2.0](https://github.com/pytest-dev/pytest/blob/ae1d0ff57b8bd4252da9ade7353523ac0ac73281/src/_pytest/config/findpaths.py#L156-L191) 对应 wheel 内的 `_pytest/config/findpaths.py`。前者从 `[tool.pytest.ini_options]` 取配置，后者也读原生表，但两套非空设置并存会报错。因此保留现有兼容表，不能因锁定版较新就只写原生表。这项真实维护决定未修改环境，也没有 Nivri 成员独立接手、节时或 S4 的验收结论。
+
+## B1、B8 · 何时有理由撤回一次构建变更
+
+**先定决策时点。** 2025 年 3 月 9 日，[Setuptools 合并前评审](https://github.com/pypa/setuptools/pull/4870#pullrequestreview-2669470154)已列出间歇失败、延长警告等待、加强警告传递、取消弃用四种备选。评审倾向推行，允许影响过大时延期，未定量化阈值。[原变更](https://github.com/pypa/setuptools/pull/4870)于 23 日合并。下列时间均为 24 日 UTC。
+
+|当时可查记录|能改变哪项判断|
+|---|---|
+|16:14:42 [一处报告 uv 约束构建依赖小于 78 奏效](https://github.com/pypa/setuptools/issues/4910#issuecomment-2748681819)，17:11:23 [另一处报告约束无效，改用时间上限奏效](https://github.com/astral-sh/uv/issues/12440#issuecomment-2748846251)|有本地绕行方案，不能保证在所有环境有效。两份自报未证明使用相同命令。|
+|16:19:59 [nfft 构建错误](https://github.com/jakevdp/nfft/issues/26)指向 dist.py 第 629 行。按日志指定的 [0.1 源码包](https://pypi.org/pypi/nfft/0.1/json)和[固定源码](https://github.com/jakevdp/nfft/blob/5c9c076128554e4bc40af79cb3cbd9dcb2a4e1dc/setup.cfg#L4-L5)交叉核对，setup.cfg 第 4–5 行确有 metadata 下的 description-file。|核实实际解析的键。报错日志和题面引用同一个键均合法，已有成品包也不一定经过该解析路径。|
+|16:31:28 [要求撤回](https://github.com/pypa/setuptools/pull/4870#issuecomment-2748731521)，17:25:40 [撤回提案](https://github.com/pypa/setuptools/pull/4911)，18:00:09 [点名第四案的意见](https://github.com/pypa/setuptools/pull/4870#issuecomment-2748986475)，19:23:05 合并|第一条意见早于提案，后一条只早于合并。都晚于原决定。撤回强制失败后仍保留弃用警告，未照搬第四案。|
+
+**查到发行结果。** 取 PyPI 各版 urls 内通用 wheel 的 upload_time_iso_8601。包中 setuptools/dist.py 分别与链接源码逐字节一致。[77.0.3](https://pypi.org/pypi/setuptools/77.0.3/json) 默认[警告](https://github.com/pypa/setuptools/blob/7c859e017368360ba66c8cc591279d8964c031bc/setuptools/dist.py#L624-L652)，[78.0.1](https://pypi.org/pypi/setuptools/78.0.1/json) [抛错](https://github.com/pypa/setuptools/blob/5450f57f1cefa44c961fb50fc18e9826c95a5d59/setuptools/dist.py#L625-L655)，[78.0.2](https://pypi.org/pypi/setuptools/78.0.2/json) [恢复警告](https://github.com/pypa/setuptools/blob/3c88de1c62420c1e0161f48e34af6424ac009aa5/setuptools/dist.py#L625-L645)。后两版上传相隔 19:50:39.943063 − 14:39:50.963772 = 18,648.979291 秒，其中合并到上传占 1,654.943063 秒。首次暴露、镜像同步和下游验收未知。上传间隔不能计作停机或人工。
+
+**X1、X3 分别待核。** 有事前备选，缺各方案当时可行性、投入和受挤工作。有早于撤回提案的异议，缺是否被要求提出及决定者采纳理由。材料只支撑外部决策复核，未证明 Nivri 受影响。此处和下例均未在可查的既有项目证据中见到，原机曝光史待核。公开后排除出盲测。
+
+## A3、B11 · 报错、提案与发行包各能支持什么结论
+
+2024 年 10 月 24 日，[故障报告](https://github.com/Kludex/python-multipart/issues/170)称 FastAPI 0.115.3 在使用 python-multipart 0.0.14 时仍提示安装。15:24:32 UTC [评论指出命名空间变化](https://github.com/Kludex/python-multipart/issues/170#issuecomment-2435601264)，15:35:05 [维护者称已撤回](https://github.com/Kludex/python-multipart/issues/170#issuecomment-2435625293)。此为声明时间，不能作所有索引生效时间。原帖的 `0.012` 与[另一项目](https://github.com/Kludex/python-multipart/issues/173)的 `v0.0.12` 各照录，不相互订正。
+
+1. 解压核对 [0.0.14](https://pypi.org/pypi/python-multipart/0.0.14/json) 的 wheel，含 python_multipart，缺旧 multipart 目录。[FastAPI 0.115.3](https://github.com/fastapi/fastapi/blob/0.115.3/fastapi/dependencies/utils.py#L91-L116) 此处查的是旧名称。提示安装不能证明当时未安装。[0.0.15](https://pypi.org/pypi/python-multipart/0.0.15/json) 含两目录，不能由目录存在推定所有环境已恢复。
+2. [FastAPI 修复提案正文](https://github.com/fastapi/fastapi/pull/12627)写了最低 0.0.16。该句可作提案引文。[合入差异](https://github.com/fastapi/fastapi/pull/12627/files)改的是检查与测试。[正式检查](https://github.com/fastapi/fastapi/blob/0.115.4/fastapi/dependencies/utils.py#L91-L117)先查新名称，再兼容旧路径。分别读 [0.115.3](https://pypi.org/pypi/fastapi/0.115.3/json) 与 [0.115.4](https://pypi.org/pypi/fastapi/0.115.4/json) 的 wheel 内 METADATA，两者都只在 standard 和 all 选项声明 python-multipart 最低 0.0.7。把提案写成这次正式包的依赖下限才是错误。
+3. 独立核对 [Starlette 撤回最低版本变更](https://github.com/Kludex/starlette/pull/2737)。[0.41.1](https://pypi.org/pypi/starlette/0.41.1/json) 与 [0.41.2](https://pypi.org/pypi/starlette/0.41.2/json) 的 full 选项下限分别为 0.0.13、0.0.7。它们属于另一个包。不能拿这次回调说明 FastAPI 改过同一个下限。
+
+本项目[交接时的范围](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/pyproject.toml#L6)覆盖上述 FastAPI 两版，但[实际冻结的 FastAPI](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/uv.lock#L64-L65) 为 0.168.1，[Starlette](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/uv.lock#L397-L398) 为 1.10.0。没有据此修改依赖或判当前环境故障。若原答只引用提案、未声称已发布，不能扣错。缺未见原答及独立评分，B11 不记分。
