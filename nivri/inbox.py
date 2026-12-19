@@ -1,6 +1,36 @@
 """Project receipts determine the visible queue without mutating past notifications."""
 
 
+def external_message(ref):
+    return f"协作记录 #{ref} 有变化。由负责人回原收件箱核对，处理后在来源处登记。"
+
+
+def legacy_external(s, row):
+    """Old mirrors used the same notice key as local requests and urgent discoveries."""
+    ref = row["revision"]
+    if (
+        row.get("origin") not in (None, "notice")
+        or row.get("urgent")
+        or not (0 < len(ref) <= 20 and ref.isascii() and ref.isdecimal())
+        or ref.startswith("0")
+        or row["subject"] != "external." + ref
+        or row["message"] != external_message(ref)
+    ):
+        return False
+    # A request quoting the fixed text is still local. It immediately precedes its signal.
+    if int(ref) == row["id"] - 1 and int(ref) <= 10**9:
+        note = s.by_id("note", int(ref))
+        if (
+            note
+            and note["key"] == row["subject"]
+            and note.get("note_type") == "request"
+            and note.get("role") == row["role"]
+            and note.get("message") == row["message"]
+        ):
+            return False
+    return True
+
+
 def _source(row, projects, reviews):
     # Version 0.1 inserted a notice immediately after its project/review, in one transaction.
     # Require the complete legacy signature. A shared subject alone never implies closure.
@@ -53,6 +83,8 @@ def inbox(s):
     active = []
     archive = []
     for row in s.get("signal"):
+        if legacy_external(s, row):
+            row["origin"] = "external"
         p, r = _source(row, projects, reviews)
         reason = "已处理"
         receipt = resolved.get(row["id"])

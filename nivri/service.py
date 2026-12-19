@@ -96,8 +96,8 @@ def execute(s, d):
         row = next((x for x in t.pending(s) if x["id"] == ticket), None)
         require(
             row
-            and row.get("origin") not in ("review_request", "review_result")
-            and not row["subject"].startswith(("review.", "external.")),
+            and row.get("origin") not in ("review_request", "review_result", "external")
+            and not row["subject"].startswith("review."),
             "请按来源完成复核、复盘或协作事项",
         )
         return t.resolve(s, n, ticket, d["proof"])

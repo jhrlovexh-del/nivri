@@ -226,7 +226,22 @@ def main():
         expect(dialog).to_contain_text("结课")
         sample = 1278455344230334865
         with database(Path(home) / "demo.sqlite3") as s:
-            sync(s, [dict(id=i, role=1) for i in (sample, sample + 1)])
+            execute(
+                s,
+                dict(
+                    op="explore",
+                    role=1,
+                    key="external.32",
+                    version="32",
+                    source="local",
+                    observation="独立观察",
+                    impact="同名本地待办",
+                    check="本地核验",
+                    lane="core",
+                    urgent=True,
+                ),
+            )
+            sync(s, [dict(id=i, role=1) for i in (sample, sample + 1, 32)])
         page.set_viewport_size(dict(width=1440, height=920))
         page.reload()
         page.locator(".rail").get_by_text("收件箱", exact=False).first.click()
@@ -238,12 +253,14 @@ def main():
         page.locator(".todo").filter(has_text=str(sample + 1)).click()
         expect(page.get_by_role("dialog", name="协作记录")).to_contain_text(str(sample + 1))
         with database(Path(home) / "demo.sqlite3") as s:
-            assert sync(s, [], [sample])["closed"] == 1
+            assert sync(s, [], [sample, 32])["closed"] == 2
         page.set_viewport_size(dict(width=1440, height=920))
         page.reload()
         page.locator(".rail").get_by_text("收件箱", exact=False).first.click()
         expect(page.locator(".todo").filter(has_text=str(sample + 1))).to_have_count(1)
         expect(page.locator(".todo").filter(has_text=str(sample))).to_have_count(0)
+        page.locator(".todo").filter(has_text="同名本地待办").click()
+        expect(dialog.get_by_role("button", name="确认处理")).to_be_visible()
         assert not calls and not errors, errors
         browser.close()
         print(

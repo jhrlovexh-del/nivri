@@ -2208,7 +2208,8 @@ function App() {
     return scope + " · " + item.key + " #" + item.id + " · " + x.message;
   };
   const openTask = (x: Row) => {
-    const linked = ps.find((p) => p.key === x.subject);
+    const linked =
+      x.origin !== "external" && ps.find((p) => p.key === x.subject);
     if (x.closed_at) {
       const reviewer = s.reviews.find((r: Row) => r.id === x.closed_by);
       modal({
@@ -2257,7 +2258,7 @@ function App() {
       );
       return;
     }
-    if (x.subject.startsWith("external.")) {
+    if (x.origin === "external") {
       modal({
         title: "协作记录",
         intro: m(x.role).name,
@@ -2416,7 +2417,7 @@ function App() {
               : "看结果"
             : x.subject.startsWith("review.")
               ? "复盘"
-              : x.subject.startsWith("external.")
+              : x.origin === "external"
                 ? "协作"
                 : x.urgent
                   ? "优先处理"

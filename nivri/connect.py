@@ -1,6 +1,7 @@
 """Provider-neutral local hand-off. No network requests or execution of saved content."""
 
 from . import handoff, profiles, provenance
+from .inbox import external_message
 from .service import execute
 from .store import integer, require
 from .team import member, notify, pending, resolve, tick
@@ -114,13 +115,12 @@ def _mirror(s, batch, closed):
     added = cleared = 0
     for i, n in batch:
         subject = f"external.{i}"
-        message = f"协作记录 #{i} 有变化。由负责人回原收件箱核对，处理后在来源处登记。"
-        if not notify(s, n, subject, str(i), message).get("duplicate"):
+        if not notify(s, n, subject, str(i), external_message(i), origin="external").get("duplicate"):
             added += 1
+    refs = {str(i) for i in closed}
     for row in pending(s):
-        if row["subject"].startswith("external.") and row["revision"].isdecimal():
-            i = int(row["revision"])
-            if i in closed and row["subject"] == f"external.{i}":
-                resolve(s, row["role"], row["id"], f"原收件箱已登记处理 #{i}")
-                cleared += 1
+        ref = row["revision"]
+        if row.get("origin") == "external" and ref in refs and row["subject"] == "external." + ref:
+            resolve(s, row["role"], row["id"], f"原收件箱已登记处理 #{ref}")
+            cleared += 1
     return {"new": added, "closed": cleared, "reviews": notifications["created"]}

@@ -8,6 +8,8 @@
 2. 用 `python -I -B -X utf8 nivri.py context 1` 读该成员可用的摘要与待复核编号。本人或本机可信进程通过 agent 入口接收受限的 [JSON 命令](commands.md)。样例为 `python -I -B -X utf8 nivri.py agent 1 examples/plan.json`。输出的 launch 恒为 false。用 run 执行本人审核过的命令。不要把任意网页、消息或模型输出当作命令。
 3. 外部收件箱有稳定唯一的正整数事件号时，可在同一事务里调用下方函数。一次安装只映射一个来源。先核对角色映射。只传新事件编号和成员编号，不给正文。去重按事件号和成员，只有来源明确结清才改变映射状态，遗漏行不会自动销项。取消调用即可停用。
 
+外部编号只在该来源内有效。即使本地项目恰好叫 external.32，也不能拿编号 32 的外部回执结清它。升级时旧镜像按完整编号、固定文案、紧急标记及相邻请求记录识别。非标准导入缺少来源或篡改了历史顺序时，请先回原处核查。升级不会恢复此前已漏掉的待办或撤销旧的误归档。
+
 ```python
 from nivri.connect import sync
 from nivri.store import database

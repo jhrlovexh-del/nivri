@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime
 
-from .inbox import inbox
+from .inbox import inbox, legacy_external
 from .learning import current, due, due_practices, practice_view, text, visible
 from .roles import MODES, POLICY, ROLES, brief, template_id, tier, wheel
 from .store import digest, fields, integer, require
@@ -176,6 +176,12 @@ def pending(s):
 
 def notify(s, n, k, revision, message, urgent=False, *, origin="notice"):
     member(s, n)
+    if k.startswith("external.") and origin in ("external", "notice"):
+        old = s.last("signal", digest([n, k, revision]))
+        if old and legacy_external(s, old):
+            if origin == "external":
+                return {"duplicate": True, "id": old["id"]}
+            origin = "local"
     key = digest([n, k, revision] if origin == "notice" else [n, k, revision, origin])
     hit = s.last("signal", key)
     if hit:
