@@ -1,0 +1,9 @@
+{
+    "max_passes": 1,
+    "method": "doi",
+    "misses": 1,
+    "passes": 1,
+    "remaining": 0,
+    "schema": 1,
+    "training": "86174c9b01090a72b977aff190c7b24921dc308dcccc2a3140e2a77078b29018"
+}

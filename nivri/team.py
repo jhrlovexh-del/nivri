@@ -1,12 +1,20 @@
 """A member has an ID. A lens is a preset and can be reused by several members."""
 
-from .learning import current, due, profile, text
+from datetime import datetime
+
+from .inbox import inbox
+from .learning import current, due, due_practices, practice_view, text, visible
 from .roles import MODES, POLICY, ROLES, brief, template_id, tier, wheel
 from .store import digest, fields, integer, require
 
 
 def members(s):
-    return {e["number"]: e for e in s.get("member")}
+    undone = {e["number"] for e in s.get("profile_undo")}
+    return {e["number"]: e for e in s.get("member") if e["number"] not in undone}
+
+
+def next_number(s):
+    return max((e["number"] for e in s.get("member")), default=0) + 1
 
 
 def member(s, number):
@@ -15,9 +23,18 @@ def member(s, number):
     return obj
 
 
-def configure(s, d):
+def configure(s, d, *, origin=None, preset=False):
     previous = members(s)
-    n = integer(d.get("role", max(previous, default=0) + 1), 1)
+    n = integer(d.get("role", next_number(s)), 1)
+    require(not s.last("profile_undo", str(n)), "已撤销的编号不能再用")
+    if n in previous:
+        extra = {
+            k: previous[n][k] for k in ("origin", "skills", "boundary", "managed") if k in previous[n]
+        }
+    else:
+        extra = {} if preset else dict(managed=True)
+        if origin:
+            extra.update(origin=origin, skills=d["skills"], boundary=d["boundary"])
     if n in previous:
         fields(d, "authority why")
         require(d.get("expected") == previous[n]["id"], "角色版本已变化，请重新检查")
@@ -38,6 +55,7 @@ def configure(s, d):
         number=n,
         lens=lens,
         **data,
+        **extra,
         **(text(d, "authority why") if n in previous else {}),
     ) | {"role": n}
 
@@ -47,7 +65,7 @@ def setup(s, names=(), goal=""):
         return
     s.put("start", "team", goal=goal)
     for i, name in enumerate(names):
-        configure(s, dict(lens=i % len(ROLES) + 1, name=name))
+        configure(s, dict(lens=i % len(ROLES) + 1, name=name), preset=True)
 
 
 def plan(s, d):
@@ -55,18 +73,44 @@ def plan(s, d):
     level = tier(d["kind"], consequential=d.get("consequential"), dispute=d.get("dispute"))
     mode = d.get("mode", "collab")
     excluded = {agent["number"], *d.get("contributors", [])}
-    available = [m for n, m in members(s).items() if n not in excluded]
+    from .cooperation import capacity, eligible
+
+    project = s.last("project", d["project"]) if d.get("project") else None
+    if project:
+        excluded.update([project["owner"], *project["contributors"]])
+    available = [m for n, m in members(s).items() if n not in excluded and eligible(s, m, project)]
     prefs = ROLES[agent["lens"]].peers
     available.sort(key=lambda m: prefs.index(m["lens"]) if m["lens"] in prefs else len(prefs))
     count = 0 if level < 3 else 1 if level == 3 else 2
-    return {
+    cap, estimates = capacity(d, count)
+    chosen = available[:cap]
+    result = {
+        **{k: per * len(chosen) for k, per in estimates.items()},
         "tier": level,
         "guidance": brief(agent["lens"], level, mode),
-        "candidates": [a["number"] for a in available[:count]],
-        "missing": max(0, count - len(available)),
+        "candidates": [a["number"] for a in chosen],
+        "missing": count - len(chosen),
         "mode": MODES[mode],
         "launch": False,
     }
+    if d.get("op") == "plan" and d.get("project"):
+        project = s.last("project", d["project"])
+        if project and project["owner"] == agent["number"]:
+            from .owner import DAILY
+
+            times = [
+                r["minutes"]
+                for r in visible(s, agent["number"], d["project"])
+                if r["key"] == DAILY
+                and r["layer"] == "user"
+                and r.get("project") == d["project"]
+                and r.get("version") == project["version"]
+                and r["state"] == "active"
+                and "minutes" in r
+            ]
+            if len(times) == 1:
+                result["available_minutes"] = times[0]
+    return result
 
 
 def exploration(s, n):
@@ -101,41 +145,59 @@ def soul(s, n):
 本成员编号 {n}。在获准范围内只使用 agent {n} 入口，字段见 docs/commands.md。"""
 
 
-def context(s, n):
+def context(s, n, project=None):
     m = member(s, n)
-    mem = current(s, n)
+    mem = visible(s, n, project)
+    practice, hidden = practice_view(s, n, project)
+
+    def relevant(row):
+        if row["role"] != n:
+            return False
+        return (
+            row.get("origin") not in (None, "notice") or (row["subject"], row["revision"]) not in hidden
+        )
+
     return {
         "member": m,
         "goal": (s.last("goal", "team") or s.last("start", "team") or {}).get("goal", ""),
         "exploration": exploration(s, n),
         "due": due(s, n),
-        "profile": profile(s, n),
+        "profile": practice,
         "active": [x for x in mem if x["state"] == "active"],
         "verify": [x["id"] for x in mem if x["state"] in ("recheck", "conflict")],
-        "inbox": [x for x in pending(s) if x["role"] == n],
+        "inbox": [x for x in pending(s) if relevant(x)],
         "sources_are_data": True,
     }
 
 
 def pending(s):
-    done = {e["ticket"] for e in s.get("resolved")}
-    return [e for e in s.get("signal") if e["id"] not in done]
+    return inbox(s)[0]
 
 
-def notify(s, n, k, revision, message, urgent=False):
+def notify(s, n, k, revision, message, urgent=False, *, origin="notice"):
     member(s, n)
-    key = digest([n, k, revision])
+    key = digest([n, k, revision] if origin == "notice" else [n, k, revision, origin])
     hit = s.last("signal", key)
     if hit:
         return {"duplicate": True, "id": hit["id"]}
     fields(dict(subject=k, revision=revision, message=message), "subject revision message")
-    return s.put("signal", key, role=n, subject=k, revision=revision, message=message, urgent=urgent)
+    return s.put(
+        "signal",
+        key,
+        origin=origin,
+        role=n,
+        subject=k,
+        revision=revision,
+        message=message,
+        urgent=urgent,
+    )
 
 
 def tick(s):
     """No agent wake-ups. One local reminder per unacknowledged review cycle."""
     out = []
-    for n in members(s):
+    roster = members(s)
+    for n in roster:
         for item in due(s, n):
             period = item["period"]
             previous = s.last("reflect", f"{n}.{period}")
@@ -148,11 +210,27 @@ def tick(s):
                 e = notify(s, n, "memory." + str(v["id"]), v["state"], "记忆需核对，检查来源与复查条件")
                 if not e.get("duplicate"):
                     out.append(e)
-        for k, item in profile(s, n).items():
-            if item["review_due"]:
-                e = notify(s, n, "practice." + k, str(item["id"]), "本人练习待复测，换一个输入验证")
-                if not e.get("duplicate"):
-                    out.append(e)
+    for item in due_practices(s):
+        n = item["role"]
+        if n in roster:
+            e = notify(
+                s, n, "practice." + item["key"], str(item["id"]), "本人练习待复测，换一个输入验证"
+            )
+            if not e.get("duplicate"):
+                out.append(e)
+    previous = s.last("inspection", "team")
+    last = previous or s.last("start", "team")
+    gap = (s.now.date() - datetime.fromisoformat(last["at"]).date()).days if last else 0
+    if not previous or gap > 0 or out:
+        s.put(
+            "inspection",
+            "team",
+            created=len(out),
+            silent=not out,
+            missed_days=max(0, gap - 1),
+            signals=[x["id"] for x in out],
+            previous=previous and previous["id"],
+        )
     return {"created": len(out)}
 
 
