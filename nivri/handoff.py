@@ -111,8 +111,15 @@ def _state(s, job, cache):
     )
     if disputed:
         status = "disputed"
-    elif s.last("handoff_stop", key):
+    elif stop := s.last("handoff_stop", key):
+        # A restored inactive job remains historical. Never present an
+        # expiry as an observed timeout while the clock precedes it.
         status = "cancelled"
+        if stop.get("reason") == "restore":
+            if stop.get("inactive") == "stale":
+                status = "stale"
+            elif stop.get("inactive") == "expired" and s.now >= datetime.fromisoformat(job["deadline"]):
+                status = "expired"
     elif not _current(s, job, cache) or (job["parent"] and not _current(s, source, cache)):
         status = "stale"
     elif job["parent"] and (
@@ -197,9 +204,17 @@ def revoke_on_restore(s):
     latest = {r["key"]: r for r in s.get("handoff")}
     stopped = 0
     for job in latest.values():
-        if _state(s, job, {})["status"] in ("ready", "claimed", "submitted", "pass"):
-            s.put("handoff_stop", str(job["id"]), reason="restore")
+        key = str(job["id"])
+        if s.last("handoff_stop", key):
+            continue
+        status = _state(s, job, {})["status"]
+        if status in ("ready", "claimed", "submitted", "pass"):
+            s.put("handoff_stop", key, reason="restore")
             stopped += 1
+        elif status in ("stale", "expired"):
+            # Both the deadline and expiry of a selected reference depend on
+            # wall time. A later clock correction cannot renew old authority.
+            s.put("handoff_stop", key, reason="restore", inactive=status)
     return stopped
 
 

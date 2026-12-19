@@ -1,7 +1,7 @@
 """An inbox notice is not a delivery. All participants and requests here are synthetic."""
 
 from concurrent.futures import ThreadPoolExecutor
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import pytest
 from test_continuity import setting
@@ -348,3 +348,70 @@ def test_project_and_member_revision_block_old_envelope(tmp_path, switch):
         assert not agent(s, 1, dict(op="handoff_list"))
         with pytest.raises(ValueError):
             agent(s, 1, dict(op="handoff_claim", job=job))
+
+
+@pytest.mark.parametrize("compatibility", [False, True])
+def test_stage_of_unchanged_export_may_cross_a_deadline(tmp_path, monkeypatch, compatibility):
+    from nivri import staging, store
+
+    db, d = fixture(tmp_path)
+    proposal = request(db, d)
+    source = tmp_path / "source.jsonl"
+    with database(db) as s:
+        job = confirm(s, proposal)["id"]
+        deadline = datetime.fromisoformat(s.by_id("handoff", job)["deadline"])
+        export_file(s, source)
+    start = deadline - timedelta(seconds=1)
+    if compatibility:
+
+        def unavailable(*_args):
+            raise OSError("no links")
+
+        monkeypatch.setattr(staging.Path, "hardlink_to", unavailable)
+    times = iter([start, deadline])
+    monkeypatch.setattr(store, "utc", lambda: next(times, deadline))
+    target = tmp_path / "staged"
+    receipt = staging.stage(source, target)
+    assert receipt["stopped_handoffs"] == 1
+    assert (target / "rollback.jsonl").read_bytes() == source.read_bytes()
+
+
+def test_expired_grant_stays_inactive_on_reopening_and_second_restore(tmp_path):
+    db, d = fixture(tmp_path)
+    proposal = request(db, d)
+    with database(db) as s:
+        job = confirm(s, proposal)["id"]
+        deadline = datetime.fromisoformat(s.by_id("handoff", job)["deadline"])
+        export_file(s, tmp_path / "before")
+    copy = tmp_path / "reopen"
+    with database(copy, now=deadline) as s:
+        result = restore_file(s, tmp_path / "before")
+        assert "stopped_handoffs" not in result
+        assert state(s)["handoffs"][-1]["status"] == "expired"
+        export_file(s, tmp_path / "after")
+    earlier = deadline - timedelta(seconds=1)
+    with database(copy, now=earlier) as s:
+        assert state(s)["handoffs"][-1]["status"] == "cancelled"
+        assert not agent(s, 1, dict(op="handoff_list"))
+    with database(now=earlier) as s:
+        result = restore_file(s, tmp_path / "after")
+        assert "stopped_handoffs" not in result
+        assert len(list(s.get("handoff_stop", str(job)))) == 1
+        assert not agent(s, 1, dict(op="handoff_list"))
+
+
+def test_restored_expired_reference_cannot_reactivate_when_clock_moves_back(tmp_path):
+    db, d = fixture(tmp_path)
+    record = setting(db, d)
+    proposal = request(db, d, [record])
+    with database(db) as s:
+        job = confirm(s, proposal)["id"]
+        issued = s.now
+        until = datetime.fromisoformat(s.by_id("remember", record)["until"])
+        export_file(s, tmp_path / "snapshot")
+    with database(now=until) as s:
+        restore_file(s, tmp_path / "snapshot")
+        assert state(s)["handoffs"][-1]["status"] == "stale"
+        s.now = issued
+        assert not agent(s, 1, dict(op="handoff_list"))
+        assert not list(s.get("handoff_claim", str(job)))

@@ -34,8 +34,12 @@ def stage(source, target):
             candidate = Path(scratch) / "candidate"
             with source.open("rb") as src, candidate.open("xb") as dest:
                 shutil.copyfileobj(src, dest)
+            # Counts of active grants can change while copying the same file.
             with database() as check:
-                require(restore_file(check, candidate) == receipt, "导出在复制期间发生变化，请重新导出")
+                require(
+                    restore_file(check, candidate)["verified"] == receipt["verified"],
+                    "导出在复制期间发生变化，请重新导出",
+                )
             target.mkdir(mode=0o700)
             rollback = target / "rollback.jsonl"
             try:
@@ -47,7 +51,10 @@ def stage(source, target):
                     with dest, candidate.open("rb") as src:
                         shutil.copyfileobj(src, dest)
                     with database() as check:
-                        require(restore_file(check, rollback) == receipt, "回退副本核验失败")
+                        require(
+                            restore_file(check, rollback)["verified"] == receipt["verified"],
+                            "回退副本核验失败",
+                        )
                 except BaseException:
                     rollback.unlink(missing_ok=True)
                     raise
