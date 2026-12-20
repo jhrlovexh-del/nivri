@@ -28,6 +28,10 @@ def engine():
     return digest([hashlib.sha256(p.read_bytes()).hexdigest() for p in (Path(__file__), WORKER)])
 
 
+class WorkerTimeout(ValueError):
+    """The process deadline elapsed without a usable result."""
+
+
 def _run(request):
     data = encode(request).encode()
     require(len(data) <= 16000, "输入过长")
@@ -46,7 +50,9 @@ def _run(request):
             )
         require(len(out.stdout) <= 16000, "返回过长")
         return json.loads(out.stdout)
-    except (ValueError, OSError, subprocess.SubprocessError) as exc:
+    except subprocess.TimeoutExpired as exc:
+        raise WorkerTimeout("本机计数超时，未取得结果。沿用原法。") from exc
+    except (ValueError, OSError, subprocess.SubprocessError, RecursionError) as exc:
         raise ValueError("计数实验未完成，请检查模式、整数范围和重复行。沿用原法。") from exc
 
 
@@ -82,6 +88,8 @@ def snapshot(s):
     # Never return the unscored predictions. The owner can inspect earlier failures.
     keys = ("id", "state", "plan", "source", "model", "counts", "problem", "basis", "round", "last")
     view = {k: row[k] for k in keys if k in row}
+    if row["state"] == "unsupported":
+        view["cause"] = row.get("cause", "unknown")
     if row["state"] == "sealed":
         view["inputs"] = row["inputs"]
         view.pop("model", None)
@@ -161,22 +169,29 @@ def _predict(s, d, current):
     model = past["model"]
     require(past.get("measure", False) is measure, "实验模式已改变")
     require(len(rows[0]) == model["width"], "请保持归纳时的列数")
+    cause = "worker"
     try:
         packet = dict(program=model["candidate"], inputs=rows)
         if measure:
             packet["measure"] = True
         predictions = _run(packet)
+        require(type(predictions) is list and len(predictions) == len(rows), "预测行数无效")
         require(
-            type(predictions) is list
-            and len(predictions) == len(rows)
-            and all(p is None or arithmetic.number(p) for p in predictions),
-            "越出适用范围",
+            all(
+                p is None or arithmetic.number(p) or (type(p) is int and p == arithmetic.INVALID)
+                for p in predictions
+            ),
+            "预测值无效",
         )
-    except ValueError:
+        if arithmetic.INVALID in predictions:
+            cause = "range"
+            raise ValueError("越出适用范围")
+    except ValueError as exc:
         return _put(
             s,
             engine=engine(),
             state="unsupported",
+            cause="timeout" if isinstance(exc, WorkerTimeout) else cause,
             measure=measure,
             plan=plan,
             source=source,

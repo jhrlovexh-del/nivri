@@ -11,7 +11,7 @@ const title: Record<string, string> = {
   stopped: "已停止，沿用原法",
   restored: "恢复副本后已停用",
   expired: "来源或版本已变化，已停用",
-  unsupported: "输入超出计算范围，已停用",
+  unsupported: "预测未完成，已停用",
   unchanged: "没有发现需要改变的行为",
   unexplained: "现有算式不能同时解释这些读数",
 };
@@ -184,6 +184,18 @@ export function QuantityLab({
             {title[state]} · #{lab.id}
             {lab.measure ? " · 计量模式" : ""}
           </strong>
+          {state === "unsupported" && (
+            <p>
+              {lab.cause === "timeout"
+                ? "本机计数超时，尚不能判断算式是否适用。"
+                : lab.cause === "range"
+                  ? "输入超出计算范围，请核对算式的适用条件。"
+                  : lab.cause === "worker"
+                    ? "未取得有效的计算结果，请检查本机运行环境。"
+                    : "没有可核实的停止原因。"}
+              沿用原法。这批输入已见，后续验证请换新材料。
+            </p>
+          )}
           {m && (
             <>
               <p>

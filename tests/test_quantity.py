@@ -50,6 +50,23 @@ def snapshot(db):
     return state(db)["quantity_lab"]
 
 
+@pytest.mark.parametrize("bad", [None, [True], [-1.0], [1, 2], [-2], ["private"]])
+def test_failed_prediction_does_not_condemn_method_or_release_seen_inputs(db, monkeypatch, bad):
+    p = learn(db)
+    with monkeypatch.context() as patch:
+        patch.setattr("nivri.quantity_lab._run", lambda _: bad)
+        f = predict(db, p, [[37, 9]])
+    view = snapshot(db)
+    assert view["closed"] and view["cause"] == "worker"
+    assert not {"counts", "problem", "predictions", "inputs"}.intersection(view)
+    assert "private" not in str(view)
+    again = learn(db, expected=f["id"])
+    with pytest.raises(ValueError, match="重复"):
+        predict(db, again, [[37, 9]], source=3)
+    with pytest.raises(ValueError, match="重复"):
+        predict(db, again, [[38, 9]], source=2)
+
+
 def test_distinguish_then_hold_out(db):
     p = learn(db)
     view = snapshot(db)
@@ -109,6 +126,7 @@ def test_composed_interval_expression_and_out_of_domain(db):
     p = learn(db, [[10, 2, 20, 18], [12, 3, 36, 33], [8, 4, 32, 28]])
     assert snapshot(db)["model"]["candidate"] == [["*", ["-", "A", "1"], "B"], ""]
     assert predict(db, p, [[0, 3]])["state"] == "unsupported"
+    assert snapshot(db)["cause"] == "range"
     assert snapshot(db)["closed"]
 
 
@@ -195,6 +213,8 @@ def test_worker_receives_only_inputs_and_fixed_program(db, monkeypatch):
     with monkeypatch.context() as patch:
         patch.setattr(subprocess, "run", witness)
         assert predict(db, p, [[37, 9]])["state"] == "unsupported"
+    assert snapshot(db)["cause"] == "timeout"
+    assert snapshot(db)["closed"]
     assert subprocess.run is run
     with pytest.raises(ValueError):
         q._run(dict(program=[["shell", "A", "B"], ""], inputs=[[37, 9]]))

@@ -122,6 +122,10 @@
 |[X5 跨域迁移](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L78-L108)|[外部实例](field-evidence.md)含旧投影单位及体育积分的淘汰轮例外，均不计成员成绩|接收者事前选法、未见目标域原作与停用反例|
 |[X6 回看成长](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L339-L340)|[外部延迟资料](field-evidence.md)有三份保持满分而应用下降。一年随访的复测材料沿用原题。本人保持待核。[日历差满七天](field-evidence.md#相邻两次机会是否跨满七天)多收 1,348 对。[旧版跟做](field-evidence.md#同一道写作题怎样区分协助和独立完成)需另查辅助。[复测卡](field-evidence.md#没点选建议能否说明本人独立完成)可列出旧方法。[前后九格复算](field-evidence.md#b9-和单列-x6-的前后配对)。[区分沿用与复作](field-timing.md#后一期有成绩时能确定实际间隔吗)|先核到期和缺件，再核前后无提示原作、实际间隔、辅助史和独立评分|
 
+## 0.87 · 计数实验中断
+
+A2、A6、B12、C6。预测超时、工作进程无有效返回和运算越界均停用。只有明确的范围错误显示越界。不得展示未复核的预测、重用已见材料或把超时当成方法退化。见 tests/test_quantity.py、scripts/e2e_evolution.py。仍需独立的真实任务跟踪。
+
 ## 0.86 · 版本覆盖和迁移
 
 A2、A6、B12、C5 增补 tests/test_migration_plan.py。要求被后续版本覆盖的中间版本仍能触发缺口，多个同版凭据不重复报警，缺批准不得自动运行。需在可信副本执行完整历史回退。仍需异机和真实长期数据验证。
