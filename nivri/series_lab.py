@@ -13,6 +13,8 @@ from pathlib import Path
 from statistics import fmean
 from tempfile import TemporaryDirectory
 
+from nivri.series_challenge import alternatives, coupled, emit
+
 LIMIT = 256 * 1024
 
 
@@ -132,9 +134,9 @@ def discover(rows, contrast):
     return sorted(rules, key=lambda r: -r["baseline_misses"]), rejected
 
 
-def compile_checks(rules):
+def compile_checks(rules, laws=()):
     # Expressions originate entirely in fit(), using numeric indices and finite floats.
-    lines = ["import json, math, sys", "def check(p,r):", "    errors=[]"]
+    lines = ["import json, math, sys", "def check(k,p,r):", "    errors=[]"]
     for rule in rules:
         i = rule["column"]
         lines.extend(
@@ -143,11 +145,12 @@ def compile_checks(rules):
                 f"        errors.append({i})",
             ]
         )
+    lines.extend(emit(laws))
     lines.extend(
         [
             "    return errors",
             "rows=json.load(sys.stdin)",
-            "print(json.dumps([check(p,r) for p,r in zip(rows,rows[1:])]))",
+            "print(json.dumps([check(i,rows[i-1],rows[i]) for i in range(1,len(rows))]))",
         ]
     )
     return "\n".join(lines) + "\n"
@@ -185,8 +188,31 @@ def investigate(development, trial, *, counterexample=None):
     contrast = fresh(counterexample) if counterexample is not None else None
     rules, rejected = discover(train, contrast)
     source = compile_checks(rules)
+    targets = [rule["column"] for rule in rules]
+    labels, misses = coupled(train, targets, lambda cases: run(source, cases))
+    repairs = alternatives(train, misses, contrast)
+    remaining = misses
+    parent = hashlib.sha256(source.encode()).hexdigest()
+    if repairs:
+        candidate = compile_checks(rules, repairs)
+        _, after = coupled(train, targets, lambda cases: run(candidate, cases))
+        if len(after) < len(misses) and all(m in misses for m in after):
+            source, remaining = candidate, after
+        else:
+            repairs = []
+
     report = dict(
         columns=names,
+        challenge=dict(
+            parent=parent,
+            scope="single observation",
+            count=len(labels),
+            missed_before=len(misses),
+            missed_after=len(remaining),
+            before=misses,
+            unresolved=remaining,
+            repairs=repairs,
+        ),
         rules=rules,
         rejected=rejected,
         tool=source,
@@ -208,8 +234,8 @@ def investigate(development, trial, *, counterexample=None):
     for rule in rules:
         changed = train[-1].copy()
         changed[rule["column"]] += 1
-        probes.extend([train[-2], changed])
-    results = run(source, probes)[::2]
+        probes.extend([*train[-6:-1], changed])
+    results = run(source, probes)[4::6]
     report["mutations"] = sum(
         rule["column"] in errors for rule, errors in zip(rules, results, strict=True)
     )
