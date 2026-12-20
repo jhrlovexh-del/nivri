@@ -1728,3 +1728,61 @@ ORDER BY c.id,e.id;
 - [第 6.36 段](https://www.ombudsman.hk/wp-content/uploads/2025/02/20250218_DI473_Full-Report_EN.pdf#page=59)建议研究房署的翻新津贴做法。[政府答复第 704–705 段](https://www.admwing.gov.hk/pdf/GM2025_OMB_e.pdf#page=272)记载房协 5 月 8 日实地考察。旧楼工程复杂、屋邨较小，行政投入可能抵消收益，保留有条件局部试行的选择。可以确认有考察记录，未见试行结果。[原方案](https://www.ombudsman.hk/wp-content/uploads/2025/02/20250218_DI473_Full-Report_EN.pdf#page=38)在 2024 年第四季度改变覆盖范围，早期选择率不能套到接收方。
 
 以上为外部公开案例。未取得 Nivri 成员原指令、本人决定或跟进结果，不给 X3 或其他增强项计分。
+
+## B3、C4、C5　一次真实接续跨过 UTC 零点
+
+**工程记录。** 草稿头保持 0e434ca。两次读取都向托管端核同一草稿、分支和提交，服务端响应日期分别落在 UTC 零点两侧。工程库与日常安装分离，未调整时钟、启动模型或安排定时任务。下面用事务登记时间说明顺序，不能把两行相减当作同步用时。
+
+|UTC|系统当地时间，偏移 −08:00|在工程库看到的结果|
+|---|---|---|
+|2026-12-19 23:56:21|12-19 15:56:21|只读基线。已有一条巡检、一项待办，无到期复盘，探索建议为相邻方向|
+|2026-12-20 00:00:04|12-19 16:00:04|同步同一未结事项。只追加了一条静默巡检，指向上一次巡检。缺失日数为零，无新增或结清待办，无新提醒|
+|2026-12-20 00:00:05|12-19 16:00:05|从跨日后的导出在空库恢复。另一个进程重新读取，无到期复盘，原待办、当前工程版本和相邻方向建议均保留|
+
+**为什么三个结果不同。** [同步](../nivri/connect.py)第 113–114 行调用[巡检](../nivri/team.py)第 226–283 行，按 UTC 日差记录。上次巡检是前一 UTC 日，差一天，故没有漏掉整天。[复盘](../nivri/learning.py)第 359–366 行用实际经过时间。该席没有往期复盘，从 12-19 16:23:43 UTC 初始化算起只过 27,381 秒，未满一天。[探索](../nivri/team.py)第 124–127 行用当地日。按[轮转公式](../nivri/roles.py)第 104–112 行，原工程席位两次的余数都是 13。若误用次日 UTC 日期会算成 0，实际建议未变。
+
+**如何复核。** 保管人先比对两份快照中原有 95 行的每个字段，再核唯一追加项的类别、前件和静默字段，不能只检查“所有新增项都合格”，空集合也可能满足该条件。再次将导出恢复后的全部 96 行与同步后源库逐行比对，另读恢复库的待办和到期状态。以上均已在同机完成，依赖范围见[交接成本](field-timing.md)。这次证据仅支持一次 UTC 换日接续。当地换日、实际到期、空窗后恢复、长期运行、异机恢复和成员自主行动仍待核。
+
+## X4 单列　先查哪件事没人接
+
+**本项目。** 上述恢复副本只有一个工程席位，没有项目事件或原派工复核机会。项目、任务两项分母都为零，覆盖率均未知，不能据此判断应增员或人员充足。核过交接版 2be14fae 和 0e434ca，原机保管人可按以下顺序复核。
+
+1. **项目层。** 以当时每个项目的最新事件为准，只取尚未进入交付的项目。按[候选条件](../nivri/cooperation.py)第 11–15、33–56 行减去主责和列名实施人，再查[绑定](../nivri/profiles.py)第 122–130 行。手工建议不保证有空或有权执行。适配器须匹配成员和项目的事件号，同一版本名也会因阶段推进失配。missing 的固定值 1 不能用来定编。recurring 表示同一快照中多个项目键缺候选，不能证明同一职责反复漏接。
+2. **具体任务层。** 用[原请求](../nivri/service.py)第 186–197 行的项目事件号及原答席位，按[派工复核](../nivri/handoff.py)第 245–257 行额外排除原答席位，并查当时授权、待办状态和实际参与者。项目有候选，某件任务仍可能无人可复核。按真实独立需求逐件列应接、有人可接、实际已接、按期交付和待核原因，重试和改派不增加需求数。
+3. **决策层。** 有人有权却没空，先查负荷及临时代班。有能力但绑定失效，先查换版与授权。工单遗漏渠道，先查交接清单。确有未覆盖职责才比较调责、补学、临时协作与增员的同口径成本和风险。负责人留本人取舍、失效条件和复查日期。一次代办成功只解决该次交付，不足以扩权。
+
+### 权限、承诺、实物和后续负荷
+
+[PyQt5-stubs 原维护者](https://github.com/python-qt-tools/PyQt5-stubs/issues/23)于 2020-01-19 明确决定停止维护。次日[授予推送权](https://github.com/python-qt-tools/PyQt5-stubs/issues/23#issuecomment-576132897)后，首位志愿者[说明近期负荷过高](https://github.com/python-qt-tools/PyQt5-stubs/issues/23#issuecomment-576144679)，原维护者[答应过渡期继续照管](https://github.com/python-qt-tools/PyQt5-stubs/issues/23#issuecomment-576183081)，并在 5 月 2 日[发布了下一份维护版本](https://api.github.com/repos/python-qt-tools/PyQt5-stubs/releases/26108675)。2021-01-14 又确认了[组织接管及另一位接手者的包管理权](https://github.com/python-qt-tools/PyQt5-stubs/issues/23#issuecomment-760044041)。这几步用于区分退出、工作量和授权。
+
+|核对问题|能定位的原件|
+|---|---|
+|首版计划是否已有发布步骤|用 GitHub GraphQL 取[清单](https://github.com/python-qt-tools/PyQt5-stubs/issues/115#issuecomment-779538224)的 userContentEdits，查到末页，按 editedAt 排序。2021-02-16 首版已有建包、上传和合入，02-19 加入维护信息更新。15 份可见修订都没有另列 GitHub Release。不能把末版全部勾选当成事前承诺。|
+|谁准备了实际分发物|接手者 02-21 [贴出待发附件](https://github.com/python-qt-tools/PyQt5-stubs/pull/136#issuecomment-782904597)，并[说明计划手工发布](https://github.com/python-qt-tools/PyQt5-stubs/pull/136#issuecomment-782919852)。取附件原字节，对照 [PyPI 5.15.2.0](https://pypi.org/pypi/PyQt5-stubs/5.15.2.0/json) 每件文件及公布摘要。wheel 为 371,051 字节，源码包 320,442 字节，两对均相同。附件后缀是 .txt，不作文本转换。不能据此认定登录上传者或用户已安装。|
+|登记是否等于发生|02-22 UTC 两件依次于 02:04:28、02:04:30 上架，02:04:36 勾上传。[合入](https://api.github.com/repos/python-qt-tools/PyQt5-stubs/pulls/136)发生于 02:19:49，02:19:56 才勾合入。[批准](https://github.com/python-qt-tools/PyQt5-stubs/pull/136#pullrequestreview-594886650)指向 2aa40a95，不能延伸到后续头 4df41017。|
+|是否还有交接缺项|首位志愿者在 07:55:48 [补发另一渠道](https://api.github.com/repos/python-qt-tools/PyQt5-stubs/releases/38409254)，随后[说明发现遗漏](https://github.com/python-qt-tools/PyQt5-stubs/pull/136#issuecomment-783170837)。可以确认他实际补了此项，不能从未列步骤断言当时有明文时限。|
+
+[后续用户再次要求及时发布](https://github.com/python-qt-tools/PyQt5-stubs/issues/163)，接手者[说明长期人手与时间不足](https://github.com/python-qt-tools/PyQt5-stubs/issues/163#issuecomment-916966839)。按[现存未撤回文件](https://pypi.org/pypi/PyQt5-stubs/json)逐版取最早上传，5.14.2.2 到 5.15.2.0 间隔 295 个整天有余，再到 5.15.6.0 为 425 个整天有余。缺承诺频次、同期工作量和备选成本，不能用两个间隔评价个人效率或断言增员有效。此案只提供外部判据，不给本项目 X4 记分。
+
+## X5 单列　从棋类到足球，什么时候必须停用扣分
+
+**先查接收方选择了什么。** [国际棋联的溯源](https://www.fide.com/anniversary-of-arpad-elo-rating-system-that-changed-chess-world/)和[棋类规则第 8.5 节](https://handbook.fide.com/chapter/B022017)可查 Elo 的原理。保留下来的是依对手实力得到预期，再按实得与预期的偏差修正评分。[国际足联理事会 2018 年 6 月 10 日公告](https://inside.fifa.com/organisation/media-releases/2026-fifa-world-cuptm-fifa-council-designates-bids-for-final-voting-by-the-fifa-)记录了比较方案及批准采用的过程。[男足积分办法](https://inside.fifa.com/fifa-world-ranking/procedure-men)于当年 8 月启用。不能照搬棋类分差上限、权重和结果取值。以下例外以[足球规则原件第 1–3 页](https://digitalhub.fifa.com/m/f99da4f73212220/original/edbm045h0udbwkqew35a-pdf.pdf)为据，未核定每项例外首次获批日期。
+
+**一场真实的边界情况。** 2024 年美洲杯八强，按比赛当地日 7 月 4 日定位。[南美足联赛报](https://copaamerica.com/es/novedades/argentina-ecuador-cuartos-final-copa-america-dibu-martinez-heroe)与[国际足联赛程](https://api.fifa.com/api/v3/calendar/matches?idSeason=5te8vskbhb3t1n687hua2waac&count=64)中的 cpxoqgt9l6yaptm8d1teyu044 一致。阿根廷与厄瓜多尔 1 比 1，阿根廷点球 4 比 2 晋级。两组比分都要保留，不能把点球比分当成常规时间比分。
+
+用双方赛前分 P 和 Q 算本队预期 E = 1 / (1 + 10^((Q−P)/600))。两队都用更新前的分数，先算改变量 I × (W−E)。一般胜、平、负取 1、0.5、0。本场由点球决定胜负，胜队取 0.75、负队 0.5。若常规或加时已有胜负，另踢点球只为决定晋级，则仍按一般胜负。决赛阶段淘汰轮为保护晋级球队，**逐队**停用负改变量，包括点球胜者。
+
+|队伍|复算赛前分|预期|实得|八强系数 40 下的原始改变量|执行例外后复算分|
+|---|---:|---:|---:|---:|---:|
+|阿根廷|1880.213211|0.800340|0.75|−2.013613|1880.213211|
+|厄瓜多尔|1518.422603|0.199660|0.50|+12.013613|1530.436216|
+
+**独立复算入口与限制。**
+
+1. 从[6 月 20 日榜](https://inside.fifa.com/api/ranking-overview?locale=en&dateId=id14415)取 totalPoints，阿根廷 1860.14、厄瓜多尔 1517.54。查各队赛历。候选范围纳入当地日 6 月 14 至 16 日的五场友谊赛，系数 5，分别为[阿根廷对危地马拉](https://api.fifa.com/api/v3/calendar/matches?from=2024-06-10&to=2024-06-20&idTeam=43922&count=24)、[萨尔瓦多对秘鲁](https://api.fifa.com/api/v3/calendar/matches?from=2024-06-10&to=2024-06-20&idTeam=43929&count=24)、[哥伦比亚对玻利维亚](https://api.fifa.com/api/v3/calendar/matches?from=2024-06-10&to=2024-06-20&idTeam=43926&count=24)、[厄瓜多尔对洪都拉斯](https://api.fifa.com/api/v3/calendar/matches?from=2024-06-10&to=2024-06-20&idTeam=43927&count=24)、[巴拿马对巴拉圭](https://api.fifa.com/api/v3/calendar/matches?from=2024-06-10&to=2024-06-20&idTeam=43914&count=24)。
+2. 接着按时间逐场更新美洲杯 32 场，小组赛系数 35，八强起 40。按赛事阶段选择例外，中间不舍入。阿根廷此后还有比赛，最终复算 1901.486952，厄瓜多尔 1530.436216。[7 月 18 日榜](https://inside.fifa.com/api/ranking-overview?locale=en&dateId=id14443)分别显示 1901.48 和 1530.44。16 支参赛队最大绝对差约 0.006952 分，不能宣称精确复原内部小数。
+3. **截点待核。** 用同一批公开赛果查边界，若另含 6 月 12 日两场，最大绝对差约 1.331 分。若不含这五场，最大差约 2.571 分。上述范围是与两榜对照后得到的解释，仍缺当期官方截数记录。另作算术核对，只在这一场忽略淘汰轮保护，阿根廷末分约 1899.588，偏离约 1.892 分。这是规则差异推算，不能当作真实发生的第二场比赛。
+
+**另查前一期，避免只凭末榜选择比赛。** 从[4 月 4 日榜](https://inside.fifa.com/api/ranking-overview?locale=en&dateId=id14338)出发，独立查[阿根廷](https://api.fifa.com/api/v3/calendar/matches?from=2024-04-04&to=2024-06-20&idTeam=43922&count=64)、[哥伦比亚](https://api.fifa.com/api/v3/calendar/matches?from=2024-04-04&to=2024-06-20&idTeam=43926&count=64)、[秘鲁](https://api.fifa.com/api/v3/calendar/matches?from=2024-04-04&to=2024-06-20&idTeam=43929&count=64)、[巴拉圭](https://api.fifa.com/api/v3/calendar/matches?from=2024-04-04&to=2024-06-20&idTeam=43928&count=64)、[洪都拉斯](https://api.fifa.com/api/v3/calendar/matches?from=2024-04-04&to=2024-06-20&idTeam=43909&count=64)的早期赛程。[国际足联男子赛历](https://inside.fifa.com/tournament-organisation/international-match-calendars)选择 2024 年，查 6 月 3–11 日比赛窗口。按世界杯预选赛系数 25，窗口内的相关友谊赛系数 10，窗口外的友谊赛系数 5，计入影响对手分数的早先比赛。比赛窗口和积分截数日分开查。五队在上述各自那场后段友谊赛前的复算值分别为 1860.135、1669.442、1515.011、1427.114、1313.043，与六月榜相差均小于 0.007 分。例如阿根廷 6 月 9 日以 1 比 0 胜厄瓜多尔，按 1858 和 1518.22 起算，已增加约 2.135 分。若再计入 6 月 14 日的胜场就会超过六月榜。这支持五场留到下期的解释，仍不能从[六月公告](https://inside.fifa.com/news/top-three-unchanged-while-liberia-make-strides)或[七月公告](https://inside.fifa.com/news/argentina-rule-the-roost)推出所有比赛共用的截点。
+
+**本项目如何判。** 复核人先留源方法、目标领域的独立规范、采用日期和例外。再核接收成员在看到解法前选了什么、怎样改写、何时主动停用及实际交付。只复述 Elo 或算对普通胜负，都不能证明掌握例外。此前查过 Elo 的其他用途，本次只增加足球接收方的决定和实际赛果。材料公开后退出未见测量。缺本项目独立目标域原作及对照，不给 X5 记分。

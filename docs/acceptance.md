@@ -82,7 +82,7 @@
 |[A7 重审定位](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1050)|外部维护交接涉及时间和上传权限|本人月度复审决定，改责时另查权限和实际履职|
 |[B1 元认知](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1338-L1348)|工程反例推翻按字节比例估计外层耗时|成员事前假设、自查反例及改判理由|
 |[B2 分层记忆与遗忘](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1273-L1280)|工程两次读到旧项，暂缓引用后核到替换|本人保留期限复审和到期后的真实停用|
-|[B3 主动探索](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1323-L1327)|工程实读日期与相邻方向建议相符|成员自主发现、投入、采纳与后续价值|
+|[B3 主动探索](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1323-L1327)|工程实读跨过 UTC 零点，当地日和建议不变|成员自主发现、投入、采纳与后续价值|
 |[B4 不同思维方式](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/acceptance.md#L47)|程序可分配不同专业视角|本人原备选及各视角互见前提出的新方案|
 |[B5 独立判断与交叉质疑](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1216-L1218)|工程草稿缺独立签署。[外部换审](field-evidence.md)追到核准人也共同署名|各方揭示前原答、可见内容、质疑和裁定|
 |[B6 技能 S0–S4](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L239-L253)|外部四次合并仅追到两项原需求。同版指南的两份复算未获独立签认|逐件核对执行成员、原需求、产物及验收决定，未授 S4|
@@ -95,8 +95,8 @@
 |[C1 身份重构](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1064)|仅有宿主变更判据，缺载入后实绩|授权版本、实际载入、权限和新会话履职|
 |[C2 两年路线](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/acceptance.md#L62)|程序可读取个人目标|学期前目标与同一成果支持多项目标的期末核对|
 |[C3 接通既有工作](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L674-L684)|工程多次同步仍只有原待办|另一宿主真实事件、负责人、结清的对应关系|
-|[C4 持续运行](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1323-L1327)|工程同日读回未见额外巡检或提醒|跨日触发、退出、空窗恢复和跨学期连续记录|
-|[C5 可迁移与回退](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L931-L940)|工程同机两套 Linux 环境往返后 52 条一致|异机异系统恢复、重开与回传复核|
+|[C4 持续运行](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1323-L1327)|[工程跨日](field-evidence.md)只新增静默巡检，复盘未到期|当地换日、实际到期、退出、空窗恢复和跨学期连续记录|
+|[C5 可迁移与回退](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L931-L940)|同机两套 Linux 环境往返后 52 条一致。另一次[增量交接](field-timing.md)带齐前件，恢复后 96 行一致|异机异系统恢复、重开与回传复核|
 |[C6 按结果评价](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L299-L310)|按期、找回与内容分列。[外部原件](field-evidence.md)证实目标修复仍有旧例退化|同一请求未裁剪原信、截止时点和逐件裁决|
 
 ### 增强 6 项单列
@@ -108,8 +108,8 @@
 |[X1 反事实对照](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1150-L1161)|外部评审价差不能证明实际节省|事前可行替代、质量、挤占和同口径成本|
 |[X2 静默比较](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1163-L1179)|外部同答评审的一致率受选样影响|同一原答两版输出、隔离盲判、耗时和账单|
 |[X3 主动质疑](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1148)|[外部原件](field-evidence.md)有受邀和双方自述未受邀两类，均缺本项目原指令|决定前未受命的异议、可核反证与本人取舍|
-|[X4 角色缺口](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1061-L1064)|外部修复到发行有空档，尚不能判无人负责|排除权限与交接故障，再比调责、补技能和增员成本|
-|[X5 跨域迁移](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L78-L108)|外部旧投影参数不能直接换用新单位|接收者事前选法、未见目标域原作与停用反例|
+|[X4 角色缺口](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1061-L1064)|[外部交接](field-evidence.md)有实物和补漏，未证长期解决。工程副本无应复核任务|排除权限与交接故障，再比调责、补技能和增员成本|
+|[X5 跨域迁移](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L78-L108)|[外部实例](field-evidence.md)含旧投影单位及体育积分的淘汰轮例外，均不计成员成绩|接收者事前选法、未见目标域原作与停用反例|
 |[X6 回看成长](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L339-L340)|程序登记到期无法证明本人独立保持|前后无提示原作、实际间隔、期间辅助史和独立评分|
 
 ## 0.85 · 复算先核对时区偏移

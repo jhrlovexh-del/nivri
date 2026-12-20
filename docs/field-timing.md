@@ -903,3 +903,19 @@ ORDER BY round_id, source;
 ### A3、C6　复核日期案例的交付边界
 
 对照 [3.5.1](https://pypi.org/pypi/matplotlib/3.5.1/json)、[3.5.2](https://pypi.org/pypi/matplotlib/3.5.2/json)、[3.5.3](https://pypi.org/pypi/matplotlib/3.5.3/json)、[3.6.0](https://pypi.org/pypi/matplotlib/3.6.0/json) 源包发行摘要。逐包只读 lib/matplotlib 下的 dates.py、axis.py 和 tests/test_dates.py，与对应标签文件逐字节一致。3.5.1 已有 26 周正常对照。凭[回移提交](https://github.com/matplotlib/matplotlib/commit/bc506ee31f0f7735104393b499fe414ae05d6106)和[发行说明](https://github.com/matplotlib/matplotlib/releases/tag/v3.5.2)可定位到 3.5.2 的[两种要求](https://github.com/matplotlib/matplotlib/blob/4f5cacfde9024076d9ab0cb6ad1c9a7cf352d5f9/lib/matplotlib/tests/test_dates.py#L583-L627)、[年份条件](https://github.com/matplotlib/matplotlib/blob/4f5cacfde9024076d9ab0cb6ad1c9a7cf352d5f9/lib/matplotlib/dates.py#L795-L819)和[横轴右侧位置](https://github.com/matplotlib/matplotlib/blob/4f5cacfde9024076d9ab0cb6ad1c9a7cf352d5f9/lib/matplotlib/axis.py#L2009-L2032)。仅按原提交查[3.5.3](https://api.github.com/repos/matplotlib/matplotlib/compare/2666b0da44c244ce79febcee73a4dbf31700a187...v3.5.3)和[3.6.0](https://api.github.com/repos/matplotlib/matplotlib/compare/2666b0da44c244ce79febcee73a4dbf31700a187...v3.6.0)的历史会漏掉提前交付。维护者的版本与后来被评的智能体补丁分开。未见原提报者复验，也没有重新运行。
+
+## B8、B12、C5　增量交接减少了什么
+
+[跨日接续](field-evidence.md)前保存了一份完整工程包及两批后续变更。旧证据仍在原位。按归档相对路径统计普通文件字节数，含该层外侧校验表和读回记录。复核用时取原先各次启动进程的单调钟，范围从调用历史复核到返回，含该层依赖的历史检查。没有重新运行模型。
+
+|工程提交|随这批新增的文件内容，字节|读取要求|当次复核秒数|
+|---|---:|---|---:|
+|49a894d|278,894,640|当时独立的完整包|27.843|
+|8a79414|2,581,024|另需前一完整包|30.195|
+|0e434ca|2,612,188|另需前两批|30.469|
+
+**如何使用。** 接收端已有同一份经核实的前件时，本次只需带新增部分。若从空目录开始，仅有末批就缺前两批共 281,475,664 字节的文件内容。先核当前清单所指前件的头、清单摘要、恢复结果和版本，再沿依赖逐层取齐。前件缺失就停在该层，不能只靠最新版页面可读认定历史已恢复。
+
+**实际交接。** 将三批和 8,290 字节的本次交接材料一同归档。共 4,816 条文件路径，未压缩合计 284,096,142 字节，归档为 160,667,621 字节。接收目录核了每条路径的字节、摘要及与源文件相互独立，另一个进程在接收目录完成历史复核。此后跨日新增的那条巡检随新的导出交付，不在上述归档数内。
+
+**结论。** 新增资料量变小，历史仍要读。三次复核对象及缓存条件不同，用时未显示缩短，不能据此估算加速或归因。旧包均保留，未实际释放相应磁盘空间。原四对仍缺原机分段与同质量提速证明，保留通常流程。
