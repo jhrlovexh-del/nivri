@@ -89,7 +89,7 @@
 |[A4 沉淀技能](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L166-L237)|已追查材料重合，另有同版研究指南两次工程应用。[工程指南](field-evidence.md#同名指南的版本)路径不变而内容改变|成员与执行版本的绑定、两件产物各自的独立验收|
 |[A5 相互学习](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1329-L1336)|[工程实录](field-evidence.md#复用与接手)四次同席复用，四份经验均无版本，不能用相邻知识补版|不同成员获准接收的片段、采用前后作品与净工时|
 |[A6 发现不足](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L688-L698)|反查清单发现缺件，[核原榜纠正跨午夜权重](field-evidence.md)|独立抽样的应带全集、复盘前后漏检与误报|
-|[A7 重审定位](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1050)|外部维护交接涉及时间和上传权限|本人月度复审决定，改责时另查权限和实际履职|
+|[A7 重审定位](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1050)|[实查](field-evidence.md#职责变更后谁实际履职)同视角三项职责字段与预设不同。另核公示、配置与实际审批|本人月度复审决定，改责时另查权限和实际履职|
 |[B1 元认知](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1338-L1348)|工程反例推翻按字节比例估计外层耗时|成员事前假设、自查反例及改判理由|
 |[B2 分层记忆与遗忘](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1273-L1280)|工程两次读到旧项，暂缓引用后核到替换|本人保留期限复审和到期后的真实停用|
 |[B3 主动探索](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1323-L1327)|工程实读跨过 UTC 零点，当地日和建议不变|成员自主发现、投入、采纳与后续价值|
@@ -101,8 +101,8 @@
 |[B9 本人画像 L0–L5](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L573-L585)|[变式备份与对照](field-evidence.md)可查潜在接触。外部资料两算法各 21 份保持满分，仅 20 份重合。[首答与改错](field-evidence.md#复习提醒与独立首答)按题分开|先定到期名单，再查本人原作、辅助史与无提示延迟新作|
 |[B10 保护独立能力](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L764-L805)|工程档案缺本人选择。[撤去 AI 后的即时测验](field-evidence.md)未测独立编程交付。[事前约定](field-evidence.md#复习提醒与独立首答)须对回原作具体判断。[决定登记顺序](field-evidence.md#从本人选择查到首交付)只证本库先后|本人事前选择、约定截止、实际交付和保留决策|
 |[B11 成员考试](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L297-L312)|历史六对缺原信。[外部摘要](field-evidence.md)中比分正确，另加的垫底断言与源文和当日赛果不符。[原表](field-evidence.md#总体领先和多数场景领先可以同时指向不同方法)与原始预测精度须分开|未见任务的隔离原答、独立依据、复核所用版本及逐格裁定|
-|[B12 团队研发](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-timing.md#L5-L23)|原四对交接称新流程慢约 22.5%，保留通常流程。[耗时分母](field-timing.md#同一变化的耗时与吞吐量)须取原记录|原机配对、宿主时间、质量及费用原件。[工程返工](field-timing.md#失败前已经花了多久)另报|
-|[C1 身份重构](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1064)|仅有宿主变更判据，缺载入后实绩|授权版本、实际载入、权限和新会话履职|
+|[B12 团队研发](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-timing.md#L5-L23)|原四对交接称新流程慢约 22.5%，保留通常流程。[耗时分母](field-timing.md#同一变化的耗时与吞吐量)须取原记录。[缓存用量](field-timing.md#身份重发与唤醒成本)另查|原机配对、宿主时间、质量及费用原件。[工程返工](field-timing.md#失败前已经花了多久)另报|
+|[C1 身份重构](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1064)|[身份重发](field-evidence.md#身份通知出现了多少次)不证明发生修改，缺本项目新会话履职|授权版本、实际载入、权限和新会话履职|
 |[C2 两年路线](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/acceptance.md#L62)|[一份工程实现有两处用途](field-evidence.md)。交付后旧用途不再提醒|本人事前目标、期末按成果去重的实际采用与取舍|
 |[C3 接通既有工作](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L674-L684)|[工程原件](field-evidence.md)核到 45 次旧依据停用，原待办仍在。主事项结清会影响所有收件人|另一宿主真实事件、负责人、结清的对应关系|
 |[C4 持续运行](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1323-L1327)|[工程跨日](field-evidence.md)只新增静默巡检，复盘未到期|当地换日、实际到期、退出、空窗恢复和跨学期连续记录|
@@ -118,7 +118,7 @@
 |[X1 反事实对照](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1150-L1161)|外部评审价差不能证明实际节省|事前可行替代、质量、挤占和同口径成本|
 |[X2 静默比较](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1163-L1179)|[外部双评](field-evidence.md)查到人评分沿用和解析填零。逐字配对仍缺人评端源文及静默凭据|同一原答两版输出、隔离盲判、耗时和账单|
 |[X3 主动质疑](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1148)|[外部原件](field-evidence.md)有受邀和双方自述未受邀两类，均缺本项目原指令|决定前未受命的异议、可核反证与本人取舍|
-|[X4 角色缺口](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1061-L1064)|[外部交接](field-evidence.md)有实物和补漏，未证长期解决。工程副本无应复核任务|排除权限与交接故障，再比调责、补技能和增员成本|
+|[X4 角色缺口](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1061-L1064)|[外部交接](field-evidence.md)有实物和补漏，未证长期解决。工程副本无应复核任务。[权限与实际审批](field-evidence.md#什么时候才算实际行使新职责)分查|排除权限与交接故障，再比调责、补技能和增员成本|
 |[X5 跨域迁移](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L78-L108)|[外部实例](field-evidence.md)含旧投影单位及体育积分的淘汰轮例外，均不计成员成绩|接收者事前选法、未见目标域原作与停用反例|
 |[X6 回看成长](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L339-L340)|[外部延迟资料](field-evidence.md)有三份保持满分而应用下降。一年随访的复测材料沿用原题。本人保持待核。[日历差满七天](field-evidence.md#相邻两次机会是否跨满七天)多收 1,348 对|先核到期和缺件，再核前后无提示原作、实际间隔、辅助史和独立评分|
 

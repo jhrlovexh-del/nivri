@@ -2588,3 +2588,62 @@ print("reversals", sum(a*b < 0 for a, b in diff))
 ```
 
 两组外部材料均退出未见题。B4 仍缺本人的事前备选、独立成员的首次原答和当时可行性证据。B11 只取判分依据，未增加成员答卷或分数。
+
+## 职责变更后谁实际履职
+
+**A7 查本人为什么改责或保留，C1 查新会话实际沿用了什么。** X4 另查是否真的缺一个角色。从一件当时需要有人承担的工作往回查，分别保留任命、权限实际生效、任务接收、交付和他人确认。只有身份文件或名称时，履职未知。
+
+### 同一席位和同一视角也可能不同
+
+对照早期云端工程备份和[这一交接点](https://github.com/jhrlovexh-del/nivri/commit/11d922650eeb7a7b2863a4f0144e2396fb9fb921)的工程档案。两份导出校验尾均通过，各自与只读恢复库逐行核对。早期 8 条是后期 128 条的完整前缀，同一条成员登记只计一次。没有第二版成员、绑定、模型运行或派工。该工程档案不能提供本人的月度复审结论。
+
+按 [工程预设](../nivri/roles.py)第 37–45 行，取该成员记录对应视角的 mission、question、test 原值逐一比较。三项都与登记值不同。[公开模板](../nivri/profiles.py)第 18–31 行按视角重建这些字段，刻意不带出私有职责。第 107–117 行的导入预览只与目标库的同名成员比较。这份库没有与预设示例同名的成员，因此即使差异列表为空，也不能说职责相同。这里核的是现存记录与生成规则，未执行导入、改责或写入宿主。
+
+| 复核入口 | 取原件时容易漏掉的区别 |
+| --- | --- |
+| [角色登记](../nivri/team.py)第 34–68 行 | 更新时核对前一版，未随请求提供的三字段可回到新预设。按同一席位的相邻记录对比，另查授权范围与理由。缺当月本人决定，不能按无变更判定已复审 |
+| [宿主文件](../nivri/team.py)第 130–153 行与[写入步骤](../scripts/orca.py)第 59–112 行 | 正文取登记三字段，另按视角指向指南。备份清单在写入前生成，失败可回滚。查实际落盘版本、会话新开或恢复、启动时读到的版本和当次接收原件，不能把清单当加载回执 |
+| [模型请求](../nivri/engine.py)第 147–157、230–251、321–329、361–394 行 | 有 boundary 时，三字段和边界作为用户资料传入。无该字段时，系统段附职责，未自动附上另两项。按当时预览与请求摘要核发送版本。推理后还要复核档案，结果过期不能证明没有发过 |
+| [派工](../nivri/handoff.py)第 36–61、251–262 行与[绑定](../nivri/profiles.py)第 122–130、269–276 行 | 请求正文和宿主身份分查。绑定过期可能停用，旧席位可能没有考试版本戳。空戳相等不能把旧成绩转给新职责 |
+
+**保管人只在获准的原机只读一致副本查询。** 先核完整性和事件字段类型。按同库编号列出每个版本与所指工作，不取姓名、正文、私有指令或渠道地址。序号只留本机。先查登记顺序，再对实际时钟。
+
+```sql
+WITH e AS (
+ SELECT id,kind,
+        CASE WHEN kind IN ('member','binding','profile_undo') THEN ref
+             ELSE CAST(json_extract(payload,'$.role') AS TEXT) END seat,
+        json_extract(payload,'$.member_id') stated,
+        json_extract(payload,'$.binding_id') attached,
+        json_extract(payload,'$.lens') lens
+ FROM entries WHERE kind IN ('member','binding','profile_undo','run','handoff')
+)
+SELECT id,kind,seat,lens,stated,attached,
+       max(CASE WHEN kind='member' THEN id END) OVER w prior_member,
+       max(CASE WHEN kind='binding' THEN id END) OVER w prior_binding
+FROM e WINDOW w AS (PARTITION BY seat ORDER BY id
+                    ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING)
+ORDER BY id;
+```
+
+这份工程副本只返回初次登记。对真实原机，逐次核 stated 与 prior_member，另查绑定对应的项目版本、方式、撤销和失效时间。prior_binding 是此前最后一条登记，可能已停用。缺键、跨版、回退、接收后才改责分别保留。另由未参与执行者核新会话原答是否履行新要求、是否仍沿用旧要求、产物和权限是否相符。上述任何一项都不能由预设文字替代。
+
+### 身份通知出现了多少次
+
+[一位宿主使用者](https://github.com/stablyai/orca/issues/56018#issuecomment-7730874519)称一个成员的身份文件数日未改，12 月 10 日 20 个聊天共收到 48 次更新通知，12 月 15 日 24 个聊天也收到 48 次。其中一处自动化聊天一天六次运行都带原文。不能另加六次，也不能算作 96 次改责。报告提到 1.4.310，但[该标签发布](https://github.com/stablyai/orca/releases/tag/v1.4.310)在 12 月 14 日，不能倒填 10 日的安装版本。
+
+[1.4.310 初始化](https://github.com/stablyai/orca/blob/7c936cc5dd3f0223d0841aba906aa9f738243b04/src/main/bots/bot-turn-given.ts#L49-L76)在启动未交付文件时可将当前摘要留空，并另记此前收到的摘要。[组装时](https://github.com/stablyai/orca/blob/7c936cc5dd3f0223d0841aba906aa9f738243b04/src/main/bots/bot-turn-given.ts#L121-L138)是否附正文看当前摘要，是否列为文件变动还看上次的摘要。于是可能重新附文而没有对应的文件变动提示行。不能从界面行数反推收到几份正文。
+
+原报告跟进所指的[方案](https://github.com/stablyai/orca/pull/55919)核对时尚未合入。另有[恢复时沿用已交付摘要](https://github.com/stablyai/orca/pull/71711)和[处理局部自改](https://github.com/stablyai/orca/pull/72124)先后合入。[1.4.314](https://github.com/stablyai/orca/releases/tag/v1.4.314)的[恢复分支](https://github.com/stablyai/orca/blob/822f479c1040e6e534018c9a62a35640fd69a00a/src/main/bots/bot-turn-given.ts#L79-L108)还要区分回退、在内存保留的值与会话记录。未见原报告人同条件复验。[另一份报告](https://github.com/stablyai/orca/issues/69746)明确标注合成复现，排除出真实行为证据。缓存写入量见[独立取数](field-timing.md#身份重发与唤醒成本)。
+
+### 什么时候才算实际行使新职责
+
+Kubernetes 的公开记录能对上同一账号。以下均为 UTC。岗位公告、仓库审批配置、组织配置和实际行使权责有各自的证据。
+
+- 2020 年 10 月已有[指派](https://api.github.com/repos/kubernetes/sig-release/issues/events/3871435159)与[预发布检查](https://github.com/kubernetes/sig-release/issues/1283#issuecomment-707856427)。不能把升任后的发布参与说成首次履职。
+- [11 月 13 日的职责调整](https://github.com/kubernetes/sig-release/pull/1331)明确只改说明页。[公示名单](https://github.com/kubernetes/sig-release/blob/4e0d5b7cee64051033d50e04a3d944a8930869ca/release-managers.md#L56-L61)合入七天多以后，11 月 21 日 00:25 [仓库名单](https://github.com/kubernetes/release/pull/1766)从[工程评审](https://github.com/kubernetes/release/blob/47ba8aacabba06f48203d83add45dcf5e2401cc8/OWNERS_ALIASES#L20-L26)改为[工程审批](https://github.com/kubernetes/release/blob/20577a8a18c22088cd18f65f44a59aace9f6bde5/OWNERS_ALIASES#L9-L16)。02:09 [组织配置](https://github.com/kubernetes/org/pull/2336)也列入[发布管理组](https://github.com/kubernetes/org/blob/789710151fb4cd12d683d1cf58f3a88f3a8ddb9e/config/kubernetes/sig-release/teams.yaml#L220-L234)。这些是配置合入时刻，不推断精确授权时刻或原先没有其他专项权限。
+- [11 月 23 日的认可](https://github.com/kubernetes/release/pull/1779#issuecomment-732316167)只有 LGTM。[系统回执](https://github.com/kubernetes/release/pull/1779#issuecomment-732316318)把批准归为作者自批，不能给该席位计审批。
+- [2021 年 2 月 27 日的文档](https://github.com/kubernetes/release/pull/1930)由另一账号提出。基线的[根规则](https://github.com/kubernetes/release/blob/5b258d8961ca446353cca43e6f5f6653b9a3eefa/OWNERS#L3-L8)与[审批别名](https://github.com/kubernetes/release/blob/5b258d8961ca446353cca43e6f5f6653b9a3eefa/OWNERS_ALIASES#L10-L15)相符。20:09:07 该席位[同时发出认可和批准](https://github.com/kubernetes/release/pull/1930#issuecomment-787128375)，20:09:17 [系统明确确认批准](https://github.com/kubernetes/release/pull/1930#issuecomment-787128398)，20:09:18 [记录标签](https://api.github.com/repos/kubernetes/release/issues/events/4385348206)，20:10:40 合入。取[被审头的两份文件](https://github.com/kubernetes/release/tree/7effea5b25918d6470e6057155bbc329911bb42f/docs/krel)与合入的[命令说明](https://github.com/kubernetes/release/blob/a24975ee48384121e6d1f589586ea23daf8b2231/docs/krel/README.md#L31-L43)和[发布说明](https://github.com/kubernetes/release/blob/a24975ee48384121e6d1f589586ea23daf8b2231/docs/krel/release-notes.md#L47-L49)全文逐一比较，两对文件对象相同。可证这次实际审批，不能由此评价审查质量。
+- 4 月另有[正式版检查](https://github.com/kubernetes/sig-release/issues/1521#issuecomment-819837712)和[发布页](https://github.com/kubernetes/kubernetes/releases/tag/v1.20.6)。交付属团队，缺升任的净效果。以上新来源公开后退出未见题。
+
+**X4 单列。** 对每次漏接，负责人先列任务、期限、合资格人、当时负荷和实际移交。分清无权、未载入、排队、缺技能与无人承担。[旧席位可进入人工建议](../nivri/cooperation.py)第 11–15 行，不能证明有执行通道。排除交接与权限故障后，分别找当时调责、补技能、增员的成本及同类任务后续是否仍漏接。缺可比记录时保留未知，不据此增员、扩权或记分。
