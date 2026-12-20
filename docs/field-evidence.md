@@ -1911,3 +1911,72 @@ ORDER BY c.id,e.id;
 按报告所用版本 1.4.310，[采集条件](https://github.com/stablyai/orca/blob/7c936cc5dd3f0223d0841aba906aa9f738243b04/src/main/automations/run-history/run-usage-collection.ts#L77-L131)、[带会话编号时的匹配容差](https://github.com/stablyai/orca/blob/7c936cc5dd3f0223d0841aba906aa9f738243b04/src/main/usage/provider-lifecycle/automation-usage-session-match.ts#L1-L53)和[多候选处理](https://github.com/stablyai/orca/blob/7c936cc5dd3f0223d0841aba906aa9f738243b04/src/main/codex-usage/codex-automation-run-attribution.ts#L60-L112)能解释为何会缺值。匹配时容许末条晚于采集最多五分钟，不能据此把五分钟内所有用量归入。没有该用户逐条计数原件，源码只能核机制。
 
 **对 Nivri 原件的判法**　逐次对照原请求、派发尝试、实际执行会话、计量窗口和账单。相同底层事件只计一次，跨窗部分拆开，无从拆分就记未知。估价另列，[缓存从输入分价](https://github.com/stablyai/orca/blob/7c936cc5dd3f0223d0841aba906aa9f738243b04/src/main/codex-usage/codex-usage-cost-estimate.ts#L13-L54)后不重复加到输入总量。无回信、无计数、无扣款分别查。B11 另需当时的完整原答和独立判据，C6 另核交付截止与实际效果。成员成绩、本人成长、X1–X6 实分均未由此取得。
+
+## B9、B10 和单列 X6 · 答对、撤去辅助与延迟应用
+
+### 先核本人当时能看见什么
+
+查到的工程副本共 104 行，项目、技能、普通练习、变式、变式作答五类均空。只说明这个副本不能给本人评分。以下定位依据为 d28bc34，出题逻辑与交接点 2be14fae 相同。
+
+1. **B9 查推导和接触记录。** [出题与返回值](../nivri/drills.py)第 9–55、113–125 行显示，交卷前练习界面只取题号、题目，但出题行已写入预期答案和解释。[完整备份](../nivri/store.py)第 108–116 行包含这两项。原机保管人只在本地核对既有备份的共同历史、可靠导出时间、可访问者、本人开答和定稿时刻。末条登记时间不能替代导出时间。分别记录有无可能接触、实际接触证据和本人声明。不能从有备份推定看过，也不能从没有备份推定无辅助。
+2. **B9 查答对的依据。** 复核人按原题把同日两段实际工作相加，再与另一日单段取大。示例、被否决值和上限可合法引用，只有把它们当成实做量才涉及误用。逐项比对题面、预期答案、提交值和判定。若单段不小于两段之和，只填题面现成数字也能答对。界面收的 `minutes` 是答案，不能计入耗时。没有本人推导原件就保留“数值相符，推导待核”。
+3. **B10 查本人保留的决定。** [工作台摘要](../nivri/service.py)第 306–315 行的独立标记不能补全事前选择。本人提供既存的选择与约定截止，交付方指明阶段 6 对应的实际交付，复核人沿同项目普通练习追到阶段 7，逐件查本人在哪一步保留判断。变式答卷不能替代普通练习，交付和是否选择练习分开判。
+4. **X6 单列查是否保持。** 普通[练习提醒](../nivri/learning.py)可按同名末条显示。[延迟复测](../nivri/growth.py)第 50–97 行只连同等级，最早取上次登记后七日和约定再练日的较晚者。跨级要另查同一技能全部有日期原作。要同时支持曾有 L2、后有 L4、再保持 L4，至少定位三份。第一份若没要求 L4 行为，不能据此断言当时做不到。后两份另查独立性、真实间隔、期间辅助和新题可比性。查变式时还要看下一题发出时是否已到期，不能只看交卷日。缺原作或盲评，沿用未知。
+
+### B9、X6 外部复算 · 两种算法的满分人数相同，成员却有变化
+
+F.H.A. Ophuis-Cox 的[荷兰动词拼写研究归档 1.1](https://doi.org/10.17026/SS/LGSVB8)采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。下表为本次重新汇总。[论文](https://doi.org/10.1016/j.learninstruc.2026.102377)的[作者摘要索引](https://api.openalex.org/works/W7154837897)报告三校七班、105 名学生，学习前测和一周延迟测验。例题结合提取练习组的规则保持更好，应用组间差异未达显著。未取得全文，不能确认归档恰为发表分析版本、逐人间隔满 168 小时、题目未见或全程无提示。前测在学习前，不能当作学完即测。
+
+**复算路径。** 在[文件清单](https://ssh.datastations.nl/api/datasets/:persistentId/?persistentId=doi:10.17026/SS/LGSVB8)核来源。按首列为 1，分别从 [SAV 转表](https://ssh.datastations.nl/api/access/datafile/239549)取第 5、15–18、33–86、98–121 列，从 [XLSX 转表](https://ssh.datastations.nl/api/access/datafile/239548)取第 5、16–19、42–71、73–96、108–131 列。只在内存处理组别和成绩。135、120 行中所取字段全空各 30、15 行，余下 105 行的 83 个字段按十进制数逐行一致，重复行重数也一致。两份同源，计一次。
+
+[原工作簿](https://ssh.datastations.nl/api/access/datafile/239548?format=original)首表的 E 与 O 两列分组逐行相符，组 1 有 53 行，组 2 有 52 行。P、Q、R、S 分别为保持前后、应用前后总分，均未保留计算公式。X、Y 的公式分别用 Q 减 P、S 减 R，105 行缓存结果均与相减相符。它们不能独立证明总分正确。
+
+|同一行取数|保持前|保持后|应用前|应用后|
+|---|---:|---:|---:|---:|
+|总分列求和|0|1039.16|803|1386|
+|逐行求和范围|AP 至 BD|BE 至 BS|BU 至 CR|DD 至 EA|
+|逐项求和后合计|0|1033.15|804|1384|
+|总分与逐项和不同的行数|0|9|1|4|
+
+逐行求和保留原有 0.33 和 0.66 分。四项有任一差异共 13 行，原因未核清，保留两种口径。每行先判保持后测是否为 15，再对这些行按应用后减应用前的正、零、负分组。应用后测为 24 另计。
+
+|判法|可核行|保持满分|其中应用提高、持平、下降|两项后测都满分|
+|---|---:|---:|---|---:|
+|表列总分|105|21|17、1、3|2|
+|逐项相加|105|21|16、2、3|1|
+|仅取四项相符行作敏感性分析|92|18|14、1、3|1|
+
+两种判法各有一行只在本口径保持满分，交集 20 行。全体应用变化由 86、8、11 变成 85、9、11，仅一行从提高变为持平。**三行保持满分而应用下降，在三种口径下均为同三行。** 因此复核本人作品须在同一份原作上分别核能否说出规则、实际应用和独立找错。此结果没有给本项目任何人定级。
+
+### B10、X6 外部对照 · 同场撤去 AI 能说明什么
+
+[Trio 研究第三版](https://arxiv.org/pdf/2601.20245v3)第 6–9、19 页和图 4 记载，编程两题后两组都按要求禁用 AI 做 14 题、满分 27 分的概念、读代码与调试测验，没有再写一份程序。[预注册](https://osf.io/w49e7)第 15 问写测验 30 分钟，论文图示 25 分钟。两者都不能当作撤去辅助到复测的间隔，也无法证明每人遵守禁用要求。
+
+[第二版](https://arxiv.org/pdf/2601.20245v2)与[更正记录](https://arxiv.org/abs/2601.20245)对照第三版第 2、9、24 页。两组各 26 人，允许 AI 的组在随后的测验中平均低 4.15 分，除以 27 得约 15.37 个百分点。旧文的 17% 可以作为旧版原话引用，按更正版报告为约 15.4 个百分点。录像分组从 25、25 改为 25、26，公开标注仍缺一人。[计时复算](field-timing.md)另列。未见完整个人成绩和延迟独立作品，不能据此认定个人退步或长期保持。
+
+## C3 · 同一待办的更新、改派和结清怎样区分
+
+截至 [d28bc34](https://github.com/jhrlovexh-del/nivri/commit/d28bc34)，工程档案里 46 份同步记录每次多带一条历史活动，长度从 2 到 47，逐份核过前缀。将长度相加得 1127，按活动编号去重并核分支、前后提交与类型，只有一次建分支和 46 次推送。1080 次重复出现来自历史前缀，不能据此称重复投递。推送区间共 50 份不同提交。
+
+**另从宿主倒查。** 2026 年 12 月 20 日 01:12:56–58 UTC，[草稿](https://github.com/jhrlovexh-del/nivri/pull/84)查询前后头部和基线均不变，开放、未合并，当时受派人列表为空。[时间线](https://api.github.com/repos/jhrlovexh-del/nivri/issues/84/timeline?per_page=100)返回 52 项，均为提交，顺序和 `git rev-list --reverse 6d042cab..d28bc34` 逐项一致。[事件列表](https://api.github.com/repos/jhrlovexh-del/nivri/issues/84/events?per_page=100)返回空页。多出的两份提交 4073603 和 0c119d2 在[建分支时已在历史里](https://github.com/jhrlovexh-del/nivri/compare/6d042cab...0c119d2)。以上接口同源，日后有更新时先截回上述头部，不能把实时列表当历史快照。
+
+本地首个外部待办登记比首份更新登记早 1585 秒。46 份回执的新增、结清和新提醒均为零，不能拿这些回执补首建，也不能用记忆转历史替代结清。回执没存受派人，宿主本次查询也没返回改派事件。**只证同一待办接续。** 要证接通改派，须在同一宿主对象上串起原负责人、变更事件、新负责人接手、实际交付和结清决定，核本地对应待办的变化。记录不可见时保持待核。
+
+**为什么撤去旧指派不能传成结清。** 工程副本实际只有一个收件席位。以该席位、主题、十进制原号和来源重算[去重键](../nivri/team.py)，与待办吻合。46 条版本记录中，后 45 条分别指回前一版，旧版的停用与接替逐次同席位、同目标、同刻。没有事项终结或待办解决行。真实草稿内部号大于无符号 32 位上限，交接点 2be14fae 的同步入口按十亿封顶，收件或结清都不能直接用这个原号。不得截位，也不能改填展示号。
+
+现有[同步入口](../nivri/connect.py)第 86–147 行按事项和席位收件，但 `closed` 作用于该事项所有收件人，并拦截以后才到的通知。普通[处理入口](../nivri/service.py)也不允许手工结清单张外部票。只撤旧指派时，保留主事项。只有宿主本来就有独立且不可复用的指派编号、各自终结记录和主事项映射时，才能逐指派核对。否则回原宿主查，明确本机不能单撤。不能自行编造编号。
+
+### C3、C6 外部交叉核对 · 一个工单的三次指派和两份发行
+
+[VS Code 原生标题栏工单](https://github.com/microsoft/vscode/issues/117180)的[时间线](https://api.github.com/repos/microsoft/vscode/issues/117180/timeline?per_page=100)显示，2021 年 2 月 21 日[初派](https://api.github.com/repos/microsoft/vscode/issues/events/4356345846)。次日 15:20:32 UTC 同秒增派[一人](https://api.github.com/repos/microsoft/vscode/issues/events/4360289150)和[另一人](https://api.github.com/repos/microsoft/vscode/issues/events/4360289158)，三秒后[撤初派](https://api.github.com/repos/microsoft/vscode/issues/events/4360289468)。23 日一位接任者[核到每次增 37 像素](https://github.com/microsoft/vscode/issues/117180#issuecomment-783896466)，另一位随后[撤下](https://api.github.com/repos/microsoft/vscode/issues/events/4363575673)。只按秒去重会漏派，撤人时结清主事项则会漏掉后续处理。原报告者[说似乎已好](https://github.com/microsoft/vscode/issues/117180#issuecomment-993666752)后又[撤回](https://github.com/microsoft/vscode/issues/117180#issuecomment-1079727745)，期间没有正式关单重开。
+
+[Chromium 上游改动](https://github.com/chromium/chromium/commit/a233c013d333b9b2a28f0bd922d88510b5089cf4)涉及 X11 窗口位置提示。[VS Code 依赖升级](https://github.com/microsoft/vscode/pull/215406)于 2024 年 7 月 9 日合入主线。两天后发行的维护版仍用旧依赖。按[构建取值](https://github.com/microsoft/vscode/blob/b1c0a14de1414fcdaa400695b4db1c0799bc3124/build/lib/util.ts#L387-L392)和[打包逻辑](https://github.com/microsoft/vscode/blob/b1c0a14de1414fcdaa400695b4db1c0799bc3124/build/lib/electron.ts#L100-L104)从两份发行源码依次核对。
+
+|GitHub 发行记录|VS Code 构建指定的 Electron|对应 Electron DEPS 的 Chromium|对应 Chromium X11 代码|
+|---|---|---|---|
+|[1.91.1](https://github.com/microsoft/vscode/releases/tag/1.91.1) 07-11 13:39:39|[29.4.0](https://github.com/microsoft/vscode/blob/f1e16e1e6214d7c44d078b1f0607b2388f29d729/.yarnrc#L2)|[122.0.6261.156](https://github.com/electron/electron/blob/f9ed0eaee4b172733872c2f84e5061882dd08e5c/DEPS#L4-L5)|[写坐标后直接提交](https://github.com/chromium/chromium/blob/f1a45d7ded05d64ca8136cc142ddc0c271b1dd43/ui/ozone/platform/x11/x11_window.cc#L1916-L1919)|
+|[1.92.0](https://github.com/microsoft/vscode/releases/tag/1.92.0) 08-01 17:05:58|[30.1.2](https://github.com/microsoft/vscode/blob/b1c0a14de1414fcdaa400695b4db1c0799bc3124/.yarnrc#L2)|[124.0.6367.243](https://github.com/electron/electron/blob/91de7d0f13208891c5604e00ccd18e4f6826653b/DEPS#L4-L5)|[另设 WIN_GRAVITY_HINT_STATIC_GRAVITY](https://github.com/chromium/chromium/blob/7fa4f6e14e0707c0e604cf7c1da33566e78169ce/ui/ozone/platform/x11/x11_window.cc#L1918-L1925)|
+
+[下游复核](https://github.com/microsoft/vscode/issues/117180#issuecomment-7604657116)记载，GNOME、X11、原生标题栏下初始可见框纵坐标均为 140。四次重开后，旧版依次为 177、214、251、288，累计增加 148 像素，新版四次均为 140。原报告的更早版本在虚拟机退出异常，不能算正常重开对照。未覆盖原生 Wayland。这里只核公开记录和源码指定版本，未拆验安装包，未证该工单促成上游修改。
+
+2026 年 12 月 10 日 23:58:51 UTC，发布复核记录的账号[关闭工单](https://api.github.com/repos/microsoft/vscode/issues/events/38958512892)。[摘要](https://api.github.com/repos/microsoft/vscode/issues/117180)的关闭时刻早一秒，按同一次关闭处理。次日 00:00:45 [加待验](https://api.github.com/repos/microsoft/vscode/issues/events/38958718334)，13:12:25 另一账号[加已验证](https://api.github.com/repos/microsoft/vscode/issues/events/39022858761)，距关闭事件 13 小时 13 分 34 秒。没有该账号另做独立复测的逐次记录，也未见原报告人最终验收。这件可查改派和限定环境的复核，不能证明本项目已自动接通该宿主或取得成员成绩。
