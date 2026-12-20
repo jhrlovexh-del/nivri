@@ -2381,3 +2381,66 @@ A2、A5。前述[学习说明](https://github.com/stablyai/orca/pull/63160#discu
 - 后来替换的[候选头](https://github.com/stablyai/orca/blob/2bb06da9c03d0f73015f3e283256cae1a7999a21/src/main/antigravity-usage/store.ts#L135-L144)改用[共享筛选](https://github.com/stablyai/orca/blob/2bb06da9c03d0f73015f3e283256cae1a7999a21/src/main/usage/reporting/range-query/usage-scope-filters.ts#L3-L30)，分别[取时计算下界](https://github.com/stablyai/orca/blob/2bb06da9c03d0f73015f3e283256cae1a7999a21/src/main/usage/reporting/range-query/usage-calendar-range.ts#L17-L26)，这两层未保留上述限制。不能只看早期“已处理”，也不能由这两层推断已发生跨日错报。候选仍未合入，[后续评审](https://github.com/stablyai/orca/pull/64454#pullrequestreview-6344673257)仅为评论。
 
 截至 2026-12-20，旧题仍关，新题仍开。项目可见历史未查到本组议题编号，私人曝光待核。已公开的材料不再投作盲题。[错误回放](../nivri/regression.py)第 22–40 行按给定答案精确匹配，无法裁断上述条件。X3 缺主动发起与本人取舍，X5 缺独立跨域新任务。均不增分。[耗时另核](field-timing.md#空应用缓存与系统缓存)。
+
+## 复习提醒与独立首答
+
+**B9、B10 与单列 X6。** [项目工程副本](https://github.com/jhrlovexh-del/nivri/commit/f3c56f73607d32e63019f740ebea2fa7c53fedd7)只有一条外部通知，缺本人项目、练习及交付后的答卷。以下两项公开研究互相独立，均未测 Nivri。项目可见历史未查到这两份材料的标识，原机曝光待核。现在只用于复核，不发作盲题。
+
+### 提醒发生时可能还不到复测日
+
+[普通练习](../nivri/learning.py)第 136–188 行允许 1 至 365 天，按同一范围末条的 `again` 提醒，跟做也能进入。[巡检](../nivri/team.py)第 187–212、259–272 行按席位、主题、练习编号与来源去重。若七天前已发过该条提醒，满七天时不会据此再发一条。[延迟复测](../nivri/growth.py)第 60–83 行要求至少七天、达到约定再练日且前后同等级、无提示。不能从提醒出现或消失推算到期人数。
+
+原机保管人从获准的一致副本只读查全部登记，开启 `query_only`。以下结果只供原机定位，不带答案和正文。空集表示无可核记录。旧通知可能无来源字段，遇缺项另按[旧通知识别](../nivri/team.py)核实，不能推定未提醒。
+
+~~~sql
+WITH p AS (
+  SELECT id, stamp, ref, json_extract(payload,'$.role') AS seat,
+         json_extract(payload,'$.level') AS lvl, json_extract(payload,'$.again') AS again,
+         json_extract(payload,'$.help')='none' AS reports_no_help,
+         json_extract(payload,'$.retest_of') AS prior
+  FROM entries WHERE kind='practice'
+)
+SELECT a.id, a.stamp, a.again, a.lvl, a.reports_no_help,
+       s.id AS reminder, s.stamp AS recorded, b.id AS linked, b.stamp AS registered
+FROM p a LEFT JOIN entries s ON s.kind='signal' AND s.id>a.id
+  AND json_extract(s.payload,'$.origin')='practice'
+  AND json_extract(s.payload,'$.role')=a.seat
+  AND json_extract(s.payload,'$.subject')='practice.'||a.ref
+  AND json_extract(s.payload,'$.revision')=CAST(a.id AS TEXT)
+LEFT JOIN p b ON b.prior=a.id
+ORDER BY a.id, s.id, b.id;
+~~~
+
+1. **B10 先核约定。** 按上文“从交付追到哪一份独立作品”的查询定位交付与引用。把事前保留的具体决定、本人首次独立操作和结果逐项对照。[阶段 7](../nivri/workflow.py)第 89–101 行核项目和登记先后，未自动核是否同一项判断。同项目另一项练习不能顶替，拒绝练习不扣交付分。
+2. **B9 分开判首答与改错。** 对回当时席位档案、作者、题目及版本。首答前、首答后到定稿间的提示分别查。整步有提示不等于开答前已获提示。后续改对保留纠错证据，不改写首答。
+3. **X6 另定到期样本。** 按基线编号去重，保留没有提醒和没有接续的行。登记到期取 `max(stamp + 168 小时, again)`，另算本人首作完稿至后作首次操作的实际间隔。两端时间统一到 UTC，误差跨界、期间受助或换版按上文“复测时哪些人留在分母里”单列。已登记提醒不证明已读。
+
+### 原表印着百分号，分母是什么
+
+[《Turning Errors into Successes》预印本表 S1](https://arxiv.org/pdf/2611.20061v1#page=42)第 2 列原样印有均值 90%、标准差 99%。照引有效。脚注明确指首答正确的练习**题数**。[匿名表](https://github.com/the-oak-lab/scaffolded-error-correction/blob/98c52a668fc6ba76fa330eb9539ab893616111ba/anonymized_data.csv)每人一行，用 [n_practice_correct](https://github.com/the-oak-lab/scaffolded-error-correction/blob/98c52a668fc6ba76fa330eb9539ab893616111ba/socratic_analysis.R#L97-L138) 复算均值 0.905 题，样本标准差 0.9892 题。400 人每人三题，首答正确率是 362/1,200，即 30.17%。据原表说“首答正确率 90%”才是单位错误。
+
+|条件|人数|首答正确题数|三道较难变式平均得分率|组合题平均得分率|
+|---|---:|---:|---:|---:|
+|给正答|101|82|41.14%|46.04%|
+|通用解释|100|93|47.89%|41.00%|
+|个性解释|100|96|41.78%|36.25%|
+|苏格拉底辅导|99|91|54.43%|42.17%|
+
+- [正文](https://arxiv.org/pdf/2611.20061v1#page=19)中该辅导组恰好有 91 人至少错一题。两处 91 分别是人和题。206 次首答错误中有 131 次在辅导下改对，81/91 人至少改对一题。六轮回复后仍未答对时导师可给出方程，不能记作独立推导。
+- 后测在问卷后立即进行，不给反馈，两名不知道分组的评分人独立评分。用[作者指定的对比及交互项](https://github.com/the-oak-lab/scaffolded-error-correction/blob/98c52a668fc6ba76fa330eb9539ab893616111ba/socratic_analysis.R#L142-L166)复算，按全样本平均前测水平，辅导相对两种解释的较难变式差约 +8.87 个百分点（p=0.0483），组合题差约 +2.74 个百分点（p=0.5785）。不足以断言组合题也有改善。无反馈不能排除其他帮助，未测七天后保持。
+
+### 相邻两次机会是否跨满七天
+
+用 [KDD Cup 2010 字段定义与拆分规则](https://kdd.org/kdd-cup/view/kdd-cup-2010-student-performance-evaluation/Data)核 [Algebra I 训练档](https://github.com/sanjayaben/learning_progression_analysis/blob/92cbc6dac0dd8ef797d9458fc3bd6350705b8ba7/data/input/algebra_2005_2006_train.txt.zip)。只取训练文件 809,694 行，574 个匿名标识。官方整套数字涵盖不同范围。每单元抽出一道题作测试，后续步骤会被截掉。没看到下一步不能算退出。
+
+1. **交叉核来源。** 另按[研究者预处理](https://github.com/theophilegervet/learner-performance-prediction/blob/a7ae193aa6957003a764aed7c95b07666fd4f1da/prepare_data.py#L128-L184)去空技能、去重、去不足十条者，从最早首次事务起计整秒。匿名标识及题名与步骤名的组合各自排序编码。将人、题步、相对秒、首答正误四列排序，同[已存结果](https://github.com/theophilegervet/learner-performance-prediction/blob/a7ae193aa6957003a764aed7c95b07666fd4f1da/data/algebra05/preprocessed_data.csv)的 606,983 行全部一致。同源复核不另算一批，未核对其余列。
+2. **回到原训练档配对。** 按匿名人、KC(Default)、Opportunity(Default) 的 n 与 n+1 配对。多标签按原顺序拆开占位，不能跳过中间机会。两端限非空单标签、Problem View 为 1、题名不同。前一步首答正确且提示数为零。两端均须开始 ≤ 首次事务 ≤ 结束，前结束 ≤ 后开始。得到 117,902 对。未先筛后一步成绩。
+3. **只改时间口径。** 前结束至后开始的日期差至少七天有 4,038 对，表内钟值差至少 168 小时有 2,690 对，改用后一步首次事务则是 2,691 对。无时区，不能确认真实经过的小时数。主口径 2,690 对来自 423 个匿名标识，以下按步对计，同一人可重复出现。
+
+|后一步提示数|步对|首答正确|至少一次正确动作|首答错后出现正确动作|
+|---|---:|---:|---:|---:|
+|零|2,498|2,120|2,471|351|
+|大于零|192|10|179|169|
+|合计|2,690|2,130|2,650|520|
+
+按 Correct First Attempt、Hints、Corrects 分列。出现过正确动作会比首答正确多算 520 对。有提示的 192 对中仍有 10 对首答正确，汇总列没有透露各次提示的先后。题名不同不能证明变式未见。以上只核筛选与归属，不给本人定级，不计 X6 保持。[时长差异](field-timing.md#辅导时间和作答起止)另核。
