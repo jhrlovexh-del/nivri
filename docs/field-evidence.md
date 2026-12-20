@@ -2979,3 +2979,47 @@ SELECT d.delivery,d.node,d.signature,f.entry,f.kind
 1. 从历史使用记录的 entry 回到 remember。分别取知识 version、适用项目 project_version 和 evidence_ids 指向的同项目同版材料。显式绑定的项目结论[限定本成员](../nivri/provenance.py#L27-L51)。[成员侧历史过滤变更](https://github.com/jhrlovexh-del/nivri/commit/1e8d38302b233f3e305fb6b9dbfc0b77b588fc26)后可能看不到旧行，不能用今天的空列表判当时未用。
 2. 查当次 [memory_ids 编入内容](../nivri/references.py#L54-L81)。知识编号、事实和限制可以进入请求，来源和证据编号不会随这些字段自动附上。对照 [run.evidence](../nivri/engine.py#L233-L250)、正文及接收方原件。来源也可能写在正文里。[direct](../nivri/provenance.py#L123-L139)还会计入依赖，单看该标记不能证明实收原材料。
 3. 把请求原件对回 run.request_hash、接收确认和原答。沿项目版本查对应复核与实际交付，指出新证据改变了哪一处内容。交付后有新版则另查。工程副本没有可据此证明成员修订并交付的完整记录。以上只核程序差异和外部使用事实，成员表现、本人掌握与 X 各项仍须另证。
+
+## 质疑和批准指的是同一稿吗
+
+**B5，公开原件。** [原议题中已有意见](https://github.com/sagemath/sage/issues/42539#issuecomment-4989516263)指出，要检验单元素数组的行为，示例就得改。新取得的[撤下稿](https://github.com/sagemath/sage/commit/8cebf0f7872931132448071a21c7054351ab45a1)和[获批稿](https://github.com/sagemath/sage/commit/a712f1d4bd49d95f61515d74bf3fb789770c7650)直接父提交同为 842f12ba，可以分别对回同一底稿，无需重跑绘图示例。
+
+|查验位置|这一步能够证明的事|
+|---|---|
+|[要求修改](https://github.com/sagemath/sage/pull/42565#pullrequestreview-4761062013)、[行内质疑](https://github.com/sagemath/sage/pull/42565#discussion_r3635781408)和[原行](https://github.com/sagemath/sage/blob/8cebf0f7872931132448071a21c7054351ab45a1/src/sage/plot/misc.py#L320-L337)|撤下稿跨八个文件处理单元素数组。质疑点在通用辅助函数查找已载入模块处，评审询问为何不用异常处理。此处未要求收窄成只改示例。|
+|[线程回复](https://github.com/sagemath/sage/pull/42565#discussion_r3640871666)和[正式批准](https://github.com/sagemath/sage/pull/42565#pullrequestreview-4767545192)|两条均在换稿之后。同一评审的 OK 回复仍挂在旧稿 misc.py 第 325 行，正式批准才绑定新稿。引用 OK 合法，不能指称评审认可旧函数进入正式版。|
+|[合入记录](https://github.com/sagemath/sage/commit/17bc6a458cc29d010cc0ab675a3e396804f275aa)及 [10.10 标签](https://github.com/sagemath/sage/blob/10.10/src/sage/plot/plot3d/plot3d.py#L305-L322)|获批稿只改一份文件的说明和示例。没有采纳通用异常处理。misc.py 在共同底稿、获批稿、10.10 中整份相同。plot3d.py 在获批和合入时相同，发行标签另有类名等变化，第 305–322 行示例及说明仍逐字相同。|
+
+**X3 单列。** [时间线](https://api.github.com/repos/sagemath/sage/issues/42565/timeline)上要求修改早于可见的再次请审。缺其他渠道的首次请求和作者取舍原件。可以确认撤下旧做法，无法归因于某一次质疑，也不能把另一种解法计为原建议获采。Nivri 主动性仍缺原始指令、成员首答、本人决定和后续结果。
+
+**原机先区分两种「质疑」。** [圆桌](../nivri/workflow.py#L119-L170)的 challenge.target 是对方席位，决定可在没有质疑时登记，重启条件是文字。[项目记录](../nivri/service.py#L173-L196)的 question 有当时项目节点和版本。两条记录同名或同席不足以互相指认。最初的[项目线索](https://github.com/jhrlovexh-del/nivri/commit/7e14988ac9198208348658337563be49fbd74585)显示序号，[后续改动](https://github.com/jhrlovexh-del/nivri/commit/8363fc3f56fca19ebdefa823ce1a35073bab2dda)为证据另加记录号。核对时先认当年界面。
+
+在获准的原机完整只读副本上，按[这版界面](../ui/src/main.tsx#L1613-L1637)查。按[入库顺序](../nivri/store.py#L51-L64)在同一项目内给四类线索共同编号，保留跨版、[被更正和撤回](../nivri/evidence.py#L59-L87)的证据。只在最后筛出质疑与决定。不能先筛当前版或按质疑单独编号。结果含本地记录号，不外传。
+
+~~~sql
+WITH cards AS (
+  SELECT id,ref,
+         row_number() OVER (PARTITION BY ref ORDER BY id) AS pos,
+         json_extract(payload,'$.note_type') AS kind,
+         json_extract(payload,'$.project_id') AS node,
+         json_extract(payload,'$.version') AS edition
+  FROM entries
+  WHERE kind='note' AND json_extract(payload,'$.note_type')
+    IN ('evidence','question','proposal','decision')
+), nodes AS (
+  SELECT id,ref,json_extract(payload,'$.version') AS edition,
+         lead(id) OVER (PARTITION BY ref ORDER BY id) AS next_id
+  FROM entries WHERE kind='project'
+)
+SELECT c.id AS record_id, c.pos AS screen_number, c.kind, c.node,
+       CASE WHEN p.id IS NULL THEN 'missing'
+            WHEN p.ref IS NOT c.ref OR p.edition IS NOT c.edition
+              OR c.edition IS NULL THEN 'scope'
+            WHEN c.id<=p.id OR c.id>=p.next_id THEN 'order'
+            ELSE 'matched' END AS node_check
+FROM cards c LEFT JOIN nodes p ON p.id=c.node
+WHERE c.kind IN ('question','decision')
+ORDER BY c.ref,c.pos;
+~~~
+
+凭原画面的项目和序号回到本地 record_id，并对照当时原文。missing 查缺失的节点，scope 查项目和版本，order 查记录是否落在节点有效期内。matched 仅说明节点对得上。再从实际交付沿 previous 查回相关节点，要求决定明确对应质疑且实物查得出改变。若回退后另作决定，分别保留。工程副本未见这些项目或圆桌记录，无法证明个人接受过质疑。
