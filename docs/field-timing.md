@@ -1824,3 +1824,20 @@ print("其余字段相同", x == y)
 **B8、B12，兼查 B9。** 在[首答材料](field-evidence.md#末次选择能当作第一次作答吗)里实际对了两张事件表。取 [KT2 的 9 行](https://github.com/riiid/ednet/blob/27db572eeaf4455a1f6c029ba27e34f78bb49d73/README.md#L101-L112)和 [KT4 的 12 行](https://github.com/riiid/ednet/blob/27db572eeaf4455a1f6c029ba27e34f78bb49d73/README.md#L175-L190)。各自去掉表头，逐行按 timestamp 比对，前 9 对全部相等。再核 item_id，9 对全部不同。比如第 6 行一处是作答，另一处是排除选项。第 9 行一处提交，另一处刚打开讲解。[作者注明](https://github.com/riiid/ednet/blob/27db572eeaf4455a1f6c029ba27e34f78bb49d73/README.md#L28-L30)时间经过平移。不能用时点相同串出跨表学习历程，也无法由此判定重合原因。
 
 回到原四对，原机保管人先按同一任务、材料版本、流程、运行回执和尝试序号定归属，再按操作含义配起止。同一读数对应两个任务时保留各自行，找不到归属就把该段留空，不能用另一任务的起止补齐。只有明确归属于同一次运行的共同等待才能在合计中去重。此次重合来自公开示例，未提供原四对任何一个时点。保留通常流程。
+
+## 十二次拒收能解释多少等待
+
+**B8、B12。** 在[另一份实际故障报告](https://github.com/stablyai/orca/issues/73349)里，Orca 1.4.314 重新连接后先前那一轮已完成。后续首次提交到最后拒收从 06:05 到 31:11，均为相对分秒。记录了 12 次拒收、三种载荷指纹，包含重试、提醒和邮件。另一会话期间接受了四次提交，不能拼入这条时间线。
+
+|要核的量|按公开记录复算|适用边界|
+|---|---|---|
+|首尾窗口|(31 × 60 + 11) − (6 × 60 + 5) = 1,506 秒|从首次后续提交算起，首尾只显示到秒|
+|每次从交出到判定|30,048–30,169 毫秒|报告提供范围，缺逐行起止|
+|十二段相加|12 × 30,048 至 12 × 30,169 毫秒，即 360.576–362.028 秒|允许重叠时，墙钟覆盖时长至多 362.028 秒|
+|窗口内未被这些段覆盖的时间|若同钟、段长和窗口可信，即使按上界满算，仍有约 1,144 秒不在这些段内|按显示值算 1,506 − 362.028。不能把余量称为人时、模型慢、排队或可省时间|
+
+**核对实现。** 依据 [1.4.314 发布记录](https://github.com/stablyai/orca/releases/tag/v1.4.314)，查[尝试表主键](https://github.com/stablyai/orca/blob/822f479c1040e6e534018c9a62a35640fd69a00a/src/main/native-chat/agent-session-journal/database/journal-domain-schema-001.ts#L194-L233)。按会话、时期、客户端消息号、尝试序列和序号定位，保留非当前行。不能用三个指纹代替三个任务。[登记时](https://github.com/stablyai/orca/blob/822f479c1040e6e534018c9a62a35640fd69a00a/src/main/native-chat/agent-session-journal/journal-domain-submission-admission.ts#L131-L145)已有 submittedAt 和 pending。[后续状态写入](https://github.com/stablyai/orca/blob/822f479c1040e6e534018c9a62a35640fd69a00a/src/main/native-chat/agent-session-journal/journal-domain-dispatch-attempt.ts#L74-L122)才分别查 handedOverAt、resolvedAt 和具体拒收原因。若只有后来覆盖的值，不能据此反推第一次交出。
+
+拒收分支本身就会清空提供方条目标识。单凭空值不能判定代理从未收到。此报告还有显式未到达标记、相符错误状态及未见新开轮的对话记录。没有逐行原件和独立账单，不能认定费用为零或具体超时原因。这 12 次不计成员答错。
+
+**回查原四对。** 先按[问题归属](field-evidence.md#五封回信分别回答哪个问题)找全每次尝试，另标实际渠道。保管人从同钟原始记录分出提交至交出、交出至受理或拒收、拒收至下次实际操作、合格答复至验收。区间重叠取并集，失联空档单列。别把[双机修复](https://github.com/stablyai/orca/pull/56980)中邮件过滤的微秒级开销当成送达时间。没有原四对的同质分段，仍按慢约 22.5% 保留通常流程。
