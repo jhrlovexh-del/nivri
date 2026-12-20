@@ -1438,3 +1438,69 @@ ORDER BY e.task,e.id;
 1. 同一原件、同一截止规则下，分别标明参考计算、缓存读写、排队、执行、复核与返工的已记起止。耗时取原机实记，时限另列。预先准备若在任务外共享，保留原账，列明谁承担及有无分摊依据。
 2. 逐次关联实际评测版本、有效参数、并发、单项和整组退出原因。失败但无分段证据，记失败、原因待核。保留所有重试和放弃，按既定质量条件取首次可交付时点，不用最后一次成功耗时覆盖前面的等待。
 3. 同件缺一侧或计时口径改变时单列，不以另一包、进度条或参数补齐。原四对仍缺可对回的分段，不据这些外部记录调整约慢 22.5% 的交接结论，维持通常流程。
+
+## 四个分支里的前段只能算一次
+
+**B8、B12，已发生的本机模型核查。** [当时存档方式](https://github.com/jhrlovexh-del/nivri/commit/78a3adcae1daecc2c90b96dfa2e34928d7035b57)见 `scripts/inquiry_pilot.py` 第 43–81、113–188 行。按[引用与截断报告](field-evidence.md#相同引用通过率下的两种失分)的完整批次，每款模型的前段有四题各三次请求，后段四个分支各追加三题、两种问法。每款 12+4×6=36 次。两个模型只加八个分支整库，会得到 8×18=144 次，再加两个前库会得到 168 次。真实报告为 72 次，前段每件只算一次。不能据次数倍数推算时间倍数。
+
+1. 保管人按模型与批次分组。先核前库与建档导出全部记录，再逐库按登记号核完整前缀的五列内容。必须一致。原库和四份前缀中同一记录只收一次，缺件或前缀不同先查来源。分支新增即使本地编号相同也要分别保留。
+2. 逐库双向对回每一请求、唯一结束和摘要。若全程按空库顺序且无其他登记，前段到 42，恢复会话 43。无新材料分支的三条明确追问后核对，先查结束号 47、51、55。另三分支各题多一条材料，先查 48、53、58。号只作定位，须核实际分支、题号、问法、前件及所附证据。
+3. 先查每条结束记录的 `elapsed_ms`、`prompt_tokens`、`completion_tokens` 是否存在及有效。旧摘要累加时缺项按零，加总相等不能证明齐件。按前段一次和各分支增量分别报已有合计、未知件数与覆盖，再对回摘要。截断的实耗保留。不要把拆到四个分支的共用时间再收四遍。
+4. 当时 `nivri/engine.py` 第 247–257、283–314 行从工作线程开始量到准备写回事务前，按整毫秒向下取整。请求超时 75 秒，登记期限另加 5 秒。`scripts/revision_pilot.py` 第 103–117 行从获任务号后另等至多约 85 秒才停止轮询。三者不可相加。按当时实现，正常与截断项均须低于 75000 毫秒才会保留该状态。72 项在该字段累计至多 5399928 毫秒，仅是记录上界。没有逐项实耗或端到端时长。
+
+### 同一组公开回执能证明多少成本
+
+[八份既有录制](field-evidence.md#已返回内容也可能没有完整交付)中，只取每份最后响应的 usage 一次。三件流式按原顺序拼回事件，另五件按归档键序、两空格缩进、非 ASCII 转义且末尾不加换行复原。八件均能复算出录制时登记的响应体 SHA-256。此法只核这批存档，不能证明原件之外的计费或用户体验。
+
+|终态|件数|输入 token|输出 token|合计|
+|---|---|---|---|---|
+|未完成|6|365|160|525|
+|完成|2|130|102|232|
+|全部|8|495|262|757|
+
+**漏算与重复。** 只保留已完成会漏记 525 个 token。推理明细中的 64 已包含在输出内。三份流的增量和终态相符，也不能重复计量。不能把 525/757 当作经济损失比例，缺有效单价和实付。两份截断文字请求只差流式开关，输出均为 16 个 token，文字分别有 75 和 59 个字符，不能视为同一答卷。
+
+**计时反例。** 两份并行调用请求仅流式开关不同，生成的两组工具参数逐字相同，输入、输出各为 65、51。2026 年 10 月 11 日 UTC 21 时 13 分，流式的录制开始、服务创建、服务完成三时点的秒数为 28、29、30，非流式为 31、31、32。服务字段之差均为 1 秒。若把[发送前取的本机时刻](https://github.com/kartsan03/wiretruth/blob/bdbf10ab374566ae5e2e97271d19b1389cec82a3/src/wiretruth/recorder.py#L420-L447)错作服务创建时刻，就变成 2 秒对 1 秒。记录只有整秒，未核跨钟偏差，缺本机末字节与验收时刻，不能判断哪条更快。另六份没有服务完成时刻。
+
+将[入库目录](https://github.com/kartsan03/wiretruth/tree/7b26a312f033a08a245fe50b188c42f9428f5840/suite/fixtures/openai-responses)八个原文件放在同一目录，用 Python 3.12 或 3.13 正常启用断言，在该目录离线复算。程序不导入附件、不发请求。摘要不符时先核版本和字节表示，不覆盖原件。
+
+~~~python
+import hashlib, json
+from pathlib import Path
+
+seen, sums = set(), {}
+tags = ["tools.parallel-calls", "truncation.text", "truncation.tool-call-args"]
+tags += [t + "-stream" for t in tags]
+tags += ["truncation.structured-output", "truncation.reasoning-only"]
+for tag in tags:
+    f = json.loads(Path(tag + ".json").read_bytes())
+    p = f["provenance"]
+    assert f["tier"] == "recorded" and not f["derived_from"]
+    assert p["ci_run"] == "https://github.com/kartsan03/wiretruth/actions/runs/38175457862"
+    exchange, = f["exchanges"]
+    r = exchange["response"]
+    assert r["status"] == 200 and r["end"] == "clean"
+    b = r["body"]
+    if "sse" in b:
+        text = "".join(b["sse"])
+        events = [json.loads(s.split("data: ", 1)[1]) for s in b["sse"]]
+        assert [e["sequence_number"] for e in events] == list(range(len(events)))
+        final = events[-1]["response"]
+        assert events[-1]["type"] == "response." + final["status"]
+    else:
+        final = b["json"]
+        text = json.dumps(final, indent=2, ensure_ascii=True)
+    assert hashlib.sha256(text.encode()).hexdigest() == p["raw_sha256"]
+    assert final["id"] not in seen
+    seen.add(final["id"])
+    u = final["usage"]
+    amounts = [u["input_tokens"], u["output_tokens"], u["total_tokens"]]
+    assert sum(amounts[:2]) == amounts[2]
+    group = sums.setdefault(final["status"], [0, 0, 0])
+    for i, n in enumerate(amounts):
+        group[i] += n
+    print(tag, p["recorded_at"], final["created_at"], final["completed_at"], amounts)
+print(sums)
+~~~
+
+原四对仍缺逐件计时、质量与成本凭据。此处分支计数和不同主机的时间字段均不能代填，继续使用通常流程，未证明消除约 22.5% 的耗时差。

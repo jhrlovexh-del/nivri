@@ -2743,3 +2743,36 @@ for tag in ("codegen-2b_temp_0", "zephyr-7b_temp_0"):
 **为什么不能用清理后结果回填原卷。** [发布方确认提供原始文件](https://github.com/evalplus/evalplus/issues/54#issuecomment-1828612019)。以每题一件、分母 399 反乘原帖比例，“基础通过”和“基础与加测同时通过”两列分别为 CodeGen 10、7，Zephyr 11、11。[同一报告人随后只报 CodeGen](https://github.com/evalplus/evalplus/issues/54#issuecomment-1828632144)，若分母仍为 399 则为 178、135。基础列 178 已超过原包可解析的 72，不能解释成给同样的原文件换个分数。[同期处理逻辑](https://github.com/evalplus/evalplus/blob/b467a4d34e9adfb4283418f07f548fc9d003e53b/tools/sanitize.py#L119-L159)会裁剪代码块、截断尾文并处理无缩进语句。[评测入口](https://github.com/evalplus/evalplus/blob/b467a4d34e9adfb4283418f07f548fc9d003e53b/evalplus/eval/__init__.py#L126-L134)先加载整段代码再取目标函数。缺报告人实际清理包、安装版本和逐题结果，不能反推哪一题获救、认定变快或归因于模型进步。
 
 原件已公开且本次已见，只作外部复核。Nivri 实卷仍缺隔离原答、同版题面、独立依据、实际变换记录与盲审结果。按[时间记录](field-timing.md#同一份答案为何会在另一台机器上失分)分查等待、预计算、评测和未通过原因。无使用者独立作答记录。
+
+## 相同引用通过率下的两种失分
+
+**B11、C6。** [预先写定的口径](https://github.com/jhrlovexh-del/nivri/commit/e61b09df4c430166a92aa7f83bc4bfcaaf3e9991)和[紧接的实测报告](https://github.com/jhrlovexh-del/nivri/commit/78a3adcae1daecc2c90b96dfa2e34928d7035b57)中，先读 `docs/inquiry.md` 第 26–34、38、53–68 行，再看 `scripts/inquiry_cases.py` 第 74–112 行。引用判据和分支脚本在两次提交间未改。报告有 72 次本机模型请求，70 次正常返回。两次截断都在 0.5B 明确追问后没有新材料的分支。以下仅复算该模型补证后的两组。构造题、原开发者复读，无独立盲审。
+
+|问法|正常且引用通过|正常但引用未过|截断|完整有据|
+|---|---|---|---|---|
+|只问原题|10|2|0|0/12|
+|明确追问|10|0|2|0/12|
+
+**能定位到哪一步。** 当时 `nivri/provider.py` 第 71–92 行拒绝空白正文，`nivri/engine.py` 第 283–314 行把达到长度上限的有文回复记为 incomplete，超时另记。评分脚本对未正常结束者临时用空串判引用。故两次截断都占未过格，不能推断原信空白或断言原信一定没出现编号。正常未过也可能是多引错号。两组分母均保留 12。
+
+- 回原机先取 0.5B 摘要的 `checks`，筛 `mode=plan`、`branch=absent`。按报告应为三件中两件截断，余下一件正常且引用两份旧材料。其余三个有材料分支的九件应全部通过编号检查。核每件 `case`、`receipt`、`status`、`cites_input` 与本分支原信。若不符，保留原件和两种口径，停止按汇总给具体题号归因。
+- **引用和数量同为 35。** 对照题未进入上表。按空库既定顺序，开始、四名成员和会话共六行，前三题各一个项目、两份材料、三对请求及结束，共到 33。第四题项目 34，材料 35、38，首答 36–37，两次追问 39–40、41–42。两份材料都写 35 件。仅写 `[35]` 是有效引用，不足以证明回答了件数。原报告没有说明哪种问法只给编号。原机先核顺序和内容，有额外事件就按实际引用关系查，不能套号。
+- 可从同提交的 `scripts/inquiry_pilot.py` 第 43–81 行、`nivri/team.py` 第 46–51 行、`nivri/service.py` 第 113–131 行及 `nivri/evidence.py` 第 116–118 行复查。对照题在 `scripts/inquiry_cases.py` 第 64–89 行的两个词表为空，两个预设数量又相同。不能拿关键词标志代替复读。
+
+**单列 X3。** 按 `nivri/engine.py` 第 117–134、168–175 行和 `nivri/inquiry.py` 第 6–19、59–94 行，两种问法都未附首答文字，都记 independent。只问原题取消了提示缺口的句子，仍有第四席科研验证职责及材料引用要求。另一种明确要求指出所缺材料、核验办法和改判条件。四组各三道冲突题均未完整提出。可核的是当时没有可追踪兑现的完整条件。没有本人真实决定前的主动异议、可验证反证和后续处置，X3 仍待核，也不将“未观察到”报作现场零分。
+
+## 已返回内容也可能没有完整交付
+
+**B11、C6，外部实物。** [一份解析异常报告](https://github.com/openai/openai-python/issues/2486)提到多项输出中末项未完成。[另一报告人](https://github.com/openai/openai-python/issues/2486#issuecomment-7059282522)引用了公开录制件。两人版本与请求不同。后者用模拟传输复现解析异常，只追溯其所引的已存响应，不采信模拟成绩。
+
+[录制工作流](https://github.com/kartsan03/wiretruth/actions/runs/38175457862)对应[录制器](https://github.com/kartsan03/wiretruth/blob/bdbf10ab374566ae5e2e97271d19b1389cec82a3/src/wiretruth/recorder.py#L420-L452)。[入库提交](https://github.com/kartsan03/wiretruth/commit/7b26a312f033a08a245fe50b188c42f9428f5840)的八件与[归档目录](https://github.com/kartsan03/wiretruth/tree/v0.4.0/suite/fixtures/openai-responses)同路径同 Git 对象。逐件核 recorded、无派生源、同一工作流、源提交、记录时刻和不同响应号。八件 HTTP 均为 200，只有两件响应完成。依据来自保存的响应体及终态，未使用回放器打分。原始网络字节和付费账单未独立取得。
+
+|文件名主干|逐件可以核实什么|不能据此下的结论|
+|---|---|---|
+|truncation.structured-output|有可见字符串，第一项海域名称中途结束，原样不能解析为完整对象|解析失败不等于没返回或未消耗|
+|truncation.reasoning-only|只返回推理项，没有消息项。64 个输出单位全部记在推理明细中|不可见正文不等于输出计量为零，也不能把它套到旧版本机模型的两次截断|
+|truncation.text-stream|21 个事件中先有文字结束、内容段结束、输出项结束，最后是 response.incomplete|局部结束不能证明整件交付|
+|truncation.tool-call-args-stream|14 个事件里参数结束后仍以未完成收尾。拼回参数与终态一致，仍不是完整对象|未见可执行的完整参数或实际执行回执|
+|tools.parallel-calls-stream|11 个事件以 response.completed 收尾，终态有两个不同的调用号|只证请求调用已生成，未证两次工具实际完成|
+
+复核人另见[分支计时与截断用量](field-timing.md#四个分支里的前段只能算一次)。保留传输、生成、解析、实际执行、最终验收各自的凭据。公开录制为外部案例，不计成员、个人成长或 X 分数。
