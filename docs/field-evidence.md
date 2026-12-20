@@ -2647,3 +2647,99 @@ Kubernetes 的公开记录能对上同一账号。以下均为 UTC。岗位公�
 - 4 月另有[正式版检查](https://github.com/kubernetes/sig-release/issues/1521#issuecomment-819837712)和[发布页](https://github.com/kubernetes/kubernetes/releases/tag/v1.20.6)。交付属团队，缺升任的净效果。以上新来源公开后退出未见题。
 
 **X4 单列。** 对每次漏接，负责人先列任务、期限、合资格人、当时负荷和实际移交。分清无权、未载入、排队、缺技能与无人承担。[旧席位可进入人工建议](../nivri/cooperation.py)第 11–15 行，不能证明有执行通道。排除交接与权限故障后，分别找当时调责、补技能、增员的成本及同类任务后续是否仍漏接。缺可比记录时保留未知，不据此增员、扩权或记分。
+
+## 同名题换了答题顺序后哪些判断确实改变
+
+**B11、C6，既有报告可核的下界。** 前文对照两个 12/18 所引的 [9d61e5e](https://github.com/jhrlovexh-del/nivri/commit/9d61e5e2a13aaef1bf8562b661a36a64a6ba0b07) 中，查 `docs/judgment.md` 第 33–54 行。这里对齐要求解释的比较和独立决策，按原报告全文复读口径。两轮各自建档，复用 18 个比较题名、9 个决策题名。没有合并短答、完整判断或浏览器记录。实际调用过模型，材料为构造题，未见原答或独立盲审。
+
+|1.5B 独立决策，按给定关系分层|首行先选，选择正确|先解释，选择正确且有据|同一规则顺序下能确认的变化|
+|---|---|---|---|
+|相同，应坚持|3/3|3/3|三题均选对，后轮才有合格依据|
+|无法确定，应暂缓|0/3|3/3|三题均从未选对变为选对且有据|
+|不同，应更正|1/3|2/3|若原先唯一正确题仍对，则新对一题。若它就是后轮唯一错题，则新对两题、失去一题|
+
+主轮九题依据均未通过。合计 4 → 8 只能推出新对 4 或 5 题，失去 0 或 1 题。先取两批 `decision-0-不同` 至 `decision-2-不同`，对准主轮唯一选对与追加唯一选错的顺序号。相等即后一种情况。追加错例已明说关系不同却仍坚持，题中没有两项待比较的数值，不能把它归咎于数值读错。
+
+再按 18 个 `relation-n` 核选择，10 → 17 对应新对 7–8、失去 0–1。若同时要求依据，3 → 9 对应新达标 6–9、失去 0–3。任一判据在同组 n 题中两轮分别达标 a、b，则两轮都达标的件数介于 max(0, a+b−n) 与 min(a,b)，分别从 b、a 扣除此数即得两个方向。两个方向受同一交集约束。未揭示题号前不填逐题结论，三种规则次序也不等于三个独立场景。
+
+**先对原卷，再对旧分。**
+
+1. 原机保管人按模型、批次分开冻结已存在的建档导出、后测库和摘要。旧 `scripts/judgment_pilot.py` 第 35–79、108–128 行显示，摘要的 `checksum` 核的是建档导出，后测库只在开头与之逐行相同。单独验过建档无法证明后续原答完整。若缺后测库，该批仍缺原卷。另核模型文件、服务及参数的既存凭据，别名相同不足以确认。
+2. 同一库内用摘要每条 `checks.receipt` 找 `run_end.id`，以其 `payload.run` 找 `run.id`，核结束记录的 `ref` 是该请求号的十进制文本，结束晚于请求且唯一。反向遍历所有请求、结束及摘要，孤项、重复、截断和失败单列保留。对回 `revisit`、`prior_receipt`、项目、成员、请求摘要和 `exercise`。仅凭 `message` 会拿到共同的建档问题。只在各自库内对号，跨批按题名、内容、给定关系、可比性和规则顺序配对，另保留 `reason_first` 差异。
+3. 两名阅卷人先各看当时要求、原题和未二次清理的存档答复，分别记选择、依据、矛盾、截断和格式，再揭示参考及旧分。旧 `nivri/provider.py` 第 86–92 行入库前已去两端空白。旧 `scripts/judgment_cases.py` 第 78–93 行的首行匹配还处理两种竖线和末尾句点。追加要求把选择放最后，摘要没有写主轮那组首行分，缺值不得填零。分歧留待第三方核原件，导出只给脱敏交叉计数及缺件数。顺序、措辞和采样同时变化，无法据此确认学习或使用者成长。
+
+### 成绩提示用的是哪一份旧卷
+
+另查产品考试登记，不能把它与上述模型核查库拼成一场。比较 [4403260](https://github.com/jhrlovexh-del/nivri/commit/4403260d9782f8e418d6221a107bbc919dd56069) 的 `nivri/exams.py` 第 68–91 行和 [f942f0c](https://github.com/jhrlovexh-del/nivri/commit/f942f0c076d801c684f0065c23c4168f13616133) 第 103–131 行。前者取同席位同题族、版本不同的最后登记。后者又要求相同成员与绑定编号、同为练习或同为保留题。两者存下退化项，未存参照登记号。按登记号回溯，不能按版本名排序。保管人仅在完整、已核验、只读的原机副本内运行下式，先确认记录结构符合当时版本。编号留原机。
+
+~~~sql
+WITH g AS (
+ SELECT id, payload->>'role' AS r, payload->>'suite' AS s,
+        payload->>'version' AS v, payload->>'member_id' AS m,
+        payload->>'binding_id' AS b,
+        COALESCE(payload->>'holdout',0) AS pool
+ FROM entries WHERE kind='grade'
+)
+SELECT x.id AS recorded,
+       MAX(y.id) AS former_baseline,
+       MAX(CASE WHEN y.m IS x.m AND y.b IS x.b AND y.pool=x.pool
+                THEN y.id END) AS stricter_baseline
+FROM g AS x LEFT JOIN g AS y
+ ON y.id<x.id AND y.r=x.r AND y.s=x.s AND y.v<>x.v
+GROUP BY x.id ORDER BY x.id;
+~~~
+
+先据登记时实际代码恢复当时参照，再用右列检查可比性。两列换件则分别复算，不覆盖原判。无参照和有参照但无退化都可能显示空警告。缺戳相等只复原逻辑，不能确认同一作答者。即使两号均非空，[绑定逻辑](../nivri/profiles.py#L122-L130)在项目节点变化时可沿用编号并停用路由，[考试匹配](../nivri/profiles.py#L269-L276)只比两号。须另核出题、开题、登记各时点的项目节点、执行方式、实际请求与原答。当前工程交接副本仅有工程记录，未见考试或成绩行，不能认定曾错挂或已有个人成绩。
+
+## 题面给对了答案但新增断言写反了
+
+**B11、C6，公开原件的独立复核。** [实际复现报告](https://github.com/evalplus/evalplus/issues/54)记录两包既有生成结果。取[发布附件](https://github.com/evalplus/evalplus/releases/tag/v0.2.0)中 `codegen-2b_temp_0.zip` 和 `zephyr-7b_temp_0.zip`，分别为 681866、393287 字节。对照报告下载的 MbppPlus-v0.1.0 压缩题库（357603 字节）及更早的 [Google Research 原题快照](https://github.com/google-research/google-research/tree/f82046ba5aabbbb427dbfd38a254d26bff08b533/mbpp)。上游是题目沿革的依据，答案另按具体输入独立推算。只读公开原件，未运行附件代码，未向任何成员出题。
+
+两包各 399 个文件均逐字节以对应评测题面开头。比较评测版唯一示例断言与上游同号题第一条测试，312 条逐字相同，10 条只差首尾空白，77 条去掉首尾空白仍有差异。不同版本保留原接口和上下文。下表行号从 1 开始，题号对应各包同名目录下的 `Mbpp_题号/0.py`。第 1–4 行均为随卷题面。
+
+|上游行号、评测题库行号|可独立复算的判据|题面以后新增了什么|
+|---|---|---|
+|287、156|题面第 3 行给出 n=2 时是 20，与 2²+4² 及上游首例一致|CodeGen 第 6–11 行遍历 0、1，筛偶数只加 0。第 13 行再次写 20，期望正确，前一函数对该例算错。后面六次同名定义不能反推首个断言处的函数。Zephyr 第 12 行也写 20，但第 13 行带结束标记，整件不能解析，不能说该断言执行过|
+|804、394|上游首例显式传长度 3，评测版改用一个列表参数。1×2×3=6 是偶数，两版结论都是真|Zephyr 第 6–10 行对此输入会返回真。第 12 行对原输入新增“等于假”，错误在断言。第 13 行换为 2、3、4，乘积 24，断言为真成立。不能整段判错|
+|557、250|逐字符切换大小写。首字母大写的 Python 应变为 pYTHON|CodeGen 第 9 行保留原例。第 10 行输入已变为全小写 python，正确结果是 PYTHON，却仍写 pYTHON。第 11 行 Python3 对应 pYTHON3 又成立。只搜期望值会漏掉输入变化|
+
+**怎样重数。** 将上游目录中未清理的 mbpp 逐行数据保存为 `upstream.txt`，报告首段所链压缩题库原样保存为 `mbpp.gz`。四个文件放在同一目录。用 Python 3.12 或 3.13 运行下段，保留断言检查。只解析语法树，按顶层目标函数定义数归入 0、1、至少 2。CodeGen 分别 3、43、26，另 327 件无法解析。Zephyr 分别 5、69、0，另 325 件无法解析。语法可读不保证结果正确。
+
+~~~python
+import ast, gzip, json, zipfile
+from collections import Counter
+
+with open("upstream.txt", encoding="utf-8") as f:
+    old = {r["task_id"]: r["test_list"][0] for r in map(json.loads, f)}
+with gzip.open("mbpp.gz") as f:
+    rows = list(map(json.loads, f))
+tasks = {r["task_id"].replace("/", "_"): r for r in rows}
+assert len(rows) == len(tasks) == 399
+changes = Counter()
+for key, row in tasks.items():
+    a = old[int(key.split("_")[1])]
+    b, = (s for s in row["prompt"].splitlines() if s.startswith("assert "))
+    changes["same" if a == b else "trim" if a.strip() == b.strip() else "other"] += 1
+print(changes)
+for tag in ("codegen-2b_temp_0", "zephyr-7b_temp_0"):
+    counts = Counter()
+    with zipfile.ZipFile(tag + ".zip") as z:
+        paths = [x for x in z.namelist() if not x.endswith("/")]
+        assert len(paths) == 399 and set(paths) == {f"{tag}/{k}/0.py" for k in tasks}
+        for k, row in tasks.items():
+            data = z.read(f"{tag}/{k}/0.py")
+            assert data.startswith(row["prompt"].encode())
+            try:
+                tree = ast.parse(data)
+            except (SyntaxError, ValueError):
+                counts["unparsed"] += 1
+                continue
+            n = sum(isinstance(x, (ast.FunctionDef, ast.AsyncFunctionDef))
+                    and x.name == row["entry_point"] for x in tree.body)
+            counts[min(2, n)] += 1
+    print(tag, counts)
+~~~
+
+**为什么不能用清理后结果回填原卷。** [发布方确认提供原始文件](https://github.com/evalplus/evalplus/issues/54#issuecomment-1828612019)。以每题一件、分母 399 反乘原帖比例，“基础通过”和“基础与加测同时通过”两列分别为 CodeGen 10、7，Zephyr 11、11。[同一报告人随后只报 CodeGen](https://github.com/evalplus/evalplus/issues/54#issuecomment-1828632144)，若分母仍为 399 则为 178、135。基础列 178 已超过原包可解析的 72，不能解释成给同样的原文件换个分数。[同期处理逻辑](https://github.com/evalplus/evalplus/blob/b467a4d34e9adfb4283418f07f548fc9d003e53b/tools/sanitize.py#L119-L159)会裁剪代码块、截断尾文并处理无缩进语句。[评测入口](https://github.com/evalplus/evalplus/blob/b467a4d34e9adfb4283418f07f548fc9d003e53b/evalplus/eval/__init__.py#L126-L134)先加载整段代码再取目标函数。缺报告人实际清理包、安装版本和逐题结果，不能反推哪一题获救、认定变快或归因于模型进步。
+
+原件已公开且本次已见，只作外部复核。Nivri 实卷仍缺隔离原答、同版题面、独立依据、实际变换记录与盲审结果。按[时间记录](field-timing.md#同一份答案为何会在另一台机器上失分)分查等待、预计算、评测和未通过原因。无使用者独立作答记录。
