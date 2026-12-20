@@ -2444,3 +2444,52 @@ ORDER BY a.id, s.id, b.id;
 |合计|2,690|2,130|2,650|520|
 
 按 Correct First Attempt、Hints、Corrects 分列。出现过正确动作会比首答正确多算 520 对。有提示的 192 对中仍有 10 对首答正确，汇总列没有透露各次提示的先后。题名不同不能证明变式未见。以上只核筛选与归属，不给本人定级，不计 X6 保持。[时长差异](field-timing.md#辅导时间和作答起止)另核。
+
+## 草稿保留时谁作了决定
+
+**A1、B10 核本人是否提交、独立决定的时间是否被保留。B5 核质疑者事先见过什么。** 下一次读旧档，先由保管人给出当时约定。只需保留文字、等本人提交再继续、收到明确批准才执行，三者分别核对。缺约定时照录现象，授权待核。
+
+### 同一条通知与一次决定
+
+公开宿主 Orca 的三个议题共 12 条开题及评论，按账号去重为 10 个，未见跨议题重合。账号数不能当独立人数。以下各取原报告和可对照的发行源码，不重放。仓内此前未见这三案，私下曝光史未知，现排除出未见题。
+
+| 原件 | 能确认的报告内容 | 不能据此认定 |
+| --- | --- | --- |
+| [11 月 9 日对照](https://github.com/stablyai/orca/issues/38539#issuecomment-6732019783)，macOS 1.4.253，独立的两个 Codex 协调端 | 同类状态通知。终端草稿保留，清空后两条通知合成一次提示并开始回合。原生聊天保留原文，同时已完成新回合 | 两端都保护了文字。若约定为起草期间暂停，后者不满足。未见本人批准或拒绝的原件，不判越权，也不推及心跳 |
+| [11 月 11 日跟进](https://github.com/stablyai/orca/issues/38951#issuecomment-6806371506)，1.4.255 | 发帖人报告两次通知打断一句决定，接收端收到三段，中间一段仅四个字符 | 同一人跟进只算一个来源。三段不能算三次同意，按先后拼接也不能补造签署 |
+| [12 月 14 日现场](https://github.com/stablyai/orca/issues/38951#issuecomment-7722594845)，次日发帖，1.4.310 | 另一位报告者称 Hermes 终端协调者已按残句行动。另有 [Windows 1.4.311 报告](https://github.com/stablyai/orca/issues/38951#issuecomment-7821840806)，后台等消息仍被打断，绕过编排改查分支时未见注入 | 缺可对回残句的执行记录。改走分支同时换了分工和结果收集，不能证明原入口已修或更快 |
+| [12 月 15 日读取结果](https://github.com/stablyai/orca/issues/69316)，1.4.310，及[另一人 1.4.314 报告](https://github.com/stablyai/orca/issues/69316#issuecomment-7875291477) | 前者见灰色建议与真实键入都出现在 draft 字段，后者称空输入时两份简报没到 | 前者查读取，后者查投递。不能把建议当本人输入，不能用同一个字段认定停派原因 |
+
+**对照发行源码。** [1.4.253 提交回车前](https://github.com/stablyai/orca/blob/27eb5e2a6c5017c6fdcba4fee16bf54256550c6f/src/main/runtime/orchestration/mailbox/terminal-pointer/mailbox-pointer-submit.ts#L75-L106)检查目标、可输入状态和待回答对话。[1.4.310](https://github.com/stablyai/orca/blob/7c936cc5dd3f0223d0841aba906aa9f738243b04/src/main/runtime/orchestration/mailbox/terminal-pointer/mailbox-pointer-submit.ts#L106-L169)、[1.4.311](https://github.com/stablyai/orca/blob/5ab18171c12851e0b51cde5a23745be43c55a80e/src/main/runtime/orchestration/mailbox/terminal-pointer/mailbox-pointer-submit.ts#L106-L169) 与 [1.4.314](https://github.com/stablyai/orca/blob/822f479c1040e6e534018c9a62a35640fd69a00a/src/main/runtime/orchestration/mailbox/terminal-pointer/mailbox-pointer-submit.ts#L106-L169) 这一文件逐字相同。首次提交可按写入以来的输入修订号变化暂缓，恢复时另核提示是否还在。两份后期现场报告所对应的标签里已经有这项检查。缺当时安装实物、写入前内容和修订号，不能把事故归因于缺少检查，也不能因源码有保护就否定原报告。
+
+[1.4.314 的文本读取](https://github.com/stablyai/orca/blob/822f479c1040e6e534018c9a62a35640fd69a00a/src/shared/terminal/input/terminal-composer-draft.ts#L282-L304)区分暗色建议。[投递入口](https://github.com/stablyai/orca/blob/822f479c1040e6e534018c9a62a35640fd69a00a/src/main/runtime/terminal/wait/terminal-wait-settlements.ts#L306-L316)另传提供方的草稿判断，[拦截条件](https://github.com/stablyai/orca/blob/822f479c1040e6e534018c9a62a35640fd69a00a/src/main/runtime/terminal/wait/terminal-delivery-hold.ts#L57-L88)还考虑正在打字、先前暂留的通知和屏幕恢复。应分取同一时刻的输入来源、投递原因和实际回合。引用报告里的提示语、举例或转述决定均按原语境保留。
+
+**与 Nivri 的关系。** 从原交接提交到 [本次核对点](https://github.com/jhrlovexh-del/nivri/commit/b21f1a627a28ac134e85f4c41f32cd2c8d35afdc)，[转交入口](../scripts/orca_handoff.py) 第 156–179 行未变。它先查未读消息，再向成员新聊天发送问题。上述对照发往已有协调端的 Run，另案直投终端。检查收件箱为空不能证明无人起草。未据此改判既有十次投递。
+
+### 从本人选择查到首交付
+
+[界面](../ui/src/main.tsx) 第 820–822、1353、1623–1626 行按项目混排依据、问题、提案与决定，编号是列表位置。关联成员也不能证明谁键入。[项目记录](../nivri/service.py) 第 173–197 行存当时节点与版本。[议事裁决](../nivri/workflow.py) 第 143–154 行按议事键存决定、异议及重启条件。不能用同名文字、相同编号或同秒写入把二者接上。
+
+保管人只在获准的原机只读一致副本执行。先核库完整、事件连续、字段类型及原始来源。输出中的序号、键和版本留本机。按项目取首交付，保留无决定的交付和无交付的决定。
+
+```sql
+WITH x AS (
+ SELECT id,ref,kind,json_extract(payload,'$.stage') s,
+        json_extract(payload,'$.previous') prev,json_extract(payload,'$.project_id') pid,
+        json_extract(payload,'$.version') v,json_extract(payload,'$.review_id') review
+ FROM entries WHERE kind='project' OR
+   (kind='note' AND json_extract(payload,'$.note_type')='decision')
+)
+SELECT dense_rank() OVER(ORDER BY ref) k,id,kind,s,prev,pid,v,review,
+ max(CASE WHEN kind='project' THEN id END) OVER(
+   PARTITION BY ref ORDER BY id ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) prior,
+ min(CASE WHEN kind='project' AND s=6 THEN id END) OVER(PARTITION BY ref) first6
+FROM x ORDER BY k,id;
+```
+
+1. 同组首项目节点为阶段 0，无前件。逐节点核 previous 等于 prior，决定的 pid 须等于非空 prior 且版本相同。按[阶段规则](../nivri/workflow.py)第 56–103 行查退回和改版。断链整组待核，同名重交另列，不把首交付移到更有利的一次。
+2. first6 每组只计一次。回查阶段 5 与该次 review 的项目、轮次、版本、通过结论及签署资格，另查实际签收。决定登记早于 first6 只证本库顺序。关联阶段 6 的记录不能独证交付前本人作过选择。
+3. A1 由本人在原机对回完整请求、最终提交动作、预览范围、确认或取消和实写。B10 由复核人按事前保留的具体判断，核首次提示、本人原作和执行稿。代答先发生则该判断不计独立，缺先后待核。明确要求直交可以交付，成长另查。
+4. B5 由保管人按父任务提出当时的复核请求与接收凭据。[撤回预览](../nivri/provenance.py)第 148–169 行沿父任务列出受影响的记忆，[复核组包](../nivri/handoff.py)第 40–56、238–247 行直接选择的记忆列表为空，但会附原答，还可带另选的依据。预览出现某记忆不能证收到全文，空列表也不能排除原答已经引述。可据此复核原答，不能充作揭示前独答。另核各方原答、可见范围、实质反证、裁定和重启条件。
+
+在该核对点独立恢复的工程副本上，本查询和[停派查询](field-timing.md#停派前后发生了什么)均无适用记录。该副本缺本人项目和外发原件。上述公开材料只补适用场景，本人的意图识别、独立判断与真实团队表现仍待核。

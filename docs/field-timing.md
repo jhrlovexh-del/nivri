@@ -1346,3 +1346,42 @@ B8、B12。配合[B9、B10 和单列 X6](field-evidence.md#复习提醒与独立
 **另一个系统按动作归集时间。** 在前述 KDD 的 2,690 对中，后一步 `Step Duration (sec)` 与结束减开始的绝对差超过一秒有 170 对。若把开始换成首次事务，则有 2,630 对。按[官方定义](https://kdd.org/kdd-cup/view/kdd-cup-2010-student-performance-evaluation/Data)，该列合计归入步骤的各次事务时长。差值不能自动命名为等待或返工。
 
 原四对在原机分列端到端、各段起止、按动作归集的时长及截尾规则。先固定比较终点和质量，跨段重叠只计一次。缺少起止证据时保留原列，不反推未记录的开始。沿用通常流程。
+
+## 停派前后发生了什么
+
+**B8 核实际被占用的人时，B12 核从请求到同质验收的全程。** A1 同时核是否遵守本人暂停决定。沿用[原四对口径](#原机保管人逐项打勾)，只追已有原件，不清空草稿、不重发、不改设置。
+
+### 哪个时钟能说明等待
+
+- [1.4.253 现场](https://github.com/stablyai/orca/issues/38539#issuecomment-6732019783)只报终端草稿保持超过十分钟，清空后两条通知一起通过。不能给每条各记十分钟，更不能算二十分钟主动工作。[十分钟常量](https://github.com/stablyai/orca/blob/27eb5e2a6c5017c6fdcba4fee16bf54256550c6f/src/main/runtime/claude-open-dialog-hold.ts#L3-L5)用于[输入或无归属草稿的判断](https://github.com/stablyai/orca/blob/27eb5e2a6c5017c6fdcba4fee16bf54256550c6f/src/main/runtime/terminal/wait/terminal-wait-settlements.ts#L146-L179)。它不从消息入队起算，另有对话等待分支。越过该时长仍未投递，不足以证明计时器失效。
+- [最初报告](https://github.com/stablyai/orca/issues/38539)提到 500 毫秒。[1.4.314 默认值](https://github.com/stablyai/orca/blob/822f479c1040e6e534018c9a62a35640fd69a00a/src/main/runtime/orchestration/mailbox/terminal-pointer/mailbox-pointer-stage.ts#L25-L32)可受配置及 [Windows 主机延迟](https://github.com/stablyai/orca/blob/822f479c1040e6e534018c9a62a35640fd69a00a/src/main/runtime/orchestration/terminal-authority/write-orchestration-pointer-pty.ts#L71-L84)影响。[排程](https://github.com/stablyai/orca/blob/822f479c1040e6e534018c9a62a35640fd69a00a/src/main/runtime/orchestration/mailbox/terminal-pointer/mailbox-pointer-stage.ts#L161-L207)约束最早尝试回车的时刻。不能倒填早期安装的实耗，也不代表投递完成。
+- [1.4.314 另一现场](https://github.com/stablyai/orca/issues/69316#issuecomment-7875291477)报告禁用提示后同一邮件在一秒内送达。没有原等待起止、同负载配对和验收结果。两份简报原先未到，不能把缺失记成零或与另一案例相减。
+
+### 原机按任务查顺序
+
+只在同一获准只读副本查。每个事件一行，原任务与复核任务按各自编号分开。保留没有后续事件的任务和找不到原任务的事件。任务编号、时间和原始关联只供本机核对。
+
+```sql
+WITH trail AS (
+ SELECT id,stamp,kind,CASE WHEN kind='handoff' THEN CAST(id AS TEXT) ELSE ref END task,
+        CASE WHEN kind='handoff_stop' THEN json_extract(payload,'$.reason')='restore' END restored,
+        CASE WHEN kind='channel_event' THEN json_extract(payload,'$.phase')
+             WHEN kind='routine_result' THEN json_extract(payload,'$.outcome') END detail
+ FROM entries WHERE kind IN ('handoff','handoff_claim','handoff_sent','handoff_stop',
+   'channel_open','channel_event','routine_result','handoff_reply','handoff_accept')
+)
+SELECT e.task,j.id job,json_extract(j.payload,'$.parent') parent,
+       e.id,e.stamp,e.kind,e.restored,e.detail
+FROM trail e LEFT JOIN entries j ON j.kind='handoff' AND CAST(j.id AS TEXT)=e.task
+ORDER BY e.task,e.id;
+```
+
+先核同库写入顺序。缺任务、事件早于任务、重复或来源冲突逐项保留。restored 为 1 表示[恢复程序](../nivri/handoff.py)第 205–219 行自动停派。无原因字段得空值，另查第 291–297 行对应的原始操作。已领取、已提交甚至复核通过时都可能登记停派。当前状态还可能先显示争议，不能据状态反推本人操作。
+
+| 本地写入 | 仍需哪份原件 | 复核人如何处理 |
+| --- | --- | --- |
+| [领取到外发回执](../scripts/orca_handoff.py)第 158–192 行 | 同一请求的宿主发起、接收、开始执行和停止回执 | 领取先提交，调用发生在两次写入之间。停派夹在其中，晚写回执无法判定发起在停派哪一侧。缺回执不重发 |
+| [例行转交](../scripts/grok_routine.py)第 68–105 行 | 同一转交的渠道请求、实际运行和产物 | 先登记取用，后请求，再写结果。accepted 只说明收到 HTTP 200。普通[取用](../nivri/channels.py)也能写 channel_open，不能单凭此行算一次发送 |
+| 暂停与返工 | 本人暂停范围及生效点、渠道时钟偏差、已在途的任务、补发与改正记录 | 分报停派后新发、停派前已发后执行和顺序不明。只有生效上界早于发起下界才判明确后发。无在途取消约定时，另记实际后果，不推定取消已生效 |
+
+将可核对的等待、重新输入、澄清、撤销与重做分别落回原臂。主动操作按人合并重叠区间，被挤任务另取原计划与实际去向。机器等待只按原端点进入墙钟，不能把已含的返工再加一次。缺同任务关联或时钟重叠就报界或待核。原四对分段与质量原件仍缺，新流程约慢 22.5% 沿用交接值，保留通常流程。
