@@ -3311,7 +3311,7 @@ B11 按六格另标严重错项和遗漏。原样引用要核原文与话语用�
 
 ### B9 和单列 X6 的前后配对
 
-原机保管人按“复测时哪些人留在分母里”一节封存到期名单。每个约定使用独立随机代号。每个技能、项目版本、目标等级、截止时点及可比任务组分别做一张表。阅卷人遮蔽先后顺序，逐件按结论、依据、边界三维独立封分。揭盲后按首次约定作答回填。缺卷也留行，用 U 并在逐格表记原因。不可比时保留原有单次评价，把不能用作比较的一侧记 U。两份原作不得因后一次成功而替换。
+原机保管人按“复测时哪些人留在分母里”一节封存到期名单。每个约定使用独立随机代号。每个技能、项目版本、目标等级、截止时点及可比任务组分别做一张表。阅卷人遮蔽先后顺序，逐件按结论、依据、边界三维独立封分。揭盲后按首次约定作答回填。缺卷也留行，用 U 并在逐格表记原因。不可比时保留原有单次评价，把不能用作比较的一侧记 U。两份原作不得因后一次成功而替换。[后期沿用旧结果](#同为百分之八十九能否算复测保持)不能填作复作达标。
 
 ~~~csv
 pair,before_result,after_result,before_reason,after_reason,before_limit,after_limit
@@ -3413,3 +3413,27 @@ for i, name in [(1, "结论"), (3, "依据"), (5, "边界")]:
 **只在原件确认来自已揭示圆桌时**，用原议题对应的 [council、opinion、reveal](../nivri/workflow.py) 记录，对回原题、材料、名单、每席意见和首次揭示顺序。逐条核提交摘要和原附件，不能揭示未公开的意见。其余来源不走这条路径。没有证据表明这批数字都来自圆桌。
 
 [交接版](https://github.com/jhrlovexh-del/nivri/commit/2be14fae3a31f0e04eda74bb77b1f9f6e5bf7708)的 nivri/response_evidence.py 第 81–111 行和[当前摘录](../nivri/response_evidence.py)第 115–150 行都只在一族中取第一组首条与其余各组首条比较。g 种写法至多展示 g − 1 组这样的差异，只截首处附近，当前还按换行截断。不能从预览枚举所有数字或倒推出原对号。完整工作库含私人记录，禁止用全库导出代替脱敏摘录。
+
+## 同为百分之八十九能否算复测保持
+
+**B9 和单列 X6。** 不能。英国教育部[英格兰自然拼读统计方法](https://explore-education-statistics.service.gov.uk/methodology/phonics-screening-check-attainment)明确不公布二年级实际参加者的通过比例。附录 C 的合并规则允许只持有上一年有效结果、当年在册的人进入二年级末统计。两年都有结果时优先用二年级结果。不能把截至期末达标改写成再次作答仍达标。
+
+### 从公布人数核回两个分母
+
+取英国教育部 [Phonics screening check attainment 数据目录](https://api.education.gov.uk/statistics/v1/publications/5becb18e-852b-4cdf-e2e8-08dcc3489646/data-sets)的[学生特征表](https://api.education.gov.uk/statistics/v1/data-sets/b3bd9901-d61a-d274-98d0-e2a1d5a83bb6/csv)和[学校特征表](https://api.education.gov.uk/statistics/v1/data-sets/b3bd9901-96b6-1a77-b288-0a6ab2ad1496/csv)。本次两份 API 版本均为 1.1，发布于 2026-10-08，所取行属 2024/25 学年终值。只用全国汇总，资料按英国 [Open Government Licence 3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/) 署名使用。两个分表共用统计来源，不能当两批学生。
+
+|学校范围|符合统计条件|达标|尚未达标|缺席|不参加|四栏外差额|达标占比|
+|---|---:|---:|---:|---:|---:|---:|---:|
+|All state funded|626,912|557,715|53,061|1,083|15,026|27|88.9622%|
+|Alternative provision|218|62|110|8|38|0|28.4404%|
+|State funded schools and alternative provision|627,130|557,777|53,171|1,091|15,064|27|88.9412%|
+
+1. 解压 API 返回的 CSV。固定 `time_period=202425`、`version=Final`、`geographic_level=National`、`year_group=By the end of year 2`。按表内学校范围取行，其余分组字段均为 Total。前两行按人数逐列相加得到第三行，不能直接平均百分比。首行与末行按整百分数显示都为 89%，不能互换分母。
+2. 用学生特征表首行对应范围另按性别核回。女生 306,036 人，男生 320,876 人，四栏外各差 9、18 人。学校表按主流及特殊学校相加也能还原首行。两个不同方向的核算都支持缺口存在。
+3. 差额用符合统计条件人数减四类人数求得，与百分比舍入无关。方法文件列出的有效结果有 Wa、Wt、A、D，另含 Q，代表评估实施违规。四个展示栏没有单列 Q。按公开分类可解释差额，但这里只复算余数，未取得逐人代码，不把 27 人判成未达标、缺卷或本人过错。
+
+### 怎样判一件真实的复测
+
+[当年发布页](https://explore-education-statistics.service.gov.uk/find-statistics/phonics-screening-check-attainment/2024-25)的截至二年级末达标率可原样引用。另查[实施指南](https://www.gov.uk/government/publications/key-stage-1-phonics-screening-check-administration-guidance)，所查页面是 2026 年细则，涵盖前一年未达标或未考的情形，只核制度区分，不追认 2025 年个人是否实际参加。
+
+回到 Nivri，保管人要在[前后配对表](#逐项复核时如何留底)之外保留每次实际作答的日期、来源、协助情况及资格原因。若基线达标，后一期只有沿用结果且找不到新作，后测记 U，进入 PU，不能填 PP。有前次缺席记录，后来首次独立达标，只能记当次表现。若这项约定确在可核的到期名单内，基线表现未知，填 UP，不能算 FP。没有约定或名单不全，分别列待核。B10 本人选择与交付时点另判。上述全国汇总不能倒推出九格表，不能作为使用者成绩。
