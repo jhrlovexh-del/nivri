@@ -341,3 +341,105 @@ ORDER BY e.id;
 |五、回到原信|以上仅查局部关联。适用栏为空、为零、重复或错序，先保留争议。即使齐全也须另核接收人、身份版本、权限、原输入、信封与答文摘要、截断和实际送达。按[原信复核](receipt-review.md)对照后，把匿名首答与独立判据交给阅卷人。不给复核意见、流程标记或后续答案。|
 
 **B8/B12 与 C6 分账。** 在原机逐件对回通常与新流程、配对资格和受理来源，未配和缺信仍在发出账。事件 id 是写入顺序，不能充当计时。历史检索在 8630e1d 所在批次对过远端各分支、标签与草稿头。能解析为完整 JSON 的跟踪文件只见示例及界面配置，计时文档中同时含 elapsed_ms 与 ack_ms 的 JSON 表均未确认且时间为空。两处回退文件名见 [24 号](https://github.com/jhrlovexh-del/nivri/pull/24)和 [56 号](https://github.com/jhrlovexh-del/nivri/pull/56)，不是逐件回信。工程恢复库未找到本查询所列事件。上述范围不覆盖原机、已删材料或未识别格式。九件原信仍按交接登记，未新增独立评分或提速结论。
+
+## 原件已经找到时怎样排除错配
+
+### A5、B6、C5　同一个包名能证明接收的是同一版吗
+
+不能。先把接收端当时保留的文件单独留存。比包内路径、顺序及逐项解压内容，再查生成说明、接收和实际取用记录。不要重建后覆盖原件。
+
+在同一 [00deacd](https://github.com/jhrlovexh-del/nivri/commit/00deacdd51af2f5dd31f75a9f5efc9ba673e4ddf) 上，三份工程打包说明都生成名为 `nivri-field-00deacd.zip` 的文件。各版均对照独立目录中的重建件。各自的压缩文件摘要不同，解压路径顺序及逐项内容一致。下表只用于辨认这三份已归档的包，数目不能代替内容核验。
+
+|包内项目数|可查范围|不能据此认定|
+|---|---|---|
+|330|当时源码和工作表|包含 2be14fae 的历史实现|
+|359|另附 legacy 版本表和 28 份不同的旧件|包含验收索引指向的四份历史原文|
+|363|再附 cited 下 36b2996 的四份原文|接收者实际读取、判断正确或独立采用|
+
+**在现场重建关联。** 从独立接收者的原运行编号回查实际检出对象、方法版本、入口参数、取用时间、交付前后的具体差异和验收件。区分同名不同内容与同内容不同运行。一次工程核查里，六个临时目录有成功构建日志，只有五个还能找到对应安装日志。这五个目录的升级日志逐字节相同。其中一组安装日志早于修订稿入库，初稿未发布。不能按时间就近配给修订版，也不能用日志相同补齐第六组。保留身份不明、未采用和失败件。此次仅能核到工程操作，未证实跨席学习或两次独立技能应用。
+
+### B8、B12　变慢与退化是否发生在同一对
+
+只用保管人已核准来源的交接版完整报告。[复核器](https://github.com/jhrlovexh-del/nivri/blob/2be14fae3a31f0e04eda74bb77b1f9f6e5bf7708/scripts/review_receipts.py#L149-L168)分别统计严格变慢的对数 k 和退化对数 r。两者不能相加当作受影响对数。四对中同时命中的对数至少为 max(0, k+r−4)，至多为 min(k,r)。受影响对数是 k+r 减去实际重合数。只有慢幅或简报时不倒算 k、r。
+
+1. 有逐件原判时，按原配对键每对填一行，沿用旧脚本逐件舍入后的毫秒数。另留原始时点和精度，不用毫秒相同证明实际耗时相等。六维中任何一项从满足变为不满足，或该对错误数增加，就记退化一次。另查同数换错。两种标记都为真才记一次重合。未知留空，不能按否计。
+2. 按下表最后三列分别合计，再与 k、r 及上述上下界核对。有差异先查批次、版本、配对、原始评分和舍入。未配件和缺件仍在十次发出账内。
+3. 对重合项先找首次退回和修复记录，再按[计时工作单](field-timing.md)核阶段。若退回发生在原终点之后，后续返工另计，不能拿它解释原慢幅。即使同一对既慢又退化，也未证明因果。原四对仍缺实录，保留通常流程。
+
+```csv
+原对代号,材料组,通常毫秒,新流程毫秒,失去满足的维度,通常错数,新流程错数,原判定位,首次退回凭据,变慢,退化,同时命中
+```
+
+### B9、B10 与单列 X6　同题来源和协作方式
+
+**B9、X6。** [变式生成](../nivri/drills.py#L28-L55)在不同来源下也可能使用同一种解法。沿用上面的本人区与只读限制。先按[变式关联查询](field-evidence.md)排除错号、重复与孤立答卷。下表的别源指同库不同来源，不能直接推断是同一人。查询只返回本机定位信息。
+
+```sql
+-- Local original custodian only. Run after checking export provenance, schema and row history.
+-- One row per question, including unanswered or damaged links. No scores, answers or task texts.
+WITH q AS (
+ SELECT id, ref, stamp, json_type(payload,'$.standalone') AS variant,
+        json_extract(payload,'$.question') AS body,
+        lead(id) OVER(PARTITION BY ref ORDER BY id) AS next_q
+ FROM entries WHERE kind='lesson_drill'
+), a AS (
+ SELECT id, ref, stamp, json_type(payload,'$.assisted') AS aided,
+        CASE WHEN json_type(payload,'$.drill')='integer'
+             THEN json_extract(payload,'$.drill') END AS link
+ FROM entries WHERE kind='lesson_answer'
+), pairs AS (
+ SELECT q.*, count(a.id) AS n,
+        CASE WHEN count(a.id)=1 AND a.ref=q.ref AND a.id>q.id
+                  AND (q.next_q IS NULL OR q.next_q>a.id)
+             THEN a.id END AS submitted
+ FROM q LEFT JOIN a ON a.link=q.id GROUP BY q.id
+)
+SELECT t.id AS question_local, t.stamp AS issued_log, t.variant,
+       t.n AS linked, t.submitted, s.stamp AS answer_log, s.aided AS declared,
+       (SELECT count(*) FROM a LEFT JOIN q ON q.id=a.link WHERE q.id IS NULL) AS archive_orphans,
+       (SELECT count(*) FROM q WHERE q.id<t.id AND q.body=t.body) AS exact_prior_issues,
+       (SELECT max(p.submitted) FROM pairs p WHERE p.ref=t.ref AND p.submitted<t.id) AS last_same_before,
+       (SELECT max(p.submitted) FROM pairs p WHERE p.ref<>t.ref AND p.submitted<t.id) AS last_other_before,
+       (SELECT count(*) FROM pairs p WHERE p.ref<>t.ref AND p.id<t.id
+          AND p.submitted<t.id AND (p.next_q IS NULL OR p.next_q>t.id)) AS prior_other_latest,
+       CASE WHEN t.submitted IS NOT NULL THEN
+         (SELECT count(*) FROM pairs p WHERE p.ref<>t.ref AND p.submitted>t.id
+           AND p.submitted<t.submitted) END AS other_during
+FROM pairs t LEFT JOIN a s ON s.id=t.submitted ORDER BY t.id;
+```
+
+- linked 非 1 或 submitted 空时先查缺卷和错序。archive_orphans 是全库值，不逐行求和。无题时本查询无输出，仍须从答卷端查孤立事件。variant、declared 是 JSON 类型，后者只表示本人申报的辅助状态。
+- exact_prior_issues 仅比题面原文。last_same_before 与 last_other_before 定位发题前同源、别源最近的关联答卷。prior_other_latest 数发题时别源尚未换题的已答题目。other_during 数本题发出至交卷之间的别源答卷。查询按库内行序，不代替原始开答时点。
+- [普通练习卡](../ui/src/ReviewTrace.tsx#L396-L480)会列方法文字，[分段提示](../nivri/evolution.py#L31-L35)可能直接说明同日相加。[到期分支](../ui/src/ReviewTrace.tsx#L380-L395)与普通卡不同。核实际显示版本、当时可见范围、阅读证据与本人首稿。可见、看过、自报无提示三者分开。同一算式换数不能单独证明跨域迁移。
+
+**B10。** [送审](../nivri/workflow.py#L99-L116)先保存项目，再为独立复核单算路线。后者没传 mode，[计划入口](../nivri/team.py#L79-L102)默认共同完成。先用下表找送审回合，按同一项目、版本和行号分列初建、落库、当次响应、实际通知和本人原决定。uncertain 非零先沿 previous 查断链或方式变化。相同默认值不能证明本人选择，返回值与初建不同也不能证明本人改选。实际交付是否按时、本人是否保留关键步骤和是否自愿练习另取原件。
+
+```sql
+-- local only: stage 5 persisted project, never infer the transient dispatch from this row.
+WITH p AS (
+ SELECT id, ref, stamp, json_extract(payload,'$.previous') AS prev,
+        json_extract(payload,'$.stage') AS stage,
+        json_extract(payload,'$.mode') AS mode, json_extract(payload,'$.route.mode') AS label,
+        lag(id) OVER w AS actual_prev, first_value(id) OVER w AS origin,
+        first_value(json_extract(payload,'$.mode')) OVER w AS initial_mode,
+        first_value(json_extract(payload,'$.route.mode')) OVER w AS initial_label
+ FROM entries WHERE kind='project'
+ WINDOW w AS (PARTITION BY ref ORDER BY id)
+), trace AS (
+ SELECT *,sum(CASE WHEN prev IS NOT actual_prev OR mode IS NOT initial_mode OR label IS NOT initial_label
+                 OR mode IS NULL OR label IS NULL OR (id=origin AND stage IS NOT 0)
+               THEN 1 ELSE 0 END) OVER(PARTITION BY ref ORDER BY id) AS uncertain
+ FROM p
+)
+SELECT origin,id,stamp,uncertain,
+ CASE WHEN uncertain>0 THEN 'inspect'
+      WHEN mode IN ('core','routine') THEN 'contrast-with-critical-default'
+      WHEN mode='collab' THEN 'same-as-default' ELSE 'inspect' END AS trace_request
+FROM trace WHERE stage=5 ORDER BY id;
+```
+
+### B11　首答与最终采用的判据不同
+
+[初审](https://github.com/pytest-dev/pytest/pull/14443#discussion_r3193558241)建议核确切退出码。[作者回复](https://github.com/pytest-dev/pytest/pull/14443#issuecomment-4385902872)对应的[中间稿](https://github.com/pytest-dev/pytest/commit/3ce8f7498f3e1476eba1d89c45ac50cf08b8a7c6)确实指定了 INTERRUPTED。[后续修改](https://github.com/pytest-dev/pytest/commit/08f1e7a2f6e90856b8074cb60d4733b4604627d4)移除了这一断言，修改账号也给了[批准](https://github.com/pytest-dev/pytest/pull/14443#pullrequestreview-4255047505)。不能据此认定修改经过第三人独立签回。
+
+从 [PyPI 9.1.0](https://pypi.org/project/pytest/9.1.0/#files) 核源码包。testing/test_mark.py 第 193 行起的严格标记选项要求非零退出和指定报错。testing/test_config.py 第 485 行起的严格配置选项则指定 USAGE_ERROR 和对应消息。两者都通过 addopts 设置，断言范围不同。原样引述作者对中间稿的说明合法，把该断言当作发行版标记用例的要求才与实物相悖。这里只核文件，没有运行外部代码。本例已见，不投递、不计分。
