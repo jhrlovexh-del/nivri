@@ -12,6 +12,7 @@ from collections import defaultdict
 from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from functools import partial
 from pathlib import Path
 
 if __name__ == "__main__":
@@ -84,7 +85,7 @@ def _public_numbers(value):
     return value
 
 
-def _verify(s, entry, method):
+def _verify(s, entry, method, *, timing_only=False):
     fields(entry, "ref")
     task = _task(entry["prompt"], entry["ref"], method)
     n = integer(entry["job"], 1)
@@ -112,35 +113,40 @@ def _verify(s, entry, method):
         and handoff.reply_text(job, m["body"]) == job["reply"]["text"],
         "mail mismatch",
     )
-    start, ack, end = map(_time, (entry["started"], entry["ack"], m["created_at"]))
-    require(start <= ack <= end, "invalid time order")
-    flags = entry["criteria"]
-    require(
-        type(flags) is list and len(flags) == 6 and all(integer(v, 0, 1) in (0, 1) for v in flags),
-        "expected six binary scores",
-    )
-    return dict(
+    start, end = _time(entry["started"]), _time(m["created_at"])
+    require(start <= end, "invalid time order")
+    ack_ms = None
+    if not timing_only or entry.get("ack") is not None:
+        ack = _time(entry["ack"])
+        require(start <= ack <= end, "invalid time order")
+        ack_ms = _milliseconds(ack - start)
+    row = dict(
         scope=(sent["recipient"], sent["provider"], sent["name"], task),
         request=sent["request"],
         session=proof["session"],
         ref=entry["ref"],
         start=start,
         elapsed_ms=_milliseconds(end - start),
-        ack_ms=_milliseconds(ack - start),
-        quality=sum(flags),
-        flags=flags,
-        errors=integer(entry["errors"]),
+        ack_ms=ack_ms,
     )
+    if not timing_only:
+        flags = entry["criteria"]
+        require(
+            type(flags) is list and len(flags) == 6 and all(integer(v, 0, 1) in (0, 1) for v in flags),
+            "expected six binary scores",
+        )
+        row.update(quality=sum(flags), flags=flags, errors=integer(entry["errors"]))
+    return row
 
 
-def _read(entry, method):
+def _read(entry, method, *, timing_only=False):
     path = Path(entry["db"]).absolute()
     require(not path.drive.startswith("\\\\") and path.is_file(), "local database required")
     with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as conn:
         conn.execute("pragma trusted_schema=off")
         conn.execute("pragma query_only=on")
         conn.execute("begin")
-        return _verify(Store(conn, utc()), entry, method)
+        return _verify(Store(conn, utc()), entry, method, timing_only=timing_only)
 
 
 def _covered(windows):
@@ -168,7 +174,9 @@ def _coverage(pairs):
     return covered, shared
 
 
-def compare(data):
+def compare(data, *, timing_only=False):
+    """Keep receipt matching identical when independent grades are still unavailable."""
+    read = partial(_read, timing_only=True) if timing_only else _read
     methods = data["methods"]
     fields(methods, "baseline candidate")
     require(
@@ -189,7 +197,7 @@ def compare(data):
             require(set(entry) == {"arm", "missing"}, "cannot discard receipt data")
             missing[idx] += 1
             continue
-        row = _read(entry, methods[arm])
+        row = read(entry, methods[arm])
         for key in ("request", "session", "ref"):
             item = (key, row[key])
             require(item not in seen, "reused record")
@@ -213,30 +221,53 @@ def compare(data):
         rework_ms=None,
         fees=None,
         owner_learning=None,
-        sensitivity=sensitivity(pairs) if pairs else None,
+        sensitivity=None,
     )
+    if timing_only:
+        result.update(
+            timing_only=True,
+            segmented_pairs=sum(all(row["ack_ms"] is not None for row in pair) for pair in pairs),
+            elapsed_ms=None,
+            ack_ms=None,
+            after_ack_ms=None,
+            criteria=None,
+            quality=None,
+            errors=None,
+            regressions=None,
+        )
     if not pairs:
         return result
-    for field in ("elapsed_ms", "ack_ms", "quality", "errors"):
-        result[field] = [sum(pair[i][field] for pair in pairs) for i in range(2)]
-    result["after_ack_ms"] = [
-        a - b for a, b in zip(result["elapsed_ms"], result["ack_ms"], strict=True)
-    ]
-    result["criteria"] = [
-        [sum(pair[i]["flags"][j] for pair in pairs) for j in range(6)] for i in range(2)
-    ]
+
+    def totals(field):
+        return [sum(pair[i][field] for pair in pairs) for i in range(2)]
+
+    result["elapsed_ms"] = totals("elapsed_ms")
+    # Both segments must cover the same pairs as the end-to-end totals.
+    if not timing_only or result["segmented_pairs"] == len(pairs):
+        result["ack_ms"] = totals("ack_ms")
+        result["after_ack_ms"] = [
+            a - b for a, b in zip(result["elapsed_ms"], result["ack_ms"], strict=True)
+        ]
     result["slower_pairs"] = sum(b["elapsed_ms"] > a["elapsed_ms"] for a, b in pairs)
     result["candidate_first"] = sum(b["start"] < a["start"] for a, b in pairs)
-    result["regressions"] = sum(
-        b["errors"] > a["errors"] or any(y < x for x, y in zip(a["flags"], b["flags"], strict=True))
-        for a, b in pairs
-    )
     covered, shared = _coverage(pairs)
     result.update(covered_ms=covered, shared_ms=shared)
     before, after = result["elapsed_ms"]
     result["direction_conflict"] = (after < before, after > before) != (
         covered[1] < covered[0],
         covered[1] > covered[0],
+    )
+    if timing_only:
+        return _public_numbers(result)
+    result["sensitivity"] = sensitivity(pairs)
+    result["quality"] = totals("quality")
+    result["errors"] = totals("errors")
+    result["criteria"] = [
+        [sum(pair[i]["flags"][j] for pair in pairs) for j in range(6)] for i in range(2)
+    ]
+    result["regressions"] = sum(
+        b["errors"] > a["errors"] or any(y < x for x, y in zip(a["flags"], b["flags"], strict=True))
+        for a, b in pairs
     )
     if result["regressions"] or after >= before:
         result["decision"] = "retain"
@@ -334,9 +365,10 @@ if __name__ == "__main__":
     try:
         raw = sys.stdin.buffer.read(8_000_001)
         require(len(raw) <= 8_000_000, "oversize")
-        require(sys.argv[1:] in ([], ["--explain"]), "unexpected arguments")
-        report = compare(json.loads(raw))
-        print(explain(report) if sys.argv[1:] else encode(report))
+        args = sys.argv[1:]
+        require(args in ([], ["--explain"], ["--timing-only"]), "unexpected arguments")
+        report = compare(json.loads(raw), timing_only=args == ["--timing-only"])
+        print(explain(report) if args == ["--explain"] else encode(report))
     except InvalidTimestamp:
         sys.exit("无法复核。请核对开始、受理和原件时间的时区偏移，分和秒须为 00–59。未发起投递。")
     except (

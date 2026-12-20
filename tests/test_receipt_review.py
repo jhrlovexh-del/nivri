@@ -178,6 +178,62 @@ def test_private_comparison_is_read_only_and_cannot_adopt(manifest):
     assert db.read_bytes() == original
 
 
+def test_ungraded_receipts_can_only_report_verified_times(manifest):
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    from scripts import review_receipts as review
+
+    a, b = manifest["entries"]
+    b["mail"]["created_at"] = "2026-01-01T00:00:08.000000001Z"
+    db = Path(b["db"])
+    original = db.read_bytes()
+    for item in (a, b):
+        del item["criteria"], item["errors"]
+    with pytest.raises((KeyError, ValueError)):
+        review.compare(manifest)
+    cmd = [sys.executable, "-I", "-B", "-X", "utf8", review.__file__, "--timing-only"]
+    raw = subprocess.check_output(cmd, input=json.dumps(manifest).encode())
+    r = json.loads(raw)
+    assert r["timing_only"] and not r["adopted"] and r["decision"] == "insufficient"
+    assert r["pairs"] == r["segmented_pairs"] == 1
+    assert r["elapsed_ms"] == [10000, 8000.000001]
+    assert r["ack_ms"] == [1000, 1000] and r["after_ack_ms"] == [9000, 7000.000001]
+    for field in ("criteria", "errors", "quality", "regressions", "sensitivity"):
+        assert r[field] is None
+    assert all(
+        value.encode() not in raw for value in (a["ref"], b["db"], b["prompt"], b["mail"]["body"])
+    )
+    assert db.read_bytes() == original
+
+
+def test_unknown_ack_preserves_totals_and_never_weakens_receipt_checks(manifest):
+    from scripts.review_receipts import compare
+
+    a, b = manifest["entries"]
+    del b["ack"]
+    manifest["entries"].append(dict(arm="baseline", missing=True))
+    r = compare(manifest, timing_only=True)
+    assert r["pairs"] == 1 and r["segmented_pairs"] == 0 and r["missing"] == [1, 0]
+    assert r["elapsed_ms"] == [10000, 10000] and r["ack_ms"] is r["after_ack_ms"] is None
+    assert r["quality"] is r["regressions"] is None
+    with pytest.raises((KeyError, ValueError)):
+        compare(manifest)
+    for invalid in ("", "2026-01-01T00:00:11Z", "2026-01-01T00:00:00+00:60"):
+        b["ack"] = invalid
+        with pytest.raises(ValueError):
+            compare(manifest, timing_only=True)
+    b["ack"] = None
+    manifest["entries"].append(a)
+    with pytest.raises(ValueError, match="reused record"):
+        compare(manifest, timing_only=True)
+    manifest["entries"].pop()
+    b["mail"]["body"] += " "
+    with pytest.raises(ValueError, match="mail mismatch"):
+        compare(manifest, timing_only=True)
+
+
 @pytest.mark.parametrize(
     "key,value",
     [
