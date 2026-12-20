@@ -1260,7 +1260,7 @@ WHERE a.kind='adoption' ORDER BY a.id;
 
 **自然年不能照抄财年。** 按 2020 自然年除息日、统一拆后口径，0.77 ÷ 4 + 0.82 ÷ 4 + 0.82 ÷ 4 + 0.205 = 0.8075。[行情汇编的年度栏](https://companiesmarketcap.com/apple/dividends/)显示 0.81，逐笔栏显示 0.19、0.20、0.20、0.20，后者相加仅 0.79。引用展示值合法，不能拿分项显示精度推断年度原始数据错误，也不能拿 0.81 覆盖截至 9 月的 0.795。
 
-**项目中 104 对的核查范围。** [交接版示例](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/docs/handoff.md#L95-L103)说明怎样核引文。可查验收表中最早出现[这批数字的限制](https://github.com/jhrlovexh-del/nivri/blob/da38892/docs/acceptance.md#L67-L80)时，列出的格式示例没有逐对原件编号。未从这些示例、草稿说明或发布附件找回两侧原文。逐对先留来源版次、原文位置、单位与分母、适用时点和所问行为，分别核原引、换算和采用。任一侧未知就原样保留。本例在可查历史未见，原机曝光待核，不抵扣 104 对，也不计模型或本人分数。
+**项目中 104 对的核查范围。** [交接版示例](https://github.com/jhrlovexh-del/nivri/blob/2be14fae/docs/handoff.md#L95-L103)说明怎样核引文。可查验收表中最早出现[这批数字的限制](https://github.com/jhrlovexh-del/nivri/blob/da38892/docs/acceptance.md#L67-L80)时，列出的格式示例没有逐对原件编号。未从这些示例、草稿说明或发布附件找回两侧原文。逐对先留来源版次、原文位置、单位与分母、适用时点和所问行为，分别核原引、换算和采用。任一侧未知就原样保留。本例在可查历史未见，原机曝光待核，不抵扣 104 对，也不计模型或本人分数。另附[逐对双侧空表](#待核数字的双侧原件从哪里找)。
 
 ## B2、A3、C3 · 来源已换版，本机还在给哪一版
 
@@ -3381,3 +3381,35 @@ for i, name in [(1, "结论"), (3, "依据"), (5, "边界")]:
 [关单意见](https://github.com/traefik/traefik/issues/7220#issuecomment-1945647440)指向[空端点选项](https://github.com/traefik/traefik/pull/8802)。[独立提报](https://github.com/traefik/traefik/issues/9423)显示开启仍遇到空端点错误，[后续修订](https://github.com/traefik/traefik/pull/9424)才给该入口[传递选项](https://github.com/traefik/traefik/blob/d547718fdd200f199aabad167c8192b77d8bbd22/pkg/provider/kubernetes/crd/kubernetes.go#L293-L304)。同版[服务、端口和端点检查](https://github.com/traefik/traefik/blob/d547718fdd200f199aabad167c8192b77d8bbd22/pkg/provider/kubernetes/crd/kubernetes_http.go#L358-L399)先检查服务及端口，再处理空端点。[组合入口](https://github.com/traefik/traefik/blob/d547718fdd200f199aabad167c8192b77d8bbd22/pkg/provider/kubernetes/crd/kubernetes_http.go#L255-L286)可在写入组合配置前返回错误。因此不能用空端点修订证明撤下服务的现场已经恢复。
 
 两例均为外部工作，不能给 Nivri 填分。只核既有记录，在候选启动、失败、撤下各时段查主路是否照常可用和实际交付。没有记录就保留未知，不开启镜像或补发核验。
+
+## 零个达标日能否写成整月无雨
+
+**B11、A3。不能。** 波特兰机场 2023 年 7 月的[月报](https://mesonet.agron.iastate.edu/wx/afos/p.php?pil=CLMPDX&e=202308011551)同时记载月降水量 T、达到 0.01 英寸的日数 0、小雨 2 天。[7 月 24 日日报](https://mesonet.agron.iastate.edu/wx/afos/p.php?pil=CLIPDX&e=202307251141)在降水栏记 T，天气栏记 LIGHT RAIN，末注明确 T 表示微量。日报中同一行的 0.01 是常年值，不能移到当天实测栏。月报的历史最低值 0.00 还有自己的年份 1967。
+
+### 原文和日数分别怎么核
+
+从美国国家气象局发布、爱荷华州立大学保存的 F-6 初报，取第一张表 PCPN 下 WTR 列和第二张表 0.01 INCH OR MORE 行。另从 NOAA [站表](https://www.ncei.noaa.gov/pub/data/ghcn/daily/ghcnd-stations.txt)取 USW00024229，对照[定宽日值](https://www.ncei.noaa.gov/pub/data/ghcn/daily/all/USW00024229.dly)与[逐日 CSV](https://www.ncei.noaa.gov/data/daily-summaries/access/USW00024229.csv)。[Menne 等的 GHCN-Daily](https://doi.org/10.7289/V5D21VHZ) 说明文件标为 3.35，2026-12-20 查。均按站点观测日，三个月逐日对齐。日报和月报能核降水含义，文件格式有独立的[字段说明](https://www.ncei.noaa.gov/pub/data/ghcn/daily/readme.txt)。归档方不同不增加独立观测次数。
+
+|原报|WTR 至少 0.01 英寸|WTR 为 T 的日期|WTR 为 0.00|F-6 月合计（英寸）|
+|---|---:|---|---:|---:|
+|[2021 年 1 月](https://mesonet.agron.iastate.edu/wx/afos/p.php?pil=CF6PDX&e=202102011210)|21 天|5、7、14、25 日|6 天|7.03|
+|[2023 年 7 月](https://mesonet.agron.iastate.edu/wx/afos/p.php?pil=CF6PDX&e=202308011201)|0 天|10、24 日|29 天|T|
+|[2024 年 7 月](https://mesonet.agron.iastate.edu/wx/afos/p.php?pil=CF6PDX&e=202408011201)|2 天|17 日|28 天|0.08|
+
+1. 按站号、年月和 PRCP 取行。第 d 日从第 22 + 8 × (d − 1) 列起取八字符，前五位数值单位 0.1 毫米，其后为测量、质量、来源标志。与 CSV 的 PRCP 和 PRCP_ATTRIBUTES 前三格核对。缺测 −9999、质量异常或其他特殊标志另查，不当普通零。
+2. 2023 年 7 月的数值全为 0。24 日属性是 `T,,W,2400`，23 日为 `,,W,2400`。先看 T 才能区分微量和普通零。按数值筛“零日”会混入两天微量。没有测量标志的零也只按该站报表精度解释。
+3. 2024 年 7 月 21 日的 0.01 正好计入，29 日 0.07 也计入。分别乘 25.4 并四舍五入至 0.1 毫米得到 0.3 和 1.8，逐日和 2.1 毫米。先合计英寸再换算得 2.032 毫米，保留一位小数为 2.0。2021 年 1 月的方向相反，日值相加 178.4 毫米，7.03 英寸换算 178.562 毫米。引用原表时保留单位、精度和汇总顺序。微量不能凭 T 赋予精确数值。
+
+**落到 B11。** 题面若问达标天数，照引 0 合法。问是否下过雨，应同时引微量和天气记录。只引常年值替实测、把微量当缺测、把日值之和硬当月报换算值，分别保留原句并指出具体错栏或口径。以上是公开核验材料，公开后退出未见测量。未取得项目成员原答，不能计分，也不能给 104 对中任一对补来源。
+
+### 待核数字的双侧原件从哪里找
+
+只认原台账已指明的来源和原对号。保管人先核两侧是否真属于同一项核验，分别保留上下文和来源定位，复核人再按原问句裁定。任一侧缺件、无原对号或无法确认当时可见版本，保留原写法，禁止按位置、数值或相似度凑对。以下每侧各一行，只在获准的原机填写。
+
+~~~csv
+原对号,侧别,载体与版本,原文定位与完整句,题面原引或实际主张,对象与时点,度量与单位,分母及阈值,列名与状态标志,精度和汇总顺序,原始依据,反例,复核决定及未知原因
+~~~
+
+**只在原件确认来自已揭示圆桌时**，用原议题对应的 [council、opinion、reveal](../nivri/workflow.py) 记录，对回原题、材料、名单、每席意见和首次揭示顺序。逐条核提交摘要和原附件，不能揭示未公开的意见。其余来源不走这条路径。没有证据表明这批数字都来自圆桌。
+
+[交接版](https://github.com/jhrlovexh-del/nivri/commit/2be14fae3a31f0e04eda74bb77b1f9f6e5bf7708)的 nivri/response_evidence.py 第 81–111 行和[当前摘录](../nivri/response_evidence.py)第 115–150 行都只在一族中取第一组首条与其余各组首条比较。g 种写法至多展示 g − 1 组这样的差异，只截首处附近，当前还按换行截断。不能从预览枚举所有数字或倒推出原对号。完整工作库含私人记录，禁止用全库导出代替脱敏摘录。
