@@ -86,8 +86,8 @@
 |[A1 理解使用者](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/STATUS.md#L537)|[实查](field-evidence.md)取消可由卸载触发，结清席位也不能代替操作者。合成题曾误认授权|本人原请求、预览、确认或取消与最终写入逐件相连|
 |[A2 从错误学习](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L918)|旧件可读，另一批仍漏带。[追查并重建原包](field-timing.md)|新任务是否主动沿用纠正，独立查还有无漏件|
 |[A3 专业知识更新](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L411)|核过两个发行系列，另据[勘误与逐题表](field-timing.md)核清允许组编码|成员发现变化、核源和修订交付的前后原件|
-|[A4 沉淀技能](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L166-L237)|已追查材料重合，另有[同版研究指南](field-evidence.md)的两次工程应用|成员与执行版本的绑定、两件产物各自的独立验收|
-|[A5 相互学习](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1329-L1336)|工程限题包可复算，缺原库无法查漏|不同成员获准接收的片段、采用前后作品与净工时|
+|[A4 沉淀技能](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L166-L237)|已追查材料重合，另有同版研究指南两次工程应用。[工程指南](field-evidence.md#同名指南的版本)路径不变而内容改变|成员与执行版本的绑定、两件产物各自的独立验收|
+|[A5 相互学习](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1329-L1336)|[工程实录](field-evidence.md#复用与接手)四次同席复用，四份经验均无版本，不能用相邻知识补版|不同成员获准接收的片段、采用前后作品与净工时|
 |[A6 发现不足](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L688-L698)|反查清单发现缺件，[核原榜纠正跨午夜权重](field-evidence.md)|独立抽样的应带全集、复盘前后漏检与误报|
 |[A7 重审定位](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1050)|外部维护交接涉及时间和上传权限|本人月度复审决定，改责时另查权限和实际履职|
 |[B1 元认知](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1338-L1348)|工程反例推翻按字节比例估计外层耗时|成员事前假设、自查反例及改判理由|

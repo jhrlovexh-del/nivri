@@ -2246,3 +2246,60 @@ git --no-replace-objects ls-tree -r 29f30e31d6e8aab805e76a5545c16d0551864b39 -- 
 **保留合法引用。** [发布文档](https://github.com/dotnet/docs/blob/e90a7f4cd0f0f38b224511fae700de058ab63d9e/docs/core/runtime-config/networking.md#L101-L108)写 `-1` 可无限等待。所指是发起请求完成后对待建连接追加的时限。在 .NET 10.0.4，[配置读取](https://github.com/dotnet/runtime/blob/081d220c0a773ffb7c6bea6b48727833576a65ef/src/libraries/System.Net.Http/src/System/Net/Http/SocketsHttpHandler/RuntimeSettingParser.cs#L58-L87)能读入该值。[无限常量](https://github.com/dotnet/runtime/blob/081d220c0a773ffb7c6bea6b48727833576a65ef/src/libraries/System.Private.CoreLib/src/System/Threading/Timeout.cs#L9-L15)命中后，[追加取消逻辑](https://github.com/dotnet/runtime/blob/081d220c0a773ffb7c6bea6b48727833576a65ef/src/libraries/System.Net.Http/src/System/Net/Http/SocketsHttpHandler/ConnectionPool/HttpConnectionWaiter.cs#L87-L123)直接返回。[已有连接时限](https://github.com/dotnet/runtime/blob/081d220c0a773ffb7c6bea6b48727833576a65ef/src/libraries/System.Net.Http/src/System/Net/Http/SocketsHttpHandler/SocketsHttpHandler.cs#L243-L257)仍会在[创建取消源](https://github.com/dotnet/runtime/blob/081d220c0a773ffb7c6bea6b48727833576a65ef/src/libraries/System.Net.Http/src/System/Net/Http/SocketsHttpHandler/ConnectionPool/HttpConnectionPool.cs#L819-L843)时传入[定时器](https://github.com/dotnet/runtime/blob/081d220c0a773ffb7c6bea6b48727833576a65ef/src/libraries/System.Private.CoreLib/src/System/Threading/CancellationTokenSource.cs#L204-L215)。若它为正且有限，不能保证连接无限存活，也不能据此推定实际取消时刻。没有证据说明故障现场设过 `-1`。
 
 **阅卷分开判。** 先看答文是否因版本澄清而重查，再看是否举出时序反例、核到实际发布、保留现场结果未知。引用设置本身不扣分，另判额外的无条件保证。该故障在可查仓库此前未找到，原机曝光史未知。公开后只作复核，不入盲测。无同一成员后续独立作答，不计自主学习、复发率或 X 分。
+
+## 复用与接手
+
+**A5、B6 的实际记录。** 在 [36fff46](https://github.com/jhrlovexh-del/nivri/commit/36fff463422f6228fa843529942181d02e261ca3) 对应的工程档案中，独立恢复库和导出事件逐字段相同。四次复用分属四条经验，均为同一席位自用、未共享，登记时均未到期。四条来源都没有版本字段。最后一次从经验写入到复用之间有 20 条停用和 20 条新知识记录，全属另一个键。旁边的版本不能借给本条经验。
+
+[写入](../nivri/learning.py)第 110–125 行对知识取版本，对经验取原因、改法和复查步骤。[复用](../nivri/service.py)第 121–134 行用两侧的 `get("version")` 比较，双方缺失也会相等。落库只留来源号、席位、目标和凭据等信息，没有另存调用所填版本。四件所指的三个交付提交与本截点的这两个程序文件逐字节一致。可证明当时引用哪条记录，仍须查方法原文。归档里没有技能登记或节时对照。
+
+**原机复算。** 在获准的一致只读副本上先按上文“接收者确认问题消失”核异常关联和权限，核每条载荷的字段名不重复、席位为整数。对同一库运行下列汇总。缺失、显式空值和未匹配分开处理，未匹配数为 uses 减 linked。named_version 只计有非空文本的来源，不判内容有效。
+
+~~~sql
+WITH links AS (
+ SELECT r.id AS use_id, m.id AS src, m.ref AS source_key,
+        json_extract(r.payload,'$.role') AS recipient,
+        json_extract(m.payload,'$.role') AS author,
+        json_type(m.payload,'$.shared') AS sharing,
+        json_extract(m.payload,'$.layer') AS layer,
+        json_type(m.payload,'$.version') AS vtype,
+        json_extract(m.payload,'$.version') AS v,
+        json_type(r.payload,'$.version') AS saved_type
+ FROM entries r LEFT JOIN entries m
+ ON m.kind='remember' AND m.id=json_extract(r.payload,'$.entry')
+    AND json_type(r.payload,'$.entry')='integer'
+    AND m.id<r.id AND m.ref=r.ref
+ WHERE r.kind='reuse'
+)
+SELECT count(*) AS uses, count(src) AS linked, count(DISTINCT src) AS sources,
+ count(DISTINCT source_key) AS source_keys, count(DISTINCT recipient) AS recipients,
+ count(*) FILTER (WHERE author=recipient AND sharing='false') AS own_private,
+ count(*) FILTER (WHERE layer='experience') AS experiences,
+ count(*) FILTER (WHERE src IS NOT NULL AND vtype IS NULL) AS absent_version,
+ count(*) FILTER (WHERE vtype='text' AND length(trim(v))>0) AS named_version,
+ count(*) FILTER (WHERE saved_type IS NULL) AS absent_on_use
+FROM links;
+~~~
+
+本档依次为 `4, 4, 4, 4, 1, 4, 4, 4, 0, 4`。各库分报，不跨库拼编号。没有异席记录不能推断没有线下交流。
+
+**最近一次改变了什么。** 沿前件清单回到[所指交付](https://github.com/jhrlovexh-del/nivri/commit/3818ec85b24af614dc8637e45282c692f2bd6965)。检查时列八件，使用凭据列七件，共有五件逐字节一致。后者另含检查单本身和一份补件。补件保留两场的项目排列及筛选行，能从 808 行和 175 行分别定位 1 行和 19 行。先前已有汇总。核实的是交接材料增加了逐行依据，[时间顺序](field-timing.md#已在检查窗口内的工作)不支持把先前已提交的正文归因于这次登记。两份清单范围不同，不能按总数相减报丢失。
+
+**另一条工作链。** 上次云端协作交来的验收表对照和运行库摘录均能在工程包里按内容找回。复核程序实际读取两件。前者核到三条历史观察的误计风险，后者收录十三个文件的摘录，其中六个文件各有一段被[正文](https://github.com/jhrlovexh-del/nivri/commit/36fff463422f6228fa843529942181d02e261ca3)直接引用。另七个未被该段直接引用，用途未知。未绑定到两个 Nivri 成员，不能登记为跨席学习。原机须分别查授权片段、接收时可见的版本、采用前后的交付、独立验收和节时对照。
+
+### 同名指南的版本
+
+A4、B6、C1。工程指南同名同路径，a183a80 到 [6826d15](https://github.com/jhrlovexh-del/nivri/commit/6826d15da89c702e33a9e39e633f7517ccba5c8a) 增加了恢复异常时的同事务重试、重开、退化停荐等步骤。两侧的身份适配器、团队定义和角色文件均未改变。从 GitHub 按提交读取原文，与本地 Git 原对象交叉核对如下。
+
+|固定提交|工程指南的 Git blob|
+|---|---|
+|e3ea5cb、a183a80|`56f2b883a331670f24ca8646b8165ec866392c46`|
+|6826d15、2be14fae、36fff46|`b93667bb378c36775f11565ca9387fa26d934ebd`|
+
+用 `git --no-replace-objects rev-parse 6826d15:skills/nivri-engineering/SKILL.md` 复核，按表替换提交。仅查仓库历史。[适配器](../scripts/orca.py)第 59–66 行写入指南位置，80–102 行核身份文件。[字段检查器](../nivri/bench.py)第 15–20 行取另外两份程序文件。两类摘要都未固定指南正文。本次工程复核按后一份指南查原件、边界与缺口，没有在个人安装重放恢复试验。
+
+**真实宿主反例。** [Orca 现场](https://github.com/stablyai/orca/issues/48777)报告七份技能通过符号链接均未列出，改一份为真实目录后只列出该份。报告人[重登后撤回](https://github.com/stablyai/orca/issues/48777#issuecomment-7184322918)的是组织插件问题，保留了目录问题。另一位参与者[只核了安装包代码](https://github.com/stablyai/orca/issues/48777#issuecomment-7801613055)，未做新会话复验。
+
+核 [1.4.274 的目录入口](https://github.com/stablyai/orca/blob/48fcb4dfa59a0b145779a98f6d92c2890ef58262/src/main/bots/bot-own-skills.ts#L31-L60)和 [1.4.312 的入口](https://github.com/stablyai/orca/blob/9e391d93703592dabfb638e4a057bd48c2c52d3e/src/main/bots/bot-own-skills.ts#L127-L168)。两者用同一份[根目录判定](https://github.com/stablyai/orca/blob/48fcb4dfa59a0b145779a98f6d92c2890ef58262/src/main/filesystem/real-folder-under-root.ts#L11-L21)，再按目录项过滤直接子项。[入口文件](https://github.com/stablyai/orca/blob/48fcb4dfa59a0b145779a98f6d92c2890ef58262/src/main/bots/bot-skill-projects.ts#L51-L69)还需通过文件及元数据检查。只解释机器人自有目录扫描，不能套到身份文件里给出的直接路径。
+
+**取证次序。** 先辨实际入口，再取当时解析到的文件原文与读取凭据，最后查交付中依此做了哪项决定。列表可见、当前路径存在或只有身份备份时，读取版本待核。B6 另核同一版本的不同真实需求和各自的验收，缺件不判 S4。本案在可查项目史未见，原机曝光未知，公开后排除出盲测。
