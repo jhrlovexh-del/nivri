@@ -1841,3 +1841,21 @@ print("其余字段相同", x == y)
 拒收分支本身就会清空提供方条目标识。单凭空值不能判定代理从未收到。此报告还有显式未到达标记、相符错误状态及未见新开轮的对话记录。没有逐行原件和独立账单，不能认定费用为零或具体超时原因。这 12 次不计成员答错。
 
 **回查原四对。** 先按[问题归属](field-evidence.md#五封回信分别回答哪个问题)找全每次尝试，另标实际渠道。保管人从同钟原始记录分出提交至交出、交出至受理或拒收、拒收至下次实际操作、合格答复至验收。区间重叠取并集，失联空档单列。别把[双机修复](https://github.com/stablyai/orca/pull/56980)中邮件过滤的微秒级开销当成送达时间。没有原四对的同质分段，仍按慢约 22.5% 保留通常流程。
+
+## 两次报错和三名执行者
+
+**B8、B12。** [实际断线记录](field-evidence.md#启动报错能否说明没有开工)中首台服务器的两封完成邮件，报告人只说约十分钟后和约一小时后到达。没有每次开工、完成、排队和投递起止，不能把两段相加算工时、相减算执行差，或用最后收到邮件的时刻认定关键工作结束。
+
+**原机保管人的只读顺序。** 先查当时应用、执行端版本和路线。报告只明确了桌面端版本。下面是 1.4.304 的可核位置，未知远端不可照搬。只保留匿名配对代号和相对区间，实际身份、正文、标识、收据及机器信息留原机。
+
+1. 发起端按任务、配对会话、请求键、每次发送序号核预留。换机器另起一行，同一标题仅供查找。若日志只剩当前行，历史发送时点留空。
+2. 接收端在已有副本内按[调用方和请求号](https://github.com/stablyai/orca/blob/4bc25c26e6925c18d440acee96522eb1917e4468/src/main/runtime/orchestration/db/mutation-receipts/mutation-receipt-store.ts#L51-L92)找收据，再核方法和载荷摘要。仅有收据内容不能判完成，[未完操作也能写入中间收据](https://github.com/stablyai/orca/blob/4bc25c26e6925c18d440acee96522eb1917e4468/src/main/runtime/orchestration/db/mutation-receipts/mutation-receipt-store.ts#L137-L169)。[操作完成登记](https://github.com/stablyai/orca/blob/4bc25c26e6925c18d440acee96522eb1917e4468/src/main/runtime/orchestration/db/mutation-receipts/mutation-receipt-store.ts#L199-L225)也不等于执行者已交付。
+3. 由收据中的任务和派工号对回[执行记录](https://github.com/stablyai/orca/blob/4bc25c26e6925c18d440acee96522eb1917e4468/src/main/runtime/orchestration/db/dispatch-row-writer.ts#L103-L119)及[相关字段](https://github.com/stablyai/orca/blob/4bc25c26e6925c18d440acee96522eb1917e4468/src/main/runtime/orchestration/db/row-column-lists.ts#L50-L86)。原始执行、重试、后续跟进分开。核明实际启动、交付、作废、另行采用的成果和返工。[晚到的启动错误](https://github.com/stablyai/orca/blob/4bc25c26e6925c18d440acee96522eb1917e4468/src/main/runtime/rpc/methods/orchestration/worker/start/worker-start-receipt.ts#L47-L77)也可能遇到已交付的结果。单凭报错不能删除该行。
+
+批内副表每次尝试一行，窗口以同钟相对毫秒表示。未知留空并写明原因。对主表原记录只追加可核关联，不重排四对。
+
+~~~text
+批内行号,工作代号,执行端代号,尝试序号,发送依据,收据状态,实际派工依据,与前件关系,开工,结束,首次收件,采用或作废,人时区间,费用依据,缺项原因
+~~~
+
+同一人重叠操作取并集。机器用量按实有凭据去重列账。质量和实际采用按成果独立判。**X1 单列。** [后续提案的五秒限制](https://github.com/stablyai/orca/blob/b2a9ae675e3edc5281bec140737868ed1ced0f08/src/main/runtime/orchestration/federation/recover-peer-worker-start.ts#L12-L23)是事后的恢复预算，不能从两封旧信的时间里扣减。原四对缺独立分段，通常流程继续保留。

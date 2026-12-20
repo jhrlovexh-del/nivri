@@ -3195,3 +3195,18 @@ print(dict(counts))
 1. [派工记录](../nivri/handoff.py#L229-L263)中 previous 指向同一待办的前一件。parent 为空才是执行派工，有前件时可能接在复核后面。parent 非空表示复核，回指原执行，不能直接计作重发。若链断裂，保留缺件。
 2. [同文待办预览](../nivri/dispatch.py#L21-L45)的 previous 指旧待办。[另建请求](../nivri/dispatch.py#L48-L66)确认后产生新待办，新派工链从新号起算。正文相同不足以并成一次重试。
 3. [领取后发送](../scripts/orca_handoff.py#L160-L193)的主题“任务”后是派工号。丢失调用返回时，用它在既有宿主档案筛选候选，再核原机、终端、时间、收件人、正文和实际问题号。未配置终端时可出现空值，摘要相同也不能确认实际终端。按[回信核验](../scripts/orca_handoff.py#L278-L303)逐件保留冲突，不能为了取证再发一次。
+
+## 启动报错能否说明没有开工
+
+**C3、C6。** 两份不同账号的现场报告都遇到了配对机器启动失败的提示。先看各自记录能证明什么。均属 Orca 跨机启动，不能据此推断 Nivri 单次问件有过额外执行。
+
+|现场|已有记录|仍待核|
+|---|---|---|
+|[旧问题](https://github.com/stablyai/orca/issues/44120)，桌面端 1.4.263，远端 Linux|发起端显示已派发，查不到派工号，不能取消。报告人称有一件持续超过一天|发起端没有派工号本身不能证明每次都没发出|
+|[后来报告](https://github.com/stablyai/orca/issues/63524)，桌面端 1.4.304，首个远端为 Windows|两次启动均报连接关闭，又换机启动一次。首机两名执行者后来都寄来完成消息，任务列表有两件同名已完成任务。协调方的机器人工作列表里却没有这两名执行者|报告称同一工作共启动三名执行者，产生两个重叠的合并请求。未附三份原始派工记录及两个成果的逐项对照，不能独立复算实际重复成本|
+
+**为何旧问题已关仍要核。** [已合入的修复](https://github.com/stablyai/orca/commit/bbd63aa96187f92ed9efb83a11c4ce9e6b1b909d)允许处置有证据证明未送出的预留。[重开说明](https://github.com/stablyai/orca/issues/44120#issuecomment-6985534791)把旧库缺标记、送出后断线列为未覆盖的情况。[最终关单说明](https://github.com/stablyai/orca/issues/44120#issuecomment-7615945008)仍限定在未到达服务器的启动。可引用已关单的事实，但不能推导所有断线都已修好。
+
+**对回报告中的桌面版本。** [发起方](https://github.com/stablyai/orca/blob/4bc25c26e6925c18d440acee96522eb1917e4468/src/main/runtime/orchestration/federation/remote-owned/remote-owned-start.ts#L309-L333)先查错误是否带派工号。有号可记录，无号且结果未知时，要先前各次均未发出、本次又在发出前失败，才进入标记分支。[写标记](https://github.com/stablyai/orca/blob/4bc25c26e6925c18d440acee96522eb1917e4468/src/main/runtime/orchestration/db/remote-owned/remote-placement-hold.ts#L160-L192)还要匹配任务、请求键、预留状态和当次序号。[同键同会话再次尝试](https://github.com/stablyai/orca/blob/4bc25c26e6925c18d440acee96522eb1917e4468/src/main/runtime/orchestration/db/remote-owned/remote-placements.ts#L70-L86)会递增序号，并清除先前标记。因此现存空值不能排除过去曾有未发出记录，也不能证明本次没有开工。
+
+**另一个账号的[后续方案](https://github.com/stablyai/orca/pull/63801)** 截至本次查验仍未合入。[提案这一稿](https://github.com/stablyai/orca/blob/b2a9ae675e3edc5281bec140737868ed1ced0f08/src/main/runtime/orchestration/federation/recover-peer-worker-start.ts#L73-L133)限定原运行实例、配对和能力，检查回执的任务和请求号。[接收方](https://github.com/stablyai/orca/blob/b2a9ae675e3edc5281bec140737868ed1ced0f08/src/main/runtime/rpc/orchestration/callers/orchestration-peer-caller.ts#L57-L71)找不到原有运行时拒绝恢复。仅作为有边界的改进提案，不能写成当时可用或已经挽回了这次损失。原机仅查既有记录，不调用启动、重发或恢复操作。
