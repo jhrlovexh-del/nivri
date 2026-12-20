@@ -2,7 +2,7 @@
 
 适用版本 0.85。运行方法见 [README](../README.md)。程序回归在隔离的合成数据上执行，实测另列。表内最后一列是开放的验收条件，不能因程序测试通过而勾销。个人安装记录和身份回执留在本地。
 
-真实工作请查[逐项取证与判分](field-evidence.md)和[B8、B12 原机复算](field-timing.md)。
+原始 25 项由 A1–A7、B1–B12、C1–C6 组成。先看[现场证据索引](#现场证据索引)和[单列的 X1–X6](#增强-6-项单列)。增强项不补原始分母。真实工作请查[逐项取证与判分](field-evidence.md)和[B8、B12 原机复算](field-timing.md)。
 
 | 测试简称 | 可执行文件 |
 | --- | --- |
@@ -31,13 +31,13 @@
 | --- | --- | --- | --- |
 | A1 理解使用者 | [owner](../nivri/owner.py) · [service.execute](../nivri/service.py) · [learning.memory](../nivri/learning.py) | 契约 test_owner_intent_and_replacement 与本人确认测试通过。举例、讨论、缺意图或导入的确认标签均不能授权写入。项目时间经预览、本人确认才生效。取消、过期、重放、跨项目与并发改写旧值受阻，纠正保留旧值。[按次选择](../nivri/references.py)使时间预算能进入计划与提问。有效上限单独显示，模型漏答时仍可核查。 | 目标、节奏、偏好与能力仍由人或宿主标注。[合成小样本](../STATUS.md)发现误判断，开放表达、未见变式和真实使用中的误写率待测。 |
 | A2 从错误学习 | [regression](../nivri/regression.py) | 接续 test_replay 通过。经验要有原因、纠正与回归方法。相同题面先失败再通过，记录两个版本，答题端看不到标准答案。取题与判分都要求原经验有效，失效后只显示历史成绩。 | 开放题需独立评判。真实错误复发率待跟踪。 |
-| A3 专业知识更新 | [service](../nivri/service.py) 的 explore、reuse · [learning.current](../nivri/learning.py) · [项目证据](../nivri/evidence.py) | 协作 test_knowledge_and_reuse 与学习 test_memory 通过。同一来源同版只计一份材料，保留不同观察，旧版或过期事实不直接复用。[本机比较](../nivri/judgment.py)在缺值或口径不同时暂缓，模型意见不覆盖规则。复问覆盖连续修订、跨会话恢复、失效预览、迟到答复及无效引文。实测 1.5B 独立重答的 4 道变化题有 2 道同时给对数值、编号和原句或算式。 | 获取一手资料和判断哪些旧说法需要修正仍依赖实际成员，核心没有自动抓取器。引用编号匹配不能保证结论有依据。并列材料的可信度交由模型建议，原材料和旧回答可追溯，是否采信仍由人决定。[补证](inquiry.md)保留模型在新增材料出现前的原答。两款模型只问原题与明确追问时，各自均为 0/3 完整提出。[给定核验方案](../tests/test_audit.py)与自行核验已分开记录，实测出现读出审批为空又当成满足条件的错误。只有步骤、依据和判断相互吻合才算完整执行。0.9 指定行后 1.5B 读对 18/18 组字段，给定标准字段后合格与否只判对 14/18。浏览器中还出现复述原值正确却判断错误。0.10 [独立判断](judgment.md)中 1.5B 能比较可比值，仍会忽略不可比条件，也会在已明确给出不同的情况下坚持。 |
+| A3 专业知识更新 | [service](../nivri/service.py) 的 explore、reuse · [learning.current](../nivri/learning.py) · [项目证据](../nivri/evidence.py) | 协作 test_knowledge_and_reuse 与学习 test_memory 通过。同一来源同版只计一份材料，保留不同观察，旧版或过期事实不直接复用。[本机比较](../nivri/judgment.py)在缺值或口径不同时暂缓，模型意见不覆盖规则。复问覆盖连续修订、跨会话恢复、失效预览、迟到答复及无效引文。 | 获取一手资料和判断哪些旧说法需要修正仍依赖实际成员，核心没有自动抓取器。引用编号匹配不能保证结论有依据。并列材料的可信度交由模型建议，原材料和旧回答可追溯，是否采信仍由人决定。[补证](inquiry.md)保留模型在新增材料出现前的原答。两款模型只问原题与明确追问时，各自均为 0/3 完整提出。[给定核验方案](../tests/test_audit.py)与自行核验已分开记录，实测出现读出审批为空又当成满足条件的错误。只有步骤、依据和判断相互吻合才算完整执行。0.9 指定行后 1.5B 读对 18/18 组字段，给定标准字段后合格与否只判对 14/18。浏览器中还出现复述原值正确却判断错误。0.10 [独立判断](judgment.md)中 1.5B 能比较可比值，仍会忽略不可比条件，也会在已明确给出不同的情况下坚持。 |
 | A4 沉淀技能 | [skills](../skills) · [learning.skill](../nivri/learning.py) | 学习 test_skill 通过。提供六份按任务选用的指南，支持方法、流程、工具及降级。 | 内置字段检查器可本机复验。其他工具和真实 S4 仍待核对。 |
 | A5 相互学习 | [team.context](../nivri/team.py) · [service](../nivri/service.py) | 学习 test_memory、协作 test_knowledge_and_reuse 通过。成员私有记录隔离，复用检查版本、目标和凭据。选用记忆时重新核查成员、项目与有效期，不能通过复问自动转发。 | 需在真实交接中抽验是否节省工作且没有过度共享。同账号不能提供强隔离。 |
 | A6 发现不足 | [team.metrics](../nivri/team.py) · [learning.reflect](../nivri/learning.py) | 契约 test_role_review_and_diagnostics 通过。非日常复盘缺能力差距、拟改动或测试会被拒绝。汇总复核失败与重复反例。 | 仅精确匹配重复描述。真实漏项、工具过时与误判率要靠人工抽查。 |
 | A7 重审定位 | [team.configure](../nivri/team.py) · [connect.agent](../nivri/connect.py) | 契约 test_role_review_and_diagnostics 和接续 test_agent_scope 通过。角色更新记录本人授权、原因和原版本。成员入口不能改身份。 | 每月由本人决定是否调整。角色改变后还要重新预览宿主文件，权限不自动变化。 |
 
-## 二、十二项增强能力
+## 二、B1–B12 属于原始 25 项
 
 | 编号与目标 | 实现位置 | 已验程序行为 | 仍需验证 |
 | --- | --- | --- | --- |
@@ -63,7 +63,17 @@
 | C3 接通既有工作 | [connect.sync](../nivri/connect.py) · [workflow](../nivri/workflow.py) | 接续 test_mirror、协作 test_demo_and_gates 通过。数字事件去重、显式结清、八阶段、自检、非作者复核、失败回退和旧凭据失效。[收件箱](../nivri/inbox.py) 另通过四个复核与归档反例，包括只读兼容旧记录。 | 每种宿主都要独立映射事件和负责人。原始材料、消息和整个项目库不自动复制。 |
 | C4 持续运行 | [team.tick](../nivri/team.py) · [运行手册](operations.md) | 接续 test_repeat_tick_and_reviews 与契约 test_signals_do_not_multiply 通过。模拟 181 天检查四个周期，连续相同 100 次输入只留一个待办。 | 需已有定时器或启动工作台触发。未完成跨学期运行观测。 |
 | C5 可迁移与回退 | [store](../nivri/store.py) · [operations](operations.md) | 学习 test_migration 和网页测试通过。篡改导出被拒绝，干净副本构建及恢复后可读取同一记录。复问试验 6 次导出后在新库校验恢复，核对历史回答、回执和修订关系。 | 仍需异机、不同操作系统和将来新版本的兼容测试。 |
-| C6 按结果评价 | [exams](../nivri/exams.py) · [team.metrics](../nivri/team.py) · [STATUS](../STATUS.md) | 协作 test_grade 与契约 test_adoption_and_followup 通过。失败、退化、拒绝与不同版本分别留痕。复问区分不变对照、数值、实际引用与原句或算式，保留引用正确但结论错误的反例。冲突与补证均在生成前固定试验。补证后四个分支从同一导出恢复，48 次核对未观察到结论、依据和编号同时符合要求。另做[按方案核验](audit.md) 36 对，给定方案和自行核验均为 0/36 完整有据。放宽输出上限的 9 对单列。0.9 另区分抄录、规则、旧答还原与比较，保留无首答、格式失配和有旧值却选错的反例。0.10 [回归](../tests/test_judgment.py)隔离两值与给定关系。单列首行、全文语义、依据和截断，保留错误比较后行动一致的反例。0.11 [接续试验](continuity.md)分开记录本机规则和成员原答，未以程序纠正后的结果给成员计分。 | 尚无可支持整体提速倍数的真实配对实验。 |
+| C6 按结果评价 | [exams](../nivri/exams.py) · [team.metrics](../nivri/team.py) · [STATUS](../STATUS.md) | 协作 test_grade 与契约 test_adoption_and_followup 通过。失败、退化、拒绝与不同版本分别留痕。复问区分不变对照、数值、实际引用与原句或算式，保留引用正确但结论错误的反例。冲突与补证均在生成前固定试验。0.9 另区分抄录、规则、旧答还原与比较，保留无首答、格式失配和有旧值却选错的反例。0.10 [回归](../tests/test_judgment.py)隔离两值与给定关系。单列首行、全文语义、依据和截断，保留错误比较后行动一致的反例。0.11 [接续试验](continuity.md)分开记录本机规则和成员原答，未以程序纠正后的结果给成员计分。 | 尚无可支持整体提速倍数的真实配对实验。 |
+
+## 历史模型观察
+
+以下是合成材料上既有本机模型报告的复算，未重新发题。程序能核编号、输出是否截断等条件。模型能否给出有依据的结论须另看原答。这些记录没有测量本人能力，也没有补上真实外部验收。
+
+|原项与旧报告|原分母和结果|保留的失败与边界|
+|---|---|---|
+|A3 [自然问法复问](revision.md)|1.5B 独立重答四道变化题。数值均对 4/4，再要求新编号 3/4，再要求原句或算式 2/4。给旧答时依次为 2/4、1/4、0/4。两种条件下不变对照各 2/2 数值均对|独立重答时未见旧答，不能证明主动纠正旧判断|
+|C6 [补证](inquiry.md)|四个分支从同一导出恢复。按模型和问法分四组，指定编号出现且无错号共 10 + 10 + 2 + 0 = 22/48。结论、依据和编号同时符合要求为 0/48|保留提到编号却没解释可信度的原例。48 次核对共享材料|
+|C6 [按方案核验](audit.md)|36 对中自行正常结束 11 + 15 = 26，指定正常结束 17 + 10 = 27。两边均正常 20 对，仅自行 6 对，仅指定 7 对，两边均未正常 3 对。两种方式各 0/36 完整有据。放宽上限的 9 对另计，各 0/9|保留读出审批为空却判满足的错误。正常结束不保证完整有据，不能与原四对时效混算|
 
 ## 现场证据索引
 
@@ -73,7 +83,7 @@
 
 |项目与复核入口|现有依据的边界|下一件要核实的原件或行动|
 |---|---|---|
-|[A1 理解使用者](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/STATUS.md#L537)|旧合成题上模型误认授权，程序另拦写入。[实案](field-evidence.md)中旧设置无法还原本人选择|本人原请求、预览、确认或取消与最终写入逐件相连|
+|[A1 理解使用者](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/STATUS.md#L537)|[实查](field-evidence.md)取消可由卸载触发，结清席位也不能代替操作者。合成题曾误认授权|本人原请求、预览、确认或取消与最终写入逐件相连|
 |[A2 从错误学习](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L918)|旧件可读，另一批仍漏带。[追查并重建原包](field-timing.md)|新任务是否主动沿用纠正，独立查还有无漏件|
 |[A3 专业知识更新](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L411)|核过两个发行系列，另据[勘误与逐题表](field-timing.md)核清允许组编码|成员发现变化、核源和修订交付的前后原件|
 |[A4 沉淀技能](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L166-L237)|已追查材料重合，另有[同版研究指南](field-evidence.md)的两次工程应用|成员与执行版本的绑定、两件产物各自的独立验收|
@@ -87,7 +97,7 @@
 |[B5 独立判断与交叉质疑](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1216-L1218)|工程草稿缺独立签署。[外部换审](field-evidence.md)追到核准人也共同署名|各方揭示前原答、可见内容、质疑和裁定|
 |[B6 技能 S0–S4](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L239-L253)|外部四次合并仅追到两项原需求。同版指南的两份复算未获独立签认|逐件核对执行成员、原需求、产物及验收决定，未授 S4|
 |[B7 资源 T0–T4](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/acceptance.md#L50)|[原机核对](field-timing.md)分开查通知、实施、核准与实付。[跨窗用量](field-evidence.md)不可合并计费|宿主核对预算、许可、模型、限额及逐件计量与账单|
-|[B8 机会成本](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-timing.md#L697-L710)|工程估计 226 秒，记录差 214 秒。[分段复核](field-timing.md)减少重复计算，未证净节时|同范围实际人时、被挤任务和替代成本|
+|[B8 机会成本](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-timing.md#L697-L710)|[分段复核](field-timing.md)仍缺原件。宿主可在无人操作时结束等待|同范围实际人时、被挤任务和替代成本|
 |[B9 本人画像 L0–L5](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L573-L585)|[变式备份与对照](field-evidence.md)可查潜在接触。外部资料两算法各 21 份保持满分，仅 20 份重合|本人有日期原作、辅助史与无提示延迟新作|
 |[B10 保护独立能力](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L764-L805)|工程档案缺本人选择。[撤去 AI 后的即时测验](field-evidence.md)未测独立编程交付|本人事前选择、约定截止、实际交付和保留决策|
 |[B11 成员考试](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L297-L312)|历史六对缺原信。[外部摘要](field-evidence.md)中比分正确，另加的垫底断言与源文和当日赛果不符|未见任务的隔离原答、独立依据与逐格裁定|
@@ -96,8 +106,8 @@
 |[C2 两年路线](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/acceptance.md#L62)|[一份工程实现有两处用途](field-evidence.md)。交付后旧用途不再提醒|本人事前目标、期末按成果去重的实际采用与取舍|
 |[C3 接通既有工作](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L674-L684)|[工程原件](field-evidence.md)核到 45 次旧依据停用，原待办仍在。主事项结清会影响所有收件人|另一宿主真实事件、负责人、结清的对应关系|
 |[C4 持续运行](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1323-L1327)|[工程跨日](field-evidence.md)只新增静默巡检，复盘未到期|当地换日、实际到期、退出、空窗恢复和跨学期连续记录|
-|[C5 可迁移与回退](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L931-L940)|同机两套 Linux 环境往返后 52 条一致。另一次[增量交接](field-timing.md)带齐前件，恢复后 96 行一致|异机异系统恢复、重开与回传复核|
-|[C6 按结果评价](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L299-L310)|按期、找回与内容分列。[外部原件](field-evidence.md)含修复后退化、关单后重开、合入后仍发行旧依赖及关后才标验证|同一请求未裁剪原信、截止时点和逐件裁决|
+|[C5 可迁移与回退](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L931-L940)|[独立交接](field-evidence.md)同机空目录重开 106、108 行并核对字节，未验证异机|异机异系统恢复、重开与回传复核|
+|[C6 按结果评价](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L299-L310)|[历史模型观察](#历史模型观察)与程序分列。[外部实案](field-evidence.md)另查合入、发行和验收|同一请求未裁剪原信、截止时点和逐件裁决|
 
 ### 增强 6 项单列
 

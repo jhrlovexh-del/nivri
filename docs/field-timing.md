@@ -1179,3 +1179,47 @@ for fill in (avg, {0: 0, 1: 60}, {0: 60, 1: 0}):
 [公开摘要复算](field-evidence.md)的 1600 个文档与系统组合中，154 个涉及自动评分前缀未解析。若只留六条件逐字相符的 66 个，其中仍有 5 个涉及该问题。不可把剩下 61 个的处理成本外推到全批。也不能拿 20 个已存响应乘以一次请求的时长或单价。[生成代码](https://github.com/nlpyang/geval/blob/6f84404ce4503d2ba0cde0293c5d402ecf2976a8/gpt4_eval.py#L26-L47)会从一次返回中取多个候选。只凭响应数无法恢复请求次数、重试、是否并行或账单。
 
 原机核对时，以原始任务和方法为行，从每次真实请求反查对应候选、解析结果、人工接手及最终收件。一次返回多份候选只登记一次该请求的实际耗时与计费。多请求并行时分别保留每次计量和实际重叠区间。整件缺日志仍留在原批，单列无法核对的请求数或费用。只有执行证据证实有人处理解析失败才计入返工。不能给原四对增加推定时长，仍保留通常流程。
+
+## A1、B8、B12 · 答复发出、被读到和人动手相隔多久
+
+**先排除不适用。** 交接点 2be14fae 的[原派发](../scripts/orca_handoff.py)第 164–179 行是给指定助手开新会话送普通问题。工作端向协调方提问、原生会话里的非阻塞提问、终端审批各有不同的记录。先按宿主实装、派发绑定、会话、运行轮次和请求关系确认具体路径。只有时间相邻不能配对。三种情形均未在原四对得到证实。
+
+### 答复已入信箱，工作端可能尚未读到
+
+[实际报告](https://github.com/stablyai/orca/issues/60908)记载，在桌面 1.4.295 上，协调方在工作端结束本轮之前发出答复，四次都出现未报告就停止的告警。报告说回信与问题相隔 5 至 91 秒。没有逐件时刻，不能反推四次的平均值、已读时间或人工等待。这四次与 Nivri 原四对没有配对关系。
+
+按 1.4.295 的[回复登记](https://github.com/stablyai/orca/blob/4eaacae04356849f4e104fa013bbd31551631ed6/src/main/runtime/orchestration/db/questions/question-threads.ts#L142-L169)核对，回复入信箱后，问题即改为已答。[轮次结束时](https://github.com/stablyai/orca/blob/4eaacae04356849f4e104fa013bbd31551631ed6/src/main/runtime/orchestration/workers/turn-stops/worker-turn-stop-report.ts#L139-L170)会查[是否仍等回复](https://github.com/stablyai/orca/blob/4eaacae04356849f4e104fa013bbd31551631ed6/src/main/runtime/orchestration/db/questions/question-threads.ts#L178-L199)。本地分支要求问题待答且没有序号更大的来信，异机分支改用时刻。已有回复就可能不再满足。另有等待邮件、已有报告等条件，不能仅凭问题状态断定哪一条引发告警。[1.4.313](https://github.com/stablyai/orca/blob/be7fd3666532d39bb58b0dc59d0b5c0dd1e39e1e/src/main/runtime/orchestration/db/questions/question-threads.ts#L195-L224)还查助手请求表。不可把新分支的字段直接套回旧版。
+
+### 非阻塞提问
+
+[上游对仍在排队的答复的改动](https://github.com/stablyai/orca/pull/58172)说明，代理工作期间宿主可以先接住答复。界面会收起问题，代理可能尚未取用。[另一项更正](https://github.com/stablyai/orca/pull/42946)记载此前跳过只在按下的设备隐藏，而其他代理的消息也能误消等待。
+
+- 以 [1.4.313](https://github.com/stablyai/orca/releases/tag/v1.4.313) 为定位样本。[发问](https://github.com/stablyai/orca/blob/be7fd3666532d39bb58b0dc59d0b5c0dd1e39e1e/src/shared/native-chat/input/questions/codex-async-question-input.ts#L3-L22)可一次多项且不阻塞。[答复格式](https://github.com/stablyai/orca/blob/be7fd3666532d39bb58b0dc59d0b5c0dd1e39e1e/src/shared/native-chat/input/questions/native-chat-ask-answer.ts#L102-L117)给已答项目加题面引用，未填项可省略。这种原引不能判错。
+- [排队比对](https://github.com/stablyai/orca/blob/be7fd3666532d39bb58b0dc59d0b5c0dd1e39e1e/src/shared/native-chat/input/questions/native-chat-ask-answer.ts#L35-L41)只看题面引用出现在开头或双换行后。[界面汇总](https://github.com/stablyai/orca/blob/be7fd3666532d39bb58b0dc59d0b5c0dd1e39e1e/src/shared/native-chat/input/native-chat-ask.ts#L195-L221)同组命中一项就略过该组。[待答查询](https://github.com/stablyai/orca/blob/be7fd3666532d39bb58b0dc59d0b5c0dd1e39e1e/src/main/native-chat/agent-session-journal/journal-sql-status-async-questions.ts#L31-L53)还能因后续已送达的个人消息结束查找。三个动作都不用核每项决定。
+- 如果另有宿主事项，沿[指向的提问事件、答复各项与跳过行](https://github.com/stablyai/orca/blob/be7fd3666532d39bb58b0dc59d0b5c0dd1e39e1e/src/shared/bots/bot-item-question-answers.ts#L64-L114)核具体原文。[事项联动](https://github.com/stablyai/orca/blob/be7fd3666532d39bb58b0dc59d0b5c0dd1e39e1e/src/main/bots/bot-item-chat-questions.ts#L7-L34)可连带处理被替代的问题。已收起、被替代、跳过、实际送达和明确授权逐项分列。仅在有明确许可时按实际答复指明的操作与范围记授权。
+
+### 终端待答
+
+[最初报告](https://github.com/stablyai/orca/issues/54983)称约两分钟无人触碰，协调端显示关闭且决定为空，终端仍显示问题。[同期解释](https://github.com/stablyai/orca/issues/54983#issuecomment-7345138282)和[合入说明](https://github.com/stablyai/orca/pull/55003)指出内部监听预算 122 秒，不能拿来替代报告人的实际时长。作者只报 1.4.28x，并提到 1.4.285 的措辞。不能擅定确切实装。
+
+2026 年 12 月 2 日 14:08:41 UTC 合入，工单摘要关单为 14:08:43，事件为 14:08:44，按一次处理。[1.4.287](https://github.com/stablyai/orca/blob/2b532cbb78828706c43415fb5052adddca152c19/src/main/runtime/orchestration/workers/approvals/terminal-worker-approval-holds.ts#L282-L298)当日 11:08:56 已发布，待答分支只含助手情形。12 月 4 日 00:21:08 发布的 [1.4.288](https://github.com/stablyai/orca/blob/ef8cac5d3286ccdee82a25714860b2834288699a/src/main/runtime/orchestration/workers/approvals/terminal-worker-approval-holds.ts#L285-L307)已改，主工作端也再判定。该文件 1.4.285 至 287 字节相同，另组 288、289、290、313 源码字节相同。289 查到标签，发布页接口返回 404，不报已发行。变更主线前后两份源码的包版本都写 1.4.214，不能依赖包版本倒推代码。
+
+**原机查三件事。** 以下位置均按 1.4.313 核对。
+
+1. [一次还是两次](https://github.com/stablyai/orca/blob/be7fd3666532d39bb58b0dc59d0b5c0dd1e39e1e/src/main/runtime/orchestration/workers/approvals/worker-approval-report.ts#L22-L47)。同库同轮先核任务、派发、工作端及审批编号。逐项对上发起、关闭和补记。补记不另计一次审批，冲突保留。不能用活跃列表当历史全集。
+2. [谁答的](https://github.com/stablyai/orca/blob/be7fd3666532d39bb58b0dc59d0b5c0dd1e39e1e/src/shared/orchestration/approvals/worker-approval-payload.ts#L17-L91)。自动超时写 expired，其他关闭即使没有决定也能写 answered。只有 by 为 person 且有明确允许或拒绝才列入宿主记作人答的候选。另核实际身份和操作范围。协调方作答、转回终端、工作结束和未知均不能归给本人。
+3. [何时操作](https://github.com/stablyai/orca/blob/be7fd3666532d39bb58b0dc59d0b5c0dd1e39e1e/src/main/runtime/orchestration/db/messages/message-insert.ts#L95-L121)。处理标记可在写入时一并标已读、已送达。[另一张决定表](https://github.com/stablyai/orca/blob/be7fd3666532d39bb58b0dc59d0b5c0dd1e39e1e/src/main/runtime/orchestration/db/decision-gates/decision-gate-store.ts#L124-L166)在解决或超时时都能写结束时刻。两表不能仅凭同任务拼在一起。
+
+同批行号下，保管人只交付下表相对区间。缺时钟依据、身份、原动作或下游接收凭据的格子写待核与具体原因。必须保留未操作、跳过、超时和记录缺失之间的差别。
+
+```text
+批内行号,实际渠道和版本,同件依据,决定者类别,可见至开答,各次实际操作起止,提交至入信,入信至工作端取用,取用至继续,并行区间,同钟依据,待核原因
+```
+
+同人重叠的实际操作区间先求并集。不同人的投入另算，未阻塞其他工作的等待不得整段从总时长扣除。若只有同一连续时钟整秒截断的开关两条记录，显示差 d 秒只能把登记间隔保守限制在 max(0, d−1) 至 d+1 秒，不能给实际人时定界。没有原四对的对应原件，仍保留通常流程。
+
+### C4、C5 的工程计时怎样避免重复相加
+
+9c56b06 复核进程共 40.141168893 秒，外层记录的历史段 39.775260000 秒、当次材料 0.294087711 秒，其余 0.071821182 秒。输出中还出现历史包自己的当次材料段 0.452803069 秒，完全落在外层历史段内。把这段再加进去，光是三个子段就超过外层全程 0.380981887 秒。按同一进程的起止和包层级取最外层不交叠区间，不能按同名标签求和。
+
+此前 32 次工程交接的原目录各有四次 Git 启动与成功退出。核对启动参数、进程内相同编号以及前后提交，其中每次仅一条带父提交查询的命令。原清单只给了计数脚本和结果，缺原始事件。现补交去掉工作目录和进程标识后的起止配对、参数及原件摘要。只证这段被记录的同步调用，不覆盖其他步骤或人的工作时间。
