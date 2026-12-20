@@ -2,6 +2,7 @@
 
 from datetime import datetime, timedelta
 
+from . import provenance
 from .store import fields, integer, require
 
 LAYERS = ("identity", "user", "project", "knowledge", "experience", "skill")
@@ -20,6 +21,15 @@ def text(d, names):
     return {k: d[k].strip() for k in names.split()}
 
 
+def _current_release(s, key):
+    """First event of the uninterrupted run bearing the current label."""
+    version, start = None, 0
+    for project in s.get("project", key):
+        if project["version"] != version:
+            version, start = project["version"], project["id"]
+    return version, start
+
+
 def current(s, role):
     items = {e["id"]: e for e in s.get("remember")}
     for e in s.get("retire"):
@@ -34,18 +44,42 @@ def current(s, role):
             if "inactive" in v
             else ("recheck" if datetime.fromisoformat(v["until"]) <= s.now else "active")
         )
+    shown = [v for v in items.values() if "state" in v]
+    # A time allowance belongs to the release confirmed by the owner.
+    versions = {}
+    for item in shown:
+        if item["layer"] == "user" and item.get("project") and item["state"] == "active":
+            key = item["project"]
+            if key not in versions:
+                versions[key] = _current_release(s, key)
+            version, start = versions[key]
+            if not version or item.get("version") != version:
+                item["state"] = "recheck"
+            elif item["id"] < start:
+                item.update(state="recheck", version_returned=True)
+    provenance.check_links(s, shown)
+    for v in shown:
         if v["state"] == "active":
-            groups.setdefault((v["layer"], v["key"], v["scope"]), []).append(v)
+            groups.setdefault((v["layer"], v["key"], v["scope"], v.get("project")), []).append(v)
     for group in groups.values():
         if len({v["fact"] for v in group}) > 1:
             for v in group:
                 v["state"] = "conflict"
-    return [v for v in items.values() if "state" in v]
+        else:
+            for v in group:
+                if "conflict_with" in v:
+                    v["state"] = "recheck"
+    return shown
+
+
+def visible(s, role, project=None):
+    """Project-bound personal facts need an explicit matching project."""
+    return [v for v in current(s, role) if "project" not in v or v["project"] == project]
 
 
 def memory(s, role, k, op, d):
     if op == "recall":
-        view = [v for v in current(s, role) if not k or v["key"] == k]
+        view = [v for v in visible(s, role, d.get("project")) if not k or v["key"] == k]
         return {
             "usable": [v for v in view if v["state"] == "active"],
             "verify": [v for v in view if v["state"] in ("conflict", "recheck")],
@@ -53,7 +87,15 @@ def memory(s, role, k, op, d):
             if d.get("history") is True
             else [],
         }
+    change = prepare_memory(s, role, k, op, d, s.now)
+    require((change["after"] or change["before"])["layer"] != "user", "请在工作台预览并由本人确认")
+    return apply_memory(s, role, k, change)
+
+
+def prepare_memory(s, role, k, op, d, issued):
+    """Validate the complete change without retiring the previous version."""
     old = d.get("replaces")
+    prev = why = None
     if op == "retire" or old is not None:
         integer(old, 1)
         prev = next((v for v in current(s, role) if v["id"] == old), None)
@@ -63,7 +105,7 @@ def memory(s, role, k, op, d):
         )
         why = text(d, "why")["why"]
         if op == "retire":
-            return s.put("retire", k, role=role, target=old, why=why)
+            return dict(before=prev, after=None, why=why)
         require((prev["layer"], prev["scope"]) == (d["layer"], d["scope"].strip()), "scope changed")
     data = text(d, "layer scope fact source confidence recheck")
     require(
@@ -77,18 +119,18 @@ def memory(s, role, k, op, d):
         data.update(text(d, "cause correction regression"))
     if data["layer"] == "knowledge":
         data.update(text(d, "version limitation"))
+    provenance.bind(s, d, prev, data)
     ttl = integer(d["days"], 1, 730)
-    if old is not None:
-        s.put("retire", k, role=role, target=old, why=why)
-    return s.put(
-        "remember",
-        k,
-        role=role,
-        shared=shared,
-        until=(s.now + timedelta(days=ttl)).isoformat(),
-        replaces=old,
-        **data,
-    )
+    data.update(shared=shared, until=(issued + timedelta(days=ttl)).isoformat(), replaces=old)
+    return dict(before=prev, after=data, why=why)
+
+
+def apply_memory(s, role, k, change):
+    if change["before"]:
+        retired = s.put("retire", k, role=role, target=change["before"]["id"], why=change["why"])
+        if not change["after"]:
+            return retired
+    return s.put("remember", k, role=role, **change["after"])
 
 
 def practice(s, role, k, d):
@@ -102,6 +144,9 @@ def practice(s, role, k, d):
         data.update(text(d, "counterexample fix"))
     if level == 5:
         data.update(text(d, "improvement teaching"))
+    from .growth import attach
+
+    attach(s, role, k, d, data, level)
     days = integer(d.get("days", 7), 1, 365)
     return s.put(
         "practice",
@@ -114,16 +159,92 @@ def practice(s, role, k, d):
     )
 
 
-def profile(s, role):
-    latest = {r["key"]: r for r in s.get("practice") if r["role"] == role}
+def reported_unaided(item):
+    # L3 is a walkthrough, not a stronger form of L2.
+    return bool(item and item.get("level") in (2, 4, 5) and item.get("help") == "none")
+
+
+def independent(item):
+    return reported_unaided(item) and all(
+        item.get(k, "").replace("\u00ad", "").strip() for k in ("exercise", "proof")
+    )
+
+
+def due_practices(s):
+    """One current exercise per member, project and name. Keep global work separate."""
+    versions = {p["key"]: p["version"] for p in s.get("project")}
+    return due_by_scope(s.now, versions, s.get("practice"))
+
+
+def due_by_scope(now, versions, items):
+    latest = {}
+    for row in items:
+        project = row.get("project")
+        if project is not None and (
+            project not in versions or versions[project] != row.get("project_version")
+        ):
+            continue
+        latest[row["role"], project, row["key"]] = row
+    return [row for row in latest.values() if datetime.fromisoformat(row["again"]) <= now]
+
+
+def profile(s, role, *, project=...):
+    return practice_view(s, role, project)[0]
+
+
+def practice_view(s, role, project, items=None):
+    """Resolve the profile and its hidden reminder references in one pass."""
+    # An omitted scope is the owner's review across projects, not member context.
+    version = (s.last("project", project) or {}).get("version") if isinstance(project, str) else None
+    latest = {}
+    specific = {}
+    references = set()
+    for row in s.get("practice") if items is None else items:
+        if row["role"] != role:
+            continue
+        references.add(("practice." + row["key"], str(row["id"])))
+        if project is ... or not row.get("project"):
+            latest[row["key"]] = row
+        elif version and row["project"] == project and row.get("project_version") == version:
+            specific[row["key"]] = row
+    # Compare recency within each scope. A later general example cannot
+    # silently override a method recorded for this release.
+    latest.update(specific)
     for item in latest.values():
         item["meaning"] = LEVELS[item["level"]]
         item["review_due"] = datetime.fromisoformat(item["again"]) <= s.now
-    return latest
+        references.discard(("practice." + item["key"], str(item["id"])))
+    return latest, references
+
+
+def claim_conflicts(receipts):
+    """Return positions only. Never infer cross-field equality or rewrite an old claim."""
+    from .evidence import locator
+
+    if not isinstance(receipts, list) or not 2 <= len(receipts) <= 10:
+        return [{"field": "unknown"}]
+    collisions = []
+    for field in ("task", "evidence"):
+        first = {}
+        for position, r in enumerate(receipts, 1):
+            if not isinstance(r, dict) or not isinstance(r.get(field), str) or not r[field].strip():
+                return [{"field": "unknown"}]
+            token = locator(r[field])
+            if token in first:
+                collisions.append(dict(field=field, first=first[token], again=position))
+            else:
+                first[token] = position
+    return collisions
+
+
+def flag_claims(items):
+    for row in items:
+        if row["stage"] == 4 and (issues := claim_conflicts(row.get("receipts"))):
+            row["claim_conflicts"] = issues
 
 
 def skill(s, role, k, d):
-    """S3 requires the tool, test and rollback. S4 requires two separate field receipts."""
+    """Declarations only. Verification is derived separately from the local checker."""
     prev = next((e for e in reversed(list(s.get("skill", k))) if e["role"] == role), None)
     if prev:
         require(prev["role"] == role, "different maintainer")
@@ -147,18 +268,58 @@ def skill(s, role, k, d):
         receipts = d["receipts"]
         require(type(receipts) is list and 2 <= len(receipts) <= 10, "two field uses required")
         data["receipts"] = [text(row, "task evidence") for row in receipts]
-        for field in ("task", "evidence"):
-            require(
-                len({r[field] for r in data["receipts"]}) == len(receipts),
-                "distinct field receipts required",
-            )
+        require(not claim_conflicts(data["receipts"]), "distinct field receipts required")
         require(
             all(r.get("real") is True and r.get("passed") is True for r in receipts),
             "real, successful use required",
         )
         for receipt in data["receipts"]:
             receipt.update(real=True, passed=True)
-    return s.put("skill", k, role=role, stage=n, **data)
+    require(
+        not ({"verified_stage", "reported_stage", "verification", "run"} & d.keys()),
+        "不能自行指定核验结果",
+    )
+    return s.put("skill", k, role=role, stage=n, **data) | dict(
+        reported_stage=n, verified_stage=None, verification="declared"
+    )
+
+
+def _failed_cases(d, key, count, size):
+    if key not in d:
+        return None if count else []
+    values = d[key]
+    require(
+        isinstance(values, list)
+        and len(values) == count
+        and all(type(i) is int and 1 <= i <= size for i in values)
+        and len(set(values)) == count,
+        "错项须按同一批样本从 1 编号，不重复、不超范围，数量与错误数一致",
+    )
+    return sorted(values)
+
+
+def paired_failures(d, a, b, n):
+    before = _failed_cases(d, "old_failed_cases", a, n)
+    after = _failed_cases(d, "new_failed_cases", b, n)
+    added = None
+    if not b:
+        added = []
+    elif before is not None and after is not None:
+        added = sorted(set(after).difference(before))
+    return dict(old_failed_cases=before, new_failed_cases=after, added_failures=added)
+
+
+def experiment_view(row):
+    """Keep historical decisions intact while applying the paired safeguard."""
+    if not row.get("new_errors"):
+        return row
+    if row.get("old_failed_cases") is None or row.get("new_failed_cases") is None:
+        return row | {
+            "missing_positions": True,
+            "recorded_decision": row["decision"],
+            "decision": "hold" if row["decision"] == "pilot" else row["decision"],
+        }
+    return row
 
 
 def experiment(s, role, k, d):
@@ -170,12 +331,15 @@ def experiment(s, role, k, d):
     b = integer(d["new_errors"])
     n = integer(d["cases"], 1)
     require(max(a, b) <= n, "errors exceed cases")
+    pairing = paired_failures(d, a, b, n)
+    added = pairing["added_failures"]
+    safe = d.get("safe") is True
     disposition = "hold"
-    if b > a or d.get("safe") is not True:
+    if b > a or not safe or added:
         disposition = "reject"
-    elif n >= 3 and new <= old and (b < a or new < old):
+    elif added is not None and n >= 3 and new <= old and (b < a or new < old):
         disposition = "pilot"
-    return s.put(
+    receipt = s.put(
         "experiment",
         k,
         role=role,
@@ -185,8 +349,11 @@ def experiment(s, role, k, d):
         new_ms=new,
         old_errors=a,
         new_errors=b,
+        safe=safe,
+        **pairing,
         **data,
-    ) | {"decision": disposition}
+    )
+    return receipt | {"decision": disposition, "added_failures": added}
 
 
 def due(s, role):
@@ -208,9 +375,36 @@ def reflect(s, role, d):
 
 
 def outcome(s, role, k, d):
+    from .allocation import latest_notes
+
     entry = integer(d["entry"], 1)
     source = next((x for x in s.get("explore", k) if x["id"] == entry and x["role"] == role), None)
     require(source, "探索与成员不符")
+    if "source_revision" in d:
+        revision = max(
+            row["id"]
+            for kind in ("explore", "explore_note")
+            for row in s.get(kind, k)
+            if row["source"] == source["source"]
+        )
+        require(
+            integer(d["source_revision"], 1) == revision,
+            "同一来源的观察已变化，请刷新后重新核对版本",
+        )
+    if "previous" in d:
+        previous = integer(d["previous"])
+        latest_result = next(
+            (r for r in reversed(list(s.get("outcome", k))) if r["entry"] == entry), None
+        )
+        require(
+            previous == (latest_result["id"] if latest_result else 0), "核对结果已更新，请刷新后再提交"
+        )
+    latest = latest_notes(s, k).get(entry)
+    reviewed = d.get("reviewed_note")
+    require(
+        (reviewed is None or type(reviewed) is int) and reviewed == latest,
+        "补充观察已更新，请刷新并核对原文后再提交",
+    )
     require(type(d["used"]) is bool, "used")
     return s.put(
         "outcome",
@@ -218,6 +412,7 @@ def outcome(s, role, k, d):
         entry=entry,
         role=role,
         lane=source["lane"],
+        **({"reviewed_note": latest} if latest is not None else {}),
         minutes=integer(d["spent"], 1),
         used=d["used"],
         **text(d, "proof"),
@@ -225,28 +420,6 @@ def outcome(s, role, k, d):
 
 
 def balance(s):
-    """Latest field result per discovery in the current allocation window."""
-    previous = s.last("weights", "team") or {"id": 0, "values": [60, 25, 15]}
-    rows = {
-        e["entry"]: e
-        for e in s.get("outcome")
-        if e["id"] > previous["id"] and s.now - datetime.fromisoformat(e["at"]) <= timedelta(days=180)
-    }
-    counts = []
-    for lane in ("core", "adjacent", "open"):
-        group = [e for e in rows.values() if e["lane"] == lane]
-        counts.append(
-            {
-                "total": len(group),
-                "used": sum(e["used"] for e in group),
-                "minutes": sum(e["minutes"] for e in group),
-            }
-        )
-    proposed = previous["values"].copy()
-    if min(x["total"] for x in counts) >= 3:
-        scores = [x["used"] / x["minutes"] for x in counts]
-        low, high = scores.index(min(scores)), scores.index(max(scores))
-        if low != high and proposed[low] >= 10:
-            proposed[low] -= 5
-            proposed[high] += 5
-    return {"suggestion": proposed, "counts": counts, "changed": proposed != previous["values"]}
+    from .allocation import assess
+
+    return assess(s)
