@@ -80,7 +80,7 @@ python -I -B -X utf8 scripts/review_receipts.py --timing-only
 
 ## B11　让阅卷人先看原答
 
-保管人先锁定任务族、实际送达版本、工具权限、曝光史、独立依据和正常对照。给阅卷人的原答只遮蔽身份与分组，保留空白、引号、来源位置、截断处和先后关系。遮蔽会改变判定时留在原机查原件。不要用整理稿顶替首答。
+若是外部派工，先用[外部原答和复核回件分开取证](#外部原答和复核回件分开取证)找回件。保管人先锁定任务族、实际送达版本、工具权限、曝光史、独立依据和正常对照。给阅卷人的原答只遮蔽身份与分组，保留空白、引号、来源位置、截断处和先后关系。遮蔽会改变判定时留在原机查原件。不要用整理稿顶替首答。
 
 1. 按[原六格](field-evidence.md#逐项复核时如何留底)分别记录行为、反例、正常对照、依据、可执行性和范围。逐格注明原答位置、适用原件版本、支持和推翻判断的事实。先辨题面原引与新增主张，再查该主张是否适用于当时对象。
 2. 独立阅卷人把满足记 P，已证不满足记 F，未知记 U。完整原答明确漏答必答格记 F 并标遗漏，截断不可见部分记 U。缺信保留派发结果，不猜内容。严重错误、误杀合法引用、虚构回执另记，不得相抵。争议交未参与作答者裁决。
@@ -270,3 +270,74 @@ ORDER BY a.id;
 |[2024/x 检查文件](https://github.com/cs50/problems/blob/ecc3bfde339c8801cdc2e07e34118df3def75ae6/cash/__init__.py#L12-L67)|完整程序也查 41 和 160，但提示、输出匹配和退出检查不同。函数名 test230 是合法原引，实际输入为 2300，预期 92。两处数字各有语境|不能按函数名登记 230，也不能从这版通过反推旧版逐函数达标或已验证零输入|
 
 版本取课程页指定分支，不能按源码最后修改日期猜学年。以上是题面和检查范围，没有取得学员成绩。复核本人作品时按原作逐维查输入处理、结果和独立解释，保留当时判据与实际可见提示。两年同名项目、相同自查表、同为通过均不足以证明进步。仓库既有文档未检出此例，原机曝光未知。公开后只供复核，不送测。
+
+## 外部原答和复核回件分开取证
+
+**B11 先认答卷。** [验收操作](../nivri/handoff.py#L298-L305)在复核任务下登记验收，receipt 指向复核答复。交付内容却取自父派工。把验收引用直接交给阅卷人，会拿复核意见给原作者打分。下列查询从全部事件出发，不依赖任务仍活跃，也不要求原件已评分。与上文的考试查询分开跑，不能按行号跨表或跨库猜配。
+
+**运行范围。** 保管人只在获准、同一来源的一致副本执行。先核用的是交接版 2be14fae 或核查版 8630e1d 的 [Orca 绑定](../nivri/receipts.py)和[发送路径](../scripts/orca_handoff.py)。两版这两个文件相同，停用和恢复状态须按各自版本解释。其他版本先核结构。用只读连接和 query_only，确认 SQLite 支持窗口和 JSON，载荷为无重复键的对象，编号类型与原版一致，来源库与回退件分开查。输出仅留原机。查询不读外部信箱，不输出正文、姓名、请求或会话摘要。
+
+```sql
+WITH events AS (
+  SELECT id,kind,ref,payload,
+         CASE WHEN kind='handoff' THEN CAST(id AS TEXT) ELSE ref END task,
+         json_extract(payload,'$.request') AS req,
+         json_extract(payload,'$.session') AS sess,
+         json_extract(payload,'$.parent') AS parent,
+         CASE WHEN kind='handoff_sent' THEN json_extract(payload,'$.claim')
+              WHEN kind IN ('handoff_transport','handoff_accept')
+              THEN json_extract(payload,'$.receipt') END AS link
+  FROM entries
+  WHERE kind IN ('handoff','handoff_claim','handoff_sent','handoff_reply',
+                 'handoff_transport','handoff_stop','handoff_accept')
+), inventory AS (
+  SELECT *,
+         count(*) OVER (PARTITION BY task,kind) AS copies,
+         CASE WHEN kind IN ('handoff_sent','handoff_transport') AND typeof(req)='text'
+              THEN count(*) OVER (PARTITION BY kind,req) END AS request_uses,
+         CASE WHEN kind='handoff_transport' AND typeof(sess)='text'
+              THEN count(*) OVER (PARTITION BY kind,sess) END AS session_uses
+  FROM events
+), sent AS (
+  SELECT task,id,req,json_extract(payload,'$.recipient') AS recipient
+  FROM inventory WHERE kind='handoff_sent' AND copies=1
+)
+SELECT e.id,e.kind,j.id AS job,
+       CASE WHEN typeof(j.parent)='integer' THEN j.parent END AS parent_no,
+       p.id AS same_material_parent,
+       e.copies,e.request_uses,e.session_uses,
+       CASE WHEN typeof(e.link)='integer' THEN e.link END AS declared_link,
+       x.id AS earlier_same_task,
+       CASE WHEN e.kind<>'handoff' THEN j.id<e.id END AS after_job,
+       CASE WHEN e.kind='handoff_sent' THEN
+         json_extract(e.payload,'$.request_hash')=json_extract(j.payload,'$.request_hash')
+       END AS same_input,
+       CASE WHEN e.kind='handoff_transport' THEN
+         s.id<x.id AND s.req=e.req AND s.recipient=json_extract(e.payload,'$.recipient')
+         AND json_extract(x.payload,'$.result')='done' END AS same_send,
+       CASE WHEN e.kind='handoff_accept' THEN
+         typeof(e.parent)='integer' AND e.parent=p.id AND p.id IS NOT NULL
+         AND x.id IS NOT NULL AND json_extract(x.payload,'$.result')='pass'
+       END AS review_link,
+       CASE WHEN e.kind='handoff_stop' THEN json_extract(e.payload,'$.reason')='restore'
+       END AS restore_stop
+FROM inventory e
+LEFT JOIN events j ON j.kind='handoff' AND CAST(j.id AS TEXT)=e.task
+LEFT JOIN events p ON p.kind='handoff' AND typeof(j.parent)='integer'
+  AND p.id=j.parent AND p.id<j.id AND p.ref=j.ref AND p.parent IS NULL
+LEFT JOIN sent s ON s.task=e.task
+LEFT JOIN events x ON typeof(e.link)='integer' AND x.id=e.link AND x.task=e.task
+  AND j.id<x.id AND x.id<e.id
+  AND x.kind=CASE WHEN e.kind='handoff_sent' THEN 'handoff_claim' ELSE 'handoff_reply' END
+ORDER BY e.id;
+```
+
+|原机核对顺序|怎样读结果|
+|---|---|
+|一、先核缺件|每个入选事件一行。按独立发出账查十次，再从输出反向找未登记事件。job 为空的事件按 id 找回原库，不能把空值归为同一派工。没有发送行也要查是否有发出后绑定中断。不能按查询行数、创建派工数或领取数计算已投次数。|
+|二、再核执行|按同库 job 分组，核原任务 parent 明确为空。外部完成件逐件找领取、发送、答复和传输，按 id 严格递增。各自 copies 为 1、after_job 为 1。发送的 declared_link 与 earlier_same_task 应相等且非空，指向领取。传输的这两列应相等且非空，指向原答。查 same_input 和 same_send 是否分别为 1。|
+|三、找重复和冲突|request_uses 在发送、传输两类内分别计数，session_uses 在传输类内计。各自应为 1，不能把发送和传输的同一请求合算两次。跨库重用须另对账。无传输的失败答复保留失败原因，不能推成有效原信。|
+|四、分开复核|在验收行看 review_link、parent_no 和 same_material_parent。父号须一致且非空，另查父件的执行链。一个父件可能经历多次复核，每次都留，不能选最高分或增加作者样本。restore_stop 为 1 只表明恢复停用，其他空值另查。|
+|五、回到原信|以上仅查局部关联。适用栏为空、为零、重复或错序，先保留争议。即使齐全也须另核接收人、身份版本、权限、原输入、信封与答文摘要、截断和实际送达。按[原信复核](receipt-review.md)对照后，把匿名首答与独立判据交给阅卷人。不给复核意见、流程标记或后续答案。|
+
+**B8/B12 与 C6 分账。** 在原机逐件对回通常与新流程、配对资格和受理来源，未配和缺信仍在发出账。事件 id 是写入顺序，不能充当计时。历史检索在 8630e1d 所在批次对过远端各分支、标签与草稿头。能解析为完整 JSON 的跟踪文件只见示例及界面配置，计时文档中同时含 elapsed_ms 与 ack_ms 的 JSON 表均未确认且时间为空。两处回退文件名见 [24 号](https://github.com/jhrlovexh-del/nivri/pull/24)和 [56 号](https://github.com/jhrlovexh-del/nivri/pull/56)，不是逐件回信。工程恢复库未找到本查询所列事件。上述范围不覆盖原机、已删材料或未识别格式。九件原信仍按交接登记，未新增独立评分或提速结论。
