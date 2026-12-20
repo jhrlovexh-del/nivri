@@ -3222,3 +3222,29 @@ print(dict(counts))
 **有明确回应的对照。** [另一位实际使用者](https://github.com/stablyai/orca/issues/68145)报告旧版新会话无法正常工作。[第三方请其重查](https://github.com/stablyai/orca/issues/68145#issuecomment-7692755432)后，[报告人本人](https://github.com/stablyai/orca/issues/68145#issuecomment-7753565748)在 macOS Apple Silicon、Orca 1.4.310 走了原流程，确认新会话收到提示并返回答复，无须人工重新登录，启动初期仍有警告。这能支持该现场恢复通信。没有原答与独立判据，不能给答复质量打分。
 
 **Nivri 复核人按动作收件。** 原机保留实际版本、执行者、独立复核人、入口、看到的结果、未执行的步骤及原始依据。B5 另查揭示前各自见过什么。C6 将“界面可选”“动作实际到达”“结果可用”分开判。A5 还需接收成员在独立任务上采用或拒绝该方法的原件。现有外部复核不能填补该项。
+
+## 仍然丢任务时回执有何变化
+
+**C6、B11。** [报告人](https://github.com/stablyai/orca/issues/22649)和[实现者](https://github.com/stablyai/orca/pull/33384)是不同账号。实现者[未复现任务遗失](https://github.com/stablyai/orca/issues/22649#issuecomment-6393879238)，报告人随后在 Windows 11 Pro 26300、Claude Code 2.1.310 的临时仓库做了两个版本的复查。这里审计那次现场复查记录，未调用任何成员。短回声任务只能查任务能否到达。
+
+|原报告人所用版本|等待初始化的主路径|对照与判定|
+|---|---|---|
+|[Orca 1.4.240](https://github.com/stablyai/orca/issues/22649#issuecomment-6406539036)|三次都显示 ready 和接受输入，但开轮信号不受支持。报告人六分钟后仍见空输入框，找不到对应记录，最后手动停止|直接指定已有目录和新建但跳过初始化，各一次，均观察到开轮并发出完成消息。不能将主路径的 ready 计为任务完成|
+|[Orca 1.4.241](https://github.com/stablyai/orca/issues/22649#issuecomment-6422166921)|第 1、2、5 次有开轮及完成信。第 3、4 次仍是空输入框且找不到记录，这两次返回 outcome_unknown 和未观察到开轮|单独跳过初始化的一次运行了任务。两个未完成尝试的回执已能显露不确定性，不能补成成功，也没有依据给模型判两次错答|
+
+**复核确实交付了什么。** [合入与旧版](https://github.com/stablyai/orca/compare/62d9706c5a2affd8be8f0770ddf13b2bd20cdb03...86de8f90e22a15846a49912015278c1e440d00c7)在不同分支。[新版](https://github.com/stablyai/orca/compare/62d9706c5a2affd8be8f0770ddf13b2bd20cdb03...041baf356b368d773f333e76375ce860fba2481b)包含这次合入，另有 174 个提交。该改动的四个非测试 TypeScript 源文件到新版时 Git 对象都变了。具体核[旧配置](https://github.com/stablyai/orca/blob/86de8f90e22a15846a49912015278c1e440d00c7/src/shared/tui-agent-config.ts#L28-L35)、[合入配置](https://github.com/stablyai/orca/blob/62d9706c5a2affd8be8f0770ddf13b2bd20cdb03/src/shared/tui-agent-config.ts#L22-L32)及[新配置](https://github.com/stablyai/orca/blob/041baf356b368d773f333e76375ce860fba2481b/src/shared/tui-agent-config.ts#L22-L34)，后两者都启用输入框提示符信号及读取标记。[合入时的判断](https://github.com/stablyai/orca/blob/62d9706c5a2affd8be8f0770ddf13b2bd20cdb03/src/main/runtime/launched-agent-composer-readiness.ts#L104-L112)和[新版](https://github.com/stablyai/orca/blob/041baf356b368d773f333e76375ce860fba2481b/src/main/runtime/launched-agent-composer-readiness.ts#L81-L89)这九行相同。能确认相关判断仍在，不能把差别完全归因于单项改动。
+
+**保留异议。** 报告人[后来改走聊天路径，未再复测终端路径](https://github.com/stablyai/orca/issues/22649#issuecomment-6918830138)。[关单说明](https://github.com/stablyai/orca/issues/22649#issuecomment-7302984886)引用另五个后续改动，不能替代同一环境的回验。回查 Nivri 时，保管人把宿主自报、实际开轮证据、匹配的交付原件和独立评分分列。已证实的交付失败列入流程账，是否有可判模型原答另查。
+
+## 接收方采用方法后改了哪两处
+
+**A5、B6、C6。** 一条真实的跨项目采用记录里，接收方既改了方法，又拒绝把同一条规则用在所有地方。按讨论、合入稿和发布标签三处独立核对。
+
+1. **从哪里学到。** [原插件的 PT006 约定](https://github.com/m-burst/flake8-pytest-style/blob/839da70ba58e050d4fa9825a5dca409c4a7e9d00/docs/rules/PT006.md#L3-L13)约束参数名的表示方式。[Ruff 的移植说明](https://github.com/astral-sh/ruff/pull/1506)写明从原插件改写测试，纳入 PT006、改了两项配置名，首批暂不实现 PT014。不能把首批范围当今天的支持清单。
+2. **接收方怎么改。** [pip 引入规则时](https://github.com/pypa/pip/pull/12894)按已有写法选逗号分隔的字符串，明确提到一个单元素用例还得手改。[评审原行](https://github.com/pypa/pip/pull/12894#discussion_r1703582965)的逗号后没有空格。[作者回信](https://github.com/pypa/pip/pull/12894#discussion_r1704736788)说手动补了空格。[合入稿](https://github.com/pypa/pip/blob/e98cc5ce078d8c8afd6804ff4e61aa2b12d05715/tests/functional/test_fast_deps.py#L33-L51)和 [pip 24.3](https://github.com/pypa/pip/blob/cdba22f49b425fe4a57a8daf992fd6335c8010a1/tests/functional/test_fast_deps.py#L35-L53)均能查到带空格的参数名。
+3. **什么情况不用。** 另一处[评审意见](https://github.com/pypa/pip/pull/12894#discussion_r1704903351)引出[作者提出的几种处理办法](https://github.com/pypa/pip/pull/12894#discussion_r1704945731)。[评审指出](https://github.com/pypa/pip/pull/12894#discussion_r1704976504)过长的字符串换行更难读，作者[选择保留列表并局部豁免](https://github.com/pypa/pip/pull/12894#discussion_r1706204479)。[合入稿](https://github.com/pypa/pip/blob/e98cc5ce078d8c8afd6804ff4e61aa2b12d05715/tests/unit/test_self_check_outdated.py#L60-L70)和[发布标签](https://github.com/pypa/pip/blob/cdba22f49b425fe4a57a8daf992fd6335c8010a1/tests/unit/test_self_check_outdated.py#L61-L71)仍保留该例外。[整个测试目录的配置](https://github.com/pypa/pip/blob/cdba22f49b425fe4a57a8daf992fd6335c8010a1/tests/ruff.toml#L5-L14)仍启用这一组检查，选用 csv。例外没有扩成全局停用。
+4. **反馈改了谁。** pip 作者[向 Ruff 提出三项建议](https://github.com/astral-sh/ruff/issues/12703)。最早建议加空格的 pip 评审人又是 [Ruff 后续实现者](https://github.com/astral-sh/ruff/pull/12853)。该稿只在列表或元组转换成字符串时加空格。没有实现全面重排已有字符串和新增选项。两个站点中的同一参与者不能算两位独立复核人。
+
+**防止倒推采用。** pip 改动于 2024 年 8 月 7 日合入，Ruff 的空格改动于 8 月 13 日才合入。即便看后来的 pip 24.3，[钩子设置](https://github.com/pypa/pip/blob/cdba22f49b425fe4a57a8daf992fd6335c8010a1/.pre-commit-config.yaml#L24-L27)仍固定在 [0.5.6](https://github.com/astral-sh/ruff-pre-commit/blob/89fdf53fde24c2f86be24b5a389289e57fa3ef03/pyproject.toml#L1-L7)。[该版转换代码](https://github.com/astral-sh/ruff/blob/da824ba316bd11de349479aaab06b6ab06560d38/crates/ruff_linter/src/rules/flake8_pytest_style/rules/parametrize.rs#L297-L305)只加逗号，[0.6.0](https://github.com/astral-sh/ruff/blob/b9da31610a514ffa2100226a0515189a127e8cc2/crates/ruff_linter/src/rules/flake8_pytest_style/rules/parametrize.rs#L291-L299)才可对到逗号加空格和[该版发布说明](https://github.com/astral-sh/ruff/blob/b9da31610a514ffa2100226a0515189a127e8cc2/CHANGELOG.md#L69)。最终文字相同不能证明曾运行新工具，配置本身也不能证明实际执行。
+
+**对 Nivri 的判定。** A5 查接收前的原方法、接收方自己作出的修改、拒用的条件和真实交付。B6 查同一成员、同一技能版本在另外任务上的原始使用回执。这里的采用、局部例外和上游回改属于同一条反馈过程，不能凑作两份独立任务回执或证明团队已学会。
