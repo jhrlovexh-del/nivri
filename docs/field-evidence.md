@@ -3039,3 +3039,25 @@ ORDER BY c.ref,c.pos;
 **独立依据早于作答。** 2023 年[第一稿](https://github.com/astropy/astropy/commit/1b1194def2a10f44d61856ddd681538710885d7a)在匹配时转大写。[评审建议](https://github.com/astropy/astropy/pull/14365#issuecomment-1419663566)明确把含缺失格的整组数据转小写。[接手稿](https://github.com/astropy/astropy/commit/ba74c89a4ccb3d118059691aa5abb753f14317ac)同时改了行识别和逐格判断，加入了[实际对照](https://github.com/astropy/astropy/blob/1577be912ae5570f8867b1ad4eb921172e09f6c0/astropy/io/ascii/tests/test_qdp.py#L46-L100)。[发行标签](https://github.com/astropy/astropy/blob/v5.3/astropy/io/ascii/qdp.py#L306-L317)与合入版此文件完全相同。原报没有明说小写缺失值，上游却有在先行为要求。维持两种范围，不能倒写原题。
 
 这份原卷能核到一次外部模型提交和局部验证失效。未确认模型过往是否看过公开修订，不能据此授予未见题成绩。此案已列入公开复核材料，不再投递。Nivri 仍缺成员隔离原答、题面和独立判分，个人能力另证。
+
+## 通过的两项到底核了什么
+
+**B11、C6，另一件外部智能体原卷。** [原报](https://github.com/astropy/astropy/issues/12906)列出了同一投影并排接两个线性变换的不同分组。最后那张矩阵描述的是观察到的异常，照引无误。按[修前就有的使用说明](https://github.com/astropy/astropy/blob/d16bfe05a744909de4b27f5875fe0d4ed41ce607/docs/modeling/compound-models.rst#L443-L453)，并排的两个变换各取自己的输入。右侧两个线性变换各自只用一个输入，故右下两行应为「真、假」和「假、真」。把分组前的独立关系改成全真会多报两条依赖。
+
+[原轨迹](https://swe-bench-submissions.s3.amazonaws.com/bash-only/20260217_mini-v2.0.0_gpt-5-mini/trajs/astropy__astropy-12907/astropy__astropy-12907.traj.json)的第 11 项显示导入时缺 erfa。第 17 项已经显示暂存区改动，第 19 项生成的普通工作区差异却只有零字节。第 21 项显示改动已经暂存。第 23 项改对 HEAD 后取到了 784 字节。[实际提交](https://swe-bench-submissions.s3.amazonaws.com/bash-only/20260217_mini-v2.0.0_gpt-5-mini/logs/astropy__astropy-12907/patch.diff)与 info.submission 逐字节相同。不能从中途的空文件判空交卷。
+
+按[底稿](https://github.com/astropy/astropy/blob/d16bfe05a744909de4b27f5875fe0d4ed41ce607/astropy/modeling/separable.py#L234-L247)还原补丁，文件对象从 a308e2729 变为 5122cba70。右侧已有矩阵时改为复制原矩阵，保留原来的零元素。与[上游合入稿](https://github.com/astropy/astropy/commit/738068e5d397490e4b1565b026a95301dc1cddec)在这条赋值上相同，原卷另有解释注释。原报不能证明作答者独立想出了修法，公开补丁的既往曝光未知。
+
+**从报告回到实际输入。** 先按[维护者的参数表](https://github.com/astropy/astropy/blob/738068e5d397490e4b1565b026a95301dc1cddec/astropy/modeling/tests/test_separable.py#L31-L75)取顺序，再读[如何传参和断言](https://github.com/astropy/astropy/blob/738068e5d397490e4b1565b026a95301dc1cddec/astropy/modeling/tests/test_separable.py#L149-L152)。表键从 cm5 直接跳到 cm7，按值传参的后缀从零开始。[评测报告](https://swe-bench-submissions.s3.amazonaws.com/bash-only/20260217_mini-v2.0.0_gpt-5-mini/logs/astropy__astropy-12907/report.json)的两项 FAIL_TO_PASS 在[执行记录](https://swe-bench-submissions.s3.amazonaws.com/bash-only/20260217_mini-v2.0.0_gpt-5-mini/logs/astropy__astropy-12907/test_output.txt)均显示通过。
+
+|报告参数后缀|对应键和输入|能复核什么|
+|---|---|---|
+|6|cm8，旋转与右侧两次独立平移并排|四个输出的可分离标记及依赖矩阵|
+|9|cm11，旋转及平移与右侧两次独立缩放并排|五个输出的标记及依赖矩阵|
+|7、8|cm9、cm10，左结合与显式左括号|报告归入保持通过。二者的并排分组相同，不是两种独立结构|
+
+所以可以确认外部判卷通过，也能解释修法为何适合报告中的嵌套关系。上述两项没有直接运行原报中的天文投影和线性变换实例。原环境实测仍缺。未重跑，已公开材料不进未见试验。
+
+**A2，操作重复与复发分开。** 对照[小写命令原卷](#小写命令能匹配就能读完整张表吗)。两份公开轨迹都曾把带 Begin Patch 标记的补丁交给 git apply，得到同一条输入不识别错误。都曾在导入阶段缺少同一依赖。模型标签相同，缺同一成员收到前次纠正并在后件沿用的凭据。不能单凭错误再次出现判学习失败。
+
+在原机查[每次尝试的明细](../nivri/attempts.py#L18-L53)及[方法统计](../nivri/evolution.py#L163-L189)。若只见 used，先找同一来源及方法版的 trial。执行回件标为 failed 时，编号可已进入 used，但会跳过后续复发判断。另查 execution_failed、review_failures 和 assessed，复核执行失败的编号要在明细找。recurrences 按发生同类问题的回件编号去重，与任务数不同。工具中途报错后仍能交卷，不能直接填成整次执行失败。缺真实接收记录和独立未见后件，成员复发率仍未知。
