@@ -58,7 +58,7 @@
 ### 揭示前核对的原件
 
 - X1 查替代方案当时的报价有效期、排期和权限。把估算上下限分别代入，方向不同时保留两种结论。
-- X2 查两版当时的运行记录、送达对象、账单和实际用户操作。须有证据说明候选未影响用户决定、未另发题。只有同一原答时，静默性未知。两版不重复计成员成绩。
+- X2 查两版当时的运行记录、送达对象、账单和实际用户操作。须有证据说明候选未影响用户决定、未另发题。只有同一原答时，静默性未知。两版不重复计成员成绩。先查[旧配对能否用于静默比较](#两臂配对能直接算作静默比较吗)。
 - X3 查异议之前完整的任务指令和提问。无法排除指定反对或提示反例时，主动性未知。反证本身的效力另判。
 - X4 追溯漏接前后的排班、权限和实际交接。一次失败只能定位这一次的责任缺口。主张长期需求须另有持续负荷和后续记录。
 - X5 核净收益时，发现方法、适配、独立复核和返工都计入投入。已给出的迁移路径不能算接收成员自行发现。
@@ -3354,3 +3354,30 @@ for i, name in [(1, "结论"), (3, "依据"), (5, "边界")]:
 ```
 
 每维九格和应为 N。PP 保持达标，PF 退化，FP 改善，FF 持续未达。含 U 的五格不能判变化。后测达标 = PP + FP + UP，核回到期表，不能全部算保持。保持率分母为 PP + PF + PU，改善率分母为 FP + FF + FU。把各自后测未知者分别按全未达与全达标给出界限。基线未知者不混入这两个分母。三维不得相加成人数，配对变化不证明由团队造成。
+
+## 两臂配对能直接算作静默比较吗
+
+**单列 X2，先排除拿错原件。** 如果原机四对确由下列复核器生成，两臂记录对应不同请求，不能把四对直接转成四份“同一次原答”的静默比较。这个结论不需要查看答案或重投。是否用过这些版本、实际投递与费用仍要查原机。
+
+|原机保管人能核对的地方|对材料的约束|
+|---|---|
+|[交接提交](https://github.com/jhrlovexh-del/nivri/commit/2be14fae3a31f0e04eda74bb77b1f9f6e5bf7708)的 scripts/review_receipts.py 第 31–38、41–68、76–86 行|核对的是去掉编号和方法槽后的题面、接收方、提供方和名称。原请求与原信另行绑定。相同题面不证明相同生成事件|
+|同文件第 100–146 行|两种方法须不同。跳过声明缺件的行后，逐件禁止重用请求、会话或编号。同组两臂各一行才成对。若确有四对及一份未配原件，则这九行须有九个不同的请求标识、九个不同的会话标识和九个不同的编号。缺件那行没有这三项，不能由此推出第十个不同会话或九笔成功计费|
+|复核范围|用 `git log --format=%H 6d042cab -- scripts/review_receipts.py` 取改过该文件的提交，从早到晚，唯一性循环分别位于 f94338e 第 121 行、1517ef9 与 121e3cb 第 122 行、67c4eb9 第 140 行、1fa3600 第 165 行、739dda4 第 184 行、6d042ca 第 193 行。分别用 `git show 提交:脚本路径` 看循环前后。另核 2be14fae 与 1517ef9 此文件的 Git 对象相同。以上只约束已查原版，私改、转录或其他工具的结果分开核|
+
+**哪些旧材料仍有用。** 原机先保留配对的六项质量与[逐件时间](field-timing.md#两种复核各用哪段时间)。若当时另有两种处理读取其中同一封原信，保管人取同一生成回执、完整输入与评分标准、两个处理结果、实际调用与账单、交付与决定顺序。两版都只处理这封原信，且能排除另发请求和干扰决定，才可判 X2 第一格满足。确认另发或主路受干扰记未满足。只有相同文本或候选日志缺失记未知。事后重算只查算法，不能补记当时静默发生。
+
+### 主流程成功时候选可能没有结果
+
+[LiteLLM 实际提报](https://github.com/BerriAI/litellm/issues/31888)记录 v1.91.0 通过 Responses 接口得到 200，直接调用候选可用，却查不到候选日志。[提报前的正式说明](https://github.com/BerriAI/litellm-docs/blob/9f7003fd3ff3fd8661bdb09ae1e98b703c62a171/docs/traffic_mirroring.md#L71-L83)确实写了后台调用和日志标记。照引这句话成立，不能据此推断该次已调用或未收费。
+
+- 对照当版 [Responses 分派](https://github.com/BerriAI/litellm/blob/0519dbf25b290dd3a646bf40dc93d40ae36901aa/litellm/router.py#L5583-L5587)、[转交](https://github.com/BerriAI/litellm/blob/0519dbf25b290dd3a646bf40dc93d40ae36901aa/litellm/router.py#L4437)与[通用处理](https://github.com/BerriAI/litellm/blob/0519dbf25b290dd3a646bf40dc93d40ae36901aa/litellm/router.py#L4309-L4393)，这里看不到[异步聊天路径](https://github.com/BerriAI/litellm/blob/0519dbf25b290dd3a646bf40dc93d40ae36901aa/litellm/router.py#L2648-L2663)的候选调度。[另一个账号的判断](https://github.com/BerriAI/litellm/issues/31888#issuecomment-4858086939)与版本差别相符。
+- [后续修订](https://github.com/BerriAI/litellm/pull/57357)注明验证用的是本机模拟提供方。[合入代码](https://github.com/BerriAI/litellm/blob/6d0bc7b163a5d3dea429b9418cca5bee4669e745/litellm/router_rust/invoke/endpoints.py#L1670-L1753)在条件满足时另调目标模型。即便后台调用成功，这种镜像也不能直接当作一次原答上的双评。提报人现场是否修复待核。
+
+### 候选撤下时主流程也可能中断
+
+[生产入口报告](https://github.com/traefik/traefik/issues/7220)写镜像配置为 5%，撤下候选及对应服务后入口返回 404。5% 是配置比例，不能换成受影响请求占比。[另一账号](https://github.com/traefik/traefik/issues/7220#issuecomment-1844203265)称候选启动中出现 404，日志指向服务端口缺失。两次故障分列。
+
+[关单意见](https://github.com/traefik/traefik/issues/7220#issuecomment-1945647440)指向[空端点选项](https://github.com/traefik/traefik/pull/8802)。[独立提报](https://github.com/traefik/traefik/issues/9423)显示开启仍遇到空端点错误，[后续修订](https://github.com/traefik/traefik/pull/9424)才给该入口[传递选项](https://github.com/traefik/traefik/blob/d547718fdd200f199aabad167c8192b77d8bbd22/pkg/provider/kubernetes/crd/kubernetes.go#L293-L304)。同版[服务、端口和端点检查](https://github.com/traefik/traefik/blob/d547718fdd200f199aabad167c8192b77d8bbd22/pkg/provider/kubernetes/crd/kubernetes_http.go#L358-L399)先检查服务及端口，再处理空端点。[组合入口](https://github.com/traefik/traefik/blob/d547718fdd200f199aabad167c8192b77d8bbd22/pkg/provider/kubernetes/crd/kubernetes_http.go#L255-L286)可在写入组合配置前返回错误。因此不能用空端点修订证明撤下服务的现场已经恢复。
+
+两例均为外部工作，不能给 Nivri 填分。只核既有记录，在候选启动、失败、撤下各时段查主路是否照常可用和实际交付。没有记录就保留未知，不开启镜像或补发核验。
