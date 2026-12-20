@@ -2332,3 +2332,52 @@ B5 有两个容易误判的时点。主持人提交后看得到质疑，提交�
 [另帖类似质疑](https://github.com/stablyai/orca/pull/62902#discussion_r4871944206)在当天 12:01:12 已发出，早于 18:33:29 的[撤回与学习说明](https://github.com/stablyai/orca/pull/63160#discussion_r4877244739)。[作者说明取数路径已换](https://github.com/stablyai/orca/pull/62902#discussion_r4880105717)后，22:28:04 的[回复](https://github.com/stablyai/orca/pull/62902#discussion_r4880211264)是撤回旧意见。不能倒排为学后复发，也没有后来同适用范围的独立首答可证学会。评审意见被改过，缺修改前原件，不能当 B11 首答判分。X3 另缺主动发起的上下文与本人据此取舍的原件。
 
 项目可见历史未找到这两件编号，私人曝光待核。现已公开核过，只作现场复核参考，不再作未见题，不增加 Nivri 模型、个人成长或增强项成绩。[时间和成本如何记](field-timing.md#首条已修回复不能作为终点)。
+
+## 重议用量统计时哪些判断要改
+
+A3、B5、B11。**可重新评估按实测字段统计的方案，继续拒绝将字符估算视为实际消耗。** 新资料改变了可用来源的范围，旧样本的缺项依然成立。未见原决定人批准替代方案。
+
+### 先查本项目有没有据此改过交付
+
+固定在[取证分支此处](https://github.com/jhrlovexh-del/nivri/commit/68de394978ceecf199520dfd25a1f92095f0abaa)推送后的工程恢复副本。下列查询只用于这份工程副本，按事件号回查，不输出正文。沿每条登记的前件回溯，确认只有一个起点。查询依次得到 54 条登记、53 次在前后两条间停用前件、0 次引用这些登记的复用。逐条对回分支历史，知识内容是草稿当前提交、前次推送和变动文件，四次复用都指向经验。此后追加过记录的库不能照套这些小计。
+
+~~~sql
+WITH k AS (
+  SELECT id, json_extract(payload,'$.replaces') AS prev
+  FROM entries WHERE kind='remember' AND json_extract(payload,'$.layer')='knowledge'
+)
+SELECT count(*),
+       sum(EXISTS(SELECT 1 FROM entries r JOIN k old ON old.id=k.prev
+                  WHERE r.kind='retire' AND json_extract(r.payload,'$.target')=old.id
+                    AND old.id<r.id AND r.id<k.id)),
+       (SELECT count(*) FROM entries u JOIN k src ON json_extract(u.payload,'$.entry')=src.id
+        WHERE u.kind='reuse')
+FROM k;
+~~~
+
+[知识修订](../nivri/learning.py)第 97–133 行会停用前件。[证据修订](../nivri/evidence.py)第 59–86 行要求同一项目同一版本。其他产品、来源或版本的新事实先并列核对。缺成员发现问题的原件、主动更新和交付差异，不能按登记次数计学习。
+
+### 从原始质疑追到发行实物
+
+1. 2026-09-19 的[原评审](https://github.com/stablyai/orca/issues/21071#issuecomment-5741288067)拒绝采纳当时的解析方案。按原表 A 至 E 五行分列求和，共检查 790 条，映射出 728 个用量事件，728 个带推断定价，其中 344 个是非规划器事件。原样本未公开，这些是复算的报告数。[当时的解析器](https://github.com/stablyai/orca/blob/20630344f78aa9e0b116e7c03c8a4615b7bee74a/src/main/gemini-usage/gemini-usage-record-parser.ts#L185-L207)对缺失用量的模型来源记录也按长度补数，还会[选用默认模型](https://github.com/stablyai/orca/blob/20630344f78aa9e0b116e7c03c8a4615b7bee74a/src/main/gemini-usage/gemini-usage-record-parser.ts#L234-L247)。能说明误计机制，不能据此说实际产生了这笔账单。
+2. [旧议题](https://github.com/stablyai/orca/issues/21071)在 11 月 6 日按[等上游有计量记录再议](https://github.com/stablyai/orca/issues/21071#issuecomment-6682195462)关闭。[11 月 22 日的新议题](https://github.com/stablyai/orca/issues/47028)另举了会话数据库和日志。原文的 24 个会话逐项对照与 25 个会话汇总分别保留。另一个人[只核实了字段，未验总量](https://github.com/stablyai/orca/issues/47028#issuecomment-7197197890)，再一人[检查了候选读取器](https://github.com/stablyai/orca/issues/47028#issuecomment-7672565982)，发现库与日志可含同一次调用、输出已含推理量。不得相加，也不能把某些日志缺推理字段填成实测零。
+3. 新报告引用 [ccusage #1544](https://github.com/ccusage/ccusage/pull/1544)。该提案 7 月合入，8 月[撤回](https://github.com/ccusage/ccusage/pull/1569)。[另一提交](https://github.com/ccusage/ccusage/pull/1677)在 8 月 31 日合入，随后有[可定位的发行](https://github.com/ccusage/ccusage/releases/tag/v20.0.21)。截至 11 月 22 日，数据库路径已有公开实现。引用原报告编号合法，若据此断言首个提案原样发出，应更正。不能倒推出旧机器当时的日志已含字段，也不能把重报日写成上游首次可用日。
+
+|ccusage 版本与发布日（UTC）|包与构建提交|固定源码能核什么|
+|---|---|---|
+|[20.0.20](https://github.com/ccusage/ccusage/releases/tag/v20.0.20) · 8 月 15 日|两包对应 `bd7f89b4`，主包说明和 Linux 程序均未检到 Antigravity 字样|撤回提交已在历史内。未检到字符串单独不足以证明没有功能。|
+|[20.0.21](https://github.com/ccusage/ccusage/releases/tag/v20.0.21) · 9 月 17 日|两包对应 `3c5556a7`，两处均有名称|[指南](https://github.com/ccusage/ccusage/blob/3c5556a775ebcf1e59844d4283c8c5b30529c290/docs/guide/antigravity/index.md#L43-L47)与[读取循环](https://github.com/ccusage/ccusage/blob/3c5556a775ebcf1e59844d4283c8c5b30529c290/rust/adapters/antigravity/src/loader.rs#L20-L26)一致，单库解析错误向上传播。|
+|[20.0.51](https://github.com/ccusage/ccusage/releases/tag/v20.0.51) · 11 月 14 日|两包对应 `225896db`，两处均有名称|[读取循环](https://github.com/ccusage/ccusage/blob/225896dbc139164ef6580144fbafea77fd6cd9d6/rust/adapters/antigravity/src/loader.rs#L62-L83)只并入成功结果，空库与读错分列。核[警告](https://github.com/ccusage/ccusage/blob/225896dbc139164ef6580144fbafea77fd6cd9d6/rust/adapters/antigravity/src/loader.rs#L41-L56)和应有库清单后再判覆盖。|
+
+**包的复核方法。** 在 npm [主包](https://registry.npmjs.org/ccusage)和 [Linux x64 包](https://registry.npmjs.org/%40ccusage%2Fccusage-linux-x64)元数据中按上表逐版查。取 `dist.tarball` 原字节计算 SHA-512，分别对 `dist.integrity` 的 Base64 与 `dist.attestations.url` 所列 SLSA 声明内 `subject.digest.sha512` 的十六进制。再对声明的 `resolvedDependencies` 中 Git 提交与对应发行标签，核主包内可选依赖指定的版本。六份均相合。只读包内容，未验签、安装或运行，不能证明报告人安装了哪版。
+
+**B7、B11 逐项判。** 后一版的[日期来源](https://github.com/ccusage/ccusage/blob/225896dbc139164ef6580144fbafea77fd6cd9d6/rust/adapters/antigravity/src/parser.rs#L475-L484)用尽后可回退到[文件修改时刻甚至纪元](https://github.com/ccusage/ccusage/blob/225896dbc139164ef6580144fbafea77fd6cd9d6/rust/adapters/antigravity/src/parser.rs#L1214-L1221)。[费用](https://github.com/ccusage/ccusage/blob/225896dbc139164ef6580144fbafea77fd6cd9d6/rust/adapters/antigravity/src/parser.rs#L1068-L1129)可能是估价或零。将报表日当调用日或将显示费用当实付，均须另取原记录。[Orca 候选](https://github.com/stablyai/orca/pull/64454)的[输入量](https://github.com/stablyai/orca/blob/2bb06da9c03d0f73015f3e283256cae1a7999a21/src/main/antigravity-usage/database-metadata.ts#L35-L54)已含缓存，[汇总](https://github.com/stablyai/orca/blob/2bb06da9c03d0f73015f3e283256cae1a7999a21/src/main/antigravity-usage/aggregation.ts#L83-L101)跳过无日期项并标出推理量不完整。[另一工具](https://github.com/ccusage/ccusage/blob/225896dbc139164ef6580144fbafea77fd6cd9d6/docs/guide/antigravity/index.md#L52-L65)分列新输入和缓存。名称相同也不能直接互换。
+
+### 相似异议能否证明复发
+
+A2、A5。前述[学习说明](https://github.com/stablyai/orca/pull/63160#discussion_r4877244739)限 Claude 存储的当日读取。12 月 13 日同一机器人在[受邀评审](https://github.com/stablyai/orca/pull/64454#issuecomment-7668961243)中[要求排除未来日](https://github.com/stablyai/orca/pull/64454#discussion_r4903203965)，针对另一提供方的限期统计，随后又[要求一次快照共用同一时刻](https://github.com/stablyai/orca/pull/64454#discussion_r4903672329)。这是真实后续异议，超出原适用范围。没有证据显示机器人实际读取过先前经验。
+
+- 原评审所标的两次改动可分别核到[上下界](https://github.com/stablyai/orca/blob/7d1e9896830879f8609d80432618bc2259cdb08e/src/main/antigravity-usage/store.ts#L36-L40)与[日记录和会话共用一次判定](https://github.com/stablyai/orca/blob/1c0bfa8f057311123eaf1a5c860a69b5b608097b/src/main/antigravity-usage/store.ts#L250-L269)。
+- 后来替换的[候选头](https://github.com/stablyai/orca/blob/2bb06da9c03d0f73015f3e283256cae1a7999a21/src/main/antigravity-usage/store.ts#L135-L144)改用[共享筛选](https://github.com/stablyai/orca/blob/2bb06da9c03d0f73015f3e283256cae1a7999a21/src/main/usage/reporting/range-query/usage-scope-filters.ts#L3-L30)，分别[取时计算下界](https://github.com/stablyai/orca/blob/2bb06da9c03d0f73015f3e283256cae1a7999a21/src/main/usage/reporting/range-query/usage-calendar-range.ts#L17-L26)，这两层未保留上述限制。不能只看早期“已处理”，也不能由这两层推断已发生跨日错报。候选仍未合入，[后续评审](https://github.com/stablyai/orca/pull/64454#pullrequestreview-6344673257)仅为评论。
+
+截至 2026-12-20，旧题仍关，新题仍开。项目可见历史未查到本组议题编号，私人曝光待核。已公开的材料不再投作盲题。[错误回放](../nivri/regression.py)第 22–40 行按给定答案精确匹配，无法裁断上述条件。X3 缺主动发起与本人取舍，X5 缺独立跨域新任务。均不增分。[耗时另核](field-timing.md#空应用缓存与系统缓存)。
