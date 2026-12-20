@@ -1588,3 +1588,73 @@ print(dict(totals))
 3. 第二次尝试状态为失败，记录的更新时间 10:43:08。14:06:59 合入。更新时间与合入相隔 12231 秒，不能据此推定人在等、这段时间可节省，或所有检查都已通过。
 
 **失败归属。** 该任务公开日志结尾 18 个失败项均记为执行进程崩溃。9 个在线性代数，3 个在稀疏模块，插值和优化各 2 个，聚类和特殊函数各 1 个。唯一的特殊函数失败项是 test_orthogonal.py 中的 test_roots_jacobi，未列此次变更的两个用例。不能直接归因于所改函数，也不能据失败清单缺名宣称原问题已复验。原四对仍缺各臂分段和交付原件，维持通常流程，约慢 22.5% 的交接结论未改。
+
+## 从报告到出包
+
+**B8、B12，真实使用方的公开时间。** 先按[两库报告与发行原件](field-evidence.md#向下游确认后究竟发了哪一份)分开记时。以下均为 2026 年 UTC。GitHub 取事件时间，PyPI 取 sdist 文件的 upload_time_iso_8601。保留后者小数，遇到秒级事件，差值只列到整秒。两条处理路径有重叠。
+
+|起点到终点|两端记录|按所列时间相减|
+|---|---|---:|
+|SciPy 报告至 CAMB 报告|06-22 07:53:44 至 08:17:43|23 分 59 秒|
+|CAMB 报告至[议题出现修改引用](https://api.github.com/repos/cmbant/CAMB/issues/202/timeline)|06-22 08:17:43 至 11:13:53|2 小时 56 分 10 秒|
+|CAMB 关单至该库 2.0.0 源码包上传|06-22 11:17:31 至 07-16 08:23:47.152271|23 天 21 小时 6 分 16 秒|
+|上游邀请核对至原报告人确认|06-30 12:44:35 至 17:46:52|5 小时 2 分 17 秒|
+|[上游批准至合入](https://github.com/scipy/scipy/pull/25542)|08-19 22:10:59 至 22:11:30|31 秒|
+|合入至 SciPy 1.18.1 源码包上传|08-19 22:11:30 至 08-21 23:28:50.599285|2 天 1 小时 17 分 20 秒|
+
+CAMB 包先于上游合入。SciPy 包又早于 GitHub 发布页的 08-21 23:52:53。关单、下游可获取处理、上游可获取修正和用户实际恢复是四个不同终点。上表不能相加为人工时长，也不能把等待上游的全部日历时间都算作下游损失。原四对仍按原受理与回信边界，不能用这些差值补时。
+
+## 只改一组能否追平
+
+**B8、B12，原机离线复算。** 只适用于交接时同一份整数毫秒报告。原机保管人先按本文路径二核来源、两臂与分母。用同一份报告填 batch.json 和 groups.csv，按原顺序保留全部余量。旧程序按材料合组，不可把已见改写另算新材料。若逐字分组与真实材料归属不一致，只作旧表核验。
+
+设前段或后段的通常累计为 B，新累计为 C。全体差减去剔除某组后的余量，得该组差 d。每组新耗时至少为 max(d,0)，通常耗时至少为 max(−d,0)。两臂各自减去各组最低用时之和，应剩同一个非负数 H。它是各组两臂用时较小者之和。给某一组分配全部 H，就得到该组新耗时的宽松上界。各组上界不能同时兑现。全程还要单独检查，取全程上界和两段上界之和中较小的一个。
+
+另记报告里的 slower_pairs 为 k。正差组至少含一对更慢的记录。若组内 n 对全慢，整数总差至少 n 毫秒。因此 k 至少为正差组数，至多为 4 减去全程组差小于该组对数的组数。四组各一对时上下限重合。这些都是必要条件。
+
+把下段存为 ceiling.py。只在干净目录使用本页同版、已核对源码的 compare.py、groups.py 及上面两个本地数据文件。运行 `python -I -B ceiling.py`，按提示键入同份报告的 slower_pairs。前两个脚本会先各自输出单表结果。若中止，不能把单表结果当交叉核对通过。只有一组时用全体行，不另造余量。
+
+~~~python
+import runpy
+from pathlib import Path
+
+def check(ok):
+    if not ok:
+        raise SystemExit("待核，批次、两臂、分组差额或慢对数不相容")
+
+def table(name):
+    try:
+        return runpy.run_path(str(Path(__file__).with_name(name)))
+    except (OSError, ValueError, KeyError, ArithmeticError):
+        raise SystemExit("待核，缺少同版文件或录入有误") from None
+
+b = table("compare.py")
+g = table("groups.py")
+s = input("原报告 slower_pairs，缺失直接回车 ").strip()
+check(s in ("0", "1", "2", "3", "4"))
+whole, rest = g["whole"], g["rest"]
+rows = [[x - y for x, y in zip(whole, r)] for r in rest] or [whole]
+check(sum(r[0] for r in rows) == 4 and min(r[0] for r in rows) > 0)
+lo = sum(r[3] > 0 for r in rows)
+hi = 4 - sum(r[3] < r[0] for r in rows)
+check(lo <= int(s) <= hi)
+limits = []
+for j, key in enumerate(("ack_ms", "after_ack_ms", "elapsed_ms"), 1):
+    a, c = b["r"][key]
+    check(type(a) is int and type(c) is int and c - a == whole[j])
+    low = [max(0, r[j]) for r in rows]
+    h = c - sum(low)
+    check(h == a - sum(max(0, -r[j]) for r in rows) and h >= 0)
+    limits.append([v + h for v in low])
+print("必要条件相容，慢对数允许范围", lo, hi)
+gap = whole[3]
+if gap > 0:
+    for i, (pre, post, both) in enumerate(zip(*limits), 1):
+        cap = min(both, pre + post)
+        print("组序", i, "前、后、全程各自最多可省毫秒", pre, post, cap)
+        print("即使全免仍不足" if cap < gap else "未能排除，实际节省未知")
+else:
+    print("报告累计未更慢，另核质量、精度和缺件")
+~~~
+
+只在原机看组序和上界。节省按该组降至零、其他所有时间与质量不变估算。不得把上界记为可实现收益或据此删任务。接近边界须按原始时点核舍入和时钟误差。未拿到原四对同批累计、全部余量和慢对数，无法给任何组贴结论。新流程约慢 22.5% 仍按交接保留，继续通常流程。

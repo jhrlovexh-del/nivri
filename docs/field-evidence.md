@@ -2950,3 +2950,32 @@ SELECT d.delivery,d.node,d.signature,f.entry,f.kind
 
 - 每行依次是交付、被复核节点、匹配的签署、需查记录号和类型。签署为空先查缺件，不算通过。assignment 查签署前同席原派工，note 按 replaces 查被改的原证据，withdrawal 按 note 查被撤的原证据。阶段退回前后的变动只作线索，须回到实际采用的版本。不同席位也要排查同一人或共用工具代作。
 - 未交付的签署另查。脚本没有覆盖签署后的新派工、项目外改动和未登记的接触。无匹配事件不等于实物未变。现有工程副本中没有交付或签署行，未据此认定 Nivri 曾自批或漏审。另见[审批和实际失败时点](field-timing.md#条件批准时执行到哪一步)。
+
+## 向下游确认后究竟发了哪一份
+
+**A3、B5、C6，公开原件。** 这条记录从计算结果查到两个使用方和两个发行包。未调用模型，未导入或执行包中代码。计时见[从报告到出包](field-timing.md#从报告到出包)。各方能互读公开讨论，不能给独立盲审记分。
+
+**先判语境。** [原报告](https://github.com/scipy/scipy/issues/25471)的输入是两个标量且 `grid=False`。矩形例 2.5 × 3.5 = 8.75，散点例 0.4 × 0.5 = 0.2。报告列出的两版数值相符，包装层从零维数组变为形状 (1,) 的一维数组，底层 bisplev 示例仍给标量。照引任一版显示都成立。数值、维度和调用方能否接收要分别裁决。不要据此更改其他数字配对。
+
+|原件和查法|能核到的差异及界限|
+|---|---|
+|[1.17.0](https://github.com/scipy/scipy/blob/v1.17.0/scipy/interpolate/_fitpack2.py#L1050-L1098)、[1.18.0](https://github.com/scipy/scipy/blob/v1.18.0/scipy/interpolate/_fitpack2.py#L1410-L1453)、[1.18.1](https://github.com/scipy/scipy/blob/v1.18.1/scipy/interpolate/_fitpack2.py#L1414-L1467)|前者按广播后的形状恢复。中间版先把输入升至至少一维。末版先记两者是否都零维，非网格分支恢复形状后才按这个条件去掉单维。把首参改为单元素列表时，应保留一维。不能对任意单元素输入一律降维。|
+|[CAMB 报错](https://github.com/cmbant/CAMB/issues/202)及[实改](https://github.com/cmbant/CAMB/commit/137e0f5b303c288b2ddf5bceb036019a5d40dbe3)|标量赋值失败。报告建议 squeeze，实际只在两个输入都判为标量时先取 `.item()` 再转浮点。[旧标签](https://github.com/cmbant/CAMB/blob/1.6.6/camb/bbn.py#L155-L159)直接转。[2.0.0](https://github.com/cmbant/CAMB/blob/2.0.0/camb/bbn.py#L155-L159)已见这一改法，[2.0.3](https://github.com/cmbant/CAMB/blob/2.0.3/camb/bbn.py#L155-L159)仍保留。两库报错出自同一账号，只计一条反馈。|
+|[另一使用方的原始失败输出](https://github.com/sagemath/sage/issues/42539)和[最终差异](https://github.com/sagemath/sage/commit/17bc6a458cc29d010cc0ab675a3e396804f275aa)|不同账号报告球面绘图示例失败。旧文字声称支持单元素数组，旧示例在输入为零维时并未检验这句话。Sage 更新文字和示例，在调用方取出元素，没给整个绘图器增加自动转换。可佐证实际影响，不能证明复现环境独立。|
+|[请下游核对](https://github.com/scipy/scipy/issues/25471#issuecomment-4843596778)、[答复](https://github.com/scipy/scipy/issues/25471#issuecomment-4846367827)、[提案时间线](https://api.github.com/repos/scipy/scipy/issues/25542/timeline)、[正式评审](https://github.com/scipy/scipy/pull/25542#pullrequestreview-4977197909)|报告人在六月确认解决 CAMB 问题，未附当时提交、环境和输出。八月时间线记录分支头变更至 ac23ffdd，评审绑定这一提交。评审自述撤去修改后两个新检查都失败，缺本地日志。六月确认不能移签八月发布版，也不能断言两次实现必定不同。|
+
+**复核出包。** 取 [CAMB 2.0.0](https://pypi.org/pypi/camb/2.0.0/json)、[SciPy 1.18.1](https://pypi.org/pypi/scipy/1.18.1/json) 的 sdist。按各自元数据核文件大小及 SHA256。仅读归档内同名普通文件，去掉发行根目录，按原字节算 Git blob，与[评审稿](https://github.com/scipy/scipy/commit/ac23ffddf82a6d8a87dcd3e975fc5e44894be141)、[合入稿](https://github.com/scipy/scipy/commit/527ff56e32d851d20be172b90d6ae5b2102b206c)、[发行分支移植](https://github.com/scipy/scipy/commit/f1e591e51719141701ce5a745f3128b5a9baadd4)逐文件比。下表只显示摘要前十二位。发行页[说明](https://github.com/scipy/scipy/releases/tag/v1.18.1)的 README.txt 第 52、75 行也分别列出了原报告和修复。
+
+|文件|评审稿或下游处理|合入主线|发行分支或标签|实际下载的源码包|
+|---|---|---|---|---|
+|camb/bbn.py|72895988d7f1|未另查|72895988d7f1|72895988d7f1|
+|scipy/interpolate/_fitpack2.py|dbc22dc9d6a8|dbc22dc9d6a8|dbc22dc9d6a8|dbc22dc9d6a8|
+|scipy/interpolate/tests/test_fitpack2.py|f86531777185|181d27de8bed|a65b2834e57f|a65b2834e57f|
+
+测试文件整体不同。按 `test_0d` 的函数定义行至函数末行分别逐字比较，三稿和发行包都保留了[散点](https://github.com/scipy/scipy/blob/v1.18.1/scipy/interpolate/tests/test_fitpack2.py#L748-L758)和[矩形](https://github.com/scipy/scipy/blob/v1.18.1/scipy/interpolate/tests/test_fitpack2.py#L1655-L1663)两组零维与一维判据。这里只查到断言，未取得这两个使用方在无本地处理的正式包上重新验收的记录。同包里[上一案](#相邻问题是谁先改的)两个特殊函数仍按 n1 截取，包先于那次修订。不能据此指责旧包漏收后来改动。
+
+**回到 Nivri。** A3 查成员是否真的更新了结论，C6 查实际交给谁哪一份。获准的原机保管人只在本地按当时版本做下列核对，保留未能对上的环节。
+
+1. 从历史使用记录的 entry 回到 remember。分别取知识 version、适用项目 project_version 和 evidence_ids 指向的同项目同版材料。显式绑定的项目结论[限定本成员](../nivri/provenance.py#L27-L51)。[成员侧历史过滤变更](https://github.com/jhrlovexh-del/nivri/commit/1e8d38302b233f3e305fb6b9dbfc0b77b588fc26)后可能看不到旧行，不能用今天的空列表判当时未用。
+2. 查当次 [memory_ids 编入内容](../nivri/references.py#L54-L81)。知识编号、事实和限制可以进入请求，来源和证据编号不会随这些字段自动附上。对照 [run.evidence](../nivri/engine.py#L233-L250)、正文及接收方原件。来源也可能写在正文里。[direct](../nivri/provenance.py#L123-L139)还会计入依赖，单看该标记不能证明实收原材料。
+3. 把请求原件对回 run.request_hash、接收确认和原答。沿项目版本查对应复核与实际交付，指出新证据改变了哪一处内容。交付后有新版则另查。工程副本没有可据此证明成员修订并交付的完整记录。以上只核程序差异和外部使用事实，成员表现、本人掌握与 X 各项仍须另证。
