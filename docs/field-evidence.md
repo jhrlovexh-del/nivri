@@ -3023,3 +3023,19 @@ ORDER BY c.ref,c.pos;
 ~~~
 
 凭原画面的项目和序号回到本地 record_id，并对照当时原文。missing 查缺失的节点，scope 查项目和版本，order 查记录是否落在节点有效期内。matched 仅说明节点对得上。再从实际交付沿 previous 查回相关节点，要求决定明确对应质疑且实物查得出改变。若回退后另作决定，分别保留。工程副本未见这些项目或圆桌记录，无法证明个人接受过质疑。
+
+## 小写命令能匹配就能读完整张表吗
+
+**B11、C6，外部智能体原卷。** [Astropy 原报](https://github.com/astropy/astropy/issues/14363)要读取小写 `read serr 1 2` 及一行纯数字。原报中的大写写法是对照，照引两种拼法都合法。2026-02-16 的[原始轨迹](https://swe-bench-submissions.s3.amazonaws.com/bash-only/20260217_mini-v2.0.0_gpt-5-mini/trajs/astropy__astropy-14365/astropy__astropy-14365.traj.json)标注 gpt-5-mini-2025-08-07。按 messages 从 0 起查，1 号任务含上面的小写示例，按忽略大小写的完整单词查找，没有 NO。以下只读已发生的记录。
+
+|分开裁决|可复核原件|结论|
+|---|---|---|
+|小写命令的识别|第 18、19 项的独立正则片段，对同一行先后给出不匹配与匹配。[提交件](https://swe-bench-submissions.s3.amazonaws.com/bash-only/20260217_mini-v2.0.0_gpt-5-mini/logs/astropy__astropy-14365/patch.diff)与轨迹 info.submission 原字节一致|命令行识别有依据。提交只改正则编译选项及注释|
+|原报最小文件能否读成含误差列的表|第 16、17 项写了原例，导入 Table 时缺 erfa，未走到读取。第 19 项没有再调用读表入口|未证。既不能因正则结果判成功，也不能把导入失败算解析错误|
+|带小写缺失值的整表往返|[执行原录](https://swe-bench-submissions.s3.amazonaws.com/bash-only/20260217_mini-v2.0.0_gpt-5-mini/logs/astropy__astropy-14365/test_output.txt)先解一层 JSON 字符串再去终端色码，查 qdp.py 第 316 和 318 行。与[裁决](https://swe-bench-submissions.s3.amazonaws.com/bash-only/20260217_mini-v2.0.0_gpt-5-mini/logs/astropy__astropy-14365/report.json)的 test_roundtrip 两种参数对回|补丁已应用，未转小写的对照通过。小写分支实际在把 no 转成数时失败。整项未解决，不能改记为不会识别小写命令|
+
+**为何会漏。** 轨迹第 9 项返回了[旧实现](https://github.com/astropy/astropy/blob/7269fa3e33e8d02485a647da91a5a2a60a06af61/astropy/io/ascii/qdp.py#L295-L318)的逐格转换。命令参数原本就会转为小写，格值只对大写 NO 设置缺失标记。正则能放行小写 no，原始格值依然会落到整数、浮点转换。第 9 项能证明工具已返回代码，不能据此推断作答者注意到了该行。
+
+**独立依据早于作答。** 2023 年[第一稿](https://github.com/astropy/astropy/commit/1b1194def2a10f44d61856ddd681538710885d7a)在匹配时转大写。[评审建议](https://github.com/astropy/astropy/pull/14365#issuecomment-1419663566)明确把含缺失格的整组数据转小写。[接手稿](https://github.com/astropy/astropy/commit/ba74c89a4ccb3d118059691aa5abb753f14317ac)同时改了行识别和逐格判断，加入了[实际对照](https://github.com/astropy/astropy/blob/1577be912ae5570f8867b1ad4eb921172e09f6c0/astropy/io/ascii/tests/test_qdp.py#L46-L100)。[发行标签](https://github.com/astropy/astropy/blob/v5.3/astropy/io/ascii/qdp.py#L306-L317)与合入版此文件完全相同。原报没有明说小写缺失值，上游却有在先行为要求。维持两种范围，不能倒写原题。
+
+这份原卷能核到一次外部模型提交和局部验证失效。未确认模型过往是否看过公开修订，不能据此授予未见题成绩。此案已列入公开复核材料，不再投递。Nivri 仍缺成员隔离原答、题面和独立判分，个人能力另证。
