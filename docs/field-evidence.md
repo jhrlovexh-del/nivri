@@ -2890,3 +2890,63 @@ for path in sys.argv[1:]:
 **复核入口。** 以[创作元数据](https://docs.google.com/spreadsheets/d/1O3EXJm52TQHfFSbzVGZmNIzzdu5ow6IjnOBrGTUY02o/edit#gid=1870708729)和[议论元数据](https://docs.google.com/spreadsheets/d/1O3EXJm52TQHfFSbzVGZmNIzzdu5ow6IjnOBrGTUY02o/edit#gid=320516663)各自 C 列，分别精确连接[创作问卷](https://docs.google.com/spreadsheets/d/1O3EXJm52TQHfFSbzVGZmNIzzdu5ow6IjnOBrGTUY02o/edit#gid=257464593)和[议论问卷](https://docs.google.com/spreadsheets/d/1O3EXJm52TQHfFSbzVGZmNIzzdu5ow6IjnOBrGTUY02o/edit#gid=1694051541)的 C 列。这 56 场各命中一行，不推广到全表。创作取 F、P，议论取 G、Q，分别为新想法评分与自报本人文字百分比。按[论文附录的量尺](https://arxiv.org/pdf/2201.06796)列出七档。第一组从 1 到 7 分依次 4、0、1、1、1、3、9 份。5–7 只用于汇总分布，不设通过线。
 
 逐次读取打开事件的候选列表，39 组都有非空文字。含一至五条的分别为 11、5、4、8、11 组，共 120 条。26 组有悬停事件，13 组未见悬停。原界面描述的五条可以引用，不能直接推算当时这 39 组共展示 195 条。未逐字插入也可能已经接触构思。X6 还缺同人、同技能、未见变式的无提示首稿、复测间隔与独立复核。
+
+## 相邻问题是谁先改的
+
+**B5、C6，公开修订记录。** [问题单](https://github.com/scipy/scipy/issues/27156)只报告 pbdv_seq。报告人列出 1.18.1 的实际输出，v 为 0、0.5 时两组各得两个数，v 为 1 时也有两个数。对照[原版源码和文档](https://github.com/scipy/scipy/blob/v1.18.1/scipy/special/_basic.py#L2146-L2217)，从 v 减整数部分起，每次加 1 到 v。前两例起点和终点相同，各应一项。最后一例从 0 到 1 应有两项。照引报告里实际的两个数无误。相邻函数 pbvv_seq 也用内部递推的最小工作阶数截取结果，但问题单未给它的运行输出。
+
+|能对回的原件|谁完成了哪一步|尚不能归给谁|
+|---|---|---|
+|[首个提交](https://github.com/scipy/scipy/commit/63f0d4e36f97261f348803a4e566e62bc50f17b1)|提案账号在首轮行内建议前已同时修改两个函数的截取范围，并分别检查函数值和导数的长度|首报、提案账号不同，未见其他输入渠道。不能证明独立发现或个人学会了另一种方法|
+|[第一次行内建议](https://github.com/scipy/scipy/pull/27158#discussion_r4905940258)和[第二稿](https://github.com/scipy/scipy/commit/efc5359f2660be3e8f7119d3a375c43eceab9780)|建议对象是首稿第 5274–5276 行，含两条长度检查，建议文本未保留它们。提案账号在两处采用数值比较写法，仍保留四条显式长度检查。[本人回复](https://github.com/scipy/scipy/pull/27158#discussion_r4906180113)确认按建议扩到另一处，也说明本地仅做编译检查|不能将第二处写法变更计为第二次独立发现|
+|[第二轮对其中一处的建议](https://github.com/scipy/scipy/pull/27158#discussion_r4910542849)与[评审账号署名提交](https://github.com/scipy/scipy/commit/8f7494ebbfc6b5d02839a070b2558e7363aca53e)|再核[另一处原建议](https://github.com/scipy/scipy/pull/27158#discussion_r4910545930)，两段分别覆盖第二稿第 5310–5313、5274–5277 行。调整数值容差，同时删掉四条长度断言。该账号随后[有条件批准](https://github.com/scipy/scipy/pull/27158#pullrequestreview-6328635262)并合入|改稿者与批准者在此处重合。最终合并记录的作者栏不能独证全部改动由提案人完成|
+
+**B11 另核判据。** [合入版本](https://github.com/scipy/scipy/commit/b9f3adcb712ea0e2aced1c6b2d0a94a17ac1db4f)与首稿的两个目标函数定义逐字一致，所在文件整体有别。合入测试文件与第三稿同一对象。保留了对实际数组和标量的数值比较。[NumPy 默认比较](https://github.com/numpy/numpy/blob/v2.3.0/numpy/testing/_private/utils.py#L1604-L1657)可将标量与数组中的每个元素比较。仅凭这个比较不能单独确认长度。照引[提案说明](https://github.com/scipy/scipy/pull/27158)所说的长度检查符合首稿和第二稿，不能代替核对合入版。原稿有明确检查，最终两段中已没有。不能由此推断旧错误必会漏过、修复失效或用户已经复验通过。未运行这些代码。
+
+### 在本机查清原签署覆盖的实物
+
+**B5 先分项目签署与派工复核。** [工作台普通建项](../ui/src/main.tsx#L2121-L2130)没有实施者名单字段，[项目实现](../nivri/workflow.py#L18-L69)缺省为空列表。签署排除主责和名单上的人，推进时沿用名单。[派工复核](../nivri/handoff.py#L224-L264)还排除原待办的席位。后一道限制不会自动更新项目名单。要查签署席位是否曾参与已被采用的改动，需跨项目历次节点找原派工，回到实际认领、签回、采用记录和产物差异。仅有派工不证明动手。即使有修改也要核清改的是产品、验收方法还是无关文字。
+
+**C6 再核签署到交付之间。** [交付检查](../nivri/workflow.py#L76-L87)核对项目节点、版本和最近通过记录。[更正](../nivri/evidence.py#L90-L118)和[撤回](../nivri/provenance.py#L218-L221)可在节点不变时写入。签署的文字凭据没有强制逐件绑定材料号。更正时[沿用旧材料席位](../ui/src/main.tsx#L3831-L3849)，也不能用它认定谁操作了更正。若签署引用的依据发生变化，另找重新核准或证明不受影响的原件，不能只沿用旧签署。
+
+按前文“换了核准人，为什么还不能算独立复核”先核每笔交付采用的签署和完整项目链。保管人只在核准的一致只读副本中查询。编号只留原机。
+
+~~~sql
+WITH RECURSIVE
+d AS (
+  SELECT p.id AS delivery, p.ref AS project, p.payload->>'previous' AS node,
+         r.id AS signature, r.payload->>'role' AS reviewer
+    FROM entries p LEFT JOIN entries r
+      ON r.kind='review' AND r.ref=p.ref AND r.id=p.payload->>'review_id'
+     AND r.id<p.id AND r.payload->>'round'=p.payload->>'previous'
+     AND r.payload->>'version'=p.payload->>'version'
+     AND r.payload->>'result'='pass'
+   WHERE p.kind='project' AND p.payload->>'stage'=6
+),
+path(delivery,project,node) AS (
+  SELECT delivery,project,node FROM d
+  UNION ALL
+  SELECT a.delivery,a.project,p.payload->>'previous'
+    FROM path a JOIN entries p ON p.id=a.node
+   WHERE p.kind='project' AND p.ref=a.project
+     AND p.payload->>'previous'<p.id
+),
+flags AS (
+  SELECT d.delivery,h.id AS entry,'assignment' AS kind
+    FROM d JOIN path a ON d.delivery=a.delivery
+    JOIN entries h ON h.kind='handoff' AND h.id<d.signature
+     AND h.payload->>'project'=a.project AND h.payload->>'project_id'=a.node
+     AND h.payload->>'role'=d.reviewer AND h.payload->>'parent' IS NULL
+  UNION ALL
+  SELECT d.delivery,e.id,e.kind
+    FROM d JOIN entries e ON e.ref=d.project AND e.payload->>'project_id'=d.node
+     AND d.signature<e.id AND e.id<d.delivery
+     AND (e.kind='withdrawal' OR (e.kind='note' AND e.payload->>'replaces' IS NOT NULL))
+)
+SELECT d.delivery,d.node,d.signature,f.entry,f.kind
+  FROM d LEFT JOIN flags f ON d.delivery=f.delivery
+ ORDER BY d.delivery,f.entry;
+~~~
+
+- 每行依次是交付、被复核节点、匹配的签署、需查记录号和类型。签署为空先查缺件，不算通过。assignment 查签署前同席原派工，note 按 replaces 查被改的原证据，withdrawal 按 note 查被撤的原证据。阶段退回前后的变动只作线索，须回到实际采用的版本。不同席位也要排查同一人或共用工具代作。
+- 未交付的签署另查。脚本没有覆盖签署后的新派工、项目外改动和未登记的接触。无匹配事件不等于实物未变。现有工程副本中没有交付或签署行，未据此认定 Nivri 曾自批或漏审。另见[审批和实际失败时点](field-timing.md#条件批准时执行到哪一步)。

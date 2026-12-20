@@ -94,7 +94,7 @@
 |[B2 分层记忆与遗忘](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1273-L1280)|工程两次读到旧项，暂缓引用后核到替换|本人保留期限复审和到期后的真实停用|
 |[B3 主动探索](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1323-L1327)|工程实读跨过 UTC 零点，当地日和建议不变|成员自主发现、投入、采纳与后续价值|
 |[B4 不同思维方式](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/acceptance.md#L47)|[实物复算](field-evidence.md#不同成员提出过哪些可行方案)显示多数任务和平均误差可选出不同方法。工程双案同源|本人原备选及各视角互见前提出的新方案|
-|[B5 独立判断与交叉质疑](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1216-L1218)|工程草稿缺独立签署。[外部换审](field-evidence.md)核准人也共同署名。[同版两条异议](field-evidence.md#决定前看到了哪些质疑)仅一条修法保留。[复核请求](field-evidence.md#从本人选择查到首交付)须对回实收内容|各方揭示前原答、可见内容、质疑和裁定|
+|[B5 独立判断与交叉质疑](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1216-L1218)|工程草稿缺独立签署。[外部换审](field-evidence.md)核准人也共同署名。[同版两条异议](field-evidence.md#决定前看到了哪些质疑)仅一条修法保留。[复核请求](field-evidence.md#从本人选择查到首交付)须对回实收内容。[改稿与签署](field-evidence.md#相邻问题是谁先改的)按实际变更查|各方揭示前原答、可见内容、质疑和裁定|
 |[B6 技能 S0–S4](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L239-L253)|外部四次合并仅追到两项原需求。同版指南的两份复算未获独立签认|逐件核对执行成员、原需求、产物及验收决定，未授 S4|
 |[B7 资源 T0–T4](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/acceptance.md#L50)|[原机核对](field-timing.md)分开查通知、实施、核准与实付。[跨窗用量](field-evidence.md)不可合并计费|宿主核对预算、许可、模型、限额及逐件计量与账单|
 |[B8 机会成本](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-timing.md#L697-L710)|[分段复核](field-timing.md)仍缺原件。宿主可在无人操作时结束等待，旧通知时间也可能早于真实答复。先核各臂首次保存窗口及[停派前后](field-timing.md#停派前后发生了什么)实际发起时间。[完整展示序列](field-timing.md#查询记录里哪些能算出展示前的等待)另计|同范围实际人时、被挤任务和替代成本|
@@ -107,7 +107,7 @@
 |[C3 接通既有工作](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L674-L684)|[工程原件](field-evidence.md)核到 45 次旧依据停用，原待办仍在。主事项结清会影响所有收件人|另一宿主真实事件、负责人、结清的对应关系|
 |[C4 持续运行](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1323-L1327)|[工程跨日](field-evidence.md)只新增静默巡检，复盘未到期|当地换日、实际到期、退出、空窗恢复和跨学期连续记录|
 |[C5 可迁移与回退](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L931-L940)|同机从空目录重开两批记录。另从初包[离线恢复四个路径](field-evidence.md#离线恢复四个路径)，九件与 Git 一致。未验证异机|异机异系统恢复、重开与回传复核|
-|[C6 按结果评价](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L299-L310)|[历史模型观察](#历史模型观察)与程序分列。[外部实案](field-evidence.md)分开核助手稿、他人修订、合入、发布与验收。[同名题复核](field-evidence.md#同名题换了答题顺序后哪些判断确实改变)按批次回溯两轮原答与参照登记|同一请求未裁剪原信、截止时点和逐件裁决|
+|[C6 按结果评价](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L299-L310)|[历史模型观察](#历史模型观察)与程序分列。[外部实案](field-evidence.md)分开核助手稿、他人修订、合入、发布与验收。[同名题复核](field-evidence.md#同名题换了答题顺序后哪些判断确实改变)按批次回溯两轮原答与参照登记。[审批时点](field-timing.md#条件批准时执行到哪一步)早于失败记录|同一请求未裁剪原信、截止时点和逐件裁决|
 
 ### 增强 6 项单列
 
