@@ -1517,3 +1517,64 @@ print(sums)
 **多算的 2119 毫秒有原件。** 第二场以事件 2293 为零点。两次请求依次在 0、93 毫秒，两次展示在 2212、2277 毫秒。两次等待相加为 2212+2277−93=4396 毫秒，两段并集只有 2277 毫秒。无须假定哪个响应先返回。事件 2304 选中候选，2306 的实际插入与第二组下标 4 逐字相符，第一组无此文本。可以定位选用了哪组，不能据此断言第一组没有耗时或无需计费。
 
 同题的两位作者、过程和结果不同，不能按 12.54 与 9.31 分钟给流程排序。回到原四对，须分别保留每次请求、展示、本人操作、实际交付和费用。共用等待只算一次，各次用量单列。缺展示或同钟依据不补零。原四对未恢复分段，约慢 22.5% 的交接结论不变，维持通常流程。
+
+## 查询记录里哪些能算出展示前的等待
+
+**B8、B12。** 在[未点选建议的 56 场](field-evidence.md#没点选建议能否说明本人独立完成)中，37 场既无请求也无展示。另 19 场按[CoAuthor 表 1、2](https://arxiv.org/pdf/2201.06796)区分发起事件与完整的查询过程。用户侧 suggestion-get 后可以有一次接口侧关闭或光标前移，再到接口侧 suggestion-open。只按原始事件号连续对齐。
+
+|创作或议论|场数|用户发起事件|原表 G 列合计|可配对到展示的完整过程|
+|---|---|---|---|---|
+|创作|7|19|16|16|
+|议论|12|58|23|23|
+
+11 场发起次数和展示次数相等，另 8 场发起较多。元数据与完整过程的计数相符。38 段直接相邻，1 段间隔光标前移。以议论表第 606 行为例，18 个发起事件只有 1 次展示。事件 1230、1231、1232 分别对应发起、接口移动光标、展示，以发起为零点相差 0、3、2265 毫秒。不能将这一段耗时套给其他 17 个发起事件。
+
+39 个完整过程的末减首合计 83920 毫秒，范围 1393–3513 毫秒。19 场首末日志跨度合计 11900640 毫秒。另 38 个发起事件缺符合上述顺序的展示，可能涉及不同原因，不能据此判服务失败、零成本或已产生同数的计费调用。已量到的展示时差不覆盖全部等待，更不等于可节省的时间。原四对仍缺逐件分段，保留通常流程。
+
+**两种看似合理的算法为什么不可靠。** 不核顺序，给每个请求配之后的首次展示，会得到 58 段共 2731006 毫秒，还有 19 次到会话结束都找不到之后的展示。有多次请求共用同一终点。合并重叠后仍有 1134076 毫秒，其中 7 个合并区间包含 4076 次用户文本插入或删除事件。合并只能处理重叠，不能证明这一整段都在等候。
+
+**另看展示到关闭。** 39 组展示均有对应的关闭事件，合计 396141 毫秒。37 组由用户关闭，两组由接口关闭。区间内部没有文本插删，仍无法确认用户始终在阅读或被阻塞。以下脚本只适用于这批记录。按上节两张元数据表筛 H 等于零，用 C 列完整号在[目录](https://coauthor.stanford.edu/browse/)定位回放，将对应的 v1.0 逐行事件文件各一次作为参数传给 Python 3.12 或 3.13，启用断言。核对文件数、发起、展示、候选条数，以及两段总毫秒。遇到缺件先核范围，不补零。
+
+~~~python
+from collections import Counter
+from pathlib import Path
+import json,sys
+
+totals = Counter()
+for path in sys.argv[1:]:
+    log = list(map(json.loads, Path(path).read_bytes().splitlines()))
+    assert all(i == e["eventNum"] for i, e in enumerate(log))
+    times = [e["eventTimestamp"] for e in log]
+    assert times == sorted(times)
+    get = opened = size = shown = latency = 0
+    active = None
+    for i, e in enumerate(log):
+        name = e["eventName"]
+        assert name not in ("suggestion-reopen", "suggestion-select")
+        assert (name, e["eventSource"]) != ("text-insert", "api")
+        if name == "suggestion-get":
+            get += 1
+        if name == "suggestion-open":
+            assert i and active is None and e["eventSource"] == "api"
+            j = i - 1
+            if log[j]["eventSource"] == "api" and log[j]["eventName"] in (
+                "suggestion-close", "cursor-forward"
+            ):
+                j -= 1
+            assert j >= 0 and log[j]["eventName"] == "suggestion-get"
+            assert log[j]["eventSource"] == "user"
+            suggestions = e["currentSuggestions"]
+            assert suggestions and all(x["trimmed"].strip() for x in suggestions)
+            size += len(suggestions)
+            latency += times[i] - times[j]
+            active = i
+            opened += 1
+        if name == "suggestion-close":
+            assert active is not None
+            shown += times[i] - times[active]
+            active = None
+    assert active is None
+    totals.update(files=1, get=get, opened=opened, candidates=size,
+                  request_ms=latency, display_ms=shown)
+print(dict(totals))
+~~~
