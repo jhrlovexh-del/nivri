@@ -94,7 +94,7 @@
 |[B2 分层记忆与遗忘](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1273-L1280)|工程两次读到旧项，暂缓引用后核到替换|本人保留期限复审和到期后的真实停用|
 |[B3 主动探索](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1323-L1327)|工程实读跨过 UTC 零点，当地日和建议不变|成员自主发现、投入、采纳与后续价值|
 |[B4 不同思维方式](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/acceptance.md#L47)|程序可分配不同专业视角|本人原备选及各视角互见前提出的新方案|
-|[B5 独立判断与交叉质疑](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1216-L1218)|工程草稿缺独立签署。[外部换审](field-evidence.md)追到核准人也共同署名|各方揭示前原答、可见内容、质疑和裁定|
+|[B5 独立判断与交叉质疑](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1216-L1218)|工程草稿缺独立签署。[外部换审](field-evidence.md)核准人也共同署名。[同版两条异议](field-evidence.md#决定前看到了哪些质疑)仅一条修法保留|各方揭示前原答、可见内容、质疑和裁定|
 |[B6 技能 S0–S4](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L239-L253)|外部四次合并仅追到两项原需求。同版指南的两份复算未获独立签认|逐件核对执行成员、原需求、产物及验收决定，未授 S4|
 |[B7 资源 T0–T4](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/acceptance.md#L50)|[原机核对](field-timing.md)分开查通知、实施、核准与实付。[跨窗用量](field-evidence.md)不可合并计费|宿主核对预算、许可、模型、限额及逐件计量与账单|
 |[B8 机会成本](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-timing.md#L697-L710)|[分段复核](field-timing.md)仍缺原件。宿主可在无人操作时结束等待，旧通知时间也可能早于真实答复。先核各臂首次保存窗口|同范围实际人时、被挤任务和替代成本|

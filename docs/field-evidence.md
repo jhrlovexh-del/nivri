@@ -2303,3 +2303,32 @@ A4、B6、C1。工程指南同名同路径，a183a80 到 [6826d15](https://githu
 核 [1.4.274 的目录入口](https://github.com/stablyai/orca/blob/48fcb4dfa59a0b145779a98f6d92c2890ef58262/src/main/bots/bot-own-skills.ts#L31-L60)和 [1.4.312 的入口](https://github.com/stablyai/orca/blob/9e391d93703592dabfb638e4a057bd48c2c52d3e/src/main/bots/bot-own-skills.ts#L127-L168)。两者用同一份[根目录判定](https://github.com/stablyai/orca/blob/48fcb4dfa59a0b145779a98f6d92c2890ef58262/src/main/filesystem/real-folder-under-root.ts#L11-L21)，再按目录项过滤直接子项。[入口文件](https://github.com/stablyai/orca/blob/48fcb4dfa59a0b145779a98f6d92c2890ef58262/src/main/bots/bot-skill-projects.ts#L51-L69)还需通过文件及元数据检查。只解释机器人自有目录扫描，不能套到身份文件里给出的直接路径。
 
 **取证次序。** 先辨实际入口，再取当时解析到的文件原文与读取凭据，最后查交付中依此做了哪项决定。列表可见、当前路径存在或只有身份备份时，读取版本待核。B6 另核同一版本的不同真实需求和各自的验收，缺件不判 S4。本案在可查项目史未见，原机曝光未知，公开后排除出盲测。
+
+## 决定前看到了哪些质疑
+
+B5 有两个容易误判的时点。主持人提交后看得到质疑，提交前未必见过。首条回复说已处理，交付时可能已撤回。按一条质疑一行核，不按一场会议或一个合并状态判。
+
+**先查本项目。** [本次取证基线](https://github.com/jhrlovexh-del/nivri/commit/361d4629286f2b4032be258683ee1ab676cc2d98)的工程恢复副本只有一个成员登记，无议题、原答、揭示、质疑和裁决。2026-12-20 02:42 UTC 核到仓库全部 84 个拉取请求的末页，正式评审、行评线程、议题评论、待评请求均为空。不能排除私下交接，也不能拿工程记录补作独立成员意见。
+
+1. [议事写入](../nivri/workflow.py)第 119–172 行要求不同席位，裁决只留决定、异议与重启条件。[请求处理](../nivri/web.py)第 93–108 行先执行再取状态，裁决回包中的质疑可能是这时才看到。[前端](../ui/src/main.tsx)第 1828–1849、2814–2849 行只采用最新请求的响应，提交时没有逐条确认号。即便质疑先入库，也只能先记“已存在”。
+2. [席位档案](../nivri/team.py)第 19–21、60–68 行和前端第 1937–1943、2749–2752、2814–2817 行按当前席位显示旧意见。[派工](../nivri/handoff.py)第 188–194、250–260 行与[派工页](../ui/src/Handoff.tsx)第 559–567 行保留当时成员标识。逐次按原事件之前最后有效的档案、绑定核人，重名、换人、席位不同均不足以断定独立。
+3. 由原件保管人在原机把揭示前各方原答、提交前最后实际接收的状态、显示片段和主持人引用分别对齐。裁定者给出当时的取舍，交付复核人比对最终内容。只有决定后的回包就把此前可见性记待核。只有重启条件就不计重开，须找触发依据、新议题和后果。下表只填代号与核验状态，原话、画面和身份映射不出原机。
+
+~~~text
+议题代号,质疑代号,当时档案与绑定可核,揭示前原答可核,决定前响应含该项,提交前显示可核,主持人引用可核,处置,重启触发与后续议题可核,交付版本可核,事后结果,待核原因
+~~~
+
+**同版两条异议，追到不同的交付结果。** 外部宿主 [#62902](https://github.com/stablyai/orca/pull/62902) 的同一评审机器人在 2026-12-10 22:26:06 UTC 对[同一版](https://github.com/stablyai/orca/commit/6d0064ad29cc11511057217d25850ed87ef4cf1c)提出两条意见。两条首帖都带有已处理标记，不能据此覆盖后续变化。
+
+|质疑与当事人回复|脱离回复核对可交付内容|可下的结论|
+|---|---|---|
+|[仅有消费读数却显示已配置](https://github.com/stablyai/orca/pull/62902#discussion_r4880189813) · [作者确认](https://github.com/stablyai/orca/pull/62902#discussion_r4880295374)|[原判断](https://github.com/stablyai/orca/blob/6d0064ad29cc11511057217d25850ed87ef4cf1c/src/renderer/src/components/status-bar/usage/owner-usage-rate-limits.ts#L143-L151)与[发布判断](https://github.com/stablyai/orca/blob/97a29f12b9681a51373a07b86b1cd1a4dea30b1b/src/renderer/src/components/status-bar/usage/owner-usage-rate-limits.ts#L143-L154)对照。仅有花费、无其他用量窗口和本地设置时，[配置判定](https://github.com/stablyai/orca/blob/97a29f12b9681a51373a07b86b1cd1a4dea30b1b/src/renderer/src/components/status-bar/composition/status-bar-provider-visibility.ts#L56-L72)在刷新中仍可为真，但新条件排除了这一支。[用量窗口](https://github.com/stablyai/orca/blob/97a29f12b9681a51373a07b86b1cd1a4dea30b1b/src/shared/agent-usage/display/usage-provider-windows.ts#L56-L65)也不含花费。|[修订](https://github.com/stablyai/orca/commit/dc136e410310e0e36be4414e93108c657870eaa0)到合入、发布的该文件内容一致。这一改动保留。另有用量或本地设置时仍可能算已配置。|
+|[刷新时可能将昨日花费当今天](https://github.com/stablyai/orca/pull/62902#discussion_r4880189831) · [作者称已修](https://github.com/stablyai/orca/pull/62902#discussion_r4880295657) · [作者更正](https://github.com/stablyai/orca/pull/62902#discussion_r4880330127) · [机器人更正](https://github.com/stablyai/orca/pull/62902#discussion_r4880338104)|[第一种改法](https://github.com/stablyai/orca/blob/dc136e410310e0e36be4414e93108c657870eaa0/src/shared/agent-usage/display/api-spend-format.ts#L13-L20)用查看端日期判断，远端主机可在另一个时区，且未覆盖弹层。[撤回](https://github.com/stablyai/orca/commit/834bf225757c37bc298a0490a7ae4d099d4404d1)后又试过[失败时清掉旧读数](https://github.com/stablyai/orca/blob/19c45d9eef5659195691a758a3a208fc9b724f69/src/renderer/src/store/slices/usage/rate-limits.ts#L183-L189)，[再次撤回](https://github.com/stablyai/orca/commit/890774e3d659176f83fd8553c5822bf5ef4d10b2)后的完整文件树与第一次撤回相同。|[作者接受保留旧值](https://github.com/stablyai/orca/pull/62902#discussion_r4880366008)，[机器人明确不认定已修](https://github.com/stablyai/orca/pull/62902#discussion_r4880377953)。计作保留风险，两种修法均未随这次发布交付。|
+
+**交叉核验。** [前一发布](https://github.com/stablyai/orca/releases/tag/v1.4.306)和[后一发布](https://github.com/stablyai/orca/releases/tag/v1.4.307)的刷新文件内容一样，但前者[查询注册](https://github.com/stablyai/orca/blob/67c9a64fce18593e1e1f1e6d98c9d6c72361a3e3/src/main/backend/usage-service.ts#L98-L101)和[显示分支](https://github.com/stablyai/orca/blob/67c9a64fce18593e1e1f1e6d98c9d6c72361a3e3/src/renderer/src/components/status-bar/usage/StatusBarProviderSegment.tsx#L277-L281)尚未这样接入花费。后一版[查询](https://github.com/stablyai/orca/blob/97a29f12b9681a51373a07b86b1cd1a4dea30b1b/src/main/backend/usage-service.ts#L103-L139)已接入，[同目标刷新](https://github.com/stablyai/orca/blob/97a29f12b9681a51373a07b86b1cd1a4dea30b1b/src/renderer/src/store/slices/usage/rate-limits.ts#L156-L214)沿用旧值，拒绝时只记错误，[显示分支](https://github.com/stablyai/orca/blob/97a29f12b9681a51373a07b86b1cd1a4dea30b1b/src/renderer/src/components/status-bar/usage/StatusBarProviderSegment.tsx#L278-L305)仍可走到花费，[悬停说明](https://github.com/stablyai/orca/blob/97a29f12b9681a51373a07b86b1cd1a4dea30b1b/src/renderer/src/components/status-bar/usage/usage-chip-title.ts#L68-L115)使用本机今日口径。合入提交在后一版历史内，前一版不含该合入。能证风险路径存在，未取得跨日失败现场或实际错账。两件拉取请求均由各自作者合入，不能充作独立签收。
+
+**A5、B11 分开核。** [#63160 的另一条质疑](https://github.com/stablyai/orca/pull/63160#discussion_r4877225789)针对未来日期。[作者说明](https://github.com/stablyai/orca/pull/63160#discussion_r4877237119)与[既有范围筛选](https://github.com/stablyai/orca/blob/97a29f12b9681a51373a07b86b1cd1a4dea30b1b/src/main/usage/reporting/range-query/usage-scope-filters.ts#L3-L14)、[按日取尾段](https://github.com/stablyai/orca/blob/97a29f12b9681a51373a07b86b1cd1a4dea30b1b/src/main/usage/reporting/range-query/usage-scope-filters.ts#L33-L40)、[主机取日](https://github.com/stablyai/orca/blob/97a29f12b9681a51373a07b86b1cd1a4dea30b1b/src/main/claude-usage/store.ts#L124-L137)相符。按已排序日记录取下界，校时后仍保留更晚日期是有意选择。引用原注释或复述质疑不判错。要区分“现有实现只取当天”这个过强断言与“产品希望只取当天”的建议。
+
+[另帖类似质疑](https://github.com/stablyai/orca/pull/62902#discussion_r4871944206)在当天 12:01:12 已发出，早于 18:33:29 的[撤回与学习说明](https://github.com/stablyai/orca/pull/63160#discussion_r4877244739)。[作者说明取数路径已换](https://github.com/stablyai/orca/pull/62902#discussion_r4880105717)后，22:28:04 的[回复](https://github.com/stablyai/orca/pull/62902#discussion_r4880211264)是撤回旧意见。不能倒排为学后复发，也没有后来同适用范围的独立首答可证学会。评审意见被改过，缺修改前原件，不能当 B11 首答判分。X3 另缺主动发起的上下文与本人据此取舍的原件。
+
+项目可见历史未找到这两件编号，私人曝光待核。现已公开核过，只作现场复核参考，不再作未见题，不增加 Nivri 模型、个人成长或增强项成绩。[时间和成本如何记](field-timing.md#首条已修回复不能作为终点)。

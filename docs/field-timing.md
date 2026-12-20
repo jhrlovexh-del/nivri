@@ -1295,3 +1295,19 @@ B8、B12 核对[同一次交付](https://github.com/jhrlovexh-del/nivri/commit/3
 检查起止的单调钟差为 220.919094322 秒，同机 UTC 差为 220.919096 秒。中间两条整秒记录相差 77 秒，若时钟连续且只有截秒误差，间隔大于 76 秒、小于 78 秒。这两次取时在检查窗口内。不能把 77 秒另加到 220.919 秒上，也不能把 77 秒全算成补件用工或声称节省了这么久。提交命令返回时正文已定，本批能直接核实的是推送前补齐了离线核对依据。
 
 原四对复算先把每个动作的区间与起止依据放回对应任务。对同一时钟的等待和并行工作求区间并集，另记实际人时。若要声称缩短某段能让交付提前，还须核后续是否必须等它完成，及另一条并行工作何时结束。此处没有原四对的新时点或质量裁决。继续通常流程。
+
+## 首条已修回复不能作为终点
+
+B8、B12 核[同版两条质疑](field-evidence.md#决定前看到了哪些质疑)。以下只算外部公开事件间隔。按同一条质疑串联回复，按同一条提交历史核撤销。时间均为 2026-12-10 UTC。
+
+|可复算的区间|秒|说明|
+|---|---:|---|
+|[跨日质疑](https://github.com/stablyai/orca/pull/62902#discussion_r4880189831) 22:26:06 → [作者称已修](https://github.com/stablyai/orca/pull/62902#discussion_r4880295657) 22:35:59|593|早一秒的[另一条确认](https://github.com/stablyai/orca/pull/62902#discussion_r4880295374)针对是否已配置。|
+|作者称已修 → [作者撤回](https://github.com/stablyai/orca/pull/62902#discussion_r4880330127) 22:39:13 → [机器人改口](https://github.com/stablyai/orca/pull/62902#discussion_r4880338104) 22:39:54|194、41|首个截止点会漏掉撤回。|
+|[提交日期判断](https://github.com/stablyai/orca/commit/dc136e410310e0e36be4414e93108c657870eaa0) 22:35:53 → [撤销](https://github.com/stablyai/orca/commit/834bf225757c37bc298a0490a7ae4d099d4404d1) 22:39:09|196|取提交记录的时间，不能拿回复时刻拼接。|
+|[改为刷新失败清空](https://github.com/stablyai/orca/commit/19c45d9eef5659195691a758a3a208fc9b724f69) 22:40:50 → [撤销](https://github.com/stablyai/orca/commit/890774e3d659176f83fd8553c5822bf5ef4d10b2) 22:41:58|68|对照前一次撤销与本次撤销的整树，均为 `57e3ca7e`，中间为 `bdab016a`。|
+|跨日质疑 → [明确接受风险](https://github.com/stablyai/orca/pull/62902#discussion_r4880366008) 22:42:38 → [评审坚持未修](https://github.com/stablyai/orca/pull/62902#discussion_r4880377953) 22:43:38|992、60|合计 1,052 秒，比截到首次“已修”多 459 秒，仍无该问题修复完成的时刻。|
+
+从原机取原四对时，保留每次首次交付、异议、撤回和最后可验交付的原始次序，按最终同质量结果配对。已决定接受风险与已消除风险分栏。无法满足原质量要求时先记失败，不能把较早的回复选成成功终点。重叠区间不相加，另查主动工时、等待、被推迟的工作及恢复时间。这里的 459 秒不代表返工人时，更不能填进原四对。
+
+B7 的费用也要回到原账。[接口](https://github.com/stablyai/orca/blob/97a29f12b9681a51373a07b86b1cd1a4dea30b1b/src/main/backend/usage-service.ts#L103-L139)传递估价，部分缺价与全无报价走不同路径，另一路缺价可计零。[显示格式](https://github.com/stablyai/orca/blob/97a29f12b9681a51373a07b86b1cd1a4dea30b1b/src/shared/agent-usage/display/api-spend-format.ts#L44-L59)能退回用量，[悬停说明](https://github.com/stablyai/orca/blob/97a29f12b9681a51373a07b86b1cd1a4dea30b1b/src/renderer/src/components/status-bar/usage/usage-chip-title.ts#L68-L115)聚合本机登录。不能把本机当单任务、估价当实付、无报价当免费。[另一帖的 20,000 与 7](https://github.com/stablyai/orca/pull/63160#issuecomment-7596169367)是给定语料下计数代理读到的项数，未测真实工作时长。原四对仍只据交接保留“新流程慢约 22.5%”，沿用通常流程。
