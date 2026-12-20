@@ -4,7 +4,6 @@ import argparse
 import io
 import json
 import os
-import re
 import subprocess as sp
 import sys
 import tempfile
@@ -21,12 +20,14 @@ def git(*args):
 
 
 def verify(dest, handover_python=None):
-    history = re.findall(
-        r"^\| (?:main|#\d+) \| `([a-f0-9]{40})`",
-        (work / "docs/integration.md").read_text("utf-8"),
-        re.M,
-    )
-    assert len(history) == len(set(history)) == 83
+    sys.path.insert(0, str(work))
+    from scripts.migration_plan import discover
+
+    report = discover()
+    if report["missing"]:
+        raise ValueError(f"Review untested releases before execution: {report['missing']}")
+    history = report["cases"]
+    assert len(history) == len(set(history)) == 87
     handover_tip = "2be14fae3a31f0e04eda74bb77b1f9f6e5bf7708"
     assert handover_tip in history
     for older, newer in zip(history, history[1:] + ["HEAD"]):

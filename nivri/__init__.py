@@ -1,3 +1,3 @@
 """Nivri • local workspace for human-led collaboration."""
 
-__version__ = "0.85.0"
+__version__ = "0.86.0"
