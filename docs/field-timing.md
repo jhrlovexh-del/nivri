@@ -1703,3 +1703,72 @@ else:
 **复核人留在原机的结论。** 对每一臂列出发出件数、已回原件数、其中格式被拦件数、取得可用复核的原件数、后补件数。同一父件多次复核只算一次取得复核，时长按实际事件另列。后补与先前超时可能重合，不能把这些列相加。按当时观察点和最终恢复分别保留质量与用时。若只抽出有复核子件的部分重算，就可能漏掉两臂不同的前置失败。原始逐件表仍缺，保留通常流程。
 
 [同文异分实例](field-evidence.md#同一段回答的总分相同就没有分歧吗)说明只核总分还可能漏掉逐项变化。外部人工评分不提供这两批的耗时，也不补本项目成员成绩。
+
+## 两份归档包含多少重复工作
+
+**B8、B12，先查工作量。** [烤箱与天气两例](field-evidence.md#同一个温度能否同时有依据和缺依据)涉及 RAGTruth 两次发布。旧表有 2,971 份来源和 17,826 条回答，更新表有 2,965 份来源和 17,790 条回答。两表共同的 17,790 个回答号里，有 13,020 个所指 source_id 已变。这些号的模型名却都没变。只用回答号和模型名会错配，连烤箱题的新号 11939 在旧表也会找到同模型的另一道题 14301。
+
+**复算方法。** 分别读取两版 dataset 目录中的 source_info 和 response 两份逐行文件。先在各自版本内检查 source_id 唯一、回答 id 唯一、(source_id, model, temperature) 唯一。用第三种键跨版连接，要求任务类型、source_info 内容、完整 prompt 与 split 一致。另查来源名 source，989 行由 MS MARCO 改记为 MARCO。旧表另有六份来源没有新表对应件，不插补。下表按每份回答是否存在至少一条标签统计，箭头只表示发布次序。
+
+|同键的回答|无→无|有→有|无→有|有→无|合计|
+|---|---:|---:|---:|---:|---:|
+|原文完全相同|7,673|5,761|296|104|13,834|
+|仅旧文开头多一或两个普通空格|2,339|1,256|351|10|3,956|
+
+首行「有→无」的 104 是外部标注消失的回答数，与 Nivri 待核的 104 对数字没有关联。第二行不能按原文相同处理，按实际字符偏移复核标签。两行合计 647 条由无标签变为有标签，646 条的所有新增标签都注明 implicit_true。余下一件另查，不能把全部 647 条写成新发现的事实错误。两边都有标签的记录仍可能改了区间或类别。
+
+**X2 单列。** 两版归档不能证明现场生成过两次。相同部分可用于检查重新判分有没有拿错件。表中没有足够证据证明每次判分的输入展示、是否独立、耗时与费用。不把两版相加作为模型工作量，也不从重复条数推算节时。本项目原四对仍缺原机时间记录，保留通常流程。
+
+**库外复算。** 取上文两版的四个原始数据文件，保留逐行原字节。将下段存成 relabels.py，运行 `python -I -B relabels.py 旧来源 旧回答 新来源 新回答`，四个位置分别传入文件路径。来源取 source_info，回答取 response。先核 Git 文件对象号，再检查逐件配对。输出列顺序同表。「新增全标 implicit_true」只复算标注者填写的标记，外部事实仍须另核。
+
+~~~python
+from pathlib import Path
+from collections import Counter
+import hashlib
+import json
+import sys
+
+def require(ok):
+    if not ok:
+        raise SystemExit("待核，检查文件版本、顺序、配对与句段")
+
+def rows(path, blob):
+    data = Path(path).read_bytes()
+    head = b"blob " + str(len(data)).encode() + b"\0"
+    require(hashlib.sha1(head + data).hexdigest() == blob)
+    return [json.loads(line) for line in data.splitlines()]
+
+def index(data, fields):
+    result = {tuple(row[k] for k in fields): row for row in data}
+    require(len(result) == len(data))
+    return result
+
+require(len(sys.argv) == 5)
+blobs = ["4bc2936d25758fbf0dabb1d323ea279fe9526013",
+         "5c5cd585ddfce68e3810291ffb4056314b8f0004",
+         "119277774009f110aa58596b93f9512f62594a89",
+         "f9ae5913fb9976684f3e13be3cd3465062db54cc"]
+s, a, t, b = [rows(p, v) for p, v in zip(sys.argv[1:], blobs)]
+p, q = (index(d, ["source_id"]) for d in (s, t))
+i, j = (index(d, ["id"]) for d in (a, b))
+r, w = (index(d, ["source_id", "model", "temperature"]) for d in (a, b))
+require(q.keys() <= p.keys() and j.keys() <= i.keys() and w.keys() <= r.keys())
+for k in q:
+    require(all(p[k][v] == q[k][v] for v in ["task_type", "source_info", "prompt"]))
+count = Counter()
+for k, y in w.items():
+    x = r[k]
+    require((k[0],) in q and x["split"] == y["split"])
+    equal = x["response"] == y["response"]
+    require(equal or x["response"].lstrip(" ") == y["response"])
+    mode = "原文相同" if equal else "仅旧文开头多空格"
+    count[mode, bool(x["labels"]), bool(y["labels"])] += 1
+    for z in y["labels"]:
+        require(y["response"][z["start"]:z["end"]] == z["text"])
+    if not x["labels"] and y["labels"]:
+        count["新增全标 implicit_true"] += all(z["implicit_true"] for z in y["labels"])
+print("同号换题", sum(i[k]["source_id"] != j[k]["source_id"] for k in j))
+for mode in ["原文相同", "仅旧文开头多空格"]:
+    print(mode, [count[mode, x, y] for x in [False, True] for y in [False, True]])
+print("新增全标 implicit_true", count["新增全标 implicit_true"])
+~~~

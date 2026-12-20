@@ -107,7 +107,7 @@
 |[C3 接通既有工作](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L674-L684)|[工程原件](field-evidence.md)核到 45 次旧依据停用，原待办仍在。主事项结清会影响所有收件人|另一宿主真实事件、负责人、结清的对应关系|
 |[C4 持续运行](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1323-L1327)|[工程跨日](field-evidence.md)只新增静默巡检，复盘未到期|当地换日、实际到期、退出、空窗恢复和跨学期连续记录|
 |[C5 可迁移与回退](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L931-L940)|同机从空目录重开两批记录。另从初包[离线恢复四个路径](field-evidence.md#离线恢复四个路径)，九件与 Git 一致。未验证异机|异机异系统恢复、重开与回传复核|
-|[C6 按结果评价](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L299-L310)|[历史模型观察](#历史模型观察)与程序分列。[外部实案](field-evidence.md)分开核助手稿、他人修订、合入、发布与验收。[同名题复核](field-evidence.md#同名题换了答题顺序后哪些判断确实改变)按批次回溯两轮原答与参照登记。[审批时点](field-timing.md#条件批准时执行到哪一步)早于失败记录|同一请求未裁剪原信、截止时点和逐件裁决|
+|[C6 按结果评价](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L299-L310)|[历史模型观察](#历史模型观察)与程序分列。[外部实案](field-evidence.md)分开核助手稿、他人修订、合入、发布与验收。[同名题复核](field-evidence.md#同名题换了答题顺序后哪些判断确实改变)按批次回溯两轮原答与参照登记。[审批时点](field-timing.md#条件批准时执行到哪一步)早于失败记录。[烤箱设定](field-evidence.md#同一个温度能否同时有依据和缺依据)分清原引、近似和精确换算|同一请求未裁剪原信、截止时点和逐件裁决|
 
 ### 增强 6 项单列
 
@@ -116,7 +116,7 @@
 |项目与复核入口|现有依据的边界|下一件要核实的原件或行动|
 |---|---|---|
 |[X1 反事实对照](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1150-L1161)|外部评审价差不能证明实际节省|事前可行替代、质量、挤占和同口径成本|
-|[X2 静默比较](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1163-L1179)|[外部双评](field-evidence.md)查到人评分沿用和解析填零。逐字配对仍缺人评端源文及静默凭据。[同文异分](field-evidence.md#同一段回答的总分相同就没有分歧吗)须查逐句与逐引文原判|同一原答两版输出、隔离盲判、耗时和账单|
+|[X2 静默比较](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1163-L1179)|[外部双评](field-evidence.md)查到人评分沿用和解析填零。逐字配对仍缺人评端源文及静默凭据。[同文异分](field-evidence.md#同一段回答的总分相同就没有分歧吗)须查逐句与逐引文原判。[跨版回答号](field-timing.md#两份归档包含多少重复工作)不能直接配对|同一原答两版输出、隔离盲判、耗时和账单|
 |[X3 主动质疑](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1148)|[外部原件](field-evidence.md)有受邀和双方自述未受邀两类，均缺本项目原指令。[历史构造题](field-evidence.md#相同引用通过率下的两种失分)中独立标记仍可带补证要求|决定前未受命的异议、可核反证与本人取舍|
 |[X4 角色缺口](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1061-L1064)|[外部交接](field-evidence.md)有实物和补漏，未证长期解决。工程副本无应复核任务。[权限与实际审批](field-evidence.md#什么时候才算实际行使新职责)分查|排除权限与交接故障，再比调责、补技能和增员成本|
 |[X5 跨域迁移](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L78-L108)|[外部实例](field-evidence.md)含旧投影单位及体育积分的淘汰轮例外，均不计成员成绩|接收者事前选法、未见目标域原作与停用反例|
