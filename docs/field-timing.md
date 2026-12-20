@@ -1998,3 +1998,28 @@ print("其余字段相同", x == y)
 - 实走路径发起一次列表查询，返回 82 条，无下一页，逐项对齐。单调时钟从启动只读客户端前到收到输出，468.398298 毫秒。未计本地核对、查询其他端点或人工复核。
 - 未走路径按同一静止清单估计需向上取整 82 ÷ 30，即 3 页。若范围缩到 30 条以内，两法都只需 1 页。如果大页多发两次重试，与三次小页顺利取齐相比就没有请求数优势。没有进行重试。
 - 未观测小页耗时、并发影响、实际挤占及同口径费用，无法签认净收益。事前选择和本次读数只留作过程依据，缺独立复核，不填 X1 实分，不折入四对。
+
+## 相同答案是否来自同一次处理
+
+**X1、X2 单列，B8、B12 另算。** [第 35 份草稿](https://github.com/jhrlovexh-del/nivri/pull/35)的 5.833 秒与 0.992 秒指仓库相邻关系检查。另有两种任务走原法，累计分别多 4.4% 与 8.9%。这几项都是历史摘要，未取得逐次执行原件。保留通常流程。不要将这些“四对”并入外部四对，也不要把一次比较的候选成绩移给另一次实际选择。
+
+### 从提交树定位旧报告
+
+[当时的续接说明](https://github.com/jhrlovexh-del/nivri/blob/fe90a78/STATUS.md)提到前一提交的工程验收，草稿又列出本次独立副本所查的 35、35、136 条。两段描述应各自核实。下表从四份实际提交重建可见的题簿范围，没有执行旧试验。三列均为问题条数及当时 frozen 的前 12 位，只用于查找，认定同批须核完整提交、完整摘要、原始输入和实际调用。
+
+|草稿头|相邻 integration|回退 rollback|导入 imports|
+|---|---|---|---|
+|[32](https://github.com/jhrlovexh-del/nivri/pull/32) f595759|32 · 2b0a90e458a7|32 · fd3ff43bd3f5|252 · e06c01171e05|
+|[33](https://github.com/jhrlovexh-del/nivri/pull/33) 8887476|33 · 592e821dd76c|33 · 0b67d87f1c4f|260 · 60e97f2f4e46|
+|[34](https://github.com/jhrlovexh-del/nivri/pull/34) 6b10777|34 · bffee2fb4281|34 · 2cbf13ccaf5c|268 · aa14dd732c52|
+|[35](https://github.com/jhrlovexh-del/nivri/pull/35) fe90a78|35 · 8d2b7b0f100d|35 · fc2151a0439f|136 · f1370a2c2c92|
+
+1. 按[原版清单](https://github.com/jhrlovexh-del/nivri/blob/fe90a78/scripts/inspect_relations.py#L47-L54)逐份取该提交的 docs/integration.md 中 main 与连续编号行，末尾追加本提交。按[问题顺序](https://github.com/jhrlovexh-del/nivri/blob/fe90a78/scripts/inspect_relations.py#L125-L147)生成有序二元组。沿父提交回溯判祖先关系，另用 Git 的 merge-base --is-ancestor 核对。相邻与回退两类在四份提交上都全为真。第 35 份两类的答案列表相同，问题只在最后一对相交。单看答案摘要无法区分这两种工作。
+2. 取前三份问题并集与第 35 份逐条相交。相邻类有 34 条重合，其中 32 条在前三份都出现过。回退类完整重合为零，因第一项总是当批头，第二项仍有 34 个沿用。四份报告摘要均不同，不能推出逐题独立。是否实际读取过这三份历史报告还需原机凭据。
+3. 按[原版静态导入规则](https://github.com/jhrlovexh-del/nivri/blob/fe90a78/scripts/inspect_relations.py#L79-L102)解析各树，沿反向边从变更模块求所有可达测试。第 34 份为 67 个测试模块乘 4 个变更模块，第 35 份为 68 乘 2。两批各有 122 个真值，但没有共同的名称对。反而第 33 与第 35 份有 65 个共同名称对，全部指向 opportunities。逐个比对，65 份对应测试文件相同，目标模块不同，65 个答案都没变。应保留两次源文件，不能把同名同答案写成同一输入。
+4. 对每类按[原编码](https://github.com/jhrlovexh-del/nivri/blob/fe90a78/nivri/relation_plan.py#L15-L16)计算 stamp([queries, answers])。四个提交的[四文件实现摘要](https://github.com/jhrlovexh-del/nivri/blob/fe90a78/scripts/review_experiment.py#L66-L77)均以 a1861d675cb4 开头。它不覆盖选法入口 scripts/review_forecast.py，前一提交 6b10777 还没有这个文件。另取真实运行的选法程序版本，不能凭相同实现摘要断定使用了同一建议。
+
+### 原机分别核建议和执行
+
+- **X1。** 在[当时入口](https://github.com/jhrlovexh-del/nivri/blob/fe90a78/scripts/review_forecast.py#L36-L71)查读入清单、当时可用时间、预算及历史文件原件。fit_ns 截止于 derive 之后，重建参考、最后选法 propose 都在其后。reason 只给建议。要查真实执行，还需建议送达时间、实际选择、运行参数、退出记录及挤占成本。不能仅将 fit_ns 加到某一臂就称已计全。
+- **X2。** 未开 compare 时入口没有执行两臂。开启后，[测量入口](https://github.com/jhrlovexh-del/nivri/blob/fe90a78/scripts/review_experiment.py#L80-L104)再取一次参考并固定跑四对，不随建议改变。外层 wall_ns 已含内层 report.wall_ns，后者已含内部参考和各次执行。分开核原始时钟，不得嵌套相加。参考内容相同也不是同一次调用。成员任务仍须有一次生成回执、两路读取同件的记录、主路决定前后的可见范围、逐项盲分、用量及账单。上述工程材料不能给 X1 或 X2 填实分。
