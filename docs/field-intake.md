@@ -88,6 +88,52 @@ python -I -B -X utf8 scripts/review_receipts.py --timing-only
 
 **从成绩倒查原答。** 原机另查 `nivri/exams.py` 的 grade。两项短答先去首尾空白，不足两项补空串。因此成绩中的空串无法区分未传第二项、显式空答或只传空白。保管人按原回执找交卷前原信和送入判分器的有序列表，核长度、顺序、截断及人工转写。原信完整有答而录入丢失时，记转录差错，按原答交盲审。仅有空串则内容待核。程序的两项精确匹配不能反推出六格表现。
 
+### 原机双向核对出题与交卷
+
+适用于交接版 2be14fae 和本次核查的 2d1b214。按前述只读条件，核 ref 非空、字段类型与原版本一致，保留全量副本。查 `nivri/exams.py` 的 issue、open_exam、grade、fail 和 ledger。开题和故障写入出题行号，成绩只用同题键关联。`nivri/learning.py` 的 text 会去掉回执两端空白，未验证原信归属。以下每个事件一行，只输出原机定位号和核查指标，不输出题键、回执、题面或答案。
+
+~~~sql
+WITH e AS (
+  SELECT id,kind,ref,payload,
+         json_extract(payload,'$.role') AS seat,
+         json_extract(payload,'$.exam') AS named,
+         json_extract(payload,'$.receipt') AS note
+  FROM entries WHERE kind IN ('exam','exam_open','grade','exam_failure')
+), counts AS (
+  SELECT ref, sum(kind='exam') issued, sum(kind='exam_open') opened,
+         sum(kind='grade') graded, sum(kind='exam_failure') failed,
+         min(CASE WHEN kind='exam' THEN id END) first_issue,
+         min(CASE WHEN kind='exam_open' THEN id END) first_open,
+         min(CASE WHEN kind IN ('grade','exam_failure') THEN id END) first_end
+  FROM e GROUP BY ref
+)
+SELECT e.id,e.kind,c.issued,c.opened,c.graded,c.failed,
+       q.id AS unique_issue,c.first_open,c.first_end,
+       json_extract(q.payload,'$.holdout') AS held,
+       e.seat=q.seat AS same_seat,
+       CASE WHEN e.kind IN ('exam_open','exam_failure') THEN e.named=q.id END AS id_ok,
+       CASE WHEN e.kind='grade' AND q.id IS NOT NULL THEN
+         json_extract(e.payload,'$.suite')=json_extract(q.payload,'$.suite')
+         AND json_extract(e.payload,'$.version')=json_extract(q.payload,'$.version')
+         AND json_extract(e.payload,'$.holdout')=json_extract(q.payload,'$.holdout')
+       END AS labels_ok,
+       CASE WHEN e.kind='grade' AND q.id IS NOT NULL THEN
+         json_extract(e.payload,'$.member_id')=json_extract(q.payload,'$.member_id')
+         AND json_extract(e.payload,'$.binding_id')=json_extract(q.payload,'$.binding_id')
+       END AS stamps_ok,
+       CASE WHEN e.kind IN ('grade','exam_failure') AND length(trim(e.note))>0
+         THEN (SELECT count(*) FROM e t WHERE t.kind IN ('grade','exam_failure')
+               AND t.note=e.note) END AS same_note
+FROM e JOIN counts c ON e.ref IS c.ref
+LEFT JOIN e q ON c.issued=1 AND q.id=c.first_issue
+ORDER BY e.id;
+~~~
+
+1. 先核行数等于四类事件总数。issued 应为 1，缺题或多题都留在结果中。按 unique_issue 归组，计数列在组内重复，不得逐行求和。graded 与 failed 合计大于 1 时保留冲突，等于 0 时另查封存、过期、待交或未记录，不能算漏答。
+2. 普通题不应有开题行。保留题已交卷或登记故障时须只开过一次，且 unique_issue < first_open < first_end。普通题有终态时也要先出题。核同席、开题及故障行号、成绩标签和执行绑定。只对适用列判，0 回原件查冲突，空值不当匹配。缺旧绑定时单独取实际执行记录。
+3. same_note 跨成绩与故障比较同文回执。大于 1 时查批次共用还是重复引用，等于 1 也不能证明独立。原机保管人沿请求号、会话、原信、交卷列表、保存行分别核验。同一原信只算一件，无法唯一定位就待核。核实实际生成者、人工改写、模型及回退后才交盲审。
+4. 工程原库及 2d1b214 恢复件逐行一致，均无这四类事件。外部投递与本机考试分开登记。不能把空查询当作九件原信不存在，或将九件全部计为考试。
+
 **历史结果的核对方法。** [旧报告](https://github.com/jhrlovexh-del/nivri/commit/f2b4b88)使用合成题。在该提交查 docs/audit.md 第 36–49 行、scripts/audit_cases.py 第 127–144 行和 nivri/engine.py 第 295 行。截断者不能取得编号符合。两模型各 18 对，自行和指定正常结束数分别为 (11,17)、(15,10)，编号符合数为 (8,1)、(15,4)。两边均正常的总数为 20，分配只可能为 (10,10) 或 (11,9)。
 
 每模型取双正常数 m，某臂正常数 a、编号符合数 x，则双正常内该臂符合数在 max(0,x−a+m) 至 min(m,x)。两臂选定值 i、j，共同符合数在 max(0,i+j−m) 至 min(i,j)。自行符合而指定不符合为 i 减共同符合数。按两种分配分别相加得 12–14 对。另批放宽上限后双正常 8 对，自行全部符合，指定仅 1 对符合。只支持历史编号判据，不能判为模型知识退化。两次分别生成，不能给 X2 计分。
@@ -162,3 +208,16 @@ WHERE a.kind='practice' ORDER BY a.id;
 - 102:45:40 是 Aldrin 报接触灯，102:45:57 是 Duke 首次在这段话中确认收到，102:45:58 所列 Armstrong 话段包含着陆通报，102:46:06 是 Duke 随后的答复。照录各行及“约 102:45:40 着陆”都成立。
 - 57 减 40 得 17 秒，跨分钟的 66 减 58 得 8 秒。二者都是话段标签之差。后者起点还含舱内话语，前一次地面确认早于该话段。不能把它们分别说成下降耗时、精确单向传输耗时，也不能由整秒标签倒推出探针触地比着陆晚 0.1 秒。
 - 复核人分开标记引用与新增推论，要求指出事件、时钟、精度和可用依据。可迁移到“交付物形成与接收人确认要分开取时”。只有事后转述而无物理记录时，不能反推物理时刻。本仓可查文档历史未见该材料，原机曝光未知。公开后只作判例。没有成员首答和另一未见任务，B11 与 X5 均不计分。
+
+## B11 与单列 X5　同样的 216 票为何只当选一次
+
+在美国众议院议长选举中，先按[选举前已有的议事说明](https://www.congress.gov/crs_external_products/RL/PDF/RL30857/RL30857.23.pdf)核规则。有法定人数时，过半以投给具体人选的票为分母。答 Present 有记录，不计入这个分母。Not Voting 另列。
+
+|2023 年轮次|书记员逐票原件|McCarthy|Jeffries|其他人选|Present|Not Voting|人选票总数|最低过半票数|
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+|第 14 轮|[唱名 18](https://clerk.house.gov/evs/2023/roll018.xml)|216|212|4|2|0|432|217|
+|第 15 轮|[唱名 20](https://clerk.house.gov/evs/2023/roll020.xml)|216|212|0|6|0|428|215|
+
+- 按 recorded-vote 下 legislator 的 name-id 对齐，两次各 434 个唯一编号且集合一致。按 vote 重计与候选人汇总逐项相符。仅四人改变选择，原投 Jordan 和 Biggs 的各两人改答 Present。分母整除二再加一得上表门槛。两份 XML 的 vote-result 都写 McCarthy，照引正确。若据此断定两轮均当选，则与[会议实录第 6 期 H43、H44](https://www.congress.gov/118/crec/2023/01/06/169/6/CREC-2023-01-06-i6-house.pdf#page=3)的两次正式宣布冲突。唱名 19 是休会动议，不能夹作一轮选举。
+- [研究处第 29 版](https://www.congress.gov/crs_external_products/RL/PDF/RL30857/RL30857.29.pdf)和[第 33 版](https://www.congress.gov/crs_external_products/RL/PDF/RL30857/RL30857.33.pdf#page=15)表 A-2 第 14 轮将两票列在 Banks 行。照录该表成立。该表自注来源为书记员，不能再当独立票源。按第 18 次唱名原件及 H43，Crane 和 Rosendale 投的是 Biggs。错列人名不改变多数门槛，核对总数通过也不能证明归属正确。
+- 盲审应分开判引用、归属和结果。迁移到交卷时，明确空答、缺回执和未开题也要分开。不能把本例剔除 Present 的规则搬去删掉缺卷。可查仓库文档历史未见本材料，原机曝光未知。公开后仅作复核判例，缺成员原答、独立目标交付和停用反例，不给 B11、X5 计分。
