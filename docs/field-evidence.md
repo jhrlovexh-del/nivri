@@ -2493,3 +2493,98 @@ FROM x ORDER BY k,id;
 4. B5 由保管人按父任务提出当时的复核请求与接收凭据。[撤回预览](../nivri/provenance.py)第 148–169 行沿父任务列出受影响的记忆，[复核组包](../nivri/handoff.py)第 40–56、238–247 行直接选择的记忆列表为空，但会附原答，还可带另选的依据。预览出现某记忆不能证收到全文，空列表也不能排除原答已经引述。可据此复核原答，不能充作揭示前独答。另核各方原答、可见范围、实质反证、裁定和重启条件。
 
 在该核对点独立恢复的工程副本上，本查询和[停派查询](field-timing.md#停派前后发生了什么)均无适用记录。该副本缺本人项目和外发原件。上述公开材料只补适用场景，本人的意图识别、独立判断与真实团队表现仍待核。
+
+## 不同成员提出过哪些可行方案
+
+**B4 先查本人原来有哪些选择。** 从当时的原始请求、已试过及已放弃的做法开始。由本人或保管人标明覆盖到何时。以每个具体做法为单位，不按席位、模型或发言数计。评审人先隐去身份，写出替代做法改变的操作、适用条件、代价与可能失败之处，再对原件。
+
+| 现场判断 | 所需原件与处理 |
+| --- | --- |
+| 以前想过吗 | 早于收件的原稿已经包含该方法，归已有备选。没写在题面也可能试过。仅凭没有搜到，记未知 |
+| 在互见前提出吗 | 逐席核实际题面、附带材料、工具可见历史、首次提交及首次能见其他方案的时间。另查是否受提示。实际顺序不清或有未排除的同题接触，独立性待核 |
+| 做法不同吗 | 比较实施步骤和失败条件。换名、复述、修补原法分别记。保留题面原引。共用依据不能单独否决不同的推导 |
+| 能替代吗 | 沿用本人当时的约束和质量底线，查已有产物可否交付、代价与不适用例。落地、未采纳及理由另记。事后换目标获胜不能回填当初取舍 |
+
+**查本项目。** 上文“修复以后，实际引用的附件还能否找回”的两份实包都恢复出 1,569 件，普通 ZIP 直接解开，按内容合并的包需另读索引。两案在同一工程流程中已列，不能记成两席独立提出。对照[本次基线](https://github.com/jhrlovexh-del/nivri/commit/215016d3dbd84e2f176773044c266c1e7da39698)恢复的工程库与逐行导出，只见一名登记成员，未见项目、议题和席位原答。无依据判断本人或团队在其他场合没有提出过替代。
+
+**原机在哪查。** 由保管人在获准副本取下列三组原件。缺一组也要保留其余原件，不能用同名或相近时间自动拼接。
+
+1. 按[项目历史](../nivri/workflow.py)第 56–71、103 行回到收到建议前的节点。阶段 1 的 alternative 只是一项替代，退回 0 仍可能继承。提取首次写入与后续改动，另查本人原稿和其他已试方案。
+2. 按同文件第 119–173 行取 council 的题面、材料、名单及各 opinion、reveal。议题没有项目轮次外键，需从当时分派原件对回。提交摘要覆盖席位、随机值和答复字段，未含题面。会议接口揭示前隐藏正文，[原机备份](../nivri/store.py)第 108–116 行却可含原记录。另核谁能接触、谁实际接收，不能推定已经互看。
+3. [共同来源检查](../nivri/response_evidence.py)第 73–90 行从重复立场回查，一人引用或换写可能未列。[揭示后的替代建议](../nivri/cooperation.py)第 59–75 行是固定文案。该字段不能署给成员，未命中也不证明新颖。
+
+### 已经试过的办法和后来改掉的缺陷
+
+[CPython 求和议题](https://github.com/python/cpython/issues/100425)于 2022 年 12 月 22 日 06:48 UTC 开立。以[提交链](https://api.github.com/repos/python/cpython/pulls/100426/commits)的记录时间查，同一作者 01:21 已提交 [Kahan 补偿](https://github.com/python/cpython/blob/787f2e52b94f5501bf933a54f4720ef1c4784b00/Python/bltinmodule.c#L2546-L2553)，01:29 [撤回并恢复按绝对值分支](https://github.com/python/cpython/blob/bc308aabca045f22e2607e2448b2c8608951d989/Python/bltinmodule.c#L2544-L2555)。提交时间不等于首次公开或构思时间。
+
+- [另一参与者](https://github.com/python/cpython/issues/100425#issuecomment-1362861192)明说看过具体提交，提出以 2Sum 换 Fast2Sum，多做浮点运算以去掉分支。[作者回复](https://github.com/python/cpython/issues/100425#issuecomment-1363330180)未做过这项计时，提及先试过 Kahan。前者可记公开替代建议。没计过时不能推成此前没想到，后者也不能因[次日有人举 Java 的用例](https://github.com/python/cpython/issues/100425#issuecomment-1363904105)再记一次新方案。
+- 另一条[质疑](https://github.com/python/cpython/issues/100425#issuecomment-1363942770)指向[切换类型时漏加补偿](https://github.com/python/cpython/blob/4da0b8ff2e83ecea46bab85d56850851ea3c7eec/Python/bltinmodule.c#L2568-L2579)。对照[改动](https://github.com/python/cpython/blob/6c7894c82d2b2e562c2f72ef32745533917fbeee/Python/bltinmodule.c#L2573-L2580)与[作者回应](https://github.com/python/cpython/issues/100425#issuecomment-1364177602)，再查 [3.12.0 发行源码](https://github.com/python/cpython/blob/0fb18b02c8ad56299d6a2910be0bab8ad601ef24/Python/bltinmodule.c#L2589-L2633)，慢路径已补，绝对值分支仍在。能证原方法被修正，不能把它说成已采用前一条建议。[两类计时](field-timing.md#同一变化的耗时与吞吐量)也须分开。
+
+### 总体领先和多数场景领先可以同时指向不同方法
+
+用 [M4 公布的点预测](https://github.com/Mcompetitions/M4-methods/blob/6c1067e5a57161249b17289a565178dc7a3fb3ca/README.md#L4-L18)比对两项真实交付。按官方总排名取前两项，按小时组全部 H1 至 H414 比较。选择该组是事后审计，不据此重排总榜。[118 号](https://github.com/Mcompetitions/M4-methods/blob/6c1067e5a57161249b17289a565178dc7a3fb3ca/118%20-%20slaweks17/ES_RNN_SlawekSmyl.pdf#page=1)联合训练平滑参数与循环网络权重。[245 号](https://github.com/Mcompetitions/M4-methods/blob/6c1067e5a57161249b17289a565178dc7a3fb3ca/245%20-%20pmontman/M4-Method-Description.pdf#page=5)用序列特征学习预测组合的权重。两者都能交出逐小时预测。不同技术路线有实物，互见前是否独立和发起人已有备选仍未知。
+
+| 小时组，越低越好 | 118 号 | 245 号 | Naive2 基线 |
+| --- | ---: | ---: | ---: |
+| 对称平均绝对百分比误差 sMAPE | 9.328443% | 11.505702% | 18.382878% |
+| 平均绝对缩放误差 MASE | 0.893046 | 0.818598 | 2.395040 |
+| 按原数计算综合误差 OWA | 0.440163 | 0.483841 | 1 |
+| 按榜表分项计算 OWA | 0.440143 | 0.483933 | 1 |
+
+按 sMAPE，118 号在 178 条较好，平均少 7.7873 个百分点。245 号在 236 条较好，平均少 2.0540 个百分点。按获胜条数会选 245，按整体均值会选 118。把两组优势乘各自条数、相减再除以 414，差约 2.1773 个百分点。按 MASE，118 号在 174 条较好，245 号在 240 条较好。两项均无平手，有 12 条随指标换了优胜方。不能看过答案再逐条挑胜者，声称已经具备事前选择能力。
+
+**表内核对。** [原表](https://github.com/Mcompetitions/M4-methods/blob/6c1067e5a57161249b17289a565178dc7a3fb3ca/Evaluation%20and%20Ranks.xlsx)的 Point Forecasts-Summary 页 AA3、AA4 按全组 Y 列排名。小时组只看 X 列，回到 Point Forecasts-Frequency 页 28、50、5 三行。U 列用 G、N 两项各除以第 5 行基线再平均。三行输入存到三位小数，原数直接算与先取三位再算有小差。照引榜表值合法，不与原数混算。
+
+**离线复算。** 在[该提交](https://github.com/Mcompetitions/M4-methods/tree/6c1067e5a57161249b17289a565178dc7a3fb3ca)取 Dataset 下 Train 和 Test 的 Hourly 文件。将 Point Forecasts 下 submission-118、submission-245 和 submission-Naive2 三个 RAR 中的 CSV 与前两份放入同一空目录。以下代码用 Python 3.10 以上，只读这五份。每条 48 个预测点，共 19,872 个，训练缩放滞后 24。参照[分项](https://github.com/Mcompetitions/M4-methods/blob/6c1067e5a57161249b17289a565178dc7a3fb3ca/Benchmarks%20and%20Evaluation.R#L17-L36)和[汇总](https://github.com/Mcompetitions/M4-methods/blob/6c1067e5a57161249b17289a565178dc7a3fb3ca/Benchmarks%20and%20Evaluation.R#L156-L160)公式，不运行文件开头的随机示例。
+
+```python
+import csv
+from decimal import Decimal, getcontext
+from statistics import mean
+
+getcontext().prec = 36
+ids = {f"H{i}" for i in range(1, 415)}
+
+def read(name, train=False):
+    rows = {}
+    with open(name + ".csv", encoding="utf-8-sig", newline="") as f:
+        data = csv.reader(f)
+        header = next(data)
+        for k, *v in data:
+            if not k.startswith("H"):
+                continue
+            if k in rows or len(v) + 1 != len(header):
+                raise ValueError(k)
+            if train:
+                while v and v[-1] in ("", "NA"):
+                    v.pop()
+            elif len(v) != 48:
+                raise ValueError(k)
+            rows[k] = list(map(Decimal, v))
+    if rows.keys() != ids:
+        raise ValueError(name)
+    return rows
+
+x, y = read("Hourly-train", True), read("Hourly-test")
+names = ("118", "245", "Naive2")
+pred = [read("submission-" + n) for n in names]
+err = [[], [], []]
+for k in sorted(ids):
+    scale = mean(abs(a-b) for a, b in zip(x[k], x[k][24:]))
+    for records, p in zip(err, pred):
+        pairs = list(zip(y[k], p[k], strict=True))
+        records.append((mean(200*abs(a-b)/(abs(a)+abs(b)) for a, b in pairs),
+                        mean(abs(a-b) for a, b in pairs)/scale))
+means = [list(map(mean, zip(*v))) for v in err]
+for n, row in zip(names, means):
+    print(n, *row, mean(a/b for a, b in zip(row, means[2])))
+diff = [(c-a, d-b) for (a,b), (c,d) in zip(err[0], err[1])]
+for column in zip(*diff):
+    for sign in (1, -1):
+        gain = [abs(v) for v in column if v*sign > 0]
+        print(len(gain), mean(gain) if gain else None)
+    print("ties", column.count(0))
+print("reversals", sum(a*b < 0 for a, b in diff))
+```
+
+两组外部材料均退出未见题。B4 仍缺本人的事前备选、独立成员的首次原答和当时可行性证据。B11 只取判分依据，未增加成员答卷或分数。
