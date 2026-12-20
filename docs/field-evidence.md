@@ -3539,3 +3539,40 @@ for i, name in [(1, "结论"), (3, "依据"), (5, "边界")]:
 2026 年 1 月 23 日，[4A_494/2024 主文第 1 项](https://entscheidsuche.ch/docs/CH_BGer/CH_BGer_004_4A-494-2024_2026-01-23.html)在可受理范围内驳回上诉。合并判决主文第 2 项同时准许两件再审申请，仅撤销原裁决中 CAS OG 24-15 部分并发回重审。不能据此宣称 24-16 也被撤销，或断定奖牌最终归属。
 
 **用于复核已有答卷。** 阅卷人先封存原问指定的版本、时间和争点。合法引用对应阶段的分数保留，未指定阶段又缺上下文时暂缓。把一次上诉结果延伸到另一程序、把同分当作相同分项，分别定位到原句再判。B8/B12 同样分列提出、受理和录入，缺同钟依据不作差。此组外部材料转已见，没有成员原答、独立盲分或原四对计时，均不计实绩。
+
+## A5、C1 与单列 X3、X4 的工程回报追溯
+
+从既有协作回报取具体出处，在本分支逐条找出处首次进入本文的提交，再比后续版本原文、主机归档和远端推送事件。以下只列能按明确出处对齐的三件，时间为 2026-12-20 UTC。回报没有可配套复核的原始派工和交回时点，不能凭相同出处断定谁先发现、谁采用谁的建议。
+
+|回报所指材料|首次含这些出处的本文及远端推送时间|同次交付中还能查到什么|
+|---|---|---|
+|技能目录、宿主说明和插件相对路径|[06:21:06](https://github.com/jhrlovexh-del/nivri/blob/1f725fb3f14bde240adbfbb7cb5c88aca58785dc/docs/field-evidence.md#L3298-L3300)|另一系统先连接超时，不能并成两次读错|
+|镜像撤下及空端点修订|[06:30:44](https://github.com/jhrlovexh-del/nivri/blob/4ef889e259fe7ddc2e26f6b1ecd235204c79ad2c/docs/field-evidence.md#L3379-L3383)|另有端口缺失和传递选项的源码，不能断言生产恢复|
+|微量降水日报、月报和逐日表|[06:36:29](https://github.com/jhrlovexh-del/nivri/blob/8ea63f67503cda6ba7a1b24f1ff90af66a73957a/docs/field-evidence.md#L3387-L3397)|另核了不同年月和站号，不能把零达标日写成无雨|
+
+**定位时连提交一起交接。** [后续修订](https://github.com/jhrlovexh-del/nivri/commit/1ee2a30)在镜像案例之前净增八行。旧降水月报第 3387 行在[核对版](https://github.com/jhrlovexh-del/nivri/blob/f43c04320882688aeed15cdd51d89f054104324e/docs/field-evidence.md#L3387-L3395)变为第 3395 行，原行号现在指向镜像故障。对应的双侧取证表从 3410 移到 3418。草稿复核包实际取到的是正确表头，没有 104 对的逐对原文。旧版 B10 第 39 行的拒练不扣交付分仍见[第 45 行](https://github.com/jhrlovexh-del/nivri/blob/f43c04320882688aeed15cdd51d89f054104324e/docs/field-evidence.md#L43-L45)，新增了补录时查实际时间的说明。
+
+三份推送记录在工程档案中均为同席私有状态，后被下一状态替代，未找到引用这些状态的成员复用行。资料仍可定位，不足以证明跨成员交接、主动反对或角色漏接。下一步查同一任务的派工原文、接收方决定前记录、改变后的交付和复核。缺件不按文档提交时间倒推。
+
+## X3、X4 单列　谁先指出排期风险，交付时谁在履职
+
+**X3 先查最早的意见。** 2019 年 9 月 11 日，[讨论第 14 帖](https://discuss.python.org/t/pep-602-annual-release-cycle-for-python/2296/14)明确代转当时还不能发帖的 Fedora 打包方意见，支持年度节奏但担忧十月日期。[第 16 帖](https://discuss.python.org/t/pep-602-annual-release-cycle-for-python/2296/16)由本人追问可移动几天。[第 78 帖](https://discuss.python.org/t/pep-602-annual-release-cycle-for-python/2296/78)要求具体日期和幅度，[第 79 帖](https://discuss.python.org/t/pep-602-annual-release-cycle-for-python/2296/79)才列冻结日。不能把代转和原作者算作两名独立反对者，也不能把应询数字当作首次主动发现。
+
+[10 月 30 日采纳通知](https://mail.python.org/archives/list/python-dev@python.org/thread/KE7OS4PZASZMFTW2FP2MWZU5R4Q2QZKU/)晚于上述意见。[PEP 602](https://peps.python.org/pep-0602/#rejected-ideas)拒绝保留四个月测试版加一个月候选版的安排，理由直接引第 79 帖。能证明异议进入取舍依据。原始讨论之外的委托、是否被要求反对及完整重启条件未核实。
+
+**对照实际交付。** [Fedora 33 日程](https://fedorapeople.org/groups/schedule/f-33/f-33-key-tasks.html)与[下游变更计划](https://fedoraproject.org/wiki/Changes/Python3.9)分列两次冻结。旧帖对测试版的预期按当时方案引用，另查实际结果。
+
+- [3.9.0rc1](https://www.python.org/downloads/release/python-390rc1/)于 2020 年 8 月 11 日发布，比 8 月 25 日测试冻结早 14 个日历日。不能由窗口长度推断已经重建完毕。
+- [3.9.0 正式版](https://www.python.org/downloads/release/python-390/)发布日为 10 月 5 日。最终冻结定在 10 月 6 日 14:00 UTC。取[实际归档包](https://archives.fedoraproject.org/pub/archive/fedora/linux/releases/33/Everything/x86_64/os/Packages/p/python3-3.9.0-1.fc33.x86_64.rpm)，只读 RPM 主头的 NAME、VERSION、RELEASE、ARCH 和 BUILDTIME。核得 python3、3.9.0、1.fc33、x86_64，构建时间换为 UTC 是 10 月 6 日 14:02:40，比计划冻结晚 160 秒。上游按日发布不能证明下游包在冻结前就绪。构建、入库和用户拿到各有时点，不能把 160 秒计入 B8 或 B12。
+
+**是否越过授权边界？** [冻结例外工单](https://bugzilla.redhat.com/show_bug.cgi?id=1883687#c6)和[字段历史](https://bugzilla.redhat.com/rest/bug/1883687/history)显示，10 月 5 日 11:57:11 UTC 已登记 AcceptedFreezeException。主头 SOURCERPM 为 python3.9-3.9.0-1.fc33.src.rpm。[稳定仓更新](https://bodhi.fedoraproject.org/updates/FEDORA-2020-e3cbc42959)列有对应构建和同一工单，date_stable 为 10 月 7 日 22:58:03，工单收到稳定仓通知则在 22:58:19 UTC。申请、批准、构建与发布均有出处。更新记录的 date_approved 为空，不能用该空值否定另一流程已批的例外。工单记录了投票结果，未据此重建每人的投票或终端安装时间。
+
+**X4 名单与实际履职分开查。** [任期提案](https://peps.python.org/pep-0602/#the-term-of-the-release-manager)保留一人负责两个功能版本的惯例，也提到经批准延任。逐版对照负责人栏和正式标签的 tagger，限定到执行打标签这项工作。
+
+|版本|任职依据|实际标签日期及署名|
+|---|---|---|
+|3.11.0|[PEP 664](https://peps.python.org/pep-0664/)|[2022-10-24，Pablo Galindo](https://api.github.com/repos/python/cpython/git/tags/968953dcd8930880a3e9c5302b6892a5a0836c14)|
+|3.12.0|[PEP 693](https://peps.python.org/pep-0693/)|[2023-10-02，Thomas Wouters](https://api.github.com/repos/python/cpython/git/tags/0fb6e700c2f94ae0717ee1be7d4e50b2dd480d14)|
+|3.13.0|[PEP 719](https://peps.python.org/pep-0719/)|[2024-10-07，Thomas Wouters](https://api.github.com/repos/python/cpython/git/tags/3f27099d916c7b885e3daf1fabedcc119462014d)|
+
+有换任与连续履职记录，署名不验证自然人身份。没有证据把换任归因于上述异议。上游经理和下游打包人承担不同任务。对 Nivri 须另查漏接当时谁有权、有空、有能力，调责和补技能各自的实际结果、增员成本与本人决定。本例已见，仅作外部判分依据，X3、X4 均不填实分。
