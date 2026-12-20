@@ -1772,3 +1772,49 @@ for mode in ["原文相同", "仅旧文开头多空格"]:
     print(mode, [count[mode, x, y] for x in [False, True] for y in [False, True]])
 print("新增全标 implicit_true", count["新增全标 implicit_true"])
 ~~~
+
+## 一份表少了四个字节核对花了多久
+
+**B8、B12、C5。** [交接原件](field-evidence.md#能打开的两份表是否都是原件)有异，保留两份，先查准稿再定位。以下是本次工程取证主机的两段实际记录。每行从本段起点算，单位为纳秒，同一单调时钟相邻读数相减。段间有人工作和等待，未计。两段做不同的事。
+
+|段|操作|相邻时点差|累计|
+|---|---|---:|---:|
+|取源|启动命令行进程、取 Git 文件对象并落盘|1428904053|1428904053|
+|取源|解析返回值、解码|56632911|1485536964|
+|取源|验对象号、与原始下载件逐字节比对|11073675|1496610639|
+|回查|打开旧包，读索引和原件，验摘要、与核准件比对|36051357|36051357|
+|回查|读两份表及树记录，定位字节和字段，查同题回答|532395784|568447141|
+|回查|核旧公开包的配对脚本和未附文件|1470108|569917249|
+
+只读本地两份候选文件时，先认准树中对象。下面的复核只适用于这次归档，参数依次为核准原件和当时的短文件。只有原件时只验原件。没有现场短文件的人不能独立复现传输差异，不要改造文件凑一对。脚本不输出正文。
+
+~~~python
+from pathlib import Path
+import hashlib, json, sys
+
+def load(path, expected):
+    data = Path(path).read_bytes()
+    header = b"blob " + str(len(data)).encode() + b"\0"
+    if hashlib.sha1(header + data).hexdigest() != expected:
+        raise SystemExit("与本次留存件不符，另查版本和原件")
+    return data
+
+if len(sys.argv) not in (2, 3):
+    raise SystemExit("需原件，可附当时落盘件")
+a = load(sys.argv[1], "aa023f68630df887958b49cd61e7efe5062c2342")
+if len(sys.argv) == 2:
+    print("原件对象相符，落盘差异待核")
+    raise SystemExit
+b = load(sys.argv[2], "fd68324763a317ac2e3fe618734b8958d394bd04")
+i = next(n for n, pair in enumerate(zip(a, b)) if pair[0] != pair[1])
+print(len(a), len(b), i + 1, a.count(b"\n", 0, i) + 1, a[i+6:] == b[i+2:])
+x, y = json.loads(a), json.loads(b)
+key, = [k for k in x["eli5"] if "bm25" in k and k.endswith(".rerank")]
+def cite(t):
+    return t["eli5"][key]["eli5_80"]["sentences"][5]["citations"][0]
+print(len(cite(x)["text"]), len(cite(y)["text"]))
+cite(y)["text"] = cite(x)["text"]
+print("其余字段相同", x == y)
+~~~
+
+先用树内对象号筛掉错件，只有不一致才查字段，能避免以错误副本重新判分。这里未量到第一次取得短文件的耗时、人的工时、挤掉的任务或另一流程总时长。这两段不能拼进原四对。仍按新流程慢约 22.5% 保留通常流程。
