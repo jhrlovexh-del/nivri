@@ -3061,3 +3061,70 @@ ORDER BY c.ref,c.pos;
 **A2，操作重复与复发分开。** 对照[小写命令原卷](#小写命令能匹配就能读完整张表吗)。两份公开轨迹都曾把带 Begin Patch 标记的补丁交给 git apply，得到同一条输入不识别错误。都曾在导入阶段缺少同一依赖。模型标签相同，缺同一成员收到前次纠正并在后件沿用的凭据。不能单凭错误再次出现判学习失败。
 
 在原机查[每次尝试的明细](../nivri/attempts.py#L18-L53)及[方法统计](../nivri/evolution.py#L163-L189)。若只见 used，先找同一来源及方法版的 trial。执行回件标为 failed 时，编号可已进入 used，但会跳过后续复发判断。另查 execution_failed、review_failures 和 assessed，复核执行失败的编号要在明细找。recurrences 按发生同类问题的回件编号去重，与任务数不同。工具中途报错后仍能交卷，不能直接填成整次执行失败。缺真实接收记录和独立未见后件，成员复发率仍未知。
+
+## 同一段回答的总分相同就没有分歧吗
+
+**B11、C6 的外部原卷，X2 另判。** 在 Gao 等人的 [ALCE 人工评价原表](https://github.com/princeton-nlp/ALCE/tree/246c476a4edfc564266b7346b6e29ef4861ae937/human_eval)中，跨配置找到 62 对原题、完整回答、逐句文本、每处所附引文标题与正文及顺序都相同的非空记录。两侧用于评价帮助程度的去引文文本也完全相同。47 对帮助评分不同，38 对至少有一处原始引文评分不同。即使只看帮助、整题引用召回和精度全都相同的记录，仍有 **5 对**在具体引文上判得不同。不同层的差异可重叠，不能相加。未取得每条的评阅人员分配和当时屏幕，无法归因于某个人或系统。
+
+|回到哪份原卷|逐条核到的内容|应当怎样判|
+|---|---|---|
+|ELI5 的 eli5_86，bm25 基础版与 sample4 重排版|帮助分均为 5，整题引用召回和精度均为 0.4。第 4、5 句的召回从 0、1 换成 1、0。第 4 句第二条引文分从 0 变成 2，第 5 句唯一一条从 2 变成 1|总分掩盖了支持位置的交换。原阅卷保留，哪条理由更强另查|
+|ASQA 问首部 iPhone 何时 made，gtr 基础版与 sample4 重排版|两份均写 2007 年 1 月 9 日公布和 6 月 29 日在美国上市。帮助分分别为 4、5。所附三条引文分为 2、2、1 和 2、1、1|[苹果当日介绍](https://www.apple.com/newsroom/2007/01/09Apple-Reinvents-the-Phone-with-iPhone/)和[开售公告](https://www.apple.com/newsroom/2007/06/28iPhone-Premieres-This-Friday-Night-at-Apple-Retail-Stores/)分别支持这两个动作。单条由完整支持改成部分支持，按论文算法仍可能得到同一精度|
+|同题 interact_search_summary，单独核对，不属于上面那一对|第一句把 made 放在 6 月 29 日，列六个引文号，档内随句只有三段，均获 2 分。三段对应日期均写 released|若问推出时间，上市日期有据。若问第一台生产完成的日期，三段均未提供该事实。不能给另三号代填分数，也不能把合法上市日期本身判错|
+
+**断句还会影响结果。** ASQA 问美国宪法第十三修正案何时获各州批准，查 interact_search_summary。原答首句句号后跟第 7 号引文，归档时该号在第二句开头。首句没有随附引文，召回为 0，第二句为 1。可核到边界，不能替作者挪号或由此判首句每个日期都错。
+
+- [国家档案馆原文](https://www.archives.gov/milestone-documents/13th-amendment)分别记载国会于 1865 年 1 月 31 日通过、总统于 2 月 1 日批准联合决议、至 12 月 6 日已有足够州批准。[当年决议第 567 页](https://www.govinfo.gov/content/pkg/STATUTE-13/pdf/STATUTE-13-Pg567.pdf)末行也标明 2 月 1 日。
+- [第 52 号公告，第 774–775 页](https://www.govinfo.gov/content/pkg/STATUTE-13/pdf/STATUTE-13-Pg774-2.pdf)列出包括佐治亚在内的 27 州，落款 12 月 18 日。该日可用于公告，不能替代达到批准门槛的日期。仅靠这张名单不能确定每个州各自的批准日。保留法律原件的原称与日期。
+
+**怎样复算。** [论文第 6 节和附录 E](https://github.com/princeton-nlp/ALCE/blob/246c476a4edfc564266b7346b6e29ef4861ae937/paper/ALCE.pdf)将帮助程度、整句联合支持和单条引文支持分开问。[作者分析脚本](https://github.com/princeton-nlp/ALCE/blob/246c476a4edfc564266b7346b6e29ef4861ae937/human_eval/analyze.py#L23-L49)把原始引文的 1 和 2 都视作有支持，但整句召回为 0 时引文也不计入精度。两种评分表须按数据集、配置、题号、题文核对，排除 overall_results。800 条里只有 78 条两表输出原样相同，714 条删除完整数字引文和前面一个可选空格后相同，其余 8 条按[原版清理方法](https://github.com/princeton-nlp/ALCE/blob/246c476a4edfc564266b7346b6e29ef4861ae937/utils.py#L29-L30)才一致。清理后相同不能当作原答逐字相同。
+
+在 2604 个句子中，73 个有超过三处的完整方括号数字标记，其中 72 个去重后仍超过三号。73 个句子各附三条记录，其中 58 个整句召回为 1。[自动评价默认限三条](https://github.com/princeton-nlp/ALCE/blob/246c476a4edfc564266b7346b6e29ef4861ae937/eval.py#L483)，[截断位置](https://github.com/princeton-nlp/ALCE/blob/246c476a4edfc564266b7346b6e29ef4861ae937/eval.py#L369-L370)可查。仅凭默认值无法复原人工端实际展示。
+
+把固定版本 human_eval 目录中两份 completed 数据文件和下段另存的 matched.py 放在同一个库外目录。在该目录运行 `python -I -B matched.py`。只用原始分数，不读取自动评分。不合并标点、顺序或近似题，先对齐同一输出再比较。
+
+~~~python
+from collections import defaultdict, Counter
+from pathlib import Path
+import json
+
+def read(name):
+    return json.loads(Path("human_eval_" + name + "_completed.json").read_bytes())
+
+c, u = read("citations"), read("utility")
+groups, counts = defaultdict(list), Counter()
+for task, models in c.items():
+    for config, items in models.items():
+        other = u[task][config]
+        if set(items) != set(other):
+            raise ValueError("题号不同")
+        for key, x in items.items():
+            if key == "overall_results":
+                continue
+            y = other[key]
+            if (x["question"], x["id"]) != (y["question"], y["id"]):
+                raise ValueError("题文或原号不同")
+            if not x["output"].strip():
+                continue
+            s = x["sentences"]
+            evidence = tuple((r["text"], tuple((a["title"], a["text"])
+                              for a in r["citations"])) for r in s)
+            marks = tuple(tuple(a["citation_precision_score"] for a in r["citations"])
+                          for r in s)
+            groups[task, key, x["question"], x["output"]].append((
+                y["output"], evidence, y["utility_score"], x["overall_recall_score"],
+                x["overall_precision_score"], marks))
+for group in groups.values():
+    if len(group) != 2:
+        continue
+    a, b = group
+    if a[:2] != b[:2] or not any(row[1] for row in a[1]):
+        continue
+    counts["配对"] += 1
+    counts["帮助分不同"] += a[2] != b[2]
+    counts["逐引文不同"] += a[5] != b[5]
+    counts["三个总分相同仍有逐引文差"] += a[2:5] == b[2:5] and a[5] != b[5]
+print(dict(counts))
+~~~
+
+**X2 单列。** 以上是外部同文复核。没有证据表明同一次生成的交付件被交给两套隔离流程。Nivri 须核同一原答、相同输入范围、预先冻结的逐项标准和两份独立判表。若总分不变而关键理由换了，先找发生变化的句子和原依据，保留两个分数。缺原件时不判等效。另见[旧报告中的筛选问题](field-timing.md#哪些原答能进入正式复核)。
