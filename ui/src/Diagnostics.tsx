@@ -1,5 +1,3 @@
-import React from "react";
-
 type Row = Record<string, any>;
 export const labels = {
   fields: "提取字段",

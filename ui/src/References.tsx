@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { ownerRequest } from "./Owner";
 type Row = Record<string, any>;
 

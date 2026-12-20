@@ -33,8 +33,6 @@ import {
   ChevronRight,
   ChevronDown,
   Bell,
-  ArrowLeft,
-  Sparkles,
   X,
   Check,
   Github,
@@ -47,21 +45,12 @@ import {
   Terminal,
   Scan,
   CircleDot,
-  Menu,
   History,
-  ClipboardList,
-  Target,
-  AlertTriangle,
   FileCheck,
-  Command,
   Pencil,
   RefreshCw,
   LockKeyhole,
-  MessageCircle,
-  Layers,
-  CheckCheck,
   RotateCcw,
-  Activity,
   ClipboardCopy,
 } from "lucide-react";
 import "./style.css";
@@ -2514,7 +2503,7 @@ function App() {
             {m(p.owner).name}
           </span>
           <span className="progress">
-            {s.stages.map((n: string, j: number) => (
+            {s.stages.map((_: string, j: number) => (
               <i key={j} className={j <= p.stage ? "past" : ""} />
             ))}
           </span>
@@ -3659,7 +3648,7 @@ function App() {
               <Plus />
             </button>
           </div>
-          {ps.map((p, i) => (
+          {ps.map((p) => (
             <button
               key={p.key}
               className={page === 0 && activeP?.key === p.key ? "pick" : ""}

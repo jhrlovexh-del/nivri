@@ -1,5 +1,5 @@
 import { runLabels as label } from "./activityLabels";
-import React, { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowUpRight,
   Check,
