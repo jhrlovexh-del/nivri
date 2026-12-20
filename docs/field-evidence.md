@@ -1786,3 +1786,75 @@ ORDER BY c.id,e.id;
 **另查前一期，避免只凭末榜选择比赛。** 从[4 月 4 日榜](https://inside.fifa.com/api/ranking-overview?locale=en&dateId=id14338)出发，独立查[阿根廷](https://api.fifa.com/api/v3/calendar/matches?from=2024-04-04&to=2024-06-20&idTeam=43922&count=64)、[哥伦比亚](https://api.fifa.com/api/v3/calendar/matches?from=2024-04-04&to=2024-06-20&idTeam=43926&count=64)、[秘鲁](https://api.fifa.com/api/v3/calendar/matches?from=2024-04-04&to=2024-06-20&idTeam=43929&count=64)、[巴拉圭](https://api.fifa.com/api/v3/calendar/matches?from=2024-04-04&to=2024-06-20&idTeam=43928&count=64)、[洪都拉斯](https://api.fifa.com/api/v3/calendar/matches?from=2024-04-04&to=2024-06-20&idTeam=43909&count=64)的早期赛程。[国际足联男子赛历](https://inside.fifa.com/tournament-organisation/international-match-calendars)选择 2024 年，查 6 月 3–11 日比赛窗口。按世界杯预选赛系数 25，窗口内的相关友谊赛系数 10，窗口外的友谊赛系数 5，计入影响对手分数的早先比赛。比赛窗口和积分截数日分开查。五队在上述各自那场后段友谊赛前的复算值分别为 1860.135、1669.442、1515.011、1427.114、1313.043，与六月榜相差均小于 0.007 分。例如阿根廷 6 月 9 日以 1 比 0 胜厄瓜多尔，按 1858 和 1518.22 起算，已增加约 2.135 分。若再计入 6 月 14 日的胜场就会超过六月榜。这支持五场留到下期的解释，仍不能从[六月公告](https://inside.fifa.com/news/top-three-unchanged-while-liberia-make-strides)或[七月公告](https://inside.fifa.com/news/argentina-rule-the-roost)推出所有比赛共用的截点。
 
 **本项目如何判。** 复核人先留源方法、目标领域的独立规范、采用日期和例外。再核接收成员在看到解法前选了什么、怎样改写、何时主动停用及实际交付。只复述 Elo 或算对普通胜负，都不能证明掌握例外。此前查过 Elo 的其他用途，本次只增加足球接收方的决定和实际赛果。材料公开后退出未见测量。缺本项目独立目标域原作及对照，不给 X5 记分。
+
+## A2、A6、C5　交接后发现的两处遗漏和一处算错
+
+按 [e096bb7 的原文](https://github.com/jhrlovexh-del/nivri/commit/e096bb74cf84c161b08299852f71a3f3ec64ad9d)先列每条结论所需的原件，再看交付清单。原交付的字段可以重算若干结果，但仍有两类遗漏。
+
+- **工程恢复。** 跨日核对单的 14 件中缺 6 件，含当时的读回库和原归档。原工程库留存的 95 行、跨日导出的 96 行和后来更新的 98 行，前段逐字段相同。按[补件记录](field-timing.md)重新取得全部内容。恢复不等于重现当时服务端原报文。
+- **外部依据。** 发行附件只带了摘要说明，足球四月榜只单列五队起点。若从计算表倒取其余对手的起点，会把待核结果当成输入。已从原地址补取两侧发行物，从原榜核到另需安提瓜和巴布达、百慕大、智利、古巴、厄瓜多尔、美国六队的输入。足球资料中 11 份与旧摘要一致，另取的 11 份前期赛程和 5 个网页没有旧摘要，只能证实本次内容。
+
+这次检查发现一个旧附表计算错误，见下文。工程纠错和外部事实均不增加成员或本人分数。检查只覆盖指定交接，无法估计全库漏检率。
+
+### B5、C6 与单列 X4　批准后变更是否进了用户拿到的文件
+
+1. 复取[发布清单](https://github.com/python-qt-tools/PyQt5-stubs/issues/115#issuecomment-779538224)的 15 份可见修订，核总条数和末页后逐版抽取勾选项，均与原交接表一致。核[批准记录](https://github.com/python-qt-tools/PyQt5-stubs/pull/136#pullrequestreview-594886650)及[发布标签](https://api.github.com/repos/python-qt-tools/PyQt5-stubs/commits/5.15.2.0)，均指向 2aa40a95。
+2. [从批准稿到末稿](https://github.com/python-qt-tools/PyQt5-stubs/compare/2aa40a95fd060a7407baa58ed3af9125d81ca1ca...4df41017ec1439e660c90b406b33dc0aa55f3162)只追加一次提交。逐项核三棵文件树的路径、模式及内容标识。末稿和[合入结果](https://github.com/python-qt-tools/PyQt5-stubs/commit/3e0dabfa06ff483fc578e408d000ce50fe4ecf73)相同。与批准稿相比，70 个文件中仅变更日志增加未发行小标题和空行。
+3. 再取[两件附件](https://github.com/python-qt-tools/PyQt5-stubs/pull/136#issuecomment-782904597)及 [PyPI 的两件发行物](https://pypi.org/pypi/PyQt5-stubs/5.15.2.0/json)。按文件名去掉附件末尾的 .txt，分别逐字节比较并核索引摘要。仅读取包内文件。去掉源码包最外层版本目录，取两包中全部 .pyi 的相对路径，均与[批准稿文件树](https://api.github.com/repos/python-qt-tools/PyQt5-stubs/git/trees/2aa40a95fd060a7407baa58ed3af9125d81ca1ca?recursive=1)的 46 项相同。逐项核两包内容及 Git 对象标识，全部一致。两包均未带变更日志。
+
+**判定。** 没有对末稿的新批准。可以确认这次改动没改已核的类型文件。不能从提交号不同推断这些文件已变，也不能把内容一致当成重新批准。尚不知安装结果、未覆盖职责的人力成本或新增人员效果。
+
+### C2　一件成果怎样核实多个用途
+
+**工程先例。** 在共用实现出现前，[复用成本](https://github.com/jhrlovexh-del/nivri/commit/ba91de33bd72e26bf3c60d3442b254c072907185)和[成果用途](https://github.com/jhrlovexh-del/nivri/commit/70d1920153af00bfb271f97ab7582bea5077194d)已有各自的记录。后来[同一实现](https://github.com/jhrlovexh-del/nivri/commit/f7a5a63a22a04772c2f305a910c42059914b0b9f)同时服务两处。查该提交的 nivri/evidence.py 第 27–33 行、cooperation.py 第 155–159 行和 growth.py 第 114–116 行。前者在多次试验之间核重复计时依据，后者在同次申报的多个用途间核重复依据。只算一份实现，未取得本人的学期计划或实际采用证明。
+
+**原机按学期核对。** 先由本人或保管人从已有记录取学期前目标、原定成果、各自期限和放弃的备选。期末复核人逐件按下列三步查，未交、退出和延期的成果留在原计划分母。
+
+1. 从[项目](../nivri/workflow.py)的初始目标沿 previous 找到产物、版本和改动。阶段 5 已有产物，阶段 6 还须有对应轮次通过的复核。逐件另查实际接收人、时间与位置。中途版本及同一件的转存不重复计。
+2. 从[路线](../nivri/growth.py)第 165–223 行追溯每条 route_review 的 previous 和 project_id。首次登记就要求已有产物，不能用来补造事前目标。推进至交付会产生新项目事件，即使版本名未变，旧用途也会转入历史，不再报到期。登记后 180 天与校历分开查。
+3. 每件留一行「原目标与截止日｜交付凭据｜课程、研究、工程、竞赛分别采用的位置和日期｜挤掉的工作｜期末决定」。同一成果有两个以上事前目标且各有独立采用凭据，才记一件多用途成果。可能采用、不适用、撤回、冲突和缺证分列。不得叠加历史 used，不能从采用推断本人掌握。当前工程副本无本人学期原件，真实结果未知。
+
+## A3、B11、C6　同日两场友谊赛可以一并计分吗
+
+**实际取舍。** 编写 2024 年 6 月排名变化说明时，保留墨西哥 1 比 0 玻利维亚的赛果。不要把这场胜利直接写成排名加分。与两期榜单最相符的解释是这场不计，而同日哥斯达黎加对乌拉圭计入。该解释只适用于已核的赛程和计算条件。未取得国际足联对前一场的归类或排除决定。
+
+**先保留合法引用。** [墨西哥足协赛前预告](https://miseleccion.mx/noticia/5514)归入成年男队。[当日赛报](https://miseleccion.mx/noticia/5520)确认芝加哥当地 5 月 31 日取胜，多数队员来自 U23。这并未说明按 U23 代表队登记。两场的国际足联事件时间均已是 UTC 6 月 1 日。按场次号核对，不能因日期写法不同而改判赛报。
+
+|当地 5 月 31 日|上场替补人数|进一步核对|
+|---|---|---|
+|[墨西哥 1 比 0 玻利维亚](https://api.fifa.com/api/v3/live/football/cesdwwnxbc5fmajgroc0hqzy2/6g6a8weru6ytaa0mr0hpwn9xw/e8drz7ghkb2y8lowjlsoi1ij8/e33vgr9uznl1dg63lfpcyg00k)|8、7|[ESPN 事件及阵容](https://site.api.espn.com/apis/site/v2/sports/soccer/fifa.friendly/summary?event=700701)与 FIFA 逐分钟相符。墨西哥在 45、64、77、85 分钟分别换上 1、2、2、3 人。玻利维亚在 33、66、78 分钟分别换上 1、4、2 人|
+|[哥斯达黎加 0 比 0 乌拉圭](https://api.fifa.com/api/v3/live/football/cesdwwnxbc5fmajgroc0hqzy2/6g6a8weru6ytaa0mr0hpwn9xw/e8drz7ghkb2y8lowjlsoi1ij8/8ztyv4ikypvnge3750u4rk5xw)|5、5|与上场同为 OfficialityStatus 2。无权威字段释义，不能从该值读出排名资格|
+
+[FIFA 国际比赛规程定义 5](https://digitalhub.fifa.com/m/428d57940518eef/original/p0ppt4a5mrbb0zmvbl1g-pdf.pdf#page=6)要求国际 A 赛双方均出第一代表队。[当季 IFAB 规则 3 第 2 节](https://downloads.theifab.com/downloads/laws-of-the-game-2023-24?l=en#page=46)规定成年国际 A 级友谊赛常规上限为每队用 6 名替补。按实际换上人数查，不能只数换人时点。前一场超过该常规上限，仍须查具体分类、例外与裁决。不能宣布违规或认定这就是未计分的原因。
+
+**从前一期起算，用后一期核对。** 取[4 月榜](https://inside.fifa.com/api/ranking-overview?locale=en&dateId=id14338)的 totalPoints 起算，用[6 月榜](https://inside.fifa.com/api/ranking-overview?locale=en&dateId=id14415)核结果。逐场按上文 SUM 公式同时更新双方，不作中途舍入。5 月 31 日两场均在[比赛窗口](https://digitalhub.fifa.com/m/3123d37097318f7f/original/Men-s-International-Match-Calendar-2023-2030_EN.pdf#page=3)外，若计入则权重为 5。不能一概删掉。下表四种计算共用实际赛果，差别仅为是否纳入上述两场，均为复算值。
+
+|队伍|六月公布|两场都计|仅计哥斯达黎加对乌拉圭|两场都不计|仅计墨西哥对玻利维亚|
+|---|---:|---:|---:|---:|---:|
+|墨西哥|1652.33|1653.263459|1652.329279|1652.338525|1653.272706|
+|玻利维亚|1282.43|1281.477571|1282.425606|1282.425606|1281.477571|
+|乌拉圭|1663.44|1663.452409|1663.443278|1664.406502|1664.415633|
+|巴西|1791.85|1791.863897|1791.855449|1791.855532|1791.863981|
+|美国|1676.52|1676.517875|1676.517836|1676.517836|1676.517875|
+|厄瓜多尔|1517.54|1517.535627|1517.539391|1517.539391|1517.535627|
+|六队最大绝对差|—|0.952429|0.005449|0.966502|0.975633|
+
+**最短复算路径。** 对这六队，从[墨西哥](https://api.fifa.com/api/v3/calendar/matches?from=2024-04-04&to=2024-06-20&idTeam=43911&count=64)、[玻利维亚](https://api.fifa.com/api/v3/calendar/matches?from=2024-04-04&to=2024-06-20&idTeam=43923&count=64)、[乌拉圭](https://api.fifa.com/api/v3/calendar/matches?from=2024-04-04&to=2024-06-20&idTeam=43930&count=64)、[巴西](https://api.fifa.com/api/v3/calendar/matches?from=2024-04-04&to=2024-06-20&idTeam=43924&count=64)、[美国](https://api.fifa.com/api/v3/calendar/matches?from=2024-04-04&to=2024-06-20&idTeam=43921&count=64)和[厄瓜多尔](https://api.fifa.com/api/v3/calendar/matches?from=2024-04-04&to=2024-06-20&idTeam=43927&count=64)赛历取数，按场次去重。两场之后纳入当地 6 月 5 日墨西哥 0 比 4 乌拉圭，8 日美国 1 比 5 哥伦比亚、墨西哥 2 比 3 巴西，9 日阿根廷 1 比 0 厄瓜多尔，均取 10。12 日美国 1 比 1 巴西、厄瓜多尔 3 比 1 玻利维亚均取 5。后续 15、16 日涉及玻利维亚、厄瓜多尔的两场比赛另按上文七月榜核。
+
+第一场若计，按 1661.11 和 1283.88 起算，墨西哥先增约 0.951799。到六月榜，两队分别比公布值高 0.933459、低 0.952429。单独不计这场，表中六队的差均小于 0.006 分。若另去掉同日第二场，乌拉圭相差约 0.967 分。
+
+**保留未解释差额。** 另从[哥斯达黎加](https://api.fifa.com/api/v3/calendar/matches?from=2024-04-04&to=2024-06-20&idTeam=43901&count=64)逆查其与[格林纳达](https://api.fifa.com/api/v3/calendar/matches?from=2024-04-04&to=2024-06-20&idTeam=43905&count=64)等队交手前的赛程，含[圣文森特和格林纳丁斯](https://api.fifa.com/api/v3/calendar/matches?from=2024-04-04&to=2024-06-20&idTeam=43918&count=64)及[特立尼达和多巴哥](https://api.fifa.com/api/v3/calendar/matches?from=2024-04-04&to=2024-06-20&idTeam=43920&count=64)。按各队进入相关比赛前的上游记录取 5 月 2、5、13、15、26、31 日六场友谊赛，均暂按 5 纳入，再算 6 月 5、6、9 日三场世预赛，取 25。哥斯达黎加得 1454.168089，对公布的 1454.20 仍差约 0.032 分。六队的偏差界限不能套给它。未获全部上游比赛资格及官方统一截数日。
+
+**用于 B11 时。** 合法引用比分、当地日或赛报原称均保留。把赛果直接当加分、按换人直接断言除名或把两场一并排除，应分别核依据与反例。若取得正式逐场积分、身份分类或更正记录，按新材料重开。此案例已公开，仅作判据校准，未发题、不给成员判分。
+
+### A2、A6 与单列 X5　旧附表有一行跨午夜
+
+原工程附表比较不同起算范围，把所有友谊赛统一乘 5。查[智利赛历](https://api.fifa.com/api/v3/calendar/matches?from=2024-04-04&to=2024-06-20&idTeam=43925&count=64)的 86gmw527nnnosxj0mo5fsiln8，智利 3 比 0 巴拉圭。Date 是 6 月 12 日 00:00 UTC，LocalDate 所示当地是 11 日 20:00，仍在窗口内。用 4 月榜的智利 1491.71 和巴拉圭在 6 月 7 日战平秘鲁后的 1431.539185 核对。
+
+|权重|智利赛后|巴拉圭赛后|
+|---|---:|---:|
+|5|1493.922633|1429.326551|
+|10|1496.135266|1427.113918|
+|6 月实际榜|1496.13|1427.11|
+
+两队都支持按当地日取 10。旧附表从 6 月 11 日开始的算术对照中，16 队末分最大绝对差应由 2.003141 订为 3.991592 分。该行共九处数值受影响。这是把已反映在六月榜的比赛再纳入时的偏差，不应拿它更新真实排名。其他五行未变，正文五场友谊赛加美洲杯的最大差仍为 0.006952。原附表保留以便追错。缺成员在未见目标域的独立原作，X5 继续单列未知。
