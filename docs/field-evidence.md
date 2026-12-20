@@ -62,7 +62,7 @@
 - X3 查异议之前完整的任务指令和提问。无法排除指定反对或提示反例时，主动性未知。反证本身的效力另判。
 - X4 追溯漏接前后的排班、权限和实际交接。一次失败只能定位这一次的责任缺口。主张长期需求须另有持续负荷和后续记录。
 - X5 核净收益时，发现方法、适配、独立复核和返工都计入投入。已给出的迁移路径不能算接收成员自行发现。
-- X6 查[本人练习](../nivri/learning.py)及[复测时机](../nivri/growth.py)。每次用 `retest_of` 指向上一条尚未接续的记录，关联成员、技能、项目及版本、等级均一致。通用练习与项目练习分开。程序接续要求两次均按 B9 对应的 L2、L4 或 L5 同级申报且 `help=none`。现场判定按文末到期名单取证，未连上的失败和缺件也要查。以**上一条**登记时间加七天与其 `again` 取较晚者。另核实际作品时距、提示史及是否到期才作答。补录时间不能证明真实延迟。新题和新凭据分别与全库历史比对，另查同族改写。相邻比较共用中间原作时不作两份独立样本。一次改善仅支持该技能该次变化，不能证明由团队造成。
+- X6 查[本人练习](../nivri/learning.py)及[复测时机](../nivri/growth.py)。每次用 `retest_of` 指向上一条尚未接续的记录，关联成员、技能、项目及版本、等级均一致。通用练习与项目练习分开。程序接续要求两次均按 B9 对应的 L2、L4 或 L5 同级申报且 `help=none`。现场判定按“复测时哪些人留在分母里”一节的到期名单取证，未连上的失败和缺件也要查。以**上一条**登记时间加七天与其 `again` 取较晚者。另核实际作品时距、提示史及是否到期才作答。补录时间不能证明真实延迟。新题和新凭据分别与全库历史比对，另查同族改写。相邻比较共用中间原作时不作两份独立样本。一次改善仅支持该技能该次变化，不能证明由团队造成。
 
 ## 复核人逐件记录，填后留在库外
 
@@ -2131,3 +2131,79 @@ FROM entries
 |规则保持后测满分|16/20|1/1|15/20|1/1|
 
 组 2 只剩一行时，应用提高比例的排序在两个口径下都反转。每种口径各排除 84 行，其中应用提高、持平、下降为 69、7、8 行。两次排除的人不完全相同。筛选能帮助找反例，不能据此排名。上述两项外部研究都不给本人定级或给 X6 计分。
+
+## B11、C6 · 从实际交付倒查哪一版答文被采用
+
+**先确定要查的是哪一件实物。** 原机保管人每件留一行。复核人先遮蔽作者，分别核原答与修订稿。给成员判分只用该成员有依据的版本。后来的修改不回填原答。没有原件就保留未知，不发新题。
+
+~~~text
+匿名任务,原信候选数,唯一存答可核,复核材料对应版本,领取可核,签回可核,验收可核,实际交付版本,沿用原段,他人改动,最终采用依据,冲突与缺件
+~~~
+
+|从哪里查|可以确定什么|何时停在待核|
+|---|---|---|
+|原发与原信|按[来源校验](../nivri/receipts.py)第 25–76 行和[回信清单](field-timing.md)核同一次领取、派发、原信、入库答文及会话。记录所有符合条件的候选|多封原信可产生同一存答。即使正文一致也不能任选一封来定时或归人|
+|复核材料|查[派工](../nivri/handoff.py)第 32–56、252–288、329–340 行。复核件的 parent 指原派工。用当时任务文字、原字段契约、入库答文、另选的时间依据与提示，按当版重新组成完整消息。按[原编码](../nivri/store.py)第 12–17 行比复核件自己的 request_hash。唯一匹配支持该版编入，另有对应领取才记领取|不能拿原派工或裸答文摘要代替。缺当时预算、提示或其他组成部分时，不用今天的值补。领取不证明独立看过|
+|签回与验收|核同待办、项目节点、复核资格、复核签回为 pass、验收所指签回和原派工。见[授权](../nivri/profiles.py)第 243–255 行与派工第 291–305 行|复核走旧式或本地适配器路径，不能当外部成员回信。验收该签回没有自动证明项目最终使用|
+|带入和保存|[取文](../ui/src/Handoff.tsx)第 478–502 行先收到答文，[工作台](../ui/src/main.tsx)第 1237–1244 行才检查是否已有草稿。有内容就拒绝带入。第 741–754、967–996 行暂存草稿，提交时去首尾空白|取文成功不证明带入。普通记录未绑定来源派工，同文只能定位。记忆复用记录也不能替代这一步|
+|最终交付|取交付时刻的固定实物、签收与可追溯差异。按[项目阶段](../nivri/workflow.py)第 56–87、102–104 行核上一节点、版本和项目复核|若原派工已指向本轮阶段 5，当时 artifact 字段已登记，阶段 6 继承它。可排除后来答复促成该字段首次登记，不能排除该地址背后的内容后来更新|
+
+### 本项目的真实版本范围
+
+从两份草稿各自冻结的比较范围取 GitHub 提交列表，与本地完整历史核对顺序和端点。按指定路径的 Git 文件对象逐层求交，文件缺失不算相同。每列都只与**该行自己的末版**比较。
+
+|范围|提交数|派发脚本相同|再要求复核脚本相同|再要求派工模块相同|
+|---|---:|---:|---:|---:|
+|[交接时的 43 号草稿](https://github.com/jhrlovexh-del/nivri/compare/e3ea5cb6...2be14fae)|91|28|8|1|
+|[截至 bc968279 的文档分支](https://github.com/jhrlovexh-del/nivri/compare/6d042cab...bc968279)|56|56|56|56|
+
+第一行前两步分别从 f7a5a63a、1517ef96 开始保留候选。[37 号草稿](https://github.com/jhrlovexh-del/nivri/pull/37)的 6610c453 在这八个候选中。[与交接版比较](https://github.com/jhrlovexh-del/nivri/compare/6610c453...2be14fae)可见派工模块新增题面定位，结果作为提示返回。原样引题仍可能完全合法。不能按提示有无倒推外部成绩或实际运行版本。即便在这段历史中唯一，也要核原机启动凭据、工作树改动及实际载入文件。只取到安装目录今天的副本仍待核。
+
+在含上述对象的完整仓库根目录运行以下只读核对。无须切换分支、启动应用或访问原机。
+
+```python
+from subprocess import check_output
+
+def git(*args):
+    return check_output(["git", "--no-replace-objects", *args], text=True).strip()
+
+files = ["scripts/orca_handoff.py", "scripts/review_receipts.py", "nivri/handoff.py"]
+for base, tip in [
+    ("e3ea5cb6415d32b0d9cd1322e30b2658b5e0dde0", "2be14fae3a31f0e04eda74bb77b1f9f6e5bf7708"),
+    ("6d042cab1322ebbbc85b621da25c40486b86801c", "bc968279d1afb540aa97739d7ce3639eab04ad21"),
+]:
+    ids = git("rev-list", "--reverse", base + ".." + tip).splitlines()
+    def blobs(r):
+        paths = git("ls-tree", "-r", r, "--", *files).splitlines()
+        return {p: ref.split()[2] for ref, p in (x.split("\t") for x in paths)}
+    end = blobs(tip)
+    assert len(end) == len(files)
+    candidates = [(r, blobs(r)) for r in ids]
+    print(tip[:8], len(ids))
+    for path in files:
+        candidates = [(r, d) for r, d in candidates if d.get(path) == end[path]]
+        print(path, len(candidates), candidates[0][0][:8])
+```
+
+### A2、A3、B11 · 两份已发布的外部助手交付
+
+按问题、评审批注、每次提交、合入稿和实际发布页逐段对照。公开记录未见于本仓之前可查的材料，原机曝光史未知，现公开后退出未见题。下文 Bot 与 User 是平台账号类型，不能据此证明某人无辅助作答。两份记录只核外部协作结果。
+
+**同一段话中，谁给出了时间单位。** [问题原文](https://github.com/dotnet/docs/pull/52288)列出多个可能单位，要求解释“很短”。这些问句没有给出标准阈值。
+
+1. [Bot 初稿](https://github.com/dotnet/docs/blob/4ebefb0b7100acb3aace75787bed304645cd0a92/docs/standard/threading/semaphore-and-semaphoreslim.md#L19)写通常几毫秒或更短。[评审](https://github.com/dotnet/docs/pull/52288#discussion_r2926953857)质疑几毫秒对持续自旋过长。[同一 Bot 的修订](https://github.com/dotnet/docs/blob/1fd61495ad21c6f2906b99d9940418828b4939bd/docs/standard/threading/semaphore-and-semaphoreslim.md#L19)撤去这个量级，说明 CPU 占用与等待场景。可确认按反馈修订，未证明自行发现或下次不再犯。
+2. [后续 User 提交](https://github.com/dotnet/docs/blob/19d7394e8256e5992b308d793bdc5c4d932efbc9/docs/standard/threading/semaphore-and-semaphoreslim.md#L19)才分别加上微秒和毫秒。第 19 行与[合入稿](https://github.com/dotnet/docs/blob/8599e01d404e2b5d3aaf11eee00c39ffaf5279b1/docs/standard/threading/semaphore-and-semaphoreslim.md#L19)、[发布页所指源码](https://github.com/dotnet/docs/blob/156931bb4ec1e81b028c76ea983553f2e9778bdd/docs/standard/threading/semaphore-and-semaphoreslim.md#L19)一致。展开类型链接后，与[可见段落](https://learn.microsoft.com/en-us/dotnet/standard/threading/semaphore-and-semaphoreslim)一致。不能把这两个单位归给前一步。
+3. 对照早于两件改稿发布的 [.NET 10.0.4](https://github.com/dotnet/runtime/releases/tag/v10.0.4)。[同步等待分支](https://github.com/dotnet/runtime/blob/081d220c0a773ffb7c6bea6b48727833576a65ef/src/libraries/System.Private.CoreLib/src/System/Threading/SemaphoreSlim.cs#L357-L372)在计数为零时用[自旋基数](https://github.com/dotnet/runtime/blob/081d220c0a773ffb7c6bea6b48727833576a65ef/src/libraries/System.Private.CoreLib/src/System/Threading/SpinWait.cs#L88-L92)乘四限制次数，可提前结束。次数不换算为固定时长。不能由此判定实际最优等待时间。
+
+**同一数值，哪一条是有效解释。** [另一份 Bot 交付](https://github.com/dotnet/docs/pull/52297)中，[提交原文](https://github.com/dotnet/docs/blob/b205a6df86e9d3fd9739796594a8041d5163526b/docs/core/runtime-config/networking.md#L88-L100)写 5,000 并注明 5 秒，经[评审建议](https://github.com/dotnet/docs/pull/52297#discussion_r2949915784)改成行内代码 5000。[运行库默认值](https://github.com/dotnet/runtime/blob/081d220c0a773ffb7c6bea6b48727833576a65ef/src/libraries/System.Net.Http/src/System/Net/Http/GlobalHttpSettings.cs#L65-L67)和[实际读取及取消路径](https://github.com/dotnet/runtime/blob/081d220c0a773ffb7c6bea6b48727833576a65ef/src/libraries/System.Net.Http/src/System/Net/Http/SocketsHttpHandler/ConnectionPool/HttpConnectionWaiter.cs#L87-L121)共同确认此处单位是毫秒。原值合法，格式修订不算数值纠错。更短的连接超时、已经没有待取消对象等条件都会改变实际路径，不能报实测等待五秒。该判定不外推至另 104 对写法。
+
+[合入稿第 92 行](https://github.com/dotnet/docs/blob/20db7ccfa20268921093759433266ac869dbd356/docs/core/runtime-config/networking.md#L90-L94)在[发布源码第 105 行](https://github.com/dotnet/docs/blob/e90a7f4cd0f0f38b224511fae700de058ab63d9e/docs/core/runtime-config/networking.md#L103-L107)仍可核到，见[可见页面](https://learn.microsoft.com/en-us/dotnet/core/runtime-config/networking)。复查时取页面元数据 gitcommit，先核合入提交在其历史中，再按小节和原句比对。两页的合入文件与各自送审末稿逐字节一致，但后续发布源码与合入文件整篇都不同。能确认所查片段沿用，不能据此认定全篇未动或读者已采用建议。
+
+### B9、B10 与单列 X6 · 登记成功前的失败不能丢
+
+[普通练习](../nivri/growth.py)第 58–79 行没有接续编号就直接返回。有编号时比较题目和凭据文字，不读取附件。[阶段 7](../nivri/workflow.py)第 89–103 行可采用交付登记后的普通练习。[项目摘要](../nivri/service.py)第 306–315 行标示独立，仍须看实际作答。两处都不能排除先受助再改名。
+
+- 保管人从原收件时间取当时的附件版本，追到前版和已见提示，排除共同题面或模板。若先受助再换标题，保留同件辅助史。若先独立交稿后才见反馈，初稿与反馈稿分别评。链接已覆盖而缺历史附件，版本待核。
+- [登记顺序](../nivri/learning.py)第 136–159 行先查 L4 反例与修复字段，后写入。缺字段或接续等级不符时可能没有落库。修复栏非空也不能证明修好。按到期名单查首次可比原稿、提交回执和退件原因，保留未修好的尝试。缺原稿不判失败，拒绝练习不追扣 B10 的交付结果。
+
+以上未取得本人的实际作答，也未找到本项目九件原答的独立采用凭据。
