@@ -3,12 +3,6 @@ import { FileWitness } from "./FileWitness";
 
 type Row = Record<string, any>;
 
-const fields: Record<string, string> = {
-  role: "成员编号",
-  stage: "阶段",
-  memory: "附带记忆",
-  mode: "执行方式",
-};
 const values: Record<string, string> = {
   review: "复核",
   author: "交付",

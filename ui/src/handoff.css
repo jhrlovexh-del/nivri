@@ -35,10 +35,6 @@
   margin: 6px 0;
   white-space: pre-wrap;
 }
-.budgetVerdict {
-  font-weight: 600;
-  margin: 4px 0;
-}
 .jobActions button,
 .jobFooter button {
   min-height: 34px;

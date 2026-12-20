@@ -1,5 +1,3 @@
-import React from "react";
-
 const fields = [
   ["steps", "核验步骤", "按什么顺序查哪些记录、比对哪些字段？"],
   ["correct", "何时更正", "什么结果足以推翻原结论？"],

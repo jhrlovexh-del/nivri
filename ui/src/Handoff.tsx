@@ -336,18 +336,8 @@ function ManualChannel({
 }
 
 export function Handoff(props: Props) {
-  const {
-    space,
-    token,
-    project,
-    note,
-    people,
-    jobs,
-    pending,
-    send,
-    refresh,
-    reuse,
-  } = props;
+  const { space, token, project, note, jobs, pending, send, refresh, reuse } =
+    props;
   const job = jobs.at(-1);
   const status = job?.status;
   const review = status === "submitted";

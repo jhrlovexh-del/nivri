@@ -1,5 +1,3 @@
-import React from "react";
-
 type Stage = "relation" | "decision" | "both";
 const headings = {
   relation: "只做比较",
