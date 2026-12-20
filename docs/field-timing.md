@@ -1034,3 +1034,117 @@ WHERE session_id=:session AND epoch=:epoch
 这些差值只按公示小数相减，不能解释为精度提高，也不能仅凭末行断言变慢。最关键的是[按终端另走一个查询](https://github.com/stablyai/orca/blob/be7fd3666532d39bb58b0dc59d0b5c0dd1e39e1e/src/main/runtime/rpc/methods/orchestration/messaging/message-methods.ts#L32-L47)，上表没有测它。**不能把改成按 Run 取信当作等价提速**，收件范围会改变。也不能用这组数据推算另一台 Linux 机器的收益。
 
 **当前决定**　外部报告只能指导查哪段。若同一回件在 t2 后才被检索，检索本身解释不了该件 t2−t0 的增量。尚缺四对实装、时钟、原件、质量与人时，保留通常流程。
+
+## B8、B12 · 只省返工，够不够追平
+
+**先看同一批任务中压不掉的工时。** METR 公开表里两段都有数字的 230 件中，允许 AI 组**仅提交评审前**平均 119.358 分钟。另一组**两段合计**平均 97.243 分钟。前者已经多出 22.116 分钟。保持两组对象及首段不变，只减少允许组后段，均值仍追不平。差额用未舍入值计算。两组任务不同，不能据此断言 AI 在每件任务上都慢，或把 22.116 分钟当成原四对的 22.5%。
+
+### 先校对组别和空白
+
+这是本页先前引用研究的[逐任务数据](https://github.com/METR/Measuring-Early-2025-AI-on-Exp-OSS-Devs/blob/7ff2d7670235f531dff77eff58355bd77392f396/data_complete.csv)，同一研究只计一次。[旧说明](https://github.com/METR/Measuring-Early-2025-AI-on-Exp-OSS-Devs/blob/3e430372a7658604e260c511da0dcea2410ad7a9/README.md#L31-L40)确实把 0 写为允许。引用旧文时保留版本。依据[维护者确认](https://github.com/METR/Measuring-Early-2025-AI-on-Exp-OSS-Devs/issues/1#issuecomment-3946631279)、[修订后定义](https://github.com/METR/Measuring-Early-2025-AI-on-Exp-OSS-Devs/blob/7ff2d7670235f531dff77eff58355bd77392f396/README.md#L31-L40)及[论文第 8 页](https://arxiv.org/pdf/2507.09089v2#page=8)，1 为允许，0 为不允许。允许不保证实际调用。修订前后的数据文件及计算程序分别为同一 Git 对象。
+
+按[计时说明第 41 页](https://arxiv.org/pdf/2507.09089v2#page=41)，首段计理解、实施、自查及提交评审等主动工时。后段计修订、解冲突等主动工时。等待评审三天、实际改动 20 分钟只记 20 分钟。没有获得评审和直接获批都可填零。零不能证明首稿通过，修订时间也不能直接算缺陷代价。
+
+|公开表的记录与复算|不允许 AI|允许 AI|
+|---|---:|---:|
+|全部任务数|110|136|
+|全部首段合计（分钟）|9,999|16,257.5|
+|后段空白 / 填零 / 正值|7 / 53 / 50|9 / 56 / 71|
+|两段都有数字的任务数|103|127|
+|这些任务首段合计（分钟）|9,016|15,158.5|
+|这些任务后段合计（分钟）|1,000|1,898|
+|这些任务两段合计的均值（分钟）|97.243|134.303|
+
+同一批 230 件的两组均值相差 37.060 分钟，其中后段相差 5.236 分钟。[论文第 23 页](https://arxiv.org/pdf/2507.09089v2#page=23)称后段差异未达到统计显著。没有逐件原评语、独立质量分和被挤任务凭据。无法把两组视为同质量交付，也不能把差额当作机会损失。
+
+**缺件会改变哪项结论。** [论文附录 C.3.4](https://arxiv.org/pdf/2507.09089v2#page=27)写到 27 件未评审、约 12%。公开表后段只有 16 个空格（6.50%），没有逐件评审和预先插补标志。不能据相差 11 就选 11 个零改成缺失。若仅把这 16 格视为未知非负工时，其余数字固定，设两组缺失后段合计为 U₀、U₁ 分钟。允许组的全样本原始均值要不高于另一组，必须有
+
+```text
+(18155.5 + U₁) / 136 ≤ (10999 + U₀) / 110
+U₀ ≥ 501241/136 + (110/136) × U₁
+```
+
+即使不计 U₁，七个空格平均也至少要约 526.514 分钟。无原始上界，不能宣称反转不可能。此式只用于均值，不能拿它界定回归系数。
+
+### 两种算法核对公布结果
+
+按[同组均值补空格](https://github.com/METR/Measuring-Early-2025-AI-on-Exp-OSS-Devs/blob/7ff2d7670235f531dff77eff58355bd77392f396/regression.py#L9-L62)，再按[含截距的对数回归](https://github.com/METR/Measuring-Early-2025-AI-on-Exp-OSS-Devs/blob/7ff2d7670235f531dff77eff58355bd77392f396/regression.py#L78-L136)控制事前无 AI 预测时长。逐项最小二乘与下方先剔除预测时长影响的算法结果相符。正数表示允许组用时更长。
+
+|样本与计时终点|两组算术均值之比减一|调整后的用时变化|
+|---|---:|---:|
+|两段有数的 230 件，只算首段|36.36%|21.83%|
+|同 230 件，合计两段|38.11%|20.12%|
+|全 246 件，后段空白按组补均值|33.67%|18.84%|
+
+最后一行能解释原文的 34% 与 19%。同样 230 件计入后段，原始比变大，调整后点估计却变小。两列估计方法不同，不能反推修订本身节时。全表主结果按公布算法的同方差、HC3、按开发者聚类三种 95% 区间分别约为 1.26% 至 39.48%、1.30% 至 39.41%、1.63% 至 38.96%，和[发布者的舍入结果](https://github.com/METR/Measuring-Early-2025-AI-on-Exp-OSS-Devs/blob/7ff2d7670235f531dff77eff58355bd77392f396/README.md#L19-L27)相符。它们不覆盖原始记录定义不清的风险。
+
+**另列论文假设，不算观测。** 仅照附录两种极端设定处理公开表的空格。允许组补 60、另一组补 0 分钟，复算为慢 22.94%。反向处理为慢 14.20%。附录按该顺序写 14%、23%。数字取整后成对出现，方向对应关系仍有争议。缺论文当时逐件缺失标志，保留原文与复算两栏，不自行对调。
+
+<details>
+<summary>按固定原表复算，使用 Python 标准库</summary>
+
+将上面固定提交的原始 CSV 原字节保存为 `data_complete.csv`。以下代码在同目录执行，输出各组件数、首段分钟、后段空白与零和正数件数、两段有数时的两笔合计。随后输出上表三行的调整后百分数，最后两行仅是附录敏感性计算。不读取个人资料或运行外部仓库程序。
+
+```python
+import csv, hashlib, io, math
+from fractions import Fraction as F
+from pathlib import Path
+from statistics import mean
+
+raw = Path("data_complete.csv").read_bytes()
+blob = b"blob " + str(len(raw)).encode() + b"\0" + raw
+if hashlib.sha1(blob).hexdigest() != "b61294d8214aa723d2b15986ab050e516955004a":
+    raise SystemExit("表格版本待核")
+rows = []
+for r in csv.DictReader(io.StringIO(raw.decode())):
+    a = F(r["ai_treatment"])
+    x = math.log(float(r["predicted_time_no_ai"]))
+    p = F(r["initial_implementation_time"])
+    v = r["post_review_implementation_time"]
+    rows.append((a, x, p, F(v) if v else None))
+
+avg = {}
+for arm in (0, 1):
+    g = [(p, v) for a, x, p, v in rows if a == arm]
+    h = [(p, v) for p, v in g if v is not None]
+    avg[arm] = mean(v for p, v in h)
+    print(arm, len(g), sum(p for p, v in g), len(g)-len(h),
+          sum(v == 0 for p, v in h), sum(v > 0 for p, v in h),
+          sum(p for p, v in h), sum(v for p, v in h))
+
+def estimate(points):
+    arms, xs, ys = zip(*points)
+    mx, ma = mean(xs), mean(arms)
+    k = sum((x-mx)*(a-ma) for a, x, y in points) / sum((x-mx)**2 for x in xs)
+    z = [(a-ma)-k*(x-mx) for a, x, y in points]
+    beta = sum(w*y for w, y in zip(z, ys)) / sum(w*w for w in z)
+    print(len(points), round(100*math.expm1(beta), 4))
+
+both = [row for row in rows if row[3] is not None]
+estimate([(float(a), x, math.log(p)) for a, x, p, v in both])
+estimate([(float(a), x, math.log(p+v)) for a, x, p, v in both])
+for fill in (avg, {0: 0, 1: 60}, {0: 60, 1: 0}):
+    estimate([(float(a), x, math.log(p+(fill[a] if v is None else v)))
+              for a, x, p, v in rows])
+```
+
+</details>
+
+**用于原四对。** 先问候选改动会影响 t0 至 t2 的哪部分。若返工全部在 t2 后，减少它可以影响最终验收和人时，不能消除收到原回信之前的差额。对可确认位于计时窗口内、互不重叠且可消除的部分，按同一任务求可省上界。若新流程总下界减可省上界仍大于通常流程总上界，该改动单独不足。未知区间不填零。缺时钟、质量、费用和原评语，仍走通常流程。
+
+### 本项目两次交接实际耗在哪一段
+
+取 fbee0cb、a532a49 两次工程记录中同一进程时钟体系下的相邻分界，分别相减后再比较。以当次推送和取回的提交核对记录，并按文件摘要确认前批补件随下一批带入。不重跑计时。下表时间均为经过秒数，保留六位小数。
+
+|区间|前次|后次|后减前|
+|---|---:|---:|---:|
+|开始检查至检查完成|210.748264|213.171108|+2.422844|
+|检查完成至推送前|10.190486|2.582776|−7.607710|
+|推送前至取回前|1.807659|1.660328|−0.147331|
+|取回前至读回前|8.731978|2.608753|−6.123224|
+|读回前至登记|1.744289|1.920173|+0.175884|
+|登记至恢复核验结束|37.389570|45.166525|+7.776955|
+|以上合计|270.612246|267.109663|−3.502582|
+|末段内的复核子进程，已计入合计|34.593715|42.301043|+7.707328|
+
+末段其余部分只增加约 0.070 秒。若复核时间不变，后次单是复核已比前次整个末段多 4.911 秒，压缩其他末段动作不能追平。全程差的方向却相反。两次材料、等待和缓存条件不同，不能据此宣称加速。多处日志提到复核也不证明同一件被重做几次。独立复核须取得两批原单调时钟、子进程起止和摘要，只凭此表能核算术。工程计时不替代原四对、人工工时或成员成绩。

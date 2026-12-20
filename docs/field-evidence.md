@@ -1885,3 +1885,29 @@ ORDER BY c.id,e.id;
 3. [会话页](https://github.com/stablyai/orca/blob/be7fd3666532d39bb58b0dc59d0b5c0dd1e39e1e/src/main/native-chat/agent-session-wire/publication/history/agent-read-journal-page.ts#L74-L104)遇到最后一次清屏可只报告当前段是否截短。即使显示一条用户输入且未截短，也要核更早历史、注入和[本轮采纳的追加指示](https://github.com/stablyai/orca/blob/be7fd3666532d39bb58b0dc59d0b5c0dd1e39e1e/src/shared/agent-session/journal/journal-turn-answered-messages.ts#L4-L43)。找不回独立上下文就不判未见。过期交付、程序拒收、错误归属与有据可判的内容错误各自记账，不以一项替代另一项。
 
 原九件及第十次仍缺可独立复核的私有原件。以上不能给成员、使用者或 X1–X6 加分。
+
+## B7、B11、C6 · 排队多久、谁改了什么、用量归谁
+
+**先判可见事实，再判结果。** 以下是公开过的真实工作记录。按原报告、事件记录和固定代码交叉查，不进入成员盲题。账号相同只表明同一公开账号。未见原用户复核仅指所列讨论。
+
+### 等了多久，修的是谁的问题
+
+[原报告](https://github.com/stablyai/orca/issues/66113)中，用户的消息在 20:09:18 排队。20:10:40 后来的代理信件先获调度。20:20:00 用户消息仍在等待。两处明示时刻相距 **642 秒**。原文把这个区间写成 11 分钟以上，钟面相减只有 10 分 42 秒。[原报告人后来的说明](https://github.com/stablyai/orca/issues/66113#issuecomment-7684987923)称等了 11 分钟以上才手动干预。后者的终点是一次点击，未给时间。允许引用这段自述，不能把点击安在 20:20:00。642 秒只是观察到仍在排队的下限，不能算主动返工。
+
+|核查层次|既有依据|可以判到哪里|
+|---|---|---|
+|分诊是否纠正|处理者[先判重复](https://github.com/stablyai/orca/issues/66113#issuecomment-7662702364)，又[撤回判断](https://github.com/stablyai/orca/issues/66113#issuecomment-7663662158)。[事件表](https://api.github.com/repos/stablyai/orca/issues/66113/timeline)记 12 月 13 日 00:19:22 关闭、01:30:36 重开，均为 2026 年 UTC|原提案无法缩短这条追问的等待，还可能挡住协调信件。两事件相距 4,274 秒，处理者实际工作多久未知|
+|交付是否又改过|[首次合入](https://github.com/stablyai/orca/pull/71626)在 12 月 16 日 23:56:52。[首版条件](https://github.com/stablyai/orca/blob/4c63e02f114e0ae101fa5d233559e2251bf93ccd/src/main/native-chat/agent-session-journal/journal-domain-submission-consume.ts#L167-L183)筛去邮件。[再次合入](https://github.com/stablyai/orca/pull/71977)在次日 07:25:17。[后版](https://github.com/stablyai/orca/blob/b8339b9b0e175570bc94b4c81987bc42f8c79bc7/src/main/native-chat/agent-session-journal/journal-domain-submission-consume.ts#L169-L186)进一步限定本人追问并排除自动运行|能核到第二次修改的对象和适用范围。两次合入相隔 7 小时 28 分 25 秒。没有证据表明用户一直等待、处理者连续工作或确已发生重复执行|
+|用户是否受益|最后一条原报告人回复早于两次合入。原先[另一提案](https://github.com/stablyai/orca/pull/61878#issuecomment-7865619168)未合入|仍缺同一用户实装、相同边界下的消息顺序、完成时点与协调信件完整性，不能宣称节时|
+
+**不能跨提供方销案。** 另一个账号在 [OMP 场景](https://github.com/stablyai/orca/issues/55665)反映插入消息会漏看内容，[同日说明](https://github.com/stablyai/orca/issues/55613)明确还可展开。[同期选择逻辑](https://github.com/stablyai/orca/blob/2b532cbb78828706c43415fb5052adddca152c19/src/main/native-chat/agent-session-journal/journal-domain-submission-consume.ts#L101-L133)允许条件不同的后续消息先处理。后来[同账号报告](https://github.com/stablyai/orca/issues/64427)称长任务反复重启或偏离，[处理者索要具体事例](https://github.com/stablyai/orca/issues/64427#issuecomment-7629857360)。缺原任务执行轨迹，不能给出丢失件数或重复工时。上表 Antigravity 的修订不能证明这里也已解决。
+
+### 用量与节费各查哪张凭据
+
+[六小时记录](https://github.com/stablyai/orca/issues/56499)中，两个机器人来信相关的上下文读取约占 2.5 亿 / 3.42 亿，约 73%。[另一账号的一周记录](https://github.com/stablyai/orca/issues/56499#issuecomment-7836927600)中，来信触发 604 / 678 个已完成回合，约 89%。两者分别数读取量与回合。必要协作也在其中。另有[实际转由终端处理常规信](https://github.com/stablyai/orca/issues/60910)和[另开会话打断原讨论](https://github.com/stablyai/orca/issues/56869)的报告，均缺同等质量下的前后账单。
+
+[一份独立的窗口对账](https://github.com/stablyai/orca/issues/70716)列了 112 件完成，其中 3 件有用量、106 件不支持、2 件歧义、1 件未匹配。另有 24 件派发失败、179 件预检跳过。作者在其中固定 24 小时核了三件，按运行开始至采集时的增量合计 5,267,091 个 token。两个相关线程在窗后又用了 1,557,876。若并入，合计 6,824,967，相对多计 29.58%。该比例只解释这三个窗口。失败窗口中即使有计数，也未证属于本次派发。
+
+按报告所用版本 1.4.310，[采集条件](https://github.com/stablyai/orca/blob/7c936cc5dd3f0223d0841aba906aa9f738243b04/src/main/automations/run-history/run-usage-collection.ts#L77-L131)、[带会话编号时的匹配容差](https://github.com/stablyai/orca/blob/7c936cc5dd3f0223d0841aba906aa9f738243b04/src/main/usage/provider-lifecycle/automation-usage-session-match.ts#L1-L53)和[多候选处理](https://github.com/stablyai/orca/blob/7c936cc5dd3f0223d0841aba906aa9f738243b04/src/main/codex-usage/codex-automation-run-attribution.ts#L60-L112)能解释为何会缺值。匹配时容许末条晚于采集最多五分钟，不能据此把五分钟内所有用量归入。没有该用户逐条计数原件，源码只能核机制。
+
+**对 Nivri 原件的判法**　逐次对照原请求、派发尝试、实际执行会话、计量窗口和账单。相同底层事件只计一次，跨窗部分拆开，无从拆分就记未知。估价另列，[缓存从输入分价](https://github.com/stablyai/orca/blob/7c936cc5dd3f0223d0841aba906aa9f738243b04/src/main/codex-usage/codex-usage-cost-estimate.ts#L13-L54)后不重复加到输入总量。无回信、无计数、无扣款分别查。B11 另需当时的完整原答和独立判据，C6 另核交付截止与实际效果。成员成绩、本人成长、X1–X6 实分均未由此取得。
