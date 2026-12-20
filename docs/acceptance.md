@@ -101,12 +101,12 @@
 |[B9 本人画像 L0–L5](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L573-L585)|[变式备份与对照](field-evidence.md)可查潜在接触。外部资料两算法各 21 份保持满分，仅 20 份重合|先定到期名单，再查本人原作、辅助史与无提示延迟新作|
 |[B10 保护独立能力](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L764-L805)|工程档案缺本人选择。[撤去 AI 后的即时测验](field-evidence.md)未测独立编程交付|本人事前选择、约定截止、实际交付和保留决策|
 |[B11 成员考试](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L297-L312)|历史六对缺原信。[外部摘要](field-evidence.md)中比分正确，另加的垫底断言与源文和当日赛果不符|未见任务的隔离原答、独立依据、复核所用版本及逐格裁定|
-|[B12 团队研发](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-timing.md#L5-L23)|原四对交接称新流程慢约 22.5%，保留通常流程|原机配对、[宿主与返工分段](field-timing.md)、质量及费用原件|
+|[B12 团队研发](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-timing.md#L5-L23)|原四对交接称新流程慢约 22.5%，保留通常流程|原机配对、宿主时间、质量及费用原件。[工程返工](field-timing.md#失败前已经花了多久)另报|
 |[C1 身份重构](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1064)|仅有宿主变更判据，缺载入后实绩|授权版本、实际载入、权限和新会话履职|
 |[C2 两年路线](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/acceptance.md#L62)|[一份工程实现有两处用途](field-evidence.md)。交付后旧用途不再提醒|本人事前目标、期末按成果去重的实际采用与取舍|
 |[C3 接通既有工作](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L674-L684)|[工程原件](field-evidence.md)核到 45 次旧依据停用，原待办仍在。主事项结清会影响所有收件人|另一宿主真实事件、负责人、结清的对应关系|
 |[C4 持续运行](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1323-L1327)|[工程跨日](field-evidence.md)只新增静默巡检，复盘未到期|当地换日、实际到期、退出、空窗恢复和跨学期连续记录|
-|[C5 可迁移与回退](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L931-L940)|[独立交接](field-evidence.md)同机空目录重开 106、108 行并核对字节，未验证异机|异机异系统恢复、重开与回传复核|
+|[C5 可迁移与回退](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L931-L940)|同机从空目录重开两批记录。另从初包[离线恢复四个路径](field-evidence.md#离线恢复四个路径)，九件与 Git 一致。未验证异机|异机异系统恢复、重开与回传复核|
 |[C6 按结果评价](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L299-L310)|[历史模型观察](#历史模型观察)与程序分列。[外部实案](field-evidence.md)分开核助手稿、他人修订、合入、发布与验收|同一请求未裁剪原信、截止时点和逐件裁决|
 
 ### 增强 6 项单列

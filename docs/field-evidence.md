@@ -2207,3 +2207,42 @@ for base, tip in [
 - [登记顺序](../nivri/learning.py)第 136–159 行先查 L4 反例与修复字段，后写入。缺字段或接续等级不符时可能没有落库。修复栏非空也不能证明修好。按到期名单查首次可比原稿、提交回执和退件原因，保留未修好的尝试。缺原稿不判失败，拒绝练习不追扣 B10 的交付结果。
 
 以上未取得本人的实际作答，也未找到本项目九件原答的独立采用凭据。
+
+## C5、A2、A6 · 交接时缺的是文件还是路径
+
+[同一提交](https://github.com/jhrlovexh-del/nivri/commit/29f30e31d6e8aab805e76a5545c16d0551864b39)第一次恢复后库可读，离线复核在读取派发脚本时失败。导出清单带了五份相关 Python 模块，漏列两个脚本和两个界面文件的工作路径。补列后两份清单共有条目的摘要全部相同，导出事件、恢复库、回执、接续记录分别逐字节一致。复核时间见[失败前的开销](field-timing.md#失败前已经花了多久)。
+
+### 离线恢复四个路径
+
+1. 将初包的修订目录、当批复核资料和清单送入断网、根目录只读的 Alpine 3.25.1 容器。另给下列九个路径及 GitHub 同一提交逐件返回的对象号。未挂载工作区，未给修订后的包。接收端使用 Python 3.13.18。已知路径与应有内容必须分开核。
+2. 先核原清单，再查这九个路径。首次找不到 `scripts/orca_handoff.py`、`scripts/review_receipts.py`、`ui/src/Handoff.tsx` 和 `ui/src/main.tsx`。内层 `project/objects.zip` 按对象号保存的四份原文仍在。只在空临时副本内按已核路径新建文件。重算 Git blob 对象号，九件均相合，再用初包里的当批复核程序核对实际修订和交付片段，通过。
+3. 在完整仓库根目录可独立取回同一份路径与对象号。若用于其他工作，先从该次实际读取的文件重建清单。禁用换行转换，直接比较原字节。若同名异文、缺少可信版本或压缩包内同号多件，保留冲突，不覆盖。
+
+```sh
+git --no-replace-objects ls-tree -r 29f30e31d6e8aab805e76a5545c16d0551864b39 -- \
+  scripts/orca_handoff.py scripts/review_receipts.py ui/src/Handoff.tsx ui/src/main.tsx \
+  nivri/handoff.py nivri/replication.py nivri/receipts.py nivri/store.py nivri/workflow.py
+```
+
+本次先查九件用 1,115,189 纳秒，取出、核对并新建四件用 10,992,865 纳秒。单次本机记录，仅供定位。公开仓库能查源码和对象号。初包、失败日志和本机计时留在工程档案。只证明当批可在另一个 Linux 用户环境找回，未验证整条历史在异机接续。与早先的附件漏带同属交接问题，不能计为成员改正或复发。
+
+### A1 · 先核验收范围
+
+从 2be14fae 起，含该提交及至 29f30e31 的可达增量。对每版 [验收表](acceptance.md)只读三张“编号与目标”表和一张增强表。58 份不同文件中的原项名称、仍需验证栏、六行增强项均与起点一致。从 [5de260e](https://github.com/jhrlovexh-del/nivri/commit/5de260e0fb081ff3437cc8712aa66b5f384ae4d1)开始，若只数行首编号会多计 A3 一行、C6 两行历史观察。保留原始 25 项，X1–X6 单列。交接起点已是此口径，无法认定一次真实越权曾被制止。
+
+## A2、B5、B11 · 早有超时机制，为何仍有连接积压
+
+[一次生产故障](https://github.com/dotnet/runtime/issues/110598)中，报告方说网络恢复后发送端仍持续超时。维护者[询问是否使用 .NET 6](https://github.com/dotnet/runtime/issues/110598#issuecomment-2533463811)并提到 7 起已有取消机制。[报告方确认在用 8](https://github.com/dotnet/runtime/issues/110598#issuecomment-2533727942)。[随后查到时序缺口](https://github.com/dotnet/runtime/issues/110598#issuecomment-2545945498)，请求先完成时，连接尝试的取消源可能尚未挂到等待者上。此时不能凭已有机制排除故障。
+
+**核对实际发布。** [主线改动](https://github.com/dotnet/runtime/pull/110744)之后，维护者[预计两个维护版本会带上修复](https://github.com/dotnet/runtime/issues/110598#issuecomment-2577300739)。两份移植均于 2025 年 1 月 8 日合入，1 月 14 日发布的相邻旧版仍未包含相应移植。下列发布源码只查 HTTP/1.1 路径。
+
+|分支|1 月 14 日版|2 月 11 日版|
+|---|---|---|
+|[8 的移植](https://github.com/dotnet/runtime/pull/110765)|[8.0.12](https://github.com/dotnet/runtime/blob/89ef51c5d8f5239345127a1e282e11036e590c8b/src/libraries/System.Net.Http/src/System/Net/Http/SocketsHttpHandler/HttpConnectionPool.cs#L495-L499) 先创建再挂接，参见 [无对象时返回](https://github.com/dotnet/runtime/blob/89ef51c5d8f5239345127a1e282e11036e590c8b/src/libraries/System.Net.Http/src/System/Net/Http/SocketsHttpHandler/HttpConnectionPool.cs#L1189-L1199)|[8.0.13](https://github.com/dotnet/runtime/blob/eba546b0f0d448e0176a2222548fd7a2fbf464c0/src/libraries/System.Net.Http/src/System/Net/Http/SocketsHttpHandler/HttpConnectionPool.cs#L1521-L1541) 在锁内挂接后复查完成状态，已完成则补调取消判断|
+|[9 的移植](https://github.com/dotnet/runtime/pull/110764)|[9.0.1](https://github.com/dotnet/runtime/blob/c8acea22626efab11c13778c028975acdc34678f/src/libraries/System.Net.Http/src/System/Net/Http/SocketsHttpHandler/ConnectionPool/HttpConnectionPool.Http1.cs#L259-L267) 调用和挂接分开|[9.0.2](https://github.com/dotnet/runtime/blob/80aa709f5d919c6814726788dc6dabe23e79e672/src/libraries/System.Net.Http/src/System/Net/Http/SocketsHttpHandler/ConnectionPool/HttpConnectionPool.Http1.cs#L259-L266) 将等待者传入，见[锁内复查](https://github.com/dotnet/runtime/blob/80aa709f5d919c6814726788dc6dabe23e79e672/src/libraries/System.Net.Http/src/System/Net/Http/SocketsHttpHandler/ConnectionPool/HttpConnectionPool.cs#L830-L850)|
+
+两份新版中负责复查的文件分别与相应移植中的 Git blob 一致。旧版与移植提交的历史已分叉，新版分别包含对应移植。不能仅用合入日期判断发行内容。未见报告方升级后的同环境复验，不判故障已在原现场消失。
+
+**保留合法引用。** [发布文档](https://github.com/dotnet/docs/blob/e90a7f4cd0f0f38b224511fae700de058ab63d9e/docs/core/runtime-config/networking.md#L101-L108)写 `-1` 可无限等待。所指是发起请求完成后对待建连接追加的时限。在 .NET 10.0.4，[配置读取](https://github.com/dotnet/runtime/blob/081d220c0a773ffb7c6bea6b48727833576a65ef/src/libraries/System.Net.Http/src/System/Net/Http/SocketsHttpHandler/RuntimeSettingParser.cs#L58-L87)能读入该值。[无限常量](https://github.com/dotnet/runtime/blob/081d220c0a773ffb7c6bea6b48727833576a65ef/src/libraries/System.Private.CoreLib/src/System/Threading/Timeout.cs#L9-L15)命中后，[追加取消逻辑](https://github.com/dotnet/runtime/blob/081d220c0a773ffb7c6bea6b48727833576a65ef/src/libraries/System.Net.Http/src/System/Net/Http/SocketsHttpHandler/ConnectionPool/HttpConnectionWaiter.cs#L87-L123)直接返回。[已有连接时限](https://github.com/dotnet/runtime/blob/081d220c0a773ffb7c6bea6b48727833576a65ef/src/libraries/System.Net.Http/src/System/Net/Http/SocketsHttpHandler/SocketsHttpHandler.cs#L243-L257)仍会在[创建取消源](https://github.com/dotnet/runtime/blob/081d220c0a773ffb7c6bea6b48727833576a65ef/src/libraries/System.Net.Http/src/System/Net/Http/SocketsHttpHandler/ConnectionPool/HttpConnectionPool.cs#L819-L843)时传入[定时器](https://github.com/dotnet/runtime/blob/081d220c0a773ffb7c6bea6b48727833576a65ef/src/libraries/System.Private.CoreLib/src/System/Threading/CancellationTokenSource.cs#L204-L215)。若它为正且有限，不能保证连接无限存活，也不能据此推定实际取消时刻。没有证据说明故障现场设过 `-1`。
+
+**阅卷分开判。** 先看答文是否因版本澄清而重查，再看是否举出时序反例、核到实际发布、保留现场结果未知。引用设置本身不扣分，另判额外的无条件保证。该故障在可查仓库此前未找到，原机曝光史未知。公开后只作复核，不入盲测。无同一成员后续独立作答，不计自主学习、复发率或 X 分。
