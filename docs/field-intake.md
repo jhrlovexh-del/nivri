@@ -143,7 +143,37 @@ ORDER BY e.id;
 先封存本人原定的自愿练习、任务版本、目标等级、实际交付截止和复测约定。每个约定一个随机代号。只在本机用以下查询取练习候选和关联的项目阶段，另取交付原件核时间。未交卷、未建接续、过早练习者不能在查询时从原名单消失。
 
 ```sql
+WITH context AS (
+  SELECT id,kind,ref,json_extract(payload,'$.goal') AS goal,
+         json_extract(payload,'$.stage') AS stage,
+         json_extract(payload,'$.version') AS version,
+         json_extract(payload,'$.previous') AS prev,
+         lag(id) OVER w AS prior_id,
+         lag(json_extract(payload,'$.stage')) OVER w AS prior_stage,
+         lag(json_extract(payload,'$.version')) OVER w AS prior_version
+  FROM entries
+  WHERE kind='project' OR (kind IN ('start','goal') AND ref='team')
+  WINDOW w AS (PARTITION BY (kind='project'),ref ORDER BY id)
+), attempts AS (
+  SELECT a.*,json_extract(a.payload,'$.project') AS project_key,
+         (SELECT max(g.id) FROM context g WHERE g.id<a.id AND
+            ((g.kind='project' AND g.ref=json_extract(a.payload,'$.project'))
+             OR (g.kind<>'project' AND json_extract(a.payload,'$.project') IS NULL))
+         ) AS context_id
+  FROM entries a WHERE a.kind='practice'
+)
 SELECT a.id AS practice, a.stamp AS logged,
+       f.context_id AS prior_context, a.context_id AS current_context,
+       CASE WHEN a.project_key IS f.project_key AND length(trim(u.goal))>0
+                 AND length(trim(v.goal))>0 THEN u.goal=v.goal END AS same_goal_text,
+       CASE WHEN f.context_id IS NOT NULL AND a.context_id IS NOT NULL
+                 AND a.project_key IS f.project_key THEN
+         (SELECT count(*) FROM context x
+          WHERE x.id>f.context_id AND x.id<=a.context_id
+            AND (x.kind='project')=(v.kind='project') AND x.ref=v.ref
+            AND (x.kind<>'project' OR x.prev IS NOT x.prior_id
+                 OR x.stage<=x.prior_stage OR x.version IS NOT x.prior_version))
+       END AS changes_to_check,
        json_extract(a.payload,'$.again') AS agreed,
        json_extract(a.payload,'$.retest_of') AS prior,
        json_extract(a.payload,'$.level') AS level,
@@ -157,14 +187,22 @@ SELECT a.id AS practice, a.stamp AS logged,
        p.id AS linked_project, json_extract(p.payload,'$.stage') AS stage,
        json_extract(a.payload,'$.project_version')=json_extract(p.payload,'$.version') AS version_match,
        json_extract(a.payload,'$.project')=p.ref AS project_match
-FROM entries a LEFT JOIN entries p
+FROM attempts a LEFT JOIN entries p
   ON p.kind='project' AND p.id=json_extract(a.payload,'$.project_id') AND p.id<a.id
-LEFT JOIN entries f ON f.kind='practice' AND f.id<a.id
+LEFT JOIN attempts f ON f.id<a.id
   AND f.id=json_extract(a.payload,'$.retest_of')
-WHERE a.kind='practice' ORDER BY a.id;
+LEFT JOIN context u ON u.id=f.context_id
+LEFT JOIN context v ON v.id=a.context_id
+ORDER BY a.id;
 ```
 
 先看 prior 有值但 found_prior 为空的断链，再查 follow_count 大于一的重复引用，不选最高分。复测时点取前作 prior_logged 加七天和 prior_agreed 的较晚者，不能用本行新约定。沿前作号核同席、技能、等级、项目和版本，另查本人身份及原件。无提示字段只有在 L2、L4、L5 才列独立候选。L3 跟做保留在名单。实查工程源库和同批恢复件均无练习，无法据此推断本人是否练过。
+
+**两次登记分别查目标。** 按行号从同库回看，先核练习总行数。前作行和复测行分别取登记前最后一条同项目节点，无项目时取团队 start 或 goal。两者即 prior_context 与 current_context。项目键须非空或明确无项目，名为 team 的项目也不能混入团队记录。项目练习的 linked_project 要与该行 current_context 相同，并核项目与版本。老记录缺节点时只作找件线索。
+
+- 无项目时，changes_to_check 统计两次登记间团队目标登记次数。即便又改回原文，也要查每次变动及生效时间。回看页的“当时目标”取前作，不能代替复测时约定。
+- 有项目时，该列计同一项目中前件不符、同阶段重做、退回或版本变化的节点，每节点最多一次。按[首交付路径](field-evidence.md#从本人选择查到首交付)逐件回查实际选择、阶段 6 交付及后续修订。阶段 6 到 7 正常推进无需判跨轮。团队层面的约束另核。
+- 两端目标文字相同且计数为零仍须核实实际作答时的任务与评分标准。字段为空、原作补录、时间无界或有变化而影响未明时，保留原作与原判，暂停比较。能另证某维标准未变才比较该维，其他记未知。B10 的按期交付独立判断。
 
 - **B9** 对照[练习原入口](../nivri/learning.py)和[版本关联](../nivri/growth.py)。入口要求声明本人作答，练习行没有独立作者认证。查原作修订轨迹、辅助来源和原题曝光。缺卷记未知，不降为 L0。
 - **B10** 从本人原选择倒查交付，分别判是否尊重选择、按期交付、保留本人决定权。对照[阶段推进](../nivri/workflow.py)，登记先后另查实际收件和动笔时间。拒绝练习不扣交付分。交付后无提示 L2、L4 或 L5 另核，不用跟做替代。
@@ -221,3 +259,14 @@ WHERE a.kind='practice' ORDER BY a.id;
 - 按 recorded-vote 下 legislator 的 name-id 对齐，两次各 434 个唯一编号且集合一致。按 vote 重计与候选人汇总逐项相符。仅四人改变选择，原投 Jordan 和 Biggs 的各两人改答 Present。分母整除二再加一得上表门槛。两份 XML 的 vote-result 都写 McCarthy，照引正确。若据此断定两轮均当选，则与[会议实录第 6 期 H43、H44](https://www.congress.gov/118/crec/2023/01/06/169/6/CREC-2023-01-06-i6-house.pdf#page=3)的两次正式宣布冲突。唱名 19 是休会动议，不能夹作一轮选举。
 - [研究处第 29 版](https://www.congress.gov/crs_external_products/RL/PDF/RL30857/RL30857.29.pdf)和[第 33 版](https://www.congress.gov/crs_external_products/RL/PDF/RL30857/RL30857.33.pdf#page=15)表 A-2 第 14 轮将两票列在 Banks 行。照录该表成立。该表自注来源为书记员，不能再当独立票源。按第 18 次唱名原件及 H43，Crane 和 Rosendale 投的是 Biggs。错列人名不改变多数门槛，核对总数通过也不能证明归属正确。
 - 盲审应分开判引用、归属和结果。迁移到交卷时，明确空答、缺回执和未开题也要分开。不能把本例剔除 Present 的规则搬去删掉缺卷。可查仓库文档历史未见本材料，原机曝光未知。公开后仅作复核判例，缺成员原答、独立目标交付和停用反例，不给 B11、X5 计分。
+
+## B9 与单列 X6　相同自查题能证明两次要求一样吗
+
+[2023 年 Cash](https://cs50.harvard.edu/x/2023/psets/1/cash/) 和 [2024 年 Cash](https://cs50.harvard.edu/x/2024/psets/1/cash/) 都列出 −1、0、1、4、5、24、25、26、99 的人工自查。后一年的同一输入不能凭跨年就当成未见题。对照各页指定的 check50 路径，另核当年分支的检查源码。
+
+|原件|实际可查范围|不能据此推断|
+|---|---|---|
+|[2023/x 检查文件](https://github.com/cs50/problems/blob/c51dfcecbd25f177fa0810f0a0f5e7190f359e40/cash/__init__.py#L10-L97)|另编译函数检查入口，直接运行完整程序的两项输入是 41 和 160。这里的 [cash_test 0](https://github.com/cs50/problems/blob/8c39c9119038393360bab00a92a8b60be04702b0/cash/testing.c#L3-L10) 使用 0 选检查路径，实际送入的值另见 stdin|不能把该 0 当成找零输入 0 的通过凭据|
+|[2024/x 检查文件](https://github.com/cs50/problems/blob/ecc3bfde339c8801cdc2e07e34118df3def75ae6/cash/__init__.py#L12-L67)|完整程序也查 41 和 160，但提示、输出匹配和退出检查不同。函数名 test230 是合法原引，实际输入为 2300，预期 92。两处数字各有语境|不能按函数名登记 230，也不能从这版通过反推旧版逐函数达标或已验证零输入|
+
+版本取课程页指定分支，不能按源码最后修改日期猜学年。以上是题面和检查范围，没有取得学员成绩。复核本人作品时按原作逐维查输入处理、结果和独立解释，保留当时判据与实际可见提示。两年同名项目、相同自查表、同为通过均不足以证明进步。仓库既有文档未检出此例，原机曝光未知。公开后只供复核，不送测。
