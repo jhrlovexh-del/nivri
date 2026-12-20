@@ -7,7 +7,7 @@
 - [ ] 固定当时的台账、执行版本、两段方法原文、只读库副本、收件箱和独立时间日志。登记保管人与独立复核人、日期、时区、精度和时钟校准依据。个人信息只留本机。
 - [ ] 按实际投递顺序逐行建表。核对 10 次投递、9 件原件、4 对、另 1 件未配和 1 次缺件。核不齐就列差异，禁止补齐或挑选。状态改变导致旧脚本读不到时保留历史，另列不可核原因。
 - [ ] 按[回执复核](receipt-review.md)核对请求、信封、回信与会话唯一性。只删除方法和编号这两个可变槽，位置与其余输入必须一致。脚本的配对键只核接收人、提供方、名称和材料。另查宿主记录，确认同成员、同模型版本、权限与条件可比才成对。相同材料跨成员归同组，记录谁先做、是否已见、是否并行。不得把不同写法的数字直接互换。
-- [ ] 从真实派发日志取 t0，受理记录取 t1，原信 created_at 取 t2。保留原时区及偏移，转换到同一时间轴后确认 t0 ≤ t1 ≤ t2。时钟差无界、来源不清或次序冲突时记待核。回信匹配不能证实时钟。若有任务开始、首次可读、验收时间另列，勿用轮询或数据库写入时间代替。
+- [ ] 从真实派发日志取 t0，受理记录取 t1，唯一合格回信的 created_at 取 t2。先按文末副表排除旧通知时间，冲突件不删。保留原时区及偏移，转换到同一时间轴后确认 t0 ≤ t1 ≤ t2。时钟差无界、来源不清或次序冲突时记待核。回信匹配不能证实时钟。若有任务开始、首次可读、验收时间另列，勿用轮询或数据库写入时间代替。
 - [ ] 独立阅卷人按原六项逐件引用原答和依据，记录新增错误。项目负责人另取原排期、工时、返工和费用凭据。无账单不能写免费。
 
 每次投递复制一行，原时间与身份映射不出原机。用批内随机代号，空格表示未知并写原因。阶段单位为毫秒。
@@ -953,7 +953,7 @@ FROM k LEFT JOIN bot_requests b ON b.message_id=k.id
        LEFT JOIN messages m ON m.id=k.id;
 ```
 
-3. 按[回信归属与历史范围](field-evidence.md)末节先找全候选。只有唯一合格原回件才取其自身的 `messages.created_at` 对照 t2。清单和信箱同源时仍只有一个时钟。[后到答复](https://github.com/stablyai/orca/blob/be7fd3666532d39bb58b0dc59d0b5c0dd1e39e1e/src/main/runtime/orchestration/db/bot-requests/bot-request-outcomes.ts#L41-L61)可将结果更新为 answered 而保留旧 `recorded_at`。[投递指针](https://github.com/stablyai/orca/blob/be7fd3666532d39bb58b0dc59d0b5c0dd1e39e1e/src/main/runtime/orchestration/mailbox/structured-pointer/structured-mail-card-admission.ts#L192-L243)可[先标送达](https://github.com/stablyai/orca/blob/be7fd3666532d39bb58b0dc59d0b5c0dd1e39e1e/src/main/runtime/orchestration/db/messages/structured-mail-send-store.ts#L129-L164)，释放时又能[撤回送达标记](https://github.com/stablyai/orca/blob/be7fd3666532d39bb58b0dc59d0b5c0dd1e39e1e/src/main/runtime/orchestration/db/messages/structured-mail-send-store.ts#L240-L296)。这两列及已读标志均不能补 t2。
+3. 按[回信归属与历史范围](field-evidence.md)一节先找全候选。只有唯一合格原回件才取其自身的 `messages.created_at` 对照 t2。清单和信箱同源时仍只有一个时钟。[后到答复](https://github.com/stablyai/orca/blob/be7fd3666532d39bb58b0dc59d0b5c0dd1e39e1e/src/main/runtime/orchestration/db/bot-requests/bot-request-outcomes.ts#L41-L61)可将结果更新为 answered 而保留旧 `recorded_at`。[投递指针](https://github.com/stablyai/orca/blob/be7fd3666532d39bb58b0dc59d0b5c0dd1e39e1e/src/main/runtime/orchestration/mailbox/structured-pointer/structured-mail-card-admission.ts#L192-L243)可[先标送达](https://github.com/stablyai/orca/blob/be7fd3666532d39bb58b0dc59d0b5c0dd1e39e1e/src/main/runtime/orchestration/db/messages/structured-mail-send-store.ts#L129-L164)，释放时又能[撤回送达标记](https://github.com/stablyai/orca/blob/be7fd3666532d39bb58b0dc59d0b5c0dd1e39e1e/src/main/runtime/orchestration/db/messages/structured-mail-send-store.ts#L240-L296)。这两列及已读标志均不能补 t2。
 
 ### 用原信找到宿主的提交和开轮
 
@@ -1223,3 +1223,28 @@ for fill in (avg, {0: 0, 1: 60}, {0: 60, 1: 0}):
 9c56b06 复核进程共 40.141168893 秒，外层记录的历史段 39.775260000 秒、当次材料 0.294087711 秒，其余 0.071821182 秒。输出中还出现历史包自己的当次材料段 0.452803069 秒，完全落在外层历史段内。把这段再加进去，光是三个子段就超过外层全程 0.380981887 秒。按同一进程的起止和包层级取最外层不交叠区间，不能按同名标签求和。
 
 此前 32 次工程交接的原目录各有四次 Git 启动与成功退出。核对启动参数、进程内相同编号以及前后提交，其中每次仅一条带父提交查询的命令。原清单只给了计数脚本和结果，缺原始事件。现补交去掉工作目录和进程标识后的起止配对、参数及原件摘要。只证这段被记录的同步调用，不覆盖其他步骤或人的工作时间。
+
+## B8、B12 · 同一问题先报未答，后来真的收到答复
+
+**原机清单补查。** 找回同一问题的全部旧通知和回件，逐封看用途。只从能对应原答的那一封取 t2。若只剩终态与记录时间，t2 留空。保留原通知和当时的决定，不重发。此项接在上文“先核发件和回件”第 3 步后。
+
+[Linux 初报](https://github.com/stablyai/orca/issues/70646)记录了通知，报告者明确说其中一个会话只有状态邮件，不能凭更晚的会话末态补出答复。另一个账号在[macOS 1.4.310 的两件普通本机问题](https://github.com/stablyai/orca/issues/70646#issuecomment-7758416517)中按原问题核对了回件。两件均无须重发，最终已答，旧通知仍在。原问题为各自零点，以下为报告所列相对时间换算的秒数。两地并非同一批工作。
+
+|原件|未答通知 N|报告的工作结束 W|答复到达 R|通知到工作结束 W−N|工作结束到答复 R−W|误取通知会少算 R−N|
+|---|---:|---:|---:|---:|---:|---:|
+|A|58|405|433|347|28|375|
+|B|354|2169|2250|1815|81|1896|
+
+**可复核的部分。** 逐行用后两段相加对照总差。两条报告均称结果表时间仍落在通知时。1.4.310 [结果表及写入](https://github.com/stablyai/orca/blob/7c936cc5dd3f0223d0841aba906aa9f738243b04/src/main/runtime/orchestration/db/bot-requests/bot-request-outcomes.ts#L11-L60)按问题号保存一行，后答遇到冲突只更新状态。[通知入口](https://github.com/stablyai/orca/blob/7c936cc5dd3f0223d0841aba906aa9f738243b04/src/main/runtime/rpc/methods/orchestration/messaging/bot-request-sender-notice.ts#L61-L87)把终态登记和通知放在同一事务中。源码解释为何会看到旧时间。它不能替代未公开的逐件原信、实装和时钟。报告未证明使用本项目的新会话参数，R 也不当然等于原信创建。上述差值不能用来修正原四对或计入人时。
+
+**B11、C6 还要核哪一封被采用。**
+
+- 先从[本地终态通知](https://github.com/stablyai/orca/blob/7c936cc5dd3f0223d0841aba906aa9f738243b04/src/main/runtime/rpc/methods/orchestration/messaging/bot-request-sender-notice.ts#L166-L219)核是否沿用了原线程。通知能指向原信，并不因此具备答复载荷。查[派发和恢复](../scripts/orca_handoff.py)第 40–82、205–232、277–301 行。轮询先按载荷中的请求号找，找回时线程或载荷任一匹配即继续严查。若同线程通知缺答复载荷又在找回窗口内，后者可拒收，不能把拒收记为成员漏答。是否实际遇到须核原窗口。
+- [答复处理](https://github.com/stablyai/orca/blob/7c936cc5dd3f0223d0841aba906aa9f738243b04/src/main/runtime/rpc/methods/orchestration/messaging/bot-request-answer.ts#L47-L68)还可同时把[同一助手其他会话中仍打开的转交](https://github.com/stablyai/orca/blob/7c936cc5dd3f0223d0841aba906aa9f738243b04/src/main/runtime/orchestration/mailbox/questions/question-reconcile.ts#L152-L178)记为已答。按原请求与转交关系去重，不能把每条已答记录都当成独立原件。不要从普通问题借用交接任务的结束字段。
+- 保管人核全量信件和留存范围，独立复核人核身份、方向、前件、期限和信封。多封信时分别登记首封合格原答、实际存入版本、评分所依据版本和下游实际使用版本。核程序的正文与信封绑定，再核原评分单、交付物和原生事件。正文相同仍可能来自不同信，缺少可分辨的依据时保留争议。原配对要求唯一合格回件，不能选一封消除冲突。
+
+~~~text
+批内行号,原会话和派发可核,完整候选数,通知数,实际答复数,是否转交,有无旧时间,通知相对时界,答复相对时界,首个合格可辨,已存已评已用各自依据是否齐全,返工动作凭据,人工占用区间,是否可填t2,待核原因
+~~~
+
+**机会成本。** 只有找到收到通知后确实启动的重复工作和停手凭据，才按不重叠区间计实际多花的人时。另核被挤占的工作。无重发不等于无人返工。另一项[新会话审批现场](https://github.com/stablyai/orca/issues/60944)在[同一报告者的后续记录](https://github.com/stablyai/orca/issues/60944#issuecomment-7524371329)中，允许一次后有一件答回原问题，另四个会话又出现待批。只凭第一次允许不能断言整轮结束。没有人动手的起止，等待时间保留为等待。未经授权不重试、不点批准、不改权限。
