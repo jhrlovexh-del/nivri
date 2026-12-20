@@ -933,3 +933,104 @@ ORDER BY round_id, source;
 **实做。** 固定索引和全体路径，按名称排序，从前件取得每份原始内容，按索引查长度和摘要。保留原条目的时间、权限等元数据，以 DEFLATE 级别 1 重建。使用 Python 3.13.5 和 zlib 1.3.1，读入并核对各件到写完关闭用 5.591 秒，随后单独核长度和全包摘要用 0.117 秒。另作整包逐字节比较，一致。计时起点在读索引和核读回库之后，终点在逐字节比较之前。缺前件或结果不一致时取原包，不能凭解压后内容相同填上原包摘要。
 
 **决策。** 这次找回了五件，按同一来源重建了一件。两种补件口径相差 160,558,963 字节，未含其他取证材料、外层容器或传输开销。前件、原包和重建件均保留。没有观测传输节时、使用者操作、挤掉的任务或实付。原四对缺原机分段，不能抵销交接报告的约 22.5% 减速，继续通常流程。
+
+## B8、B12 · 原机若保留 Orca 信箱和会话日志
+
+**先找同一封信，再查它在哪一段等。** 现有交接没有实装版本或私件。以下是给原机保管人的只读定位单。先查原台账、当时 CLI、运行时提交和迁移状态。Nivri [派发脚本](../scripts/orca_handoff.py)第 19–37 行允许另选命令。在[首份复核脚本](https://github.com/jhrlovexh-del/nivri/commit/f94338e)提交前后，Orca 先后发布 [1.4.313](https://github.com/stablyai/orca/releases/tag/v1.4.313) 和 [1.4.314](https://github.com/stablyai/orca/releases/tag/v1.4.314)。以下按前者的[固定提交](https://github.com/stablyai/orca/commit/be7fd3666532d39bb58b0dc59d0b5c0dd1e39e1e)核源码。提交日期不能确定投递日期或原机版本。
+
+限定本机、单收件人、新会话、普通 question、直接开轮。跨机、异版、重试、合批和转寄须另核。只在获准的原机一致副本上查，保全必要的预写日志、采集时点和保留范围。两个库分别只读打开，关闭可信模式（`trusted_schema=OFF`），设 `query_only=ON`，在各自的同一读事务内绑定参数。先核表、列、JSON 类型、重复键与完整性。缺表、格式异常、时间覆盖不同或时钟不清即标相应段待核。不要启动应用、迁移、发送、重读在线信箱或把原始结果贴出。
+
+### 先核发件和回件
+
+1. [原清单](../scripts/review_receipts.py)第 87–133、184–201 行中缺件行只给方法与缺失标记。若需定位第十次，必须另有当时投递记录。对每封信，在原机用[原编码](../nivri/store.py)正向比对发送绑定和终端，先查全库复用，再核独立台账。[返回的消息号](https://github.com/stablyai/orca/blob/be7fd3666532d39bb58b0dc59d0b5c0dd1e39e1e/src/cli/orchestration/messages/message-send-handler.ts#L284-L296)对应问题本身。回信有自己的号。[相同发送键](https://github.com/stablyai/orca/blob/be7fd3666532d39bb58b0dc59d0b5c0dd1e39e1e/src/main/runtime/rpc/methods/orchestration/messaging/bot-request-send.ts#L190-L218)可返回旧件，先排重放。
+2. 把已核问题号绑定到 `:question`。以下两列仅在原机看。按[预留](https://github.com/stablyai/orca/blob/be7fd3666532d39bb58b0dc59d0b5c0dd1e39e1e/src/main/runtime/rpc/methods/orchestration/messaging/bot-request-send.ts#L291-L309)、[新会话建好后入信](https://github.com/stablyai/orca/blob/be7fd3666532d39bb58b0dc59d0b5c0dd1e39e1e/src/main/runtime/rpc/methods/orchestration/messaging/bot-request-conversation.ts#L64-L95)和[问题表](https://github.com/stablyai/orca/blob/be7fd3666532d39bb58b0dc59d0b5c0dd1e39e1e/src/main/runtime/orchestration/db/bot-requests/bot-request-store.ts#L10-L20)、[邮件表](https://github.com/stablyai/orca/blob/be7fd3666532d39bb58b0dc59d0b5c0dd1e39e1e/src/main/runtime/orchestration/db/schema/create-core-tables-sql.ts#L23-L51)取 R、M。两侧均无、只有一侧、用途不符分别记。两表默认 UTC 整秒，[补时区后缀](https://github.com/stablyai/orca/blob/be7fd3666532d39bb58b0dc59d0b5c0dd1e39e1e/src/main/runtime/orchestration/db/utc-timestamp.ts#L3-L23)不会提高精度。M 记录插入时刻，不能当事务完成、对方收到或开始作答。
+
+```sql
+WITH k(id) AS (VALUES(:question))
+SELECT b.message_id IS NOT NULL AS has_reservation, m.id IS NOT NULL AS has_mail,
+       b.purpose, b.created_at AS R, m.type, m.created_at AS M
+FROM k LEFT JOIN bot_requests b ON b.message_id=k.id
+       LEFT JOIN messages m ON m.id=k.id;
+```
+
+3. 按[回信归属与历史范围](field-evidence.md)末节先找全候选。只有唯一合格原回件才取其自身的 `messages.created_at` 对照 t2。清单和信箱同源时仍只有一个时钟。[后到答复](https://github.com/stablyai/orca/blob/be7fd3666532d39bb58b0dc59d0b5c0dd1e39e1e/src/main/runtime/orchestration/db/bot-requests/bot-request-outcomes.ts#L41-L61)可将结果更新为 answered 而保留旧 `recorded_at`。[投递指针](https://github.com/stablyai/orca/blob/be7fd3666532d39bb58b0dc59d0b5c0dd1e39e1e/src/main/runtime/orchestration/mailbox/structured-pointer/structured-mail-card-admission.ts#L192-L243)可[先标送达](https://github.com/stablyai/orca/blob/be7fd3666532d39bb58b0dc59d0b5c0dd1e39e1e/src/main/runtime/orchestration/db/messages/structured-mail-send-store.ts#L129-L164)，释放时又能[撤回送达标记](https://github.com/stablyai/orca/blob/be7fd3666532d39bb58b0dc59d0b5c0dd1e39e1e/src/main/runtime/orchestration/db/messages/structured-mail-send-store.ts#L240-L296)。这两列及已读标志均不能补 t2。
+
+### 用原信找到宿主的提交和开轮
+
+查[提交表及接受凭据](https://github.com/stablyai/orca/blob/be7fd3666532d39bb58b0dc59d0b5c0dd1e39e1e/src/main/native-chat/agent-session-journal/database/journal-domain-schema-001.ts#L194-L240)。先在覆盖整批的档案中找所有尝试，包括非当前行，切勿先选成功行。以[邮件来源数组](https://github.com/stablyai/orca/blob/be7fd3666532d39bb58b0dc59d0b5c0dd1e39e1e/src/main/runtime/orchestration/mailbox/structured-mail/structured-mail-sender-source.ts#L276-L287)接[原提交正文](https://github.com/stablyai/orca/blob/be7fd3666532d39bb58b0dc59d0b5c0dd1e39e1e/src/main/native-chat/agent-session-journal/journal-domain-submission-admission.ts#L189-L210)。在原机逐个核下列候选的会话、时期、邮箱、Run 和发送端是否与原件相符。命中多个、来源被清理、撤回或有无法归属的行，先保留争议。若有别的库或旧时期留存，逐一查重。
+
+```sql
+SELECT a.session_id, a.epoch, a.message_id, a.item_id,
+       a.attempt_sequence, a.attempt_index, a.current, a.recovered,
+       a.dispatch_state, a.accepted_sequence, a.provider_item_id,
+       a.submitted_at AS S, a.steer_turn_item_id, a.request_failure,
+       json_extract(a.admission_body_json,'$.from.orchestration.message') AS notice,
+       json_type(m.value,'$.content.body') AS body_range,
+       json_array_length(a.admission_body_json,'$.from.orchestration.messages') AS batch_n,
+       json_extract(a.admission_body_json,'$.from.orchestration.mailbox') AS mailbox,
+       json_extract(m.value,'$.runId') AS source_run,
+       json_extract(m.value,'$.from') AS source_sender
+FROM journal_submission_attempts a
+JOIN json_each(a.admission_body_json,'$.from.orchestration.messages') m
+WHERE json_extract(m.value,'$.messageId')=:question;
+```
+
+[整封与催取通知](https://github.com/stablyai/orca/blob/be7fd3666532d39bb58b0dc59d0b5c0dd1e39e1e/src/main/runtime/orchestration/mailbox/structured-mail/structured-mail-source.ts#L68-L112)能命中同一消息号。[正文位置](https://github.com/stablyai/orca/blob/be7fd3666532d39bb58b0dc59d0b5c0dd1e39e1e/src/shared/agent-session/journal/agent-session-message-source.ts#L45-L60)是可选的。须在本机按当时格式核正文区段与实际输入完全一致。只有指针就另查实际取件凭据，不能把通知开轮算作开始答题。
+
+只对唯一的 `mail-notice`、单封、当前、无恢复、失败、转入或重试的直接输入，按同会话和时期绑定 `:session`、`:epoch`。用该行的客户端提交号 `a.message_id` 绑定 `:client`，不能拿问题号替换。S 是[保存提交](https://github.com/stablyai/orca/blob/be7fd3666532d39bb58b0dc59d0b5c0dd1e39e1e/src/main/native-chat/agent-session-journal/journal-domain-submission-admission.ts#L131-L155)，最初可为 pending。核接受状态、提供方项和游标与该次处理相符，pending 时也可能已有 accepted_sequence，它不能替代回执游标或时刻。[A 是宿主保存接受状态](https://github.com/stablyai/orca/blob/be7fd3666532d39bb58b0dc59d0b5c0dd1e39e1e/src/main/native-chat/agent-session-journal/journal-domain-dispatch.ts#L229-L255)，可迟记、可覆盖，与提交状态同源。无行不能推断拒绝。[已接受仍可能没开轮](https://github.com/stablyai/orca/blob/be7fd3666532d39bb58b0dc59d0b5c0dd1e39e1e/src/main/native-chat/agent-session-journal/journal-domain-accepted-unopened.ts#L8-L25)。
+
+```sql
+SELECT cursor_sequence,
+       json_extract(payload_json,'$.cursor.epoch')=epoch AS same_epoch,
+       json_extract(payload_json,'$.cursor.sequence')=cursor_sequence AS same_position,
+       json_extract(payload_json,'$.clientMessageId')=message_id AS same_client,
+       json_extract(payload_json,'$.providerItemId') AS provider_item,
+       json_extract(payload_json,'$.acceptedAt') AS A
+FROM journal_send_receipts
+WHERE session_id=:session AND epoch=:epoch AND message_id=:client;
+```
+
+在[原条目](https://github.com/stablyai/orca/blob/be7fd3666532d39bb58b0dc59d0b5c0dd1e39e1e/src/main/native-chat/agent-session-journal/journal-domain-submission-records.ts#L196-L211)核实 `a.item_id` 确为开轮用户项，绑定 `:opener`。按[原记录](https://github.com/stablyai/orca/blob/be7fd3666532d39bb58b0dc59d0b5c0dd1e39e1e/src/main/native-chat/agent-session-journal/journal-domain-current-item.ts#L164-L195)与[开轮索引](https://github.com/stablyai/orca/blob/be7fd3666532d39bb58b0dc59d0b5c0dd1e39e1e/src/main/native-chat/agent-session-journal/journal-domain-item-read-columns.ts#L55-L70)查同一时期全部回合，含冲突、隐藏项及子任务。索引由正文派生，仅核内部一致。开头应是可见根用户消息。其他回合无法排除时不计。若只有别名、先后推测、追加指示或多轮，不能把整轮摊给一封信。
+
+```sql
+SELECT root, hidden, subagent_row, kind, message_role, item_id=:opener AS input_row,
+       opener_item_id=:opener AS same_index,
+       json_extract(payload_json,'$.body.userItemId')=:opener AS same_body,
+       json_extract(payload_json,'$.body.kind') AS record_type,
+       json_extract(payload_json,'$.body.requestedAt') AS Q,
+       json_extract(payload_json,'$.body.startedAt') AS P,
+       json_extract(payload_json,'$.body.completedAt') AS E,
+       json_extract(payload_json,'$.body.state') AS state,
+       json_extract(payload_json,'$.body.outcome') AS outcome
+FROM journal_items
+WHERE session_id=:session AND epoch=:epoch
+ AND (item_id=:opener OR kind='turn' OR json_extract(payload_json,'$.body.kind')='turn'
+      OR opener_item_id=:opener OR json_extract(payload_json,'$.body.userItemId')=:opener);
+```
+
+### 复算时把等待和人时分开
+
+核两处类型都为 turn，再按[时钟定义](https://github.com/stablyai/orca/blob/be7fd3666532d39bb58b0dc59d0b5c0dd1e39e1e/src/shared/agent-session/view/structured-agent-session-turn-timing.ts#L25-L38)取 Q 发起、P 宿主收到提供方开始通知、E 宿主观察到终态。屏显[可能改用提供方时长并取整](https://github.com/stablyai/orca/blob/be7fd3666532d39bb58b0dc59d0b5c0dd1e39e1e/src/shared/agent-session/view/structured-agent-session-turn-timing.ts#L138-L154)。P 不能证明模型开始计算，E [可能包含错误](https://github.com/stablyai/orca/blob/be7fd3666532d39bb58b0dc59d0b5c0dd1e39e1e/src/shared/agent-session/lifecycle/records/agent-session-turn-record.ts#L39-L54)。发信可早于 E。[通知](https://github.com/stablyai/orca/blob/be7fd3666532d39bb58b0dc59d0b5c0dd1e39e1e/src/main/runtime/rpc/methods/orchestration/messaging/bot-request-send.ts#L273-L289)也可能先于命令返回。若原 ack 确指命令返回，仍照原定义核 t0、t1、t2。次序冲突保留待核，不拿 A 替换或调序。
+
+按上表同一批内行号另填下列副表。只出相对共同基准的毫秒区间和分类，每项未知留原因。绝对时刻、正文、编号、摘要和查询结果都留原机。
+
+~~~text
+行号,版本和范围,问题和回件唯一性,同源组,重放或合批,R,M,S,A,Q,P,E,时钟误差依据,入信耗时,入信到发起,发起到启动通知,启动通知到结束,与原段重叠,被占用人时,被挤任务凭据,待核原因
+~~~
+
+- 保管人先核原单位和同钟依据，按原精度、偏移与漂移把每点写为区间。整秒截断经核实时用该秒起至下一秒前，再扩入误差。任意 Y−X 的保守上下界是 Y 下界减 X 上界、Y 上界减 X 下界。无误差依据不报界。分别算 M−R、Q−M、P−Q、E−P。S、A 仅辅助定位，绝不假定 A 早于 Q。原两段照旧，副表不加到总时长里。
+- 复核人逐对算同段「新下界减通常上界」至「新上界减通常下界」。跨零别下方向结论。要解释总差还需同一批、全部关联段齐全、排除重叠并核总差能闭合。仅有回合数字不能断言瓶颈。B8 另用原排期与实际操作区间取并集，扣除确证在做其他工作的交叠，等待、实际人时和被挤任务损失分栏。
+- [真实慢查询报告](https://github.com/stablyai/orca/issues/52682#issuecomment-7495385795)在 Linux 1.4.292、磁盘争用、未过滤且上限一百万行时给出查询 10.965 秒和主事件循环停顿 14.653 秒。[同期源码](https://github.com/stablyai/orca/blob/b79050f0c0f944753ce491127937d607900b5fd1/src/main/runtime/orchestration/db/messages/message-inbox.ts#L241-L250)确有这条查询。两段可能重叠，不能相加，相减也不能认作其他工作。Nivri 按终端取最近 20 条的恢复读取范围不同。若原机留有[慢调用记录](https://github.com/stablyai/orca/blob/be7fd3666532d39bb58b0dc59d0b5c0dd1e39e1e/src/main/observability/slow-rpc-trace.ts#L17-L80)，核实际耗时属性 `rpc.duration_ms`，不用事后创建的追踪段长度。阈值、限频和未开启记录均可能漏记，不能按时间最近强配请求。
+
+**另一组可以核查的对照**　[上游改动作者自报的实库计时](https://github.com/stablyai/orca/pull/46477#issuecomment-7068207211)使用 macOS 热缓存、132,285 条消息、1,178 个 Run，报告五次均值及下列四种返回行一致。从[旧查询](https://github.com/stablyai/orca/blob/2542b2837d8d8d8f39d0f42e0df709fd2aad6cb6/src/main/runtime/orchestration/db/messages/message-inbox.ts#L232-L242)到[新查询](https://github.com/stablyai/orca/blob/83e4c56c527aef22c2397c4cf624994f5ddfcaa1/src/main/runtime/orchestration/db/messages/message-inbox.ts#L232-L242)，把可选 Run 条件拆为有筛选和无筛选两条语句。作者未公开逐次计时、原库或实际绑定上限，不能独立复算方差。
+
+|查询范围|旧均值（毫秒）|新均值（毫秒）|新减旧（毫秒）|
+|---|---:|---:|---:|
+|最早的 Run|41.7|0.04|−41.66|
+|年龄居中的 Run|31.3|0.05|−31.25|
+|最近的 Run|0.05|0.05|0|
+|无 Run 筛选|0.05|0.10|+0.05|
+
+这些差值只按公示小数相减，不能解释为精度提高，也不能仅凭末行断言变慢。最关键的是[按终端另走一个查询](https://github.com/stablyai/orca/blob/be7fd3666532d39bb58b0dc59d0b5c0dd1e39e1e/src/main/runtime/rpc/methods/orchestration/messaging/message-methods.ts#L32-L47)，上表没有测它。**不能把改成按 Run 取信当作等价提速**，收件范围会改变。也不能用这组数据推算另一台 Linux 机器的收益。
+
+**当前决定**　外部报告只能指导查哪段。若同一回件在 t2 后才被检索，检索本身解释不了该件 t2−t0 的增量。尚缺四对实装、时钟、原件、质量与人时，保留通常流程。

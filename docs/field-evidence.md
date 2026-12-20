@@ -1858,3 +1858,30 @@ ORDER BY c.id,e.id;
 |6 月实际榜|1496.13|1427.11|
 
 两队都支持按当地日取 10。旧附表从 6 月 11 日开始的算术对照中，16 队末分最大绝对差应由 2.003141 订为 3.991592 分。该行共九处数值受影响。这是把已反映在六月榜的比赛再纳入时的偏差，不应拿它更新真实排名。其他五行未变，正文五场友谊赛加美洲杯的最大差仍为 0.006952。原附表保留以便追错。缺成员在未见目标域的独立原作，X5 继续单列未知。
+
+## A1 · 旧值能否证明本人拒绝了所有后台检查
+
+[用户原报](https://github.com/stablyai/orca/issues/47052)称已关自动更新，重启并打开设置后仍看到连接和下载，询问打开设置是否触发。1.4.266 的[当时文案](https://github.com/stablyai/orca/blob/903c91e80fbe7bbcaffe6ac767c49eac91e98a64/src/renderer/src/components/settings/updates/automatic-updates-copy.ts#L4-L10)指向自动下载安装，[启动、恢复及焦点路径](https://github.com/stablyai/orca/blob/903c91e80fbe7bbcaffe6ac767c49eac91e98a64/src/main/updater/lifecycle/updater-setup.ts#L259-L282)仍可触发检查。保留本人陈述，触发原因未知。不能把问句改成要求执行的命令，也不能说用户亲自允许了这些连接。
+
+[后续修订](https://github.com/stablyai/orca/pull/53707)把[三个选择](https://github.com/stablyai/orca/blob/0c98cc97a56276f6b5eee8a4cc28639e8c41edf6/src/renderer/src/components/settings/updates/automatic-updates-copy.ts#L20-L47)分开。[1.4.302 兼容写法](https://github.com/stablyai/orca/blob/e83ff258fc5826a63feb2948c9f6f9b7800d029a/src/shared/updater/automatic-update-mode.ts#L18-L52)把停用检查和仅提醒都存成兼容字段 false。没有显式模式时，缺省或旧 false 又都可读为仅提醒。[旧式写入](https://github.com/stablyai/orca/blob/e83ff258fc5826a63feb2948c9f6f9b7800d029a/src/main/ipc/settings/settings-set-handler.ts#L51-L65)也有该解释。故只有旧值时，无法区分本人主动停用、仅提醒或沿用默认。工单关闭不能证明原报告人已复验。
+
+**给原机复核人**　先核当时可见选项与作用对象，再找本人动作、保存结果、迁移和[策略下的实际模式](https://github.com/stablyai/orca/blob/0c98cc97a56276f6b5eee8a4cc28639e8c41edf6/src/main/updater/lifecycle/updater-status.ts#L15-L37)。同一决定不因迁移多计一次。Nivri 的[预览处理](../nivri/owner.py)第 186–217 行也有类似风险。取消会在检查是否有匹配预览前返回成功，超时、容量淘汰和一次性取走都能使预览消失。缺原预览、同一空间下本人的明确动作或最终写入核对时，决定仍待核。此案未证明 Nivri 理解了本人。
+
+## B11、C6 · 回信归属与历史范围
+
+下列真实案例在本仓已有案例中未检出。这里只复核公开观察与当时实现，未查私人曝光史。公开后作外部判据，不入未见考试。先分四个问题，任何一栏缺证据就保留该栏未知。
+
+|要判什么|可独立检查的依据|原件保管人的动作|
+|---|---|---|
+|历史是否齐全|[Windows 1.4.261 报告](https://github.com/stablyai/orca/issues/43819)转述协调者按上限取到恰好 1,000 条。停止来自其辅助工具。[当版参数](https://github.com/stablyai/orca/blob/92d4266cc4ffa945dbc1fa52850e62448d2dfc1c/src/cli/specs/orchestration.ts#L140-L148)与[查询](https://github.com/stablyai/orca/blob/92d4266cc4ffa945dbc1fa52850e62448d2dfc1c/src/main/runtime/orchestration/db/messages/message-inbox.ts#L242-L260)按范围倒序限行。另有[跨 Run 汇总现场](https://github.com/stablyai/orca/issues/43819#issuecomment-7770897730)需要上调窗口。|可以原样引用 1,000。不能称服务只存 1,000 或断定存在第 1,001 条。核采集时范围、留存与清理史、完整同期快照内行数和目标行排名。|
+|正文是否对应原问题|[macOS 跨宿主报告](https://github.com/stablyai/orca/issues/53436)两次看到同一全文。[1.4.280](https://github.com/stablyai/orca/blob/16dc39cfb7ba5b16c88eef510a6141e223ece0be/src/main/runtime/rpc/methods/orchestration/messaging/message-methods.ts#L20-L47) 和 [1.4.284](https://github.com/stablyai/orca/blob/d02f63665294434d86853308bdff93e484b43ca2/src/main/runtime/rpc/methods/orchestration/messaging/message-methods.ts#L20-L47) 收件接口都会删去直接前件和答复者快照。[完整显示](https://github.com/stablyai/orca/blob/d02f63665294434d86853308bdff93e484b43ca2/src/cli/orchestration/messages/message-inbox-handlers.ts#L61-L94)补不回这两列。|一次回复，升级重读不算第二份。分查信封原文、直接前件、任务与收件方，不从载荷自称或正文引用的请求号认定归属。|
+|底层有无直接前件|同期[跨机协议](https://github.com/stablyai/orca/blob/d02f63665294434d86853308bdff93e484b43ca2/src/shared/rpc-contract/orchestration/orchestration-peer-mail-params.ts#L118-L133)允许省略前件，[发送分支](https://github.com/stablyai/orca/blob/d02f63665294434d86853308bdff93e484b43ca2/src/main/runtime/rpc/methods/orchestration/messaging/peer-mail-reply.ts#L62-L79)又可明确带上。[接收写入](https://github.com/stablyai/orca/blob/d02f63665294434d86853308bdff93e484b43ca2/src/main/runtime/orchestration/federation/peer-mail/peer-reply-store.ts#L29-L47)和[入库缺省值](https://github.com/stablyai/orca/blob/d02f63665294434d86853308bdff93e484b43ca2/src/main/runtime/orchestration/db/messages/message-insert.ts#L81-L100)说明有值与缺值都要考虑。|须查实际发送版本、路由和原始接收行。仅凭界面缺列，不能断言底层丢失或错投。|
+|能否归给特定成员和模型|1.4.313 常规本机路径[核答复会话所属机器人](https://github.com/stablyai/orca/blob/be7fd3666532d39bb58b0dc59d0b5c0dd1e39e1e/src/main/runtime/rpc/methods/orchestration/messaging/reply-follow-up.ts#L121-L145)。[请求卡](https://github.com/stablyai/orca/blob/be7fd3666532d39bb58b0dc59d0b5c0dd1e39e1e/src/main/runtime/rpc/methods/bots-request-outcome.ts#L24-L46)可展示最后的匹配回信，聊天号取自原收件地址。|核实际调用会话、成员映射、模型与版本、是否回退、独立上下文。不能将本机检查推及上面跨机现场。拆开受理、通知、结果和更正，按原截止时点另判。|
+
+**在 Nivri 已留档案中怎么找**　核 [派发与找回](../scripts/orca_handoff.py)第 40–82、104–123、277–318 行。先确认是直接复用已存绑定、实时查未读还是按终端找回。若宿主确为 1.4.313，后一路只取该终端[最近 20 行，含已读](https://github.com/stablyai/orca/blob/be7fd3666532d39bb58b0dc59d0b5c0dd1e39e1e/src/main/runtime/orchestration/db/messages/message-inbox.ts#L267-L284)。[完整显示](https://github.com/stablyai/orca/blob/be7fd3666532d39bb58b0dc59d0b5c0dd1e39e1e/src/cli/orchestration/messages/message-inbox-handlers.ts#L61-L113)解除预览截断，[计数仍是本页行数](https://github.com/stablyai/orca/blob/be7fd3666532d39bb58b0dc59d0b5c0dd1e39e1e/src/main/runtime/rpc/methods/orchestration/messaging/message-methods.ts#L19-L48)。从冻结副本按当时终端与时间截面复原范围。顺序号大于目标行的同范围行数加一才是当时排名，不能拿今天的排名代替。目标只在页外时，记找回窗口未覆盖。无完整截面时，连是否在页外都待核。
+
+1. 在保管人本机逐信比较原线程号或解析后的请求号与发送绑定，任一符合先列候选，另留损坏或无法归属的行。跨快照按同一原生事件去重。再核两号相等、方向、类型、答复者、会话、原文与原绑定。结束[通知](https://github.com/stablyai/orca/blob/be7fd3666532d39bb58b0dc59d0b5c0dd1e39e1e/src/main/runtime/rpc/methods/orchestration/messaging/bot-request-sender-notice.ts#L203-L225)也可能指回同一原件。不得筛掉冲突行只留最后一条让脚本通过。唯一候选仍需确认是实际交付。
+2. 逐件分开原信、程序存答和最后可见助手文字。程序的[文本限制](../nivri/store.py)第 29–31 行按去首尾空白后 1 至 1,000 个字符校验，超限拒收。它与上面的 1,000 **行**无关。两者都不能直接解释这批缺的一件。原信正文绑定未覆盖创建时刻，时间须按[宿主副表](field-timing.md)另核。
+3. [会话页](https://github.com/stablyai/orca/blob/be7fd3666532d39bb58b0dc59d0b5c0dd1e39e1e/src/main/native-chat/agent-session-wire/publication/history/agent-read-journal-page.ts#L74-L104)遇到最后一次清屏可只报告当前段是否截短。即使显示一条用户输入且未截短，也要核更早历史、注入和[本轮采纳的追加指示](https://github.com/stablyai/orca/blob/be7fd3666532d39bb58b0dc59d0b5c0dd1e39e1e/src/shared/agent-session/journal/journal-turn-answered-messages.ts#L4-L43)。找不回独立上下文就不判未见。过期交付、程序拒收、错误归属与有据可判的内容错误各自记账，不以一项替代另一项。
+
+原九件及第十次仍缺可独立复核的私有原件。以上不能给成员、使用者或 X1–X6 加分。
