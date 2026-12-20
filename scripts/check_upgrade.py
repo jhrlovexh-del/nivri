@@ -8,6 +8,7 @@ import subprocess as sp
 import sys
 import tempfile
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 work = Path(__file__).resolve().parents[1]
@@ -19,7 +20,7 @@ def git(*args):
     return sp.check_output(["git", *args], cwd=work, text=True).strip()
 
 
-def verify(dest, handover_python=None):
+def verify(dest, handover_python=None, jobs=1):
     sys.path.insert(0, str(work))
     from scripts.migration_plan import discover
 
@@ -35,25 +36,27 @@ def verify(dest, handover_python=None):
             "Use a full clone containing the integration chain"
         )
 
-    def cmd(at, home, *args, body={}):
-        interpreter = handover_python if handover_python and handover and at != work else py
-        p = sp.run(
-            [interpreter, "-I", "-B", "-X", "utf8", "nivri.py", *args],
-            cwd=at,
-            env={**env, "NIVRI_HOME": str(home)},
-            input=json.dumps(body),
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            timeout=30,
-        )
-        if p.returncode:
-            raise Exception(str(at) + str(args) + p.stderr[:450])
-        return json.loads(p.stdout)
-
-    for index, tip in enumerate(history):
+    def check_one(item):
+        index, tip = item
         handover = tip == handover_tip
-        sub = dest / tip[:8]
+
+        def cmd(at, home, *args, body={}):
+            interpreter = handover_python if handover_python and handover and at != work else py
+            p = sp.run(
+                [interpreter, "-I", "-B", "-X", "utf8", "nivri.py", *args],
+                cwd=at,
+                env={**env, "NIVRI_HOME": str(home)},
+                input=json.dumps(body),
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                timeout=30,
+            )
+            if p.returncode:
+                raise Exception(str(at) + str(args) + p.stderr[:450])
+            return json.loads(p.stdout)
+
+        sub = dest / f"{index}-{tip[:8]}"
         sub.mkdir(parents=True)
         old = sub / "old"
         with zipfile.ZipFile(
@@ -148,13 +151,17 @@ def verify(dest, handover_python=None):
         assert cmd(old, before, "export", str(sub / "unchanged.jsonl")) == first
         print(f"migration {index} {tip} PASS", flush=True)
 
+    with ThreadPoolExecutor(max_workers=jobs) as pool:
+        list(pool.map(check_one, enumerate(history)))
+
 
 if __name__ == "__main__":
     if not __debug__:
         raise SystemExit("Assertions must be enabled")
     parser = argparse.ArgumentParser()
     parser.add_argument("--handover-python", type=Path, help="Trusted interpreter for the 0.45 CLI")
+    parser.add_argument("--jobs", type=int, choices=range(1, 9), default=1)
     options = parser.parse_args()
     legacy = options.handover_python
     with tempfile.TemporaryDirectory() as root:
-        verify(Path(root), legacy.absolute() if legacy else None)
+        verify(Path(root), legacy.absolute() if legacy else None, options.jobs)
