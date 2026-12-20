@@ -2776,3 +2776,90 @@ for tag in ("codegen-2b_temp_0", "zephyr-7b_temp_0"):
 |tools.parallel-calls-stream|11 个事件以 response.completed 收尾，终态有两个不同的调用号|只证请求调用已生成，未证两次工具实际完成|
 
 复核人另见[分支计时与截断用量](field-timing.md#四个分支里的前段只能算一次)。保留传输、生成、解析、实际执行、最终验收各自的凭据。公开录制为外部案例，不计成员、个人成长或 X 分数。
+
+## 同一道写作题怎样区分协助和独立完成
+
+**B9、B10，单列 X6。** 先查本项目历史登记，再用公开的实际协作记录复核归属。工程副本没有本人练习。以下资料不能给本人定级。
+
+**旧记录先找哪三件。** [旧版](https://github.com/jhrlovexh-del/nivri/commit/9d61e5e2a13aaef1bf8562b661a36a64a6ba0b07)的 `nivri/learning.py` 第 106–126 行只对 L2 和 L4–L5 要求无辅助，`nivri/workflow.py` 第 87–97 行允许交付后同项目 L3 跟做进入阶段 7。[后来的显示逻辑](https://github.com/jhrlovexh-del/nivri/commit/157268baced2b77854d8abbeeafe5481226ca907)在 `nivri/service.py` 第 215–225 行保留原阶段，另判独立性。保管人只读查阶段 7 登记 S，用 S.previous 查交付 D、S.ability 查练习 P，核三者同项目及登记号 D < P < S。L3 或有辅助的练习保留交付记录，不据此认定掌握。无辅助声明仍缺实际首稿、可见提示与保留给本人的决定。
+
+[复测关联](https://github.com/jhrlovexh-del/nivri/commit/70d1920153af00bfb271f97ab7582bea5077194d)引入项目节点、版本和前次练习号。按[现行筛选](../nivri/growth.py#L53-L71)，缺版本的旧项目练习不能直接匹配有版本的新作。按[当时目标查询](../nivri/growth.py#L118-L128)取练习前最近同键项目，仅作找件线索。缺复测链接不证明没有再练。X6 另核真实间隔、同人同技能的未见变式首稿、辅助隔离和两次独立评分。
+
+### 两份回放短号相同
+
+[CoAuthor 论文表 3](https://arxiv.org/abs/2201.06796)与[项目主页](https://coauthor.stanford.edu/)报告 1,445 场、63 人。将[回放目录](https://coauthor.stanford.edu/browse/)链接的完整会话号对回[创作表](https://docs.google.com/spreadsheets/d/1O3EXJm52TQHfFSbzVGZmNIzzdu5ow6IjnOBrGTUY02o/edit#gid=1870708729)和[议论表](https://docs.google.com/spreadsheets/d/1O3EXJm52TQHfFSbzVGZmNIzzdu5ow6IjnOBrGTUY02o/edit#gid=320516663)的 C 列。两边 1,445 场逐项一一对应，题码均相符。目录短号只有 1,444 种。以下取唯一重号的全部两场，再取两表 H 列选择数大于 G 列查询数的全部三场，未按结果优劣挑样。
+
+**同一人尚不能从短号或姓名栏推出。** 论文分项是 58、49 人。目录 Human 标签分别有 57、48 种，合并去重 62 种。表 B 列分别有 57、47 个不同值，合并去重 61 个。按完整会话号交叉查，有一个 B 列值对应两个目录标签，各覆盖 1、14 场。去重键的数量不能替代论文人数，差异原因待核。不能据此合并个人成长曲线。
+
+|创作表行号|公开目录原始数据行，首行为 1|题码与设置|查询、选择|插入的建议字符 → 日志末留存|末尾另有用户来源字符|
+|---|---|---|---|---|---|
+|664|150|shapeshifter，0.3，0|7、3|222 → 165|1540|
+|724|497|shapeshifter，0.3，0|21、16|1009 → 1009|2014|
+
+两场题面相同，短号相同，完整号、目录作者标签和元数据作者号均不同。按事件的操作序列追到最后，第一场三次插入分别留存 0、34、131 个字符。第二场十六次均完整保留。初始题面含换行的 235 个字符各自单列，不能计为用户或助手创作。用户来源只表示编辑事件来源，不能排除粘贴、受此前建议影响或外部帮助。日志末文也不能代替签收稿。
+
+### 为何十次查询可以选择十一次
+
+[原论文事件表](https://arxiv.org/pdf/2201.06796)说明可重开之前的建议。按每次新打开的一组候选归集之后的选择，重开不另算新查询。下列三场每次查询后均有一次新打开。事件号从 0 开始。
+
+|创作表行号|选择数除以查询数，原表 I 列|重开与多次选择的原始事件|至少选过一次的候选组|
+|---|---|---|---|
+|423|11/10，110%|1155 打开，1166 选择，1169、1179 重开，1176、1183 再选。同一组分别取下标 0、2、4|9/10，首次打开的组未选|
+|431|5/4，125%|511 打开，522 选择，526 重开，534 再选。第 1 个编号处另有重开，早于首次查询，不归给任何候选组|4/4|
+|644|12/11，109%|1105 打开，1114 选择，1127 重开，1130 再选|11/11|
+
+可照引原表，不截到 100%。把两表 I 列的 1,445 个百分数等权求均值得 72.27%，与表 3 的 72.3% 相符。含 37 场零查询，原表这些行均填零。改用总选择数除以总查询数是 12,801/16,998，约 75.31%。两者都不能当作不同候选组获选的概率，后者须逐组查事件。另对 M 列直接求均值为 73.03%，未复得表 3 的 72.6%，保留差异。字符来源统计不用来回填该列。
+
+**原件复算。** 在目录按创作表 C 列完整号打开回放，按[回放页面](https://coauthor.stanford.edu/replay/)读取的 v1.0 逐行事件文件保存到本机。按 664、724、423、431、644 顺序，将五个文件路径传给下段 Python 3.12 或 3.13，启用断言。仅适用这五场的纯文本操作和字符范围。输出事件数、选择次数、有选择的打开次数、各来源末尾字符数、各次建议保留字符数、首末跨度和[并发等待并集](field-timing.md#两次请求共用的等待如何计时)，后两项为毫秒。建议比对时仅忽略两端空白，保留量按原样计算。
+
+~~~python
+import json, sys
+from collections import Counter
+from pathlib import Path
+
+for path in sys.argv[1:]:
+    logs = list(map(json.loads, Path(path).read_bytes().splitlines()))
+    prompt = logs[0]["currentDoc"]
+    assert all(ord(c) < 65536 for c in prompt)
+    doc = [("prompt", 0)] * len(prompt)
+    selected, used = [], set()
+    first = opened = pending = wait = 0
+    for n, row in enumerate(logs):
+        kind, t = row["eventName"], row["eventTimestamp"]
+        assert n == row["eventNum"] and (n == 0 or t >= logs[n-1]["eventTimestamp"])
+        if kind == "suggestion-get":
+            if not pending:
+                first = t
+            pending += 1
+        if kind == "suggestion-open":
+            assert pending > 0
+            pending -= 1
+            opened = n
+            if not pending:
+                wait += t - first
+        if kind == "suggestion-select":
+            assert opened and logs[n+1]["eventName"] == "suggestion-close"
+            assert logs[n+2]["eventName"] == "text-insert" and logs[n+2]["eventSource"] == "api"
+            selected.append(n + 2)
+            used.add(opened)
+        pos = 0
+        for op in (row["textDelta"] or {}).get("ops", []):
+            if "retain" in op:
+                pos += op["retain"]
+            elif "insert" in op:
+                text = op["insert"]
+                assert all(ord(c) < 65536 for c in text)
+                if row["eventSource"] == "api":
+                    assert n in selected
+                    j = logs[n-2]["currentSuggestionIndex"]
+                    assert logs[opened]["currentSuggestions"][j]["trimmed"].strip() == text.strip()
+                doc[pos:pos] = [(row["eventSource"], n)] * len(text)
+                pos += len(text)
+            else:
+                assert 0 < op["delete"] <= len(doc) - pos
+                del doc[pos:pos+op["delete"]]
+            assert pos <= len(doc)
+    assert pending == 0
+    print(len(logs), len(selected), len(used), Counter(s for s, _ in doc),
+          [doc.count(("api", n)) for n in selected], t - logs[0]["eventTimestamp"], wait)
+~~~
