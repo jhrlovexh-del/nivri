@@ -3210,3 +3210,15 @@ print(dict(counts))
 **对回报告中的桌面版本。** [发起方](https://github.com/stablyai/orca/blob/4bc25c26e6925c18d440acee96522eb1917e4468/src/main/runtime/orchestration/federation/remote-owned/remote-owned-start.ts#L309-L333)先查错误是否带派工号。有号可记录，无号且结果未知时，要先前各次均未发出、本次又在发出前失败，才进入标记分支。[写标记](https://github.com/stablyai/orca/blob/4bc25c26e6925c18d440acee96522eb1917e4468/src/main/runtime/orchestration/db/remote-owned/remote-placement-hold.ts#L160-L192)还要匹配任务、请求键、预留状态和当次序号。[同键同会话再次尝试](https://github.com/stablyai/orca/blob/4bc25c26e6925c18d440acee96522eb1917e4468/src/main/runtime/orchestration/db/remote-owned/remote-placements.ts#L70-L86)会递增序号，并清除先前标记。因此现存空值不能排除过去曾有未发出记录，也不能证明本次没有开工。
 
 **另一个账号的[后续方案](https://github.com/stablyai/orca/pull/63801)** 截至本次查验仍未合入。[提案这一稿](https://github.com/stablyai/orca/blob/b2a9ae675e3edc5281bec140737868ed1ced0f08/src/main/runtime/orchestration/federation/recover-peer-worker-start.ts#L73-L133)限定原运行实例、配对和能力，检查回执的任务和请求号。[接收方](https://github.com/stablyai/orca/blob/b2a9ae675e3edc5281bec140737868ed1ced0f08/src/main/runtime/rpc/orchestration/callers/orchestration-peer-caller.ts#L57-L71)找不到原有运行时拒绝恢复。仅作为有边界的改进提案，不能写成当时可用或已经挽回了这次损失。原机仅查既有记录，不调用启动、重发或恢复操作。
+
+## 同是已验证却只查到一份分步反馈
+
+**B5、C6，兼查 A5 的证据边界。** [VS Code 的同一项改动](https://github.com/microsoft/vscode/pull/352509)处理了[嵌套会话显示的工作区](https://github.com/microsoft/vscode/issues/352473)和[从分组创建会话](https://github.com/microsoft/vscode/issues/352474)。两件都有 verified 标签。报告人、实现者和给出下述复核记录的账号各不相同。没有事前隔离的原始判断，不能据此证明盲评。
+
+- **嵌套会话有具体复核。** [复核人](https://github.com/microsoft/vscode/issues/352473#issuecomment-7626436543)在 macOS 指明了 1.151.0-insider 构建。Product 下有 api、web 两个目录，复核了默认显示和列表，并明确说明没有在嵌套会话发送提示。能确认看见了什么，无法据此判实际执行用了哪些目录。实现者早先已公开相同名称的示例，不算未见变式。
+- **分组创建另判。** [分组单的时间线](https://api.github.com/repos/microsoft/vscode/issues/352474/timeline)也有验证标签，核查时该单没有评论提供复测版本及实际动作。不能将嵌套会话的反馈移给分组入口。实现者在开发版报告使用 Mock Agent，两条路径的结果都留在程序账。
+- **版本可以独立核对。** [修复到复核构建的提交关系](https://github.com/microsoft/vscode/compare/dd7697455babda9588c7a2ff47aa4bc589faf825...20d998eddb6e754209acfd380463fa0567ac93c2)显示后者包含前者。取修复所改的四份非测试文件，三份 Git 对象相同。另一份 sessionsListActions.ts 按行比较仅第 42、246、251、1633 行不同。[组内启动方法](https://github.com/microsoft/vscode/blob/20d998eddb6e754209acfd380463fa0567ac93c2/src/vs/workbench/contrib/sessions/browser/views/sessionsListActions.ts#L951-L977)所在段没变。[嵌套选择器](https://github.com/microsoft/vscode/blob/20d998eddb6e754209acfd380463fa0567ac93c2/src/vs/workbench/contrib/sessions/browser/chat/nestedChatWorkspacePicker.ts#L148-L160)取名称和目录列表。这两条代码路径不共用一份行为证明。
+
+**有明确回应的对照。** [另一位实际使用者](https://github.com/stablyai/orca/issues/68145)报告旧版新会话无法正常工作。[第三方请其重查](https://github.com/stablyai/orca/issues/68145#issuecomment-7692755432)后，[报告人本人](https://github.com/stablyai/orca/issues/68145#issuecomment-7753565748)在 macOS Apple Silicon、Orca 1.4.310 走了原流程，确认新会话收到提示并返回答复，无须人工重新登录，启动初期仍有警告。这能支持该现场恢复通信。没有原答与独立判据，不能给答复质量打分。
+
+**Nivri 复核人按动作收件。** 原机保留实际版本、执行者、独立复核人、入口、看到的结果、未执行的步骤及原始依据。B5 另查揭示前各自见过什么。C6 将“界面可选”“动作实际到达”“结果可用”分开判。A5 还需接收成员在独立任务上采用或拒绝该方法的原件。现有外部复核不能填补该项。

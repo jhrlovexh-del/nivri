@@ -1859,3 +1859,20 @@ print("其余字段相同", x == y)
 ~~~
 
 同一人重叠操作取并集。机器用量按实有凭据去重列账。质量和实际采用按成果独立判。**X1 单列。** [后续提案的五秒限制](https://github.com/stablyai/orca/blob/b2a9ae675e3edc5281bec140737868ed1ced0f08/src/main/runtime/orchestration/federation/recover-peer-worker-start.ts#L12-L23)是事后的恢复预算，不能从两封旧信的时间里扣减。原四对缺独立分段，通常流程继续保留。
+
+## 关单后才有实际使用者反馈
+
+**B8、B12、C6。** 对[原报告人复验](field-evidence.md#同是已验证却只查到一份分步反馈)，按公开事件发生时间重建。以下均为 2026 年 12 月 UTC。版本发布取 published_at，不取建档时间。
+
+|事件|日期与时刻|与上一行相差秒数|
+|---|---|---:|
+|[修复合入](https://github.com/stablyai/orca/pull/67544)|14 日 02:19:10|—|
+|[原用户报告旧版故障](https://github.com/stablyai/orca/issues/68145)|14 日 08:25:08|21,958|
+|[另一人请求下版复核](https://github.com/stablyai/orca/issues/68145#issuecomment-7692755432)|14 日 08:46:40|1,292|
+|[1.4.310 发布](https://github.com/stablyai/orca/releases/tag/v1.4.310)|14 日 10:06:33|4,793|
+|[问题关闭](https://api.github.com/repos/stablyai/orca/issues/68145)|14 日 21:40:08|41,615|
+|[原报告人回信](https://github.com/stablyai/orca/issues/68145#issuecomment-7753565748)|15 日 23:39:53|93,585|
+
+在合入后才报告故障，并不能推翻这次修复。[旧版 1.4.309 与合入的关系](https://github.com/stablyai/orca/compare/af9880360dd7607216191be83a248231137d1787...6c21a7f1b26fa222553c9dbaffd73342982b6369)是历史分叉，旧版不含该合入提交，是否另有等效改动另查。[复验版本](https://github.com/stablyai/orca/compare/af9880360dd7607216191be83a248231137d1787...7c936cc5dd3f0223d0841aba906aa9f738243b04)包含它且另有 83 个提交，不能把效果只归给这一个改动。
+
+关单比公开回信早 25 小时 59 分 45 秒。截止关单时，这封回信仍不可用。按实际回信时点追加证据，不能倒填。没有安装、开始操作、提示送达和收到回答的完整同钟记录。93,585 秒是两个公开事件的间隔，既不等于实际工作时间也不能记入原四对，仍保留通常流程。
