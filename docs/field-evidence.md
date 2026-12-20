@@ -3248,3 +3248,21 @@ print(dict(counts))
 **防止倒推采用。** pip 改动于 2024 年 8 月 7 日合入，Ruff 的空格改动于 8 月 13 日才合入。即便看后来的 pip 24.3，[钩子设置](https://github.com/pypa/pip/blob/cdba22f49b425fe4a57a8daf992fd6335c8010a1/.pre-commit-config.yaml#L24-L27)仍固定在 [0.5.6](https://github.com/astral-sh/ruff-pre-commit/blob/89fdf53fde24c2f86be24b5a389289e57fa3ef03/pyproject.toml#L1-L7)。[该版转换代码](https://github.com/astral-sh/ruff/blob/da824ba316bd11de349479aaab06b6ab06560d38/crates/ruff_linter/src/rules/flake8_pytest_style/rules/parametrize.rs#L297-L305)只加逗号，[0.6.0](https://github.com/astral-sh/ruff/blob/b9da31610a514ffa2100226a0515189a127e8cc2/crates/ruff_linter/src/rules/flake8_pytest_style/rules/parametrize.rs#L291-L299)才可对到逗号加空格和[该版发布说明](https://github.com/astral-sh/ruff/blob/b9da31610a514ffa2100226a0515189a127e8cc2/CHANGELOG.md#L69)。最终文字相同不能证明曾运行新工具，配置本身也不能证明实际执行。
 
 **对 Nivri 的判定。** A5 查接收前的原方法、接收方自己作出的修改、拒用的条件和真实交付。B6 查同一成员、同一技能版本在另外任务上的原始使用回执。这里的采用、局部例外和上游回改属于同一条反馈过程，不能凑作两份独立任务回执或证明团队已学会。
+
+## 交接后能读到几份角色指南
+
+**A4、B6、C5，Nivri 工程实物。** 对 [a8a6bc3 的交付](https://github.com/jhrlovexh-del/nivri/commit/a8a6bc3db6b2569ad106eaa95f18f3a3cc05acaa)核了两份分别留存的包。按[角色定义](../nivri/roles.py)取六项 code，照[适配器](../scripts/orca.py#L59-L67)的路径找指南。两包均能读到 engineering 和 research，均缺 eligibility、repository、learning、signals。两包共用来源，不能当作两次独立现场使用。原来的校验只对照选定的文件，清单内全部一致也发现不了缺项。
+
+- **公开离线取证包。** 旧包只选取 61 份 Python 模块中的 23 份和两份指南。现在按固定提交枚举 nivri 与 skills 两个目录，另取入口、命令说明。只作离线阅读和核对，不能替代完整应用、用户配置和执行记录。
+- **工程恢复副本。** 原包有 61 份模块。同样增补四份指南及入口和命令说明。保留旧包不改写。用新清单回读，要求六个角色各有对应原件。另按原提交的 Git 对象复核内容，避免同名错版。
+- **独立复算。** 在同一版本的代码库运行 `git ls-tree -r --name-only HEAD nivri skills`，再对入口 `nivri.py` 和 `docs/commands.md` 单独查号。与离线包 source 目录逐项比较。先从代码算出应有路径，再看清单与内容，不能只比文件总数。缺件、未加载、加载后未用、实际用过分别登记。成员使用、版本采纳及实际效果仍缺原件，不能据此升级技能。
+
+**接续上面的 pip 采用案例。** [pip 24.3 固定版本](https://api.github.com/repos/pypa/pip/git/trees/cdba22f49b425fe4a57a8daf992fd6335c8010a1?recursive=1)包含规则配置、两个被改的测试和钩子固定版本。[分发清单](https://github.com/pypa/pip/blob/cdba22f49b425fe4a57a8daf992fd6335c8010a1/MANIFEST.in#L17-L39)排除钩子文件并剪去测试目录。实际核对 [PyPI 的两个发行物](https://pypi.org/pypi/pip/24.3/json)后，可确认两包都不含那四份文件。因此只能说源仓库采纳了做法。仅拿到 pip 安装包的人无法据它复原当时的检查配置。
+
+|只读复算顺序|实物结果|
+|---|---|
+|分别按 PyPI 元数据核文件名、字节数和 SHA-256，再读内部包名和版本|源码分发包 1,930,900 字节，wheel 1,822,108 字节。均为 pip 24.3|
+|去掉源码包顶层目录。只比较 Git 树及源码包的 src/pip/ 和 wheel 的 pip/，以相同余下路径逐字节核对|依次 465、451、430 份。源码包相对标签少 14 份类型声明。wheel 该目录下的 430 份均与另外两份对应原件相同|
+|另核包内其他文件。对 wheel 的 RECORD 逐项核路径、大小及摘要，记录表自身不填摘要|源码包 574 个普通文件，567 个路径和内容与标签相同。余下 7 个路径为打包信息及设置。wheel 共 437 个文件，另 7 个在版本信息目录|
+
+全程只读，未安装或执行发行物。相同的运行文件不能补上缺失的采用依据。也无法单凭包内容判定某人在特定环境运行过什么。
