@@ -1,0 +1,20 @@
+[
+    {
+        "domain": "software",
+        "left": "10.5281/zenodo.592536",
+        "right": "https://doi.org/10.5281/zenodo.592536",
+        "same": true
+    },
+    {
+        "domain": "remote-sensing",
+        "left": "10.5067/modis/mod13q1.006",
+        "right": "10.5067/modis/mod13q1.061",
+        "same": false
+    },
+    {
+        "domain": "remote-sensing",
+        "left": "10.5067/modis/mod09ga.061",
+        "right": "https://doi.org/10.5067/MODIS/MOD09GA.061",
+        "same": true
+    }
+]
