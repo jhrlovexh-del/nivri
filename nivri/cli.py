@@ -38,6 +38,9 @@ def run(argv=None):
     stage.add_argument("target")
     sub.add_parser("demo")
     sub.add_parser("status")
+    work = sub.add_parser("next", help="从当前项目的实际派工中选择下一步，不调用助手")
+    work.add_argument("project", help="项目编号")
+    work.add_argument("--job", type=int, help="只查看指定派工及其复核")
     sub.add_parser("tick")
     sub.add_parser("doctor")
     init = sub.add_parser("init")
@@ -139,6 +142,13 @@ def run(argv=None):
             return dict(version=data["version"], lens=data["lens"], private=False)
         if args.cmd == "status":
             return state(s)
+    if args.cmd == "next":
+        project = s.last("project", args.project)
+        require(project, "项目不存在")
+        request = dict(op="next_step", key=project["key"], expected=project["id"])
+        if args.job is not None:
+            request["job"] = args.job
+        return execute(s, request)
         if args.cmd == "tick":
             return tick(s)
         if args.cmd == "context":

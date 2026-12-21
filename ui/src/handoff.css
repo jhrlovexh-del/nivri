@@ -95,6 +95,30 @@
   font-size: 13px;
   line-height: 1.7;
 }
+.jobDialog .reviewAdvice {
+  margin: 12px 0;
+  border-left: 2px solid var(--mint);
+  padding-left: 12px;
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.jobDialog .reviewAdvice button {
+  color: var(--text);
+  background: var(--button);
+  border-radius: 8px;
+  padding: 7px 10px;
+  white-space: normal;
+  text-align: left;
+}
+.jobDialog .reviewAdvice pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.jobDialog .reviewAdvice summary {
+  color: var(--mint);
+  cursor: pointer;
+}
 .jobText {
   white-space: pre-wrap;
   background: var(--rail);

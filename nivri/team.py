@@ -76,7 +76,7 @@ def setup(s, names=(), goal=""):
         configure(s, dict(lens=i % len(ROLES) + 1, name=name), preset=True)
 
 
-def plan(s, d):
+def plan(s, d, *, workload=None):
     agent = member(s, d["role"])
     level = tier(d["kind"], consequential=d.get("consequential"), dispute=d.get("dispute"))
     mode = d.get("mode", "collab")
@@ -88,7 +88,12 @@ def plan(s, d):
         excluded.update([project["owner"], *project["contributors"]])
     available = [m for n, m in members(s).items() if n not in excluded and eligible(s, m, project)]
     prefs = ROLES[agent["lens"]].peers
-    available.sort(key=lambda m: prefs.index(m["lens"]) if m["lens"] in prefs else len(prefs))
+    available.sort(
+        key=lambda m: (
+            prefs.index(m["lens"]) if m["lens"] in prefs else len(prefs),
+            workload.get(m["number"], 0) if workload is not None else 0,
+        )
+    )
     count = 0 if level < 3 else 1 if level == 3 else 2
     cap, estimates = capacity(d, count)
     chosen = available[:cap]

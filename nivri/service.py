@@ -44,6 +44,11 @@ def execute(s, d):
         "请在工作台核对本人授权",
     )
     k = d.get("key", "")
+    if op == "next_step":
+        # Owner-only. Never expose prior reviews or candidate code to a blind reviewer.
+        from .coordinator import next_step
+
+        return next_step(s, d)
     if op in quantity_lab.OPS:
         return quantity_lab.action(s, d)
     if op in opportunities.OPS:

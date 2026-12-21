@@ -647,6 +647,88 @@ export function Handoff(props: Props) {
   );
 }
 
+function ReviewAdvice({
+  space,
+  token,
+  project,
+  job,
+  pick,
+  disabled,
+}: Pick<Props, "space" | "token" | "project"> & {
+  job: number;
+  pick: (id: number) => void;
+  disabled: boolean;
+}) {
+  const [advice, setAdvice] = useState<Row>();
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  async function request() {
+    setLoading(true);
+    setError("");
+    try {
+      const result = await ownerRequest(
+        { space, token },
+        { op: "next_step", key: project.key, expected: project.id, job },
+      );
+      setAdvice(result);
+    } catch (err) {
+      setError(
+        err instanceof OwnerRejection
+          ? err.message
+          : "暂时无法获取建议，可手动选择。",
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+  const reviewer = advice?.reviewers?.[0];
+  const method = advice?.method;
+  return (
+    <div
+      role="region"
+      className="reviewAdvice"
+      aria-label="本机复核建议"
+      aria-live="polite"
+    >
+      {!advice ? (
+        <button type="button" onClick={request} disabled={loading || disabled}>
+          {loading ? "正在查阅本项目记录…" : "根据已有回执建议复核人和疑点"}
+        </button>
+      ) : (
+        <>
+          {reviewer && (
+            <button
+              type="button"
+              onClick={() => pick(reviewer.role)}
+              disabled={disabled}
+            >
+              选用 {reviewer.name} · 本项目待处理 {reviewer.pending} 项
+            </button>
+          )}
+          <p>{advice.reason}</p>
+          {method?.code && (
+            <details>
+              <summary>
+                {method.status === "challenge" ? "有疑点" : "未触发疑点"}
+                {" · 查看推导出的候选规则"}
+              </summary>
+              <p>
+                依据本轮已验收复核 #{method.basis.accepted.join("、#")}{" "}
+                与未通过复核
+                {" #"}
+                {method.basis.rejected.join("、#")}
+                。只供本人参考，不随任务发送。
+              </p>
+              <pre>{method.code}</pre>
+            </details>
+          )}
+        </>
+      )}
+      {error && <span role="alert">{error}</span>}
+    </div>
+  );
+}
+
 export function Prepare({
   space,
   token,
@@ -700,11 +782,23 @@ export function Prepare({
           : selected.includes(h.budget))),
   );
   const chosen = eligible.some((h) => h.source === lesson) ? { lesson } : {};
-  const available = people.filter(
-    (m) =>
-      m.binding?.mode !== "grok_hook" &&
-      ![note.role, project.owner, ...project.contributors].includes(m.number),
-  );
+  const available = people.filter((m) => {
+    const route = m.binding;
+    const permitted =
+      route?.mode === "legacy" ||
+      (route?.mode === "adapter" &&
+        route.project_id === project.id &&
+        route.project === project.key);
+    return (
+      permitted &&
+      ![note.role, project.owner, ...project.contributors].includes(m.number)
+    );
+  });
+  const pickReviewer = (id: number) => {
+    choose(id);
+    setShare(false);
+    selectLesson(undefined);
+  };
   const permit = useRef<string | undefined>(undefined);
   const cancel = () => {
     if (permit.current) {
@@ -929,17 +1023,24 @@ export function Prepare({
           )}
           {source ? (
             <>
+              {source.status === "submitted" && (
+                <ReviewAdvice
+                  key={[space, project.id, source.id].join("/")}
+                  space={space}
+                  token={token}
+                  project={project}
+                  job={source.id}
+                  pick={pickReviewer}
+                  disabled={busy}
+                />
+              )}
               <label>
                 复核人
                 <select
                   aria-label="复核人"
                   value={reviewer}
                   disabled={busy}
-                  onChange={(e) => {
-                    choose(Number(e.target.value));
-                    setShare(false);
-                    selectLesson(undefined);
-                  }}
+                  onChange={(e) => pickReviewer(Number(e.target.value))}
                 >
                   <option value={0}>请选择其他成员</option>
                   {available.map((m) => (
@@ -952,7 +1053,7 @@ export function Prepare({
               <div>
                 {available.length
                   ? "默认只提供任务和成员答复。请检查答复中是否包含不宜共享的内容。"
-                  : "暂无合适成员。主责、作者和实施人不能复核本任务。"}
+                  : "没有符合条件的复核人。请选择未参与实施、允许逐次确认或已绑定本项目本机领取的成员。"}
               </div>
               {source.source_budget && (
                 <section className="referencePicker">
@@ -1065,7 +1166,7 @@ export function Prepare({
           disabled={
             busy ||
             (routine && !pinned) ||
-            (!!source && !reviewer) ||
+            (!!source && !available.some((m) => m.number === reviewer)) ||
             (!!compose && !note.message.trim())
           }
           onClick={submit}

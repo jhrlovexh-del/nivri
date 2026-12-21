@@ -2,14 +2,22 @@
 
 import hashlib
 import secrets
+from collections import OrderedDict
 from datetime import datetime, timedelta
 from pathlib import Path
+from threading import Lock
 from time import perf_counter_ns
 
 from . import attempts, handoff, output
 from .store import digest, encode, integer, require
 
 TOOL = "nivri.output.inspect_reply"
+
+# A refresh may ask for the same snapshot many times. Cache only the digest of
+# a successful deterministic comparison, never an answer or a grant. Re-check
+# scope, source, expiry, version and checker in resolve() on every read.
+_verified = OrderedDict()
+_lock = Lock()
 
 
 def fingerprint():
@@ -169,7 +177,28 @@ def trial(s, role, key, d):
         results=results,
         simulation=True,
     )
-    return s.put("skill_run", key, **data) | data
+    saved = s.put("skill_run", key, **data)
+    _remember(plan, results)
+    return saved | data
+
+
+def _remember(plan, results):
+    stamp = digest([plan, results])
+    with _lock:
+        _verified[stamp] = None
+        _verified.move_to_end(stamp)
+        if len(_verified) > 128:
+            _verified.popitem(last=False)
+
+
+def _consistent(plan, results, cases):
+    with _lock:
+        if digest([plan, results]) in _verified:
+            return True
+    if results != compare(cases):
+        return False
+    _remember(plan, results)
+    return True
 
 
 def report(s, items):
@@ -208,7 +237,7 @@ def report(s, items):
                 and run["tool_sha256"] == plan["tool_sha256"]
                 and run["version"] == tool["version"]
                 and results["decision"] == "review"
-                and results == compare(cases)
+                and _consistent(plan, results, cases)
             ):
                 x.update(verified_stage=3, verification="local")
         except (ValueError, KeyError, TypeError):
