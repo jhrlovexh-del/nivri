@@ -32,7 +32,24 @@ def digest(value):
     return hashlib.sha256(pack(value).encode()).hexdigest()
 
 
-def execute(source, value):
+BATCH_DRIVER = """import contextlib,json,sys
+source,values=json.load(sys.stdin)
+answers=[]
+with contextlib.redirect_stdout(None):
+    program=compile(source,"candidate.py","exec")
+    for x in values:
+        scope={}
+        try:
+            exec(program,scope)
+            result=scope["solve"](x)
+            answers.append({"actual":json.loads(json.dumps(result,allow_nan=False))})
+        except Exception as err:
+            answers.append({"error":type(err).__name__})
+print(json.dumps(answers,allow_nan=False))
+"""
+
+
+def execute(source, value, *, batch=False):
     name = "nivri-" + uuid.uuid4().hex
     command = [
         *ENGINE,
@@ -61,7 +78,7 @@ def execute(source, value):
         "-c",
         'timeout -k 1 4 python -I -B -S -c "$1" 2>&1 | head -c 8193',
         "runner",
-        DRIVER,
+        BATCH_DRIVER if batch else DRIVER,
     ]
     try:
         result = subprocess.run(
@@ -107,11 +124,54 @@ def check(source, rows):
     return None
 
 
-def ask(model, instructions, data, *, schema=None):
+def crosscheck(source, rows):
+    """Expose input values only. Preserve failed pairs for the next synthesis attempt."""
+    if len(rows) > 64:
+        raise ValueError("review budget exceeded")
+    for start in range(0, len(rows), 8):
+        block = rows[start : start + 8]
+        response = execute(source, [x for x, _ in block], batch=True)
+        outputs = response.get("actual")
+        if not isinstance(outputs, list) or len(outputs) != len(block):
+            return {"error": "incomplete batch"}
+        for (x, y), result in zip(block, outputs, strict=True):
+            if not isinstance(result, dict) or set(result) not in ({"actual"}, {"error"}):
+                return {"error": "invalid batch response"}
+            if "error" in result or pack(result["actual"]) != pack(y):
+                return dict(input=x, expected=y, **result)
+    return None
+
+
+def feedback(task, history):
+    evidence = []
+    for row in history:
+        failure = row["failure"]
+        if not failure:
+            continue
+        if all(failure != p for p in evidence):
+            evidence.append(failure)
+    last = history[-1]
+    notes = "\n".join("Required test failed on an earlier attempt: " + pack(p)[:560] for p in evidence)
+    if not last["failure"]:
+        notes += (
+            "\nInvestigate this untrusted hypothesis only: " + pack(last["conjecture_failure"])[:420]
+        )
+    return (
+        task
+        + "\nFailed implementation:\n"
+        + last["source"][:1600]
+        + "\nObserved discrepancies, fix all confirmed failures:\n"
+        + notes
+        + "\nDiscard any earlier hypothesis inconsistent with measurements. Infer a general algorithm. "
+        "Do not enumerate examples. Explain the defect in one comment, then rewrite solve."
+    )
+
+
+def ask(model, instructions, data, *, schema=None, limit=None):
     clean(data)
     body = dict(
         model=model.model,
-        max_tokens=model.tokens,
+        max_tokens=min(limit or model.tokens, model.tokens),
         temperature=0.2,
         messages=[
             dict(role="system", content=instructions),
@@ -145,7 +205,7 @@ def probe_quality(pair, examples):
     return "seen" if any(type(value) is type(x) and value == x for x, _ in examples) else "novel"
 
 
-def develop(spec, model, attempts, *, challenges=None):
+def develop(spec, model, attempts, *, challenges=None, review=None):
     start = time.monotonic()
     if (
         set(spec) != {"goal", "examples"}
@@ -156,6 +216,9 @@ def develop(spec, model, attempts, *, challenges=None):
     rows = cases(spec["examples"])
     if not 1 <= attempts <= 4:
         raise ValueError("attempts outside budget")
+    review = review or []
+    if len(review) > 64 or len(pack(review)) > 90000:
+        raise ValueError("review budget exceeded")
     challenges = challenges or []
     if challenges:
         cases(rows + challenges)
@@ -184,10 +247,14 @@ def develop(spec, model, attempts, *, challenges=None):
             context,
         )
         if any(t["source"] == source for t in history):
-            context = task + "\nUse another algorithm."
+            context = (
+                feedback(task, history) + "\nThe previous program repeated. Try another algorithm."
+            )
             continue
         failure = check(source, rows) if source else {"error": "empty or truncated source"}
         challenge = check(source, challenges) if challenges and not failure else None
+        if not failure and not challenge and review:
+            challenge = crosscheck(source, review)
         if challenge:
             failure = challenge
         probe = check(source, probes) if not failure else None
@@ -198,22 +265,12 @@ def develop(spec, model, attempts, *, challenges=None):
         )
         if not failure and not probe:
             break
-        context = (
-            task
-            + "\nPrior code:\n"
-            + source[:2600]
-            + "\n"
-            + (
-                "Required test failed: " + pack(failure)
-                if failure
-                else "Investigate this untrusted hypothesis: " + pack(probe)
-            )[:1000]
-            + "\nExplain the defect in a Python comment and rewrite solve."
-        )
+        context = feedback(task, history)
     viable = [t for t in history if not t["failure"]]
     chosen = min(viable, key=lambda t: bool(t["conjecture_failure"]), default=None)
     return dict(
         calls=turn + 2,
+        reuse_inputs=[digest(x) for x, _ in review],
         goal=spec["goal"],
         model=model.model,
         image=IMAGE,

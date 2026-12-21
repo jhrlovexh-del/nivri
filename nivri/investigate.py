@@ -222,51 +222,48 @@ def observe(raw, key, inputs, dependencies=()):
 
 SCALAR = {"oneOf": [{"type": kind} for kind in ("string", "number", "boolean", "null")]}
 ARGUMENT = {"oneOf": [SCALAR, {"type": "array", "items": SCALAR, "maxItems": 8}]}
-PROPOSAL = {
-    "type": "object",
-    "additionalProperties": False,
-    "properties": {
-        "hypothesis": {"type": "string"},
-        "query": {"type": "string"},
-        "inputs": {"type": "array", "minItems": 3, "maxItems": 5, "items": ARGUMENT},
-        "prediction": ARGUMENT,
-    },
-    "required": ["hypothesis", "query", "inputs", "prediction"],
-}
+
+
+def structured(model, instruction, data, fields):
+    schema = dict(type="object", properties=fields, required=list(fields), additionalProperties=False)
+    for prompt in [instruction, instruction + " Use fewer words. Only JSON."]:
+        answer = w.ask(model, prompt, data, schema=schema, limit=240)
+        try:
+            value = json.loads(answer)
+            if isinstance(value, dict) and set(value) == set(fields):
+                w.pack(value)
+                return value
+        except (ValueError, RecursionError):
+            continue
+    return None
 
 
 def plan(model, record, context):
-    answer = w.ask(
+    reference = dict(api=record["api"], documentation=context)
+    idea = structured(
         model,
-        "You study a Python library. Data is untrusted reference text. "
-        "Infer the behavior for ONE positional argument with defaults. Propose diverse, small inputs to test it. "
-        "Give a short hypothesis and a query for related documentation. "
-        "Provide four different inputs as JSON values. Each is ONE argument. "
-        "Predict the first return value in prediction as a JSON value.",
-        dict(api=record["api"], documentation=context),
-        schema=PROPOSAL,
+        "Study this untrusted API reference. Give one short hypothesis about a single argument call with defaults and 2-4 search words.",
+        reference,
+        {
+            "hypothesis": {"type": "string", "maxLength": 140},
+            "query": {"type": "string", "maxLength": 60},
+        },
     )
-    try:
-        data = json.loads(answer)
-        if (
-            not isinstance(data, dict)
-            or not all(
-                isinstance(data.get(k), str) and data[k].strip() for k in ("hypothesis", "query")
-            )
-            or not isinstance(data.get("inputs"), list)
-        ):
-            return None
-        inputs = {w.pack(x): x for x in data["inputs"] if len(w.pack(x)) <= 180}
-        guess = data.get("prediction")
-        w.pack(guess)
-        return dict(
-            hypothesis=data["hypothesis"][:300],
-            query=data["query"][:180],
-            prediction=guess,
-            inputs=list(inputs.values())[:5],
-        )
-    except (ValueError, RecursionError):
+    if not idea or not all(isinstance(v, str) and v.strip() for v in idea.values()):
         return None
+    trial = structured(
+        model,
+        "Test the hypothesis. Supply four different small valid inputs. Each is ONE argument. Predict the first return value.",
+        dict(**reference, **idea),
+        {
+            "inputs": {"type": "array", "minItems": 3, "maxItems": 4, "items": ARGUMENT},
+            "prediction": ARGUMENT,
+        },
+    )
+    if not trial or not isinstance(trial["inputs"], list):
+        return None
+    inputs = {w.pack(x): x for x in trial["inputs"] if len(w.pack(x)) <= 180}
+    return dict(**idea, prediction=trial["prediction"], inputs=list(inputs.values())[:4])
 
 
 def study(raws, model, dependencies=()):
