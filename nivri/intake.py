@@ -14,7 +14,7 @@ import urllib.request
 import zipfile
 from pathlib import Path, PurePosixPath
 
-from . import investigate
+from . import consumer_source, investigate
 from . import workshop as w
 
 
@@ -161,6 +161,11 @@ def run(folder, digest, library=None, preserve=None):
 
     expected = {"checks": sha(checks)}
     if preserve is not None:
+        if preserve.is_dir():
+            data = consumer_source.snapshot(preserve)
+            preserve = folder / "consumer.zip"
+            with preserve.open("xb") as out:
+                out.write(data)
         expected = {"consumer": sha(investigate.wheel(preserve))}
         args = args[:3] + ["--preserve", preserve]
     if library is not None:
@@ -226,7 +231,13 @@ def watch(folder, projects, *, polls, interval, budget, preserve=None):
                 started = time.monotonic()
                 plan = proposal(project)
                 current = plan["versions"][-1]
-                consumer = investigate.wheel(preserve) if preserve is not None else None
+                consumer = None
+                if preserve is not None:
+                    consumer = (
+                        consumer_source.snapshot(preserve)
+                        if preserve.is_dir()
+                        else investigate.wheel(preserve)
+                    )
                 scope = [project, current]
                 if consumer is not None:
                     scope.append(sha(consumer))
@@ -300,9 +311,7 @@ def main():
     study.add_argument("folder", type=Path)
     study.add_argument("--digest", required=True)
     study.add_argument("--library", type=Path)
-    study.add_argument(
-        "--preserve", type=Path, help="Preserve the behavior specified by this local consumer test ZIP"
-    )
+    study.add_argument("--preserve", type=Path, help="Authorized local consumer test directory or ZIP")
     monitor = actions.add_parser(
         "watch",
         help="Poll only these public PyPI projects and share verified tools in the selected folder",
@@ -313,7 +322,7 @@ def main():
     monitor.add_argument("--polls", type=int, default=1)
     monitor.add_argument("--interval", type=int, default=3600)
     monitor.add_argument(
-        "--preserve", type=Path, help="Check one package against a local consumer test archive"
+        "--preserve", type=Path, help="Authorized local consumer test directory or ZIP"
     )
     args = parser.parse_args()
     if args.action == "watch":

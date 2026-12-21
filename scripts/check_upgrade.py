@@ -28,7 +28,7 @@ def verify(dest, handover_python=None, jobs=1):
     if report["missing"]:
         raise ValueError(f"Review untested releases before execution: {report['missing']}")
     history = report["cases"]
-    assert len(history) == len(set(history)) == 103
+    assert len(history) == len(set(history)) == 104
     handover_tip = "2be14fae3a31f0e04eda74bb77b1f9f6e5bf7708"
     assert handover_tip in history
     for older, newer in zip(history, history[1:] + ["HEAD"]):
