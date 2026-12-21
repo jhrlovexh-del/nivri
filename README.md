@@ -4,9 +4,27 @@
 
 一个让人带着 AI 团队持续工作的本地工作台。项目换了版本，能查到哪条证据还有效。成员意见相左，能先独立回答，再面对同一个反例。助手交付了作品，还能单独检验使用者自己掌握了多少。
 
-**0.1 · 本地预览版**。Python 负责验收、记录和复查，React 提供工作区。内置六种专业视角，人数可调。核心不依赖特定助手、模型或 API 密钥。界面中的输入保存到本机。当前没有直接调用模型的聊天功能。
+**0.97.0 · 开发候选版**。Python 负责验收、记录和复查，React 提供工作区。内置六种专业视角，人数可调。核心不依赖特定助手、模型或 API 密钥。普通笔记保存在本机。可选的[本机模型](docs/model.md)支持在项目内向指定成员提问，预览后再发送。回答会留下来源与回执。
 
-![由合成数据生成的项目工作区，正文和证据可相互定位](docs/preview.png)
+拿到答复后，在「选择复核人」弹窗里点「根据已有回执建议复核人和疑点」。Nivri 会筛选符合当前项目限制的复核人。证据足够时，还会从此前签收及被驳回的结构化答复中推导候选检查规则。也可以用 [next 命令](docs/project-decisions.md) 查看项目下一步。查询不会发出任务。
+
+发布前可以运行 `python scripts/review_identities.py --base origin/main --approved 已核准公开署名的提交号`，对比待发布历史的原始作者和提交者。输出只显示提交号和差异位置。身份变更需逐条核对，此项不能代替对正文、文件和全部待推历史的隐私审查。
+
+在[实验室](docs/relations.md)核对重复失败和工程对照。检查整库测试依赖时，可同时比对导入位置、依赖边和逐题结果。遇到读数对不上时，可[推导计数方法](docs/quantities.md)，在未见输入上先封存预测，再独立核对。若确实测得零，可选计量模式。出现反例后可补充独立观测，再用新材料验证适用条件。仅处理本机材料，保留原有验收与发布要求。旧技能申报若有重复编号，可在技能页对照有疑问的两条记录。[开发者复查](docs/relations.md)可以从同一接口的决策变化生成反例。多次保留同类工程对照后，可以在实验室看到下一次值得复查的范围和此前可能错过的机会。
+
+[可选工具与已有例行任务](docs/plugins.md)支持本机核对版本、来源和时间冲突。常规协作无需启动插件。
+
+工作区默认把空间留给项目正文。点正文中的证据编号可查看出处，点「项目详情」可核对历史和验收。手机上按需打开侧栏。可在证据卡上「记录结论」，通过编号追溯依据。更正或撤回证据会暂停关联结论。撤回前可查看哪些提问、派工、复核和复用用了这份材料。核对期间发生变化时，原确认失效。同一成员在同一项目版本、记录名称和范围下的结论发生冲突后，停用其中一条不会恢复另一条的旧授权。点击待复查的结论，核对依据并另存新版本。
+
+收到 Orca 回信后，可[复核原件并比较两种工作方式](docs/receipt-review.md)，不会重新投递。加上 `--explain` 可查看中文简报。同题换成员仍会一并检查。遇到易混淆的凭据，可以在实验室[从正反例生成检查工具](docs/evidence-lab.md)。用其他领域复查，决定是否启用提示。
+
+已有工作区可[从旧导出建立试用副本](docs/integration.md)，核对数据再决定是否切换。用同一个端口打开其他安装会被启动器拒绝。
+
+有两次独立实验的数值表时，用[本机检查工具](docs/series.md)自动寻找列间和跨时刻的关系，遇到反例后更换解释并另取新表复测。程序会主动改变同一时刻的两列，寻找能绕过已有公式的错误，并尝试用历史值补查。
+
+实验室的[计数实验](docs/quantities.md)遇到超时会单独说明。停用后仍须换新材料核验。
+
+在完整开发副本执行 `python -m scripts.migration_plan`，从提交中的包版本[查找漏测的迁移起点](docs/integration.md)。只生成并运行名单删项对照，不运行历史程序。
 
 ## 先用三分钟试一个项目
 
@@ -16,37 +34,206 @@
 uv sync --frozen
 npm.cmd --prefix ui ci --ignore-scripts --no-audit --no-fund
 npm.cmd --prefix ui run build
+.venv\Scripts\python.exe -I -B -X utf8 nivri.py doctor
 .venv\Scripts\python.exe -I -B -X utf8 scripts/open.py
 ```
 
 Windows 再次使用可双击 `Nivri.cmd`。macOS 或 Linux 把 npm.cmd 换成 npm，最后一行用 `.venv/bin/python -I -B -X utf8 scripts/open.py`。开发验证环境为 Windows。启动后打开 [本地工作台](http://127.0.0.1:7316/)。在服务所在终端按 Ctrl+C 停止。手动启动可用虚拟环境的 Python 运行 `nivri.py start --port 7316`。
 
 1. 在演示工作区打开「无线感知 · 跨场景验证」。两个场景相差 23 个百分点，漏采会怎样影响结论？从正文点「质疑」，再从右侧返回原文。
-2. 查看项目的验收依据。尝试让实施者签署独立复核，观察阻止原因。切到「圆桌讨论」查看各人的提交状态。
+2. 打开「项目详情」查看验收依据。尝试让实施者签署独立复核，观察阻止原因。让独立成员复核后打开「收件箱」，查看哪一条已自动归档。点击归档记录可以查看对应的复核人或交付凭据。
 3. 点击左下角切换到个人区。添加一位成员并建立自己的项目。要完成独立复核，还需另一位未参与实现的成员。也可在**首次打开个人区之前**按 [命令手册](docs/commands.md) 的 init 示例预置团队。
 
 只体验无依赖的合成数据可运行 `python -I -B -X utf8 nivri.py demo`，不会创建个人数据库。
+
+## 创建、导入与连接成员
+
+从「添加成员」自行创建，或在「导入模板」填入合成示例。核对使命、边界、专业视角与验收要求后再确认。新档案默认未绑定，仍可离线建项目。点成员名称，打开「选择执行方式」，选定项目和本机领取、本机模型或已有助手。已有助手可按项目登记 Orca 接收人、Muse 专属邮箱或 Grok Bot 编号。后两者仅提供本人确认的应用草稿和人工回信登记，程序不自动发送或核验平台身份。逐次共享、重考和撤销见[成员指南](docs/profiles.md)。
+
+登记原渠道进度前可以先检查条件。如果连接中断，保留当前页面并选择「只查本机记录」。见[登记与恢复](docs/recording.md)。
+
+在「选择执行方式」点「预览通用模板」，核对后保存。也可在已初始化的个人区运行 `.venv\Scripts\python.exe -I -B -X utf8 nivri.py public-template 1 local/example.json`。将 1 换成成员编号并指定新文件。输出内容只取内置视角的固定字段和技能名。把 JSON 文本粘贴到「导入模板」即可预览新档案。私有备份请按[迁移与回退](docs/operations.md)单独保存。
+
+构建完成后，工作台、演示和模板均可离线使用。若本机已缓存锁定依赖，重新安装时可给 uv sync 和 npm ci 两条命令分别追加 `--offline`。缺少缓存时先按上文完成安装。
+
+## 试一次只由你确认的更正
+
+在演示项目的「概览」打开「每日可用时间」。窄屏先点「切换详情」。写下“我每天能用半小时”，填 30 分钟和 7 天后复查。预览会显示原句、原值、新值、可见范围和复查时间。先取消，再打开，应该仍未设置。
+
+确认后刷新，改为每天 20 分钟。旧值保留在历史中。需要暂停时点「停用」并核对原因。设置只供该项目负责人在对应项目中参考，不会启动模型、调整日程或更改项目评估。普通笔记、引述和模型回答都不会自动进入个人记忆。
+
+其他个人记忆可从「记忆 → 管理个人记忆」按成员查看、更正或停用。自 0.4 起，通用 JSON 命令不能直接写入或停用用户层记录。升级及回退前请看[数据兼容说明](docs/operations.md)。
+
+## 从输入框安排一次任务
+
+写好目标，点「安排任务」，选择成员和本次允许使用的资料。确认前可以修改或取消，不会新增待办。需要程序读取的结果可以勾选「要求单行 JSON 对象」。还可填写 `total:int, ok:bool, why:text` 指定字段与类型。工作台保留收到的原文，分别检查语法和字段，不合格时指出原因并阻止验收。重试后能在原任务查看前后结果。试用提示出现新错误时会暂停推荐，是否恢复由你决定。
+
+当复核人漏算一段时间时，可以直接在答复下看到原文、标注和用时差。展开「下次核对」可查看来源、暂停提示或独立练一道变式。[复现一次失败、提示试用和复测](docs/learning-review.md)。这些操作只会影响本机，成员需要通过适配器领取任务。
+
+## 把一条待办交给指定成员
+
+在项目输入框选择「待办」和关联成员，写好任务并保存。点「准备派工」，按需选入最新记录，核对接收人、完整正文和期限。确认后只开放一次本机领取。成员需要通过[本机接口或单次转交工具](docs/handoff.md)领取并交回答复，工作台不会自动唤醒 Bot。
+
+点「刷新进度」查看来源和答复。单独选择未参与实施的复核人，检查复核材料是否适合共享。任务用过项目预算时，需要本人另选该依据才能通过时间复核。复核通过后由本人验收，结果可带入新草稿。撤回不能收回对方已经读到的内容。
+
+## 向成员提问
+
+按[本地模型指南](docs/model.md)准备独立服务，或用已有的本机推理端口。打开项目后写下问题，点「问成员」选择专业视角和证据，核对请求后确认。回复旁的证据编号能定位到原文。模型回答只作为待核验的参考。原平台无需接收消息。
+
+### 今天只有半小时，怎样让回复用到最新记录
+
+设置每日可用时间前，可[核对同一天的时段](docs/clock-ranges.md)，查看合计与最长连续占用。收起即清空，核算结果不会写入个人预算。
+
+在项目里确认时间预算后，打开「问成员 → 选择本次参考记忆」。只勾选想给这位成员看的记录，核对实际发送内容。回复旁会单独显示仍然有效的本人时间上限。下一次提问默认清空。详见[验证步骤和边界](docs/continuity.md)。
+
+没有模型也能打开「项目详情 → 核对两个值 · 仅本机」。填入两次结果，核实单位与统计范围后再勾选口径一致。缺值或不可比时会提示暂缓。
+
+### 证据还不够，先看模型会问什么
+
+一份汇总说有 31 件展品，另一份说 24 件。先只给第一份提问，把第二份作为证据保存。从原回答点「检查证据缺口」，选第二份，默认只问原题。看它会不会主动提出调取封签录像、逐件核对编号，以及哪种结果会使它改口。再从同一回答勾选「明确追问补证方法」，比较两次的区别。
+
+找到新材料后把它另存为证据，回到相应答复点「补证后复核」。也可以选「没有新材料」。请核对模型原先提出的条件、实际引用和结论。两款本机小模型在这次[合成试验](docs/inquiry.md)里都没有完整提出补证要求。原答和材料保留，采信与否由你决定。
+
+### 两份材料互相矛盾，先别覆盖旧记录
+
+把另一份材料按「证据」保存，写明来源、时间、对象和统计口径。在带有一至两份有效材料的旧回答下点「比较新证据」，选择一条补充材料。先独立评估，再按需给模型看旧回答。每次都能核对实际请求。比较会保留两边原文和旧回答，不会自动采纳。请同时检查判断、理由和编号，模型可能说要更正却保留旧数字。见[冲突试验与反例](docs/conflicts.md)。
+
+### 模型看错了两个值，还是用错了规则
+
+在有效回答下点「核查判断」。例如先用「只做比较」问 71 和 63 的关系，再用「只做决策」直接告诉它关系为不同，检查它会不会更正旧结论。用「完整判断」核对一次回答里的两步能否对上。缺值请选未核定，口径不同请勾选不可比。每次可预览，确认后才发送。见[操作步骤](docs/model.md)与[实测和反例](docs/judgment.md)。
+
+### 模型选错了，怎样看错在哪一步
+
+从带新增证据的「指定方案」答复点「分步核查」。先只让模型抄录一行，再把自己核对过的字段交给它判定合格与否。然后只给首次回答，或加上另一份旧答，看它还能否认出原值。最后直接给出已核定结果，检查相对首次回答应更正、坚持还是暂缓。每步可独立使用，点击「再查一步」始终回到原核验。操作见[本机指南](docs/model.md)，分项结果见[对照试验](docs/diagnostics.md)。
+
+### 已经有核验方案，怎样查模型是否照做
+
+回到同一条补证前答复点「补证后复核」。先选「自行核验」，再用同样的材料手动发起「指定方案」。写下步骤与三个判断条件，两次都可先检查实际发送内容。展开答复里的对照，逐行核对引用、排除理由和最终判断。两款小模型在[配对试验](docs/audit.md)里有读对字段又用错条件的情况。建议先看[操作与边界](docs/model.md)。
+
+### 隔天发现上次的证据有误
+
+定位旧回答，点当时附带的证据，选择「更正证据」，填写复核后的材料、来源和原因。重新打开项目，从旧回答选「用最新证据复问」。先让成员独立重答，再按需勾选「把旧回答发给模型对照」。两次都能在确认前检查实际发送内容。逐项核对结论、回答里写出的编号和原文，三者可能互相矛盾。见[跨会话实测与复现](docs/revision.md)。
 
 ## 怎样接自己的团队
 
 | 部分 | 入口 | 边界 |
 | --- | --- | --- |
-| 项目、证据、圆桌 | [workflow.py](nivri/workflow.py) | 以版本和轮次验收。独立提案揭示后保留异议。 |
+| 项目、证据、圆桌 | [workflow.py](nivri/workflow.py) | 以版本和轮次验收。独立提案揭示后保留异议，核对[题面重复与依据差异](docs/handoff.md#核对题面和依据)。 |
 | 跨任务学习 | [learning.py](nivri/learning.py) · [regression.py](nivri/regression.py) | 证据支持更正、到期复查和失败回放。模型权重不变。 |
 | 成员与分工 | [roles.py](nivri/roles.py) · [skills](skills) | 角色是主责模板，成员可以跨领域，允许多位成员使用相同视角。 |
 | 使用者与模型的表现 | [exams.py](nivri/exams.py) · [team.py](nivri/team.py) | 个人实做、模型测评与程序测试分别记录。 |
 | 本地接续 | [接入与回退](docs/operations.md) · [协议](docs/commands.md) | 可选 Orca 文件适配器，默认预览。其他平台可传递 JSON。无需读取聊天或凭据。 |
 
+## 复跑一次真实工程缺陷
+
+[恢复对照](docs/recovery-trial.md)展示如何从旧版校验失败后残留数据的反例，选出额外检查并核对新变式。只使用合成备份和独立临时库。运行结果待复核，不会修改正式策略。
+
+## 核对重复凭据
+
+如果 Grok Bot 只显示「复制对话 ID」，用[私聊核对](docs/handoff.md)在本机确认同一段对话，全程不需要发布助手或变更权限。
+
+两份材料的编号、用量单位或摘要写法不一致时，可以用 `python -I nivri.py link-evidence` 从既有配对证据中学习核对方法，换一批材料独立检查。见[离线对应实验与已知退化](docs/link-lab.md)。换一项读数仍然命中同一位置时，可用 `challenge` 检查冲突，附加 `--explain` 按行查看待核对的列。命令行无需启动服务。直接检查两份文件时，可打开实验室的「核对两份文件的内容」，浏览器内逐字节比较，合上即清除。结果仅供复核。
+
+有些来源只差全角和半角，另一些编号的大小写有实际含义。工作台保留原文，提示重复计时和重复成果依据。用 `python -m scripts.locator_trial` 复跑[本机对照](docs/locator-trial.md)，查看候选规则在哪些输入上会误判。试验只输出建议，不启用规则。
+
+## 离线试读项目文档
+
+用 `python -I nivri/project_trial.py snapshot` 扫描已安全解包的静态隔离副本，不在项目内执行代码。附加一个不存在的同级输出目录作为第二参数，可为根 README.md 中有唯一同名候选的缺失文件生成试读工具、测试、报告和 HOWTO.txt。工具输出到标准输出。保留原件并核对目标与章节，放弃试读时切回原件。输出可能含私有路径，仅限本地。
+
+只检查简单 Markdown 相对文件引用和部分 RST 指令，最多两万个文件和 16 MB 文档。无命中不能证明项目正确。同名文件可能无关，生成页面、代码示例、嵌入片段和大小写规则都需要人工复核。没有进程沙箱功能。传入 JSONL 清单文件时按关注人数降序筛选，每行为数组，依次为仓库、许可、是否分叉、是否归档、星数、大小 KiB 和分支。接触史和内容去重另查。
+
+## 本机工具研发（实验）
+
+仅限可公开的小型 JSON 任务。在 Windows 上使用可信的本机离线模型，按 docs/model.md 设置 NIVRI_MODEL、NIVRI_MODEL_PORT，建议 NIVRI_MAX_TOKENS=768。需已有 Docker Desktop Linux 引擎及 nivri/workshop.py 中固定摘要的 Python 镜像。不会自动拉取镜像。容器共享内核，只在可信、已更新的开发环境中试用。生成源码只经容器执行，不要直接导入。结果文件包含原始输入、源码、错误，留在 local/。
+
+需求文件只含 goal 字符串与 examples 数组，每项为 [输入,预期返回值]，最多八项。程序先独立请求一个边界样例，再请求 Python 函数。错误返回给同一模型修改，最多四次代码请求。模型自测有误时可能误导修订，保留通过公开样例的候选供审查。没有合格候选时退出码为 1。
+
+    python -m nivri.workshop develop local/tool.json local/request.json --attempts 3
+    python -m nivri.workshop verify local/tool.json local/heldout.json
+    python -m nivri.workshop run local/tool.json local/input.json
+
+第二步由验收者另备未见输入与预期值数组。先固定文件摘要，核对输出的工具与题集摘要。拒绝公开或自测输入，答案留在宿主，结果不回灌模型。第三步只需一个 JSON 输入。运行不代表通过验收。无自动安装、晋升、派工或项目写入。停用时停止调用，旧成果原样保留。
+
+### 让通过独立检查的工具参与下一次选择
+
+每个库仅对应一个由本人指定的行为约定。仅用可信本地文件。验收者先冻结候选摘要、全新检查数据和预期值，再明确选择是否加入。验收按输入摘要排除本库已记录的输入。请自行保管不同检查集，库外用过的输入无法全面识别。
+
+    python -m nivri.tool_library local/tools.db admit --artifact local/tool.json --suite local/fresh.json
+    python -m nivri.workshop develop local/next.json local/another.json --library local/tools.db
+    python -m nivri.tool_library local/tools.db challenge --suite local/new-check.json
+    python -m nivri.tool_library local/tools.db list
+    python -m nivri.tool_library local/tools.db disable --tool SOURCE_SHA256
+
+最多保留四个可选版本。新请求按新到旧重跑公开样例，首个通过者直接复用，记录来源和请求摘要。未命中才读取本机模型配置，未配置时停止。样例可能不足以表达目标，复用后仍应独立检查。新检查从最新版开始，失败则停用并复查旧版，直至找到通过者或耗尽。新版本入库失败即使回退成功也返回非零。容器设施报错中止事务。停用仅影响库内后续选择，已导出的文件保持独立。数据库含源码与公开样例，只保存在本机。
+
+### 从两个公开发行包开始调查
+
+先准备同一项目的两个可信纯 Python wheel，核对来源和摘要。只给本机模型授权使用的公开材料，不传答案、账号或私有项目。沿用上面的本机模型和容器配置，模型端需支持 JSON Schema 输出。发行包只在容器内导入。宿主会解析归档目录和源文件语法树，不适用于恶意压缩包。缺少依赖时可给两条命令加相同的 --dependency 文件路径，最多三个纯 Python wheel，不安装、不联网。
+
+    python -m nivri.investigate study local/old.whl local/new.whl local/research.json
+    python -m nivri.investigate judge local/old.whl local/new.whl local/research.json --digest STUDY_DIGEST --export local/candidate.json
+
+第一步自动比较新增或修改的公开单参数函数，优先能独立核对的新增功能。仅支持带字面量交互示例的文档。最多查十二项、六个模块、三次提案和一轮工具研发。模型读取说明，检索包内相关文档，提出假设、输入与预测。逐版执行并重复测量，发现差异才写兼容工具。最后一条有效探针先不展示给编程模型，失败时作为反例回传。研究记录包含源码、运行结果、定位和未交付原因。返回非零时查看 stop。
+
+第二步使用首步输出的摘要。验收进程重新抽取原示例，核对与开发输入的重叠、原包输出及至少两条稳定的新输入。全部通过才导出，可用 workshop run 调用。不要拿同一组输入重复入库。两步共用一台机器和同一发行包，摘要用于核对一致性，不能证明来源或排除模型训练时见过资料。当前只证明观测范围内的兼容性，不能推断上游有缺陷。停用命令即可停止，不影响既有项目。
+
+### 从一个公开数据集发现可重复检查的字段关系
+
+准备可公开、可信、UTF-8 的 CSV 或 JSON 记录数组和独立的字段说明。只处理小型快照，最多 4 MB、3 万行、48 列。JSON 只取标量，按文本比较。沿用前述本机模型和容器配置。请勿传入私有记录、验收答案或含答案的说明文件。
+
+    python -m nivri.fieldwork partition local/data.json local/trial
+    python -m nivri.fieldwork study local/trial/open.csv local/study.json --docs local/description.txt --commitment SEALED_SHA256
+    python -m nivri.fieldwork judge local/trial/open.csv local/study.json --digest STUDY_DIGEST --heldout local/trial/sealed.csv --export local/checker.json
+    python -m nivri.fieldwork audit local/future.csv local/checker.json
+
+第一步按整行摘要固定分区。将输出的 sealed 摘要传入第二步，再用研究输出的 digest 执行第三步。研究进程不接收封存文件，模型仅收到必要的样例和说明摘录。研究最多尝试三组字段，最多为其中两组生成源码，比较行内相似度与错行对照，寻找同一输入稳定对应一个输出的关系。相关性不能确定因果，偶然对应可能误导提案。程序自行写候选并用公开反例修订。验收要求至少六条未见输入、三个不同输出，最多抽八条，所有结果须逐字一致。只导出抽查通过的工具。摘要核对依赖可信本机文件，不能证明外部独立性。
+
+最后一步会在新文件中抽取最多 64 个非空短字段对，遇到首项分歧停止。分歧需回查来源，无自动写入或采用。候选与原始结果保存在本机，停止调用即可回退。
+
+### 在本机观察公开数据文件
+
+一个观察目录代表一个允许共享候选工具与输入摘要的范围。只在可信单用户环境中使用，指定可公开、允许本机模型读取的 CSV 或 JSON 和纯文本说明。请让数据生产程序完整写入后一次替换文件。使用前述本机模型和容器。下例仅检查指定的两个文件，最多检查十次，最多对两份发生变化的快照启动研发。单次研发可能超过间隔，按完成后再等待计算。
+
+    python -m nivri.observer local/observations watch sample local/data.json local/description.txt --interval 30 --polls 10 --budget 2
+    python -m nivri.observer local/observations status
+    python -m nivri.observer local/observations disable 1
+
+默认只检查一次。按 Ctrl+C 结束。无定时后台服务，不自行获取新数据。未变快照直接返回已有状态，更新时先对最多三个字段组合试用最近三个不同的已验收工具，命中后跳过推理。否则按字段研究流程研发。最多八条留出抽查须排除库内已登记的旧值，证据不足时不导出。accepted 仅表示本次抽查通过，结果在编号目录的 checker.json，原始记录在 study.json。退化或不适用不等于上游错误。手动停用会排除库内相同源码，独立导出的副本不变。
+
+异常退出的任务不会自动重投。若系统崩溃留下 running，确认原进程已经终止后用 python -m nivri.observer local/observations abandon 1 标记对应编号。历史与快照仅在本机，不加密。不同授权范围不得共用目录。
+
+### 先预测，再决定是否编程
+
+字段研究先拿四条公开记录提出假设。模型须预测另一条记录的输出。预测失败后，系统给出实测反例并要求修订，只有在另一条新输入上预测正确才会进入编程。预测题和开发反例不会被计为独立验收。连续两次生成空白或被截断的源码即停止该轮。预测可能拒绝本来可行的方案，精确字符串比较不适用于容许舍入误差的项目。
+
+在观察目录中，两次有效预测均被推翻时，接下来十次观察任务会跳过模型标识、字段、抽样与说明摘录均相同的候选。更换模型权重时请使用新模型名。缺少预测、超时和格式错误不写入这项经验。用 status 查看 last_phase，包含最近的执行阶段、该阶段的尝试序号和从开始到进入该阶段的秒数。正式结果仍以任务状态和复查凭据为准。
+
 ## 验证与继续开发
 
 ```powershell
 .venv\Scripts\python.exe -m pytest -q
+.venv\Scripts\python.exe -I -B -X utf8 scripts/review_boundaries.py
+.venv\Scripts\python.exe -I -B -X utf8 scripts/check_recording.py
 .venv\Scripts\ruff.exe check nivri.py nivri scripts tests
 .venv\Scripts\ruff.exe format --check nivri.py nivri scripts tests
+ui\node_modules\.bin\prettier.cmd --check ui/src/main.tsx ui/src/FileWitness.tsx ui/src/QuantityLab.tsx ui/src/quantity.css ui/src/Handoff.tsx ui/src/ReviewTrace.tsx ui/src/Profiles.tsx ui/src/profiles.css ui/src/Owner.tsx ui/src/owner.css ui/src/activityLabels.ts ui/src/Model.tsx ui/src/model.css ui/src/handoff.css ui/src/SkillCheck.tsx ui/src/Growth.tsx ui/src/EvidenceLab.tsx ui/src/Discovery.tsx ui/src/evidence-lab.css
 python -X utf8 scripts/e2e.py
+python -X utf8 scripts/e2e_model.py
+python -X utf8 scripts/e2e_owner.py
+python -X utf8 scripts/e2e_revision.py
+python -X utf8 scripts/e2e_conflict.py
+python -X utf8 scripts/e2e_inquiry.py
+python -X utf8 scripts/e2e_audit.py
+python -X utf8 scripts/e2e_diagnostics.py
+python -X utf8 scripts/e2e_judgment.py
+python -X utf8 scripts/e2e_references.py
+python -X utf8 scripts/e2e_handoff.py
+python -X utf8 scripts/e2e_evolution.py
+python -X utf8 scripts/e2e_profiles.py
+python -X utf8 scripts/e2e_knowledge.py
 ```
 
-最后一步需当前 Python 环境安装 playwright 包及本机 Chrome。浏览器测试自动建立临时区并在退出时停止测试服务。通过 [25 项验收表](docs/acceptance.md) 追踪每项目标、反例及仍需真人和模型验证的部分。后续建设先读 [愿景](VISION.md)、[续建记录](STATUS.md) 和 [协作约定](AGENTS.md)。
+可信的完整 Git 副本另执行 `.venv\Scripts\python.exe -I -B -X utf8 scripts/check_upgrade.py` 复验历史迁移及回退。最后十四项需当前 Python 环境安装 playwright 包及本机 Chrome。浏览器测试自动建立临时区并在退出时停止测试服务。通过 [25 项验收表](docs/acceptance.md) 追踪每项目标、反例及仍需真人和模型验证的部分。后续建设先读 [愿景](VISION.md)、[续建记录](STATUS.md) 和 [协作约定](AGENTS.md)。
 
 ## 个人数据
 
