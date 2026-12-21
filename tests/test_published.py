@@ -90,3 +90,53 @@ def test_independent_examples_and_measured_challenges(monkeypatch):
     report["investigations"][0]["counterstudy"]["examples"].append([59, 118])
     with pytest.raises(ValueError, match="overlap"):
         lab.judge(raws, report, checks=cases())
+
+
+def test_resolve_only_unambiguous_static_exports():
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as archive:
+        archive.writestr(
+            "garden/__init__.py",
+            "from .bridge import leaf as show\nfrom .a import leaf as maybe\nfrom .b import leaf as maybe\nfrom .bridge import loop",
+        )
+        archive.writestr("garden/bridge.py", "from .a import leaf\nfrom . import loop")
+        for mod in ("a", "b"):
+            archive.writestr("garden/" + mod + ".py", "def leaf(x): return x")
+    raw = buf.getvalue()
+    tests = {
+        "garden.show": [[1, 1]],
+        "garden.maybe": [[2, 2]],
+        "garden.loop": [[3, 3]],
+        "other.leaf": [[4, 4]],
+    }
+    assert published.link(tests, raw, lab.index(raw)) == {"garden.a.leaf": [[1, 1]]}
+
+
+def test_positional_calls_preserve_arity_and_distinguish_one_array():
+    raw = bundle(
+        "garden.py",
+        'def join(left,right,optional=None):\n    """A fixture with two required arguments."""\n    return left + right\n',
+    )
+    tests = bundle(
+        "test_garden.py",
+        """
+import garden
+import pytest
+@pytest.mark.parametrize("a,b,want",[(1,2,3),(2,5,7)])
+def test_pair(a,b,want):
+    assert garden.join(a,b)==want
+def test_one():
+    assert garden.join([1,2])==100
+""",
+    )
+    after = lab.index(raw)
+    suite = published.link(published.collect(tests), raw, after)
+    assert suite == {"garden.join": [[[1, 2], 3], [[2, 5], 7]]}
+    record = lab.rank({}, after, suite)[0]
+    assert record["parameters"] == ["left", "right"]
+    assert lab.call_spec(record)[1]["minItems"] == 2
+    assert not lab.valid_input(record, [1])
+    assert lab.literal_cases("garden.join", ">>> join(2,5)\n7", 2) == [[[2, 5], 7]]
+    assert all(len(x) == 2 for x in lab.variations([[1, 2]], set(), 2))
+    with pytest.raises(ValueError, match="shape"):
+        lab.invoke(record, raw, "garden.join", [[1]], ())

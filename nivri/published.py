@@ -60,7 +60,7 @@ def parameters(fn, aliases):
         return []
     spec = literal(deco.args[0])
     names = [word.strip() for word in spec.split(",")] if isinstance(spec, str) else spec
-    if not isinstance(names, list) or len(names) != 2 or len(set(names)) != 2:
+    if not isinstance(names, list) or not 2 <= len(names) <= 5 or len(set(names)) != len(names):
         return []
     if set(names) != {a.arg for a in fn.args.args}:
         return []
@@ -70,7 +70,7 @@ def parameters(fn, aliases):
     return [
         dict(zip(names, row.elts, strict=True))
         for row in table.elts
-        if isinstance(row, (ast.Tuple, ast.List)) and len(row.elts) == 2
+        if isinstance(row, (ast.Tuple, ast.List)) and len(row.elts) == len(names)
     ]
 
 
@@ -96,19 +96,20 @@ def assertions(tree):
             ):
                 continue
             call = test.left
-            if not (isinstance(call, ast.Call) and len(call.args) == 1 and not call.keywords):
+            if not (isinstance(call, ast.Call) and 1 <= len(call.args) <= 4 and not call.keywords):
                 continue
             key = resolve(call.func, aliases)
             if not key:
                 continue
             for row in rows:
                 try:
-                    x, y = [
+                    *args, y = [
                         literal(row.get(node.id, node) if isinstance(node, ast.Name) else node)
-                        for node in [call.args[0], test.comparators[0]]
+                        for node in [*call.args, test.comparators[0]]
                     ]
+                    x = args[0] if len(args) == 1 else args
                     if x is not None and len(w.pack([x, y])) <= 900:
-                        yield key, x, y
+                        yield key if len(args) == 1 else (key, len(args)), x, y
                 except (ValueError, TypeError, RecursionError):
                     continue
 
@@ -135,4 +136,69 @@ def collect(raw):
                 if count > 4096:
                     raise ValueError("too many test cases")
                 result[key].append([x, y])
+    return dict(result)
+
+
+def link(suite, raw, entries):
+    """Resolve explicit module-level re-exports, without importing the wheel.
+
+    Never guess a destination from the last component of a dotted name.
+    """
+    if not suite:
+        return {}
+    edges = defaultdict(set)
+    with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+        items = archive.infolist()
+        if len(items) > 1500 or sum(i.file_size for i in items) > 12000000:
+            raise ValueError("archive budget exceeded")
+        for item in items:
+            path = PurePosixPath(item.filename)
+            if path.suffix != ".py" or item.file_size > 400000:
+                continue
+            parts = path.with_suffix("").parts
+            if not parts or not all(p.isidentifier() for p in parts):
+                continue
+            module = parts[:-1] if parts[-1] == "__init__" else parts
+            package = parts[:-1]
+            if not module:
+                continue
+            try:
+                tree = ast.parse(archive.read(item).decode("utf-8-sig"))
+            except (SyntaxError, UnicodeError, RecursionError):
+                continue
+            for stmt in tree.body:
+                if isinstance(stmt, ast.ImportFrom):
+                    if stmt.level > len(package):
+                        continue
+                    base = package[: len(package) + 1 - stmt.level] if stmt.level else ()
+                    if stmt.module:
+                        base = (*base, stmt.module)
+                    for part in stmt.names:
+                        if part.name != "*":
+                            edges[".".join((*module, part.asname or part.name))].add(
+                                ".".join((*base, part.name))
+                            )
+                elif isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                    edges[".".join((*module, stmt.name))].add(None)
+                elif isinstance(stmt, (ast.Assign, ast.AnnAssign, ast.If, ast.Try, ast.For, ast.With)):
+                    for node in ast.walk(stmt):
+                        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
+                            edges[".".join((*module, node.id))].add(None)
+                        if isinstance(node, ast.ImportFrom):
+                            for part in node.names:
+                                edges[".".join((*module, part.asname or part.name))].add(None)
+    result = defaultdict(list)
+    for symbol, rows in suite.items():
+        key, arity = symbol if isinstance(symbol, tuple) else (symbol, 1)
+        seen = set()
+        while key not in seen and len(seen) < 32:
+            seen.add(key)
+            targets = edges.get(key, set())
+            if key in entries:
+                if (not targets or targets == {None}) and entries[key].get("arity", 1) == arity:
+                    result[key].extend(rows)
+                break
+            if len(targets) != 1 or None in targets:
+                break
+            key = next(iter(targets))
     return dict(result)

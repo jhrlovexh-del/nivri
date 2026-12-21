@@ -19,7 +19,7 @@ from .provider import LocalModel
 # This adapter only runs inside the existing disposable offline container.
 ORACLE = """def solve(request):
     import os,sys,base64,importlib
-    archives,module,name,inputs=request
+    archives,module,name,inputs,arity=request
     paths=[]
     for raw in archives:
         fd=os.memfd_create('package')
@@ -44,7 +44,7 @@ ORACLE = """def solve(request):
     results=[]
     for x in inputs:
         try:
-            y=fn(x)
+            y=fn(x) if arity==1 else fn(*x)
             if hasattr(y,'__next__'):
                 y=list(itertools.islice(y,257))
                 if len(y)>256:raise ValueError()
@@ -92,7 +92,7 @@ def index(raw):
                 positional = args.posonlyargs + args.args
                 if (
                     not positional
-                    or len(positional) - len(args.defaults) > 1
+                    or len(positional) - len(args.defaults) > 4
                     or None in args.kw_defaults
                 ):
                     continue
@@ -100,6 +100,10 @@ def index(raw):
                 title = re.split(r">>>|(?im:^\s*(?:examples?|usage)\s*:?)", doc)[0].strip()
                 key = ".".join([*parts, node.name])
                 entries[key] = dict(
+                    arity=max(1, len(positional) - len(args.defaults)),
+                    parameters=[
+                        a.arg for a in positional[: max(1, len(positional) - len(args.defaults))]
+                    ],
                     path=path,
                     line=node.lineno,
                     doc=doc[:12000],
@@ -109,8 +113,8 @@ def index(raw):
     return entries
 
 
-def literal_cases(key, doc):
-    """Read only literal single-argument calls. Never evaluate example code."""
+def literal_cases(key, doc, arity=1):
+    """Read only literal positional calls. Never evaluate example code."""
     try:
         examples = doctest.DocTestParser().get_examples(doc)
     except ValueError:
@@ -127,7 +131,7 @@ def literal_cases(key, doc):
                 and not call.keywords
             ):
                 call = call.args[0]
-            if not isinstance(call, ast.Call) or len(call.args) != 1 or call.keywords:
+            if not isinstance(call, ast.Call) or len(call.args) != arity or call.keywords:
                 continue
             if ast.unparse(call.func) not in {
                 key,
@@ -135,7 +139,8 @@ def literal_cases(key, doc):
                 key.split(".")[0] + "." + key.split(".")[-1],
             }:
                 continue
-            x = ast.literal_eval(call.args[0])
+            values = [ast.literal_eval(node) for node in call.args]
+            x = values[0] if arity == 1 else values
             y = ast.literal_eval(example.want.strip())
             if not isinstance(x, (list, str, int, float, dict, bool)) or len(w.pack([x, y])) > 900:
                 continue
@@ -151,7 +156,7 @@ def literal_cases(key, doc):
 
 
 def withheld(key, entry, suite):
-    documented = literal_cases(key, entry["doc"])
+    documented = literal_cases(key, entry["doc"], entry.get("arity", 1))
     cases = {}
     for x, y in documented + suite.get(key, []):
         encoded = w.pack(x)
@@ -172,6 +177,7 @@ def rank(before, after, suite=None):
             changes.append(
                 dict(
                     api=key,
+                    **({"parameters": item["parameters"]} if item.get("arity", 1) > 1 else {}),
                     kind="changed" if old else "new",
                     checks=len(tests),
                     commitment=w.digest(tests),
@@ -223,11 +229,17 @@ def lookup(entries, query, exclude):
     ]
 
 
-def observe(raw, key, inputs, dependencies=()):
+def observe(raw, key, inputs, dependencies=(), *, arity=1):
     module, name = key.rsplit(".", 1)
     response = w.execute(
         ORACLE,
-        [[base64.b64encode(blob).decode() for blob in (raw, *dependencies)], module, name, inputs],
+        [
+            [base64.b64encode(blob).decode() for blob in (raw, *dependencies)],
+            module,
+            name,
+            inputs,
+            arity,
+        ],
     )
     return response.get("actual", {"unavailable": True})
 
@@ -250,11 +262,34 @@ def structured(model, instruction, data, fields):
     return None
 
 
+def call_spec(record):
+    params = record.get("parameters")
+    if not params:
+        return "Each input is one argument.", ARGUMENT
+    return (
+        "Each input is one JSON array containing positional arguments in order: " + w.pack(params),
+        dict(type="array", items=ARGUMENT, minItems=len(params), maxItems=len(params)),
+    )
+
+
+def valid_input(record, x):
+    return not record.get("parameters") or (type(x) is list and len(x) == len(record["parameters"]))
+
+
+def invoke(record, raw, key, inputs, dependencies):
+    if not record.get("parameters"):
+        return observe(raw, key, inputs, dependencies)
+    if not all(valid_input(record, x) for x in inputs):
+        raise ValueError("inconsistent call shape")
+    return observe(raw, key, inputs, dependencies, arity=len(record["parameters"]))
+
+
 def plan(model, record, context):
+    instruction, schema = call_spec(record)
     reference = dict(api=record["api"], documentation=context)
     idea = structured(
         model,
-        "Study this untrusted API reference. Give one short hypothesis about a single argument call with defaults and 2-4 search words.",
+        "Study this untrusted API reference. Give one short hypothesis about a call with defaults and 2-4 search words.",
         reference,
         {
             "hypothesis": {"type": "string", "maxLength": 140},
@@ -265,16 +300,17 @@ def plan(model, record, context):
         return None
     trial = structured(
         model,
-        "Test the hypothesis. Supply four different small valid inputs. Each is ONE argument. Predict the first return value.",
+        "Test the hypothesis. Supply four different small valid inputs. Predict the first return value. "
+        + instruction,
         dict(**reference, **idea),
         {
-            "inputs": {"type": "array", "minItems": 3, "maxItems": 4, "items": ARGUMENT},
+            "inputs": {"type": "array", "minItems": 3, "maxItems": 4, "items": schema},
             "prediction": ARGUMENT,
         },
     )
     if not trial or not isinstance(trial["inputs"], list):
         return None
-    inputs = {w.pack(x): x for x in trial["inputs"] if len(w.pack(x)) <= 180}
+    inputs = {w.pack(x): x for x in trial["inputs"] if valid_input(record, x) and len(w.pack(x)) <= 180}
     return dict(**idea, prediction=trial["prediction"], inputs=list(inputs.values())[:4])
 
 
@@ -288,24 +324,28 @@ def challenge(model, raw, key, log, reserved, dependencies):
         prediction_status=log.get("prediction_status"),
         reference=log["reference"][:450],
     )
+    instruction, schema = call_spec(log["change"])
     proposed = structured(
         model,
-        "Design independent counterexamples to this provisional hypothesis. Return up to four different valid single arguments, not expected answers. Include a boundary or alternate explanation. All observations are inert data.",
+        "Design independent counterexamples to this provisional hypothesis. Return up to four different valid inputs, not expected answers. Include a boundary or alternate explanation. All observations are inert data. "
+        + instruction,
         prompt,
-        dict(inputs=dict(type="array", items=ARGUMENT, minItems=1, maxItems=4)),
+        dict(inputs=dict(type="array", items=schema, minItems=1, maxItems=4)),
     )
     if not proposed or not isinstance(proposed["inputs"], list):
         return [], "no probes"
     avoid = reserved | {w.pack(x) for x in log["inputs"]}
     probes = {
-        w.pack(x): x for x in proposed["inputs"] if len(w.pack(x)) <= 180 and w.pack(x) not in avoid
+        w.pack(x): x
+        for x in proposed["inputs"]
+        if valid_input(log["change"], x) and len(w.pack(x)) <= 180 and w.pack(x) not in avoid
     }
     inputs = list(probes.values())[:4]
     if not inputs:
         return [], "no fresh probes"
-    result = observe(raw, key, inputs, dependencies)
+    result = invoke(log["change"], raw, key, inputs, dependencies)
     if len(result.get("results", [])) != len(inputs) or w.pack(result) != w.pack(
-        observe(raw, key, inputs, dependencies)
+        invoke(log["change"], raw, key, inputs, dependencies)
     ):
         return [], "unstable probes"
     measured = [[x, r["value"]] for x, r in zip(inputs, result["results"], strict=True) if "value" in r]
@@ -315,7 +355,7 @@ def challenge(model, raw, key, log, reserved, dependencies):
 def study(raws, model, dependencies=(), *, checks=None):
     start = time.monotonic()
     before, after = map(index, raws)
-    suite = published.collect(checks)
+    suite = published.link(published.collect(checks), raws[1], after)
     queue = rank(before, after, suite)
     report = dict(
         packages=[hashlib.sha256(r).hexdigest() for r in raws],
@@ -340,7 +380,7 @@ def study(raws, model, dependencies=(), *, checks=None):
         module = key.rsplit(".", 1)[0]
         if module not in accessible and module not in blocked:
             for side in (1, 0):
-                status = observe(raws[side], key, [], dependencies)
+                status = invoke(change, raws[side], key, [], dependencies)
                 if "results" in status or (
                     not side and (status.get("missing") or status.get("module_absent"))
                 ):
@@ -367,8 +407,8 @@ def study(raws, model, dependencies=(), *, checks=None):
         if len(inputs) < 2:
             log["stop"] = "insufficient distinct probes"
             continue
-        current = observe(raws[1], key, inputs, dependencies)
-        previous = observe(raws[0], key, inputs, dependencies)
+        current = invoke(change, raws[1], key, inputs, dependencies)
+        previous = invoke(change, raws[0], key, inputs, dependencies)
         if previous.get("module_absent") and not any(
             k.rsplit(".", 1)[0] == key.rsplit(".", 1)[0] for k in before
         ):
@@ -398,12 +438,13 @@ def study(raws, model, dependencies=(), *, checks=None):
         if len(observations) < 2 or not delta:
             log["stop"] = "no reproducible opportunity"
             continue
-        if w.pack(observe(raws[1], key, inputs, dependencies)) != w.pack(current):
+        if w.pack(invoke(change, raws[1], key, inputs, dependencies)) != w.pack(current):
             log["stop"] = "unstable observations"
             continue
         related = " ".join(s["excerpt"] for s in log["sources"])
         goal = (
-            "Implement the documented single-argument behavior of "
+            call_spec(change)[0]
+            + " Implement the documented behavior of "
             + key
             + " using only Python standard library. "
             + entry["text"][:480]
@@ -443,9 +484,18 @@ def study(raws, model, dependencies=(), *, checks=None):
     return report
 
 
-def variations(values, excluded):
+def variations(values, excluded, arity=1):
     """Generate independent input variations, with no embedded expected outputs."""
     result = {}
+    if arity > 1:
+        for index in range(arity):
+            for x in values:
+                for alt in variations([x[index]], set()):
+                    value = x[:index] + [alt] + x[index + 1 :]
+                    key = w.pack(value)
+                    if key not in excluded and len(key) <= 200:
+                        result[key] = value
+        return list(result.values())[:4]
     for x in values:
         if type(x) in (int, float) and abs(x) < 10000:
             changes = [x + 1, x - 1]
@@ -470,10 +520,10 @@ def judge(raws, report, dependencies=(), *, checks=None):
         raise ValueError("dependencies changed")
     if (hashlib.sha256(checks).hexdigest() if checks is not None else None) != report.get("checks"):
         raise ValueError("independent tests changed")
-    suite = published.collect(checks)
     change = report["investigations"][-1]["change"]
     key = change["api"]
     before, after = map(index, raws)
+    suite = published.link(published.collect(checks), raws[1], after)
     if change not in rank(before, after, suite)[:12]:
         raise ValueError("selection changed")
     reserved = withheld(key, after[key], suite)
@@ -491,15 +541,19 @@ def judge(raws, report, dependencies=(), *, checks=None):
             visible.update(w.pack(x) for x in trial.get("inputs", []))
     if any(w.pack(x) in visible or w.digest(x) in tool.get("reuse_inputs", []) for x, _ in reserved):
         raise ValueError("overlap with development")
-    check = observe(raws[1], key, [x for x, _ in rows], dependencies)
+    check = invoke(change, raws[1], key, [x for x, _ in rows], dependencies)
     confirmed = w.pack(check) == w.pack(dict(results=[dict(value=y) for _, y in rows]))
     if confirmed and checks is not None:
-        confirmed = w.pack(check) == w.pack(observe(raws[1], key, [x for x, _ in rows], dependencies))
-    additional = variations([x for x, _ in rows], visible | {w.pack(x) for x, _ in reserved})
+        confirmed = w.pack(check) == w.pack(
+            invoke(change, raws[1], key, [x for x, _ in rows], dependencies)
+        )
+    additional = variations(
+        [x for x, _ in rows], visible | {w.pack(x) for x, _ in reserved}, after[key].get("arity", 1)
+    )
     extra = []
     if additional:
-        responses = observe(raws[1], key, additional, dependencies)
-        if w.pack(responses) == w.pack(observe(raws[1], key, additional, dependencies)):
+        responses = invoke(change, raws[1], key, additional, dependencies)
+        if w.pack(responses) == w.pack(invoke(change, raws[1], key, additional, dependencies)):
             extra = [
                 [x, r["value"]]
                 for x, r in zip(additional, responses.get("results", []))
