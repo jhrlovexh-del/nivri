@@ -226,6 +226,7 @@ def develop(
     hypothesis="",
     seed=None,
     consult=None,
+    critique=None,
 ):
     start = time.monotonic()
     if (
@@ -237,7 +238,7 @@ def develop(
     rows = cases(spec["examples"])
     if not 1 <= attempts <= 4:
         raise ValueError("attempts outside budget")
-    review = review or []
+    review = list(review or [])
     if len(review) > 64 or len(pack(review)) > 90000:
         raise ValueError("review budget exceeded")
     challenges = challenges or []
@@ -314,6 +315,16 @@ def develop(
         challenge = check(source, challenges) if challenges and not failure else None
         if not failure and not challenge and review:
             challenge = crosscheck(source, review)
+        if not failure and not challenge and critique and len(review) <= 60:
+            if progress:
+                progress("critique", turn + 1)
+            new_rows = critique(source, rows + challenges + review + probes)
+            critique = None
+            if len(new_rows) > 4 or len(pack(review + new_rows)) > 90000:
+                raise ValueError("review budget exceeded")
+            review.extend(new_rows)
+            if new_rows:
+                challenge = crosscheck(source, new_rows)
         if challenge:
             failure = challenge
         probe = check(source, probes) if not failure else None

@@ -262,7 +262,9 @@ def link(suite, raw, entries):
             seen.add(key)
             targets = edges.get(key, set())
             if key in entries:
-                if (not targets or targets == {None}) and entries[key].get("arity", 1) == arity:
+                if (not targets or targets == {None} or entries[key].get("implementation")) and entries[
+                    key
+                ].get("arity", 1) == arity:
                     result[key].extend(rows)
                 break
             if len(targets) != 1 or None in targets:

@@ -216,6 +216,7 @@ def study(raws, model, dependencies, archive, library=None, *, historical=False)
                     research=True,
                     hypothesis=proposal["hypothesis"],
                     consult=consult,
+                    critique=inv.critic(model, raws[0], key, log, reserved, dependencies),
                     seed=seed,
                 )
                 if seed and not tool["history"][0].get("parent"):
