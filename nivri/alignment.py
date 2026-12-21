@@ -3,52 +3,105 @@
 import csv
 import hashlib
 import io
+from itertools import combinations
 
 from . import records, transfer
 from . import workshop as w
 
 
-def align(left, right):
-    """Refuse a join when the best shared unique keys disagree about row identity."""
+def unique_pairs(left, right, names):
     a, rows = left
     b, other = right
-    best = []
-    for j, name in enumerate(a):
-        if name not in b:
-            continue
-        k = b.index(name)
-        before = {r[j]: i for i, r in enumerate(rows) if r[j].strip()}
-        after = {r[k]: i for i, r in enumerate(other) if r[k].strip()}
-        if len(before) != len(rows) or len(after) != len(other):
-            continue
-        pairs = sorted((i, after[key]) for key, i in before.items() if key in after)
-        if len(pairs) < max(24, 0.8 * max(len(rows), len(other))):
-            continue
-        if not best or len(pairs) > len(best[0][1]):
-            best = [(name, pairs)]
-        elif len(pairs) == len(best[0][1]):
-            best.append((name, pairs))
-    if not best or any(pairs != best[0][1] for _, pairs in best):
-        return None
-    return best[0]
+
+    def index(header, entries):
+        cols = [header.index(k) for k in names]
+        result = {}
+        for i, r in enumerate(entries):
+            key = tuple(r[j] for j in cols)
+            if key in result or any(not v.strip() for v in key):
+                return {}
+            result[key] = i
+        return result
+
+    before = index(a, rows)
+    if not before:
+        return []
+    after = index(b, other)
+    pairs = [(i, after[key]) for key, i in before.items() if key in after]
+    return pairs if len(pairs) >= max(24, 0.8 * max(len(rows), len(other))) else []
+
+
+def align(left, right):
+    """Prefer minimal keys. Disagreeing top matches give no defensible join."""
+    shared = [k for k in left[0] if k in right[0]]
+    for size in (1, 2):
+        best = []
+        winner = None
+        ambiguous = False
+        for names in combinations(shared if size == 1 else shared[:12], size):
+            pairs = unique_pairs(left, right, names)
+            if len(pairs) > len(best):
+                best = pairs
+                winner = names[0] if size == 1 else list(names)
+                ambiguous = False
+            elif len(pairs) == len(best) and pairs != best:
+                ambiguous = True
+        if best:
+            return None if ambiguous else (winner, best)
+    return None
+
+
+def dependencies(header, rows, public):
+    """Minimal determinants supported by repeated observations. A unique ID alone is weak evidence."""
+    found = []
+    for width in (1, 2):
+        for cols in combinations(range(len(header) - 1), width):
+            if any(set(old) <= set(cols) for old in found):
+                continue
+            groups = {}
+            used = 0
+            for i in public:
+                row = rows[i]
+                values = tuple(row[k] for k in cols)
+                if not all(v.strip() for v in values):
+                    continue
+                if values in groups and groups[values] != row[-1]:
+                    break
+                groups[values] = row[-1]
+                used += 1
+            else:
+                if len(groups) >= 12 and used - len(groups) >= 3 and len(set(groups.values())) >= 3:
+                    found.append(cols)
+    return [[header[k] for k in cols] for cols in found[:4]]
 
 
 def options(header, rows):
     public, _ = records.split(rows)
-    changed = sum(rows[i][0] != rows[i][1] for i in public)
-    if changed < 8 or len({rows[i][0] for i in public}) < 12:
+    target = header[-1].removeprefix("current ")
+    old = "prior " + target
+    added = old not in header
+    changed = sum(added or rows[i][header.index(old)] != rows[i][-1] for i in public)
+    if changed < 8 or len({rows[i][-1] for i in public}) < 3:
         return []
-    try:
-        records.examine(header, rows, header[1], [header[0]])
-    except ValueError:
+    clues = dependencies(header, rows, public) if len(header) > 2 else []
+    if len(header) == 2:
+        try:
+            known, _, _ = records.examine(header, rows, header[-1], [header[0]])
+        except ValueError:
+            return []
+        if len(known) < 12:
+            return []
+    elif not clues and not added:
         return []
     return [
         dict(
-            field=header[1],
+            field=header[-1],
+            added=added,
+            repeated_dependencies=clues,
             signals=[],
             changed=changed,
             compared=len(public),
-            priority=changed * changed / len(public),
+            priority=changed * changed / len(public) * (1.5 if clues else 1),
         )
     ]
 
@@ -60,14 +113,29 @@ def projections(left, right):
     key, pairs = joined
     a, rows = left
     b, other = right
-    for j, name in enumerate(a):
-        if name == key or name not in b or len(name) > 72:
+    for k, name in enumerate(b):
+        if name == key or len(name) > 72:
             continue
-        k = b.index(name)
-        header = ["prior " + name, "current " + name]
-        values = [[rows[i][j], other[m][k]] for i, m in pairs]
-        values = [p for p in values if all(t.strip() and len(t) <= 180 for t in p)]
-        if not (selection := options(header, values)):
+        columns = ([a.index(name)] if name in a else []) + [
+            j for j, n in enumerate(a) if n != name and len(n) <= 72
+        ]
+        columns = columns[:12]
+        if not columns:
+            continue
+        if name in a and all(rows[i][columns[0]] == other[m][k] for i, m in pairs):
+            continue
+        selection = None
+        for width in [1, len(columns)] if name in a and len(columns) > 1 else [len(columns)]:
+            header = ["prior " + a[j] for j in columns[:width]] + ["current " + name]
+            values = [
+                [rows[i][j] if len(rows[i][j]) <= 180 else "" for j in columns[:width]] + [other[m][k]]
+                for i, m in pairs
+                if other[m][k].strip() and len(other[m][k]) <= 180
+            ]
+            selection = options(header, values)
+            if selection:
+                break
+        if not selection:
             continue
         stream = io.StringIO(newline="")
         writer = csv.writer(stream)
@@ -151,15 +219,33 @@ def convert(folder, raw, path):
     payload = records.read_regular(path)
     header, rows = records.read_table(payload)
     field = binding["field"]
-    if field not in header:
+    inputs = report["plan"]["inputs"]
+    names = [name.removeprefix("prior ") for name in inputs]
+    if any(name not in header for name in names):
         raise ValueError("column missing")
-    column = header.index(field)
-    prior = {x for x, _ in records.read_table(raw)[1]}
-    pending = [
-        (i, r[column]) for i, r in enumerate(rows, 1) if r[column].strip() and r[column] not in prior
-    ]
-    values = list(dict.fromkeys(v for _, v in pending))
-    if not values or len(values) > 256 or any(len(x) > 180 for x in values):
+
+    def project(row, indices):
+        parts = [row[j] for j in indices]
+        return parts[0] if len(parts) == 1 else parts
+
+    frozen, history = records.read_table(raw)
+    positions = [frozen.index(k) for k in inputs]
+    prior = {w.pack(project(row, positions)) for row in history}
+    columns = [header.index(k) for k in names]
+    pending = []
+    unique = {}
+    for i, row in enumerate(rows, 1):
+        if any(not row[j].strip() for j in columns):
+            continue
+        if any(len(row[j]) > 180 for j in columns):
+            raise ValueError("oversized field")
+        x = project(row, columns)
+        key = w.pack(x)
+        if key not in prior:
+            unique[key] = x
+            pending.append((i, key))
+    values = list(unique.values())
+    if not values or len(values) > 256:
         raise ValueError("need 1 to 256 distinct new inputs of at most 180 characters")
     library = folder.parent / "tools.sqlite"
 
@@ -184,7 +270,7 @@ def convert(folder, raw, path):
     with transfer.lib.library(library) as db:
         check(db)
         transfer.lib.remember(db, zip(values, outputs, strict=True))
-    lookup = dict(zip(values, outputs, strict=True))
+    lookup = dict(zip(unique, outputs, strict=True))
     return dict(
         column=field,
         tool=judgment["version"],

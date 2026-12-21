@@ -9,6 +9,28 @@ from nivri import workshop as w
 SPEC = {"goal": "development fixture", "examples": [[0, 1]]}
 
 
+def test_unreliable_replay_is_not_repair_evidence(monkeypatch):
+    failure = dict(input="source", expected="label", error="ValueError")
+    assert not w.reproduces("fixture", dict(error="incomplete batch"))
+    for trace in (
+        "execution limit",
+        'File "candidate.py", line 1\nTypeError: changed',
+        'File "runner.py", line 2\nValueError: incompatible response',
+    ):
+        monkeypatch.setattr(w, "execute", lambda _, x, error=trace: dict(error=error))
+        assert not w.reproduces("fixture", failure)
+
+    def execute(source, x, *, batch=False):
+        if batch:
+            return dict(actual=[dict(actual="label")])
+        return dict(error='File "candidate.py", line 2\nValueError: unstable')
+
+    monkeypatch.setattr(w, "execute", execute)
+    assert not w.reproduces("fixture", failure)
+    monkeypatch.setattr(w, "execute", lambda source, x: dict(actual=False))
+    assert not w.reproduces("fixture", dict(input="source", expected=1, actual=0))
+
+
 def test_repair_and_untrusted_probe(monkeypatch):
     replies = iter(["[[2,99]]", "bad", "good", "bad revision"])
     prompts = []

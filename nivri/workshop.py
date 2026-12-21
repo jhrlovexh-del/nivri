@@ -170,6 +170,30 @@ def crosscheck(source, rows):
     return next(discrepancies(source, rows), None)
 
 
+def reproduces(source, failure):
+    """Compare a batch discrepancy with an isolated, single-input run.
+
+    The batch driver catches exceptions and records only their class. The
+    standalone driver lets Python print a traceback. Never turn a runner
+    limit, incomplete batch or inconsistent repeat into a training label.
+    """
+    if not failure or not {"input", "expected"} <= failure.keys():
+        return False
+    case = [[failure["input"], failure["expected"]]]
+    if "actual" in failure:
+        return pack(check(source, case)) == pack(failure)
+    kind = failure.get("error")
+    if not isinstance(kind, str) or not kind.isidentifier():
+        return False
+    replay = check(source, case)
+    trace = (replay or {}).get("error")
+    if not isinstance(trace, str) or 'File "candidate.py"' not in trace:
+        return False
+    if trace.rstrip().splitlines()[-1].split(":", 1)[0] != kind:
+        return False
+    return pack(crosscheck(source, case)) == pack(failure)
+
+
 def feedback(task, history, *, restart=False):
     evidence = []
     for row in history:

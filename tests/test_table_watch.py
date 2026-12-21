@@ -55,7 +55,8 @@ def test_existing_value_is_neither_an_open_gap_nor_an_independent_case():
     assert not missing and not blind()
 
 
-def test_independent_gate_and_transfer_rejection(tmp_path, monkeypatch):
+@pytest.mark.parametrize("raises", [False, True])
+def test_independent_gate_and_transfer_rejection(tmp_path, monkeypatch, raises):
     model = SimpleNamespace(model="stub")
     prompts = []
 
@@ -100,7 +101,13 @@ def test_independent_gate_and_transfer_rejection(tmp_path, monkeypatch):
 
     def execute(source, x, *, batch=False):
         if batch:
+            if raises and state["wrong"] and source == "candidate":
+                return dict(
+                    actual=[dict(error="IndexError") if i in hidden else execute(source, i) for i in x]
+                )
             return dict(actual=[execute(source, i) for i in x])
+        if raises and state["wrong"] and source == "candidate" and x in hidden:
+            return dict(error='File "candidate.py", line 2, in solve\nIndexError: out of bounds\n')
         return dict(
             actual="bad" if state["wrong"] and source == "candidate" and x in hidden else "R" + x
         )
@@ -138,6 +145,8 @@ def test_independent_gate_and_transfer_rejection(tmp_path, monkeypatch):
             assert not result["passed"] and "skipped_on" in result["transfer"]
             assert "suggestions" not in result
             assert "counterexample" in result
+            if raises:
+                assert result["failure"]["error"] == "IndexError"
             corrected = study.repair_candidate(
                 training, "Use the reading column as source.", model, report, result
             )

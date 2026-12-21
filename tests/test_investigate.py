@@ -28,6 +28,64 @@ def test_no_executable_examples_or_source_leak():
     assert not lab.literal_cases("demo.sample", ">>> sample(open('x'))\n9\n")
     queue = lab.rank(*map(lab.index, releases()))
     assert queue[0]["api"] == "demo.sample"
+
+
+def test_screen_repair_never_consumes_final_panel(monkeypatch):
+    raw = releases()
+    key = "demo.sample"
+    rows = [[x, x] for x in range(200, 215)]
+    monkeypatch.setattr(lab.published, "link", lambda *args: {key: rows})
+    suite = {key: rows}
+    change = lab.rank(*map(lab.index, raw), suite)[0]
+    labels = lab.withheld(key, lab.index(raw[1])[key], suite)
+    ordered = sorted(labels, key=w.digest)
+    sealed = {w.pack(x) for x, _ in ordered[:8]}
+    seen = []
+
+    def oracle(inputs):
+        seen.extend(inputs)
+        return dict(results=[dict(value=dict(labels).get(x, x)) for x in inputs])
+
+    def execute(source, x, *, batch=False):
+        if batch:
+            return dict(actual=[execute(source, i) for i in x])
+        return dict(actual="wrong" if source == "bad" else dict(labels).get(x, x))
+
+    monkeypatch.setattr(w, "execute", execute)
+    tool = dict(
+        selected=0,
+        image=w.IMAGE,
+        goal="fixture",
+        examples=[[1, 1]],
+        conjectures=[],
+        history=[dict(source="bad")],
+    )
+
+    def develop(spec, model, attempts, **kw):
+        assert attempts == 2 and kw["seed"]["case"] in ordered[8:]
+        assert [5, 5] in kw["review"]
+        assert not sealed.intersection(w.pack(x) for x, y in spec["examples"] + kw["review"])
+        return dict(tool, history=[dict(source="fixed")], examples=spec["examples"])
+
+    monkeypatch.setattr(w, "develop", develop)
+    fixed, record = lab.screen_candidate(tool, None, labels, oracle, None, controls=[[5, 5]])
+    assert record["repaired"] and not sealed.intersection(map(w.pack, seen))
+    assert lab.screen_candidate(tool, None, ordered[:8], oracle, None) == (tool, None)
+    checks = archive("")
+    report = dict(
+        investigations=[dict(change=change)],
+        tool=fixed,
+        screen=record,
+        packages=[lab.hashlib.sha256(r).hexdigest() for r in raw],
+        dependencies=[],
+        checks=lab.hashlib.sha256(checks).hexdigest(),
+    )
+    monkeypatch.setattr(lab, "invoke", lambda change, raw, key, inputs, deps: oracle(inputs))
+    verdict = lab.judge(raw, report, checks=checks)
+    assert verdict["passed"] and verdict["regression_cases"] == verdict["cases"] == 8
+    record["suite"] = "changed"
+    with pytest.raises(ValueError, match="changed screening"):
+        lab.judge(raw, report, checks=checks)
     assert "994" not in lab.index(releases()[1])["demo.sample"]["text"]
     assert not lab.rank(*map(lab.index, releases()[::-1]))
 

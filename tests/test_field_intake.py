@@ -170,3 +170,66 @@ def test_refuse_incompatible_join_keys():
     earlier = [[str(i), str(i)] for i in range(50)]
     later = [[str(i), str(49 - i)] for i in range(50)]
     assert alignment.align((header, earlier), (header, later)) is None
+
+
+def test_composite_keys_and_new_field_preserve_input_order(tmp_path, monkeypatch):
+    old = tmp_path / "previous"
+    new = tmp_path / "current"
+    old.mkdir()
+    new.mkdir()
+    work = tmp_path / "work"
+    values = [(str(i), str(j)) for i in range(12) for j in range(10)]
+    (old / "readings.csv").write_text("a,b\n" + "".join(f"{a},{b}\n" for a, b in values))
+    (new / "readings.csv").write_text(
+        "b,added,a\n" + "".join(f"{b},{b}-{a},{a}\n" for a, b in reversed(values))
+    )
+    folder, seal = table_watch.freeze(new, work, prior=old)
+    assert w.load(folder / "freeze.json")["alignment"]["key"] == ["a", "b"]
+    full, _ = table_watch.verify(folder, seal, judge=True)
+    model = w.LocalModel("fixture", 15432)
+    monkeypatch.setattr(w.LocalModel, "configured", lambda: model)
+
+    def ask(model, prompt, data, *, schema=None, limit=None):
+        if schema and "target" in schema["properties"]:
+            assert data["opportunities"][0]["added"]
+            return w.pack(
+                dict(
+                    target="current added",
+                    inputs=["prior b", "prior a"],
+                    decision="investigate",
+                    query="readings",
+                    value="display",
+                )
+            )
+        if schema:
+            return w.pack(
+                dict(
+                    hypothesis="format",
+                    alternative="constant",
+                    index=0,
+                    prediction="-".join(data["trials"][0]),
+                    rival="other",
+                )
+            )
+        return "[]" if "edge case" in prompt else "fixture"
+
+    def execute(source, x, *, batch=False):
+        return dict(actual=[execute(source, v) for v in x] if batch else "-".join(x))
+
+    monkeypatch.setattr(w, "ask", ask)
+    monkeypatch.setattr(w, "execute", execute)
+    proposal = table_watch.phase(folder, seal)
+    assert table_watch.phase(folder, seal, proposal["next_step"])["state"] == "verified"
+    incoming = tmp_path / "input.csv"
+    incoming.write_text("a,b\n3,8\n61,93\n5,\n61,93\n")
+    result = alignment.convert(folder, full, incoming)
+    assert result["skipped"] == 2
+    assert result["proposals"] == [dict(record=i, value="93-61") for i in (2, 4)]
+
+
+def test_dependencies_exclude_unique_ids_and_contradictions():
+    header = ["id", "x", "y", "added"]
+    rows = [[str(i), str(i % 5), str(i % 7), str(i % 35)] for i in range(140)]
+    assert alignment.dependencies(header, rows, range(len(rows))) == [["x", "y"]]
+    rows[-1][-1] = "contradiction"
+    assert not alignment.dependencies(header, rows, range(len(rows)))

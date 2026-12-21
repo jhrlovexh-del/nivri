@@ -191,10 +191,7 @@ def audit(root, work):
             code = transfer.lib.source(candidate)
             failures = list(w.discrepancies(code, checks))
             failure = failures[0] if failures else None
-            stable = not failure or (
-                "input" in failure
-                and w.check(code, [[failure["input"], failure["expected"]]]) == failure
-            )
+            stable = not failure or w.reproduces(code, failure)
             outcome = dict(
                 source=path.name,
                 field=field,

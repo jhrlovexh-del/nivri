@@ -143,19 +143,23 @@ def main():
     parser.add_argument("--work", type=Path)
     parser.add_argument("--reference", type=Path)
     parser.add_argument("--prior", type=Path)
+    parser.add_argument("--portfolio", type=Path, help="从封存的公开包中分配研究预算")
+    parser.add_argument("--seal")
     a = parser.parse_args()
+    if bool(a.portfolio) != bool(a.seal) or (a.portfolio and (a.observe or a.open)):
+        parser.error("项目比较需要 --portfolio 与 --seal，单独使用")
     if (
         bool(a.observe) != bool(a.work)
         or ((a.reference or a.prior) and not a.observe)
         or (a.observe and a.open)
     ):
         parser.error("观察时同时指定 --observe 和 --work，可加 --reference，不启动网页")
-    if not a.observe:
+    if not a.observe and not a.portfolio:
         available(a.port)
     if a.port == a.model_port:
         raise ValueError("工作台和模型需要不同端口")
     os.environ.update(NIVRI_MODEL=a.alias, NIVRI_MODEL_PORT=str(a.model_port))
-    if a.observe:
+    if a.observe or a.portfolio:
         os.environ.setdefault("NIVRI_MAX_TOKENS", "950")
         os.environ.setdefault("NIVRI_TIMEOUT", "160")
     LocalModel.configured()
@@ -167,6 +171,14 @@ def main():
             )
             stack.callback(stop, proc)
 
+        if a.portfolio:
+            from nivri.portfolio import run
+
+            failed = False
+            for outcome in run(a.portfolio, a.seal, prepare=start):
+                print(json.dumps(outcome), flush=True)
+                failed |= outcome["state"] != "verified"
+            raise SystemExit(int(failed))
         if a.observe:
             from nivri.table_watch import observe
 

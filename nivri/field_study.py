@@ -64,7 +64,8 @@ def study(raw, notes, model, library, *, lineage=None, migration=False):
     followup = ""
     sources = []
     question = (
-        "Evaluate the benefit of a reusable conversion between releases. The prior field is the only input. "
+        "Evaluate the benefit of a reusable conversion between releases. Choose one to three prior fields. "
+        "Repeated dependencies are observations, not proof. A unique identifier may have no predictive value. "
         "The current field is the output. Choose investigate only for a deterministic format change. "
         "Choose abstain for factual corrections, measurements or uncertain joins. Give documentation search terms."
         if migration
@@ -79,8 +80,8 @@ def study(raw, notes, model, library, *, lineage=None, migration=False):
             inputs=dict(
                 type="array",
                 minItems=1,
-                maxItems=1 if migration else 3,
-                items=dict(type="string", enum=header[:1] if migration else fields),
+                maxItems=min(3, len(header) - 1) if migration else 3,
+                items=dict(type="string", enum=header[:-1] if migration else fields),
             ),
             value=brief,
             query=brief,
@@ -222,7 +223,8 @@ def repair_candidate(raw, notes, model, initial, verdict):
     known, _, _ = records.examine(header, rows, plan["target"], plan["inputs"])
     source = transfer.lib.source(initial["tool"])
     case = verdict["counterexample"]
-    if w.check(source, [case]) != verdict["failure"]:
+    failure = verdict["failure"]
+    if case != [failure["input"], failure["expected"]] or not w.reproduces(source, failure):
         raise ValueError("failed to reproduce the original error")
     examples = known[:6] + [case]
     seed = dict(source=source, case=case, parent=w.digest(source))
@@ -299,7 +301,10 @@ def judge(raw, notes, report, library, *, migration=False):
             return dict(result, reason="insufficient fresh holdout")
         baseline = Counter(y for _, y in known).most_common(1)[0][0]
         if migration:
-            result["unchanged_errors"] = sum(x != y for x, y in checks)
+            result["unchanged_errors"] = min(
+                sum((x if isinstance(x, str) else x[i]) != y for x, y in checks)
+                for i in range(len(plan["inputs"]))
+            )
             if result["unchanged_errors"] < 3:
                 return dict(result, reason="insufficient evidence for conversion over copying")
         result.update(
@@ -308,10 +313,8 @@ def judge(raw, notes, report, library, *, migration=False):
             suite=w.digest(checks),
         )
         failure = w.crosscheck(code, checks)
-        repeated = False
-        if failure and "input" in failure:
-            repeated = w.check(code, [[failure["input"], failure["expected"]]]) == failure
-        if repeated and not revised and len(ordered) - len(checks) >= 8 and "actual" in failure:
+        repeated = w.reproduces(code, failure)
+        if repeated and not revised and len(ordered) - len(checks) >= 8:
             result.update(
                 counterexample=[failure["input"], failure["expected"]],
                 failure=failure,

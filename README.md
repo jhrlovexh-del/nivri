@@ -4,7 +4,7 @@
 
 一个让人带着 AI 团队持续工作的本地工作台。项目换了版本，能查到哪条证据还有效。成员意见相左，能先独立回答，再面对同一个反例。助手交付了作品，还能单独检验使用者自己掌握了多少。
 
-**0.108.0 · 开发候选版**。Python 负责验收、记录和复查，React 提供工作区。内置六种专业视角，人数可调。核心不依赖特定助手、模型或 API 密钥。普通笔记保存在本机。可选的[本机模型](docs/model.md)支持在项目内向指定成员提问，预览后再发送。回答会留下来源与回执。
+**0.109.0 · 开发候选版**。Python 负责验收、记录和复查，React 提供工作区。内置六种专业视角，人数可调。核心不依赖特定助手、模型或 API 密钥。普通笔记保存在本机。可选的[本机模型](docs/model.md)支持在项目内向指定成员提问，预览后再发送。回答会留下来源与回执。
 
 拿到答复后，在「选择复核人」弹窗里点「根据已有回执建议复核人和疑点」。Nivri 会筛选符合当前项目限制的复核人。证据足够时，还会从此前签收及被驳回的结构化答复中推导候选检查规则。也可以用 [next 命令](docs/project-decisions.md) 查看项目下一步。查询不会发出任务。
 
@@ -314,11 +314,22 @@ python -m nivri.table_watch work --observe current --prior previous --reference 
 python scripts/local_model.py --server SERVER --weights MODEL.gguf --low-memory --work work --observe current --prior previous --reference manuals
 ```
 
-Nivri 寻找两版共有且唯一的键。至少 24 条记录、两侧各至少 80% 能匹配，覆盖最高的候选键得到相同对应关系后才继续。它只考虑同名字段的一对一值转换，在可见部分测算变化，交给本地模型查阅资料、区分格式变化和事实更新。列名、文本相似度与键重合都不能单独保证语义一致。请核对 freeze.json 的匹配依据。低内存模式使用 CPU，禁用额外权重重排，需模型后端支持相应选项。
+Nivri 寻找两版共有且唯一的键。至少 24 条记录、两侧各至少 80% 能匹配，覆盖最高的候选键得到相同对应关系后才继续。找不到单列键时还会在前 12 个共有字段中检查两列组合。它考虑同名字段及新增字段，在可见部分测算变化，交给本地模型查阅资料、区分格式变化和事实更新。列名、文本相似度与键重合都不能单独保证语义一致。请核对 freeze.json 的匹配依据。低内存模式使用 CPU，禁用额外权重重排，需模型后端支持相应选项。
 
-对通过检查的转换，可用 `python -m nivri.table_watch work --convert 运行目录名 --input incoming.csv --output review.json` 批量处理同名字段。跳过空值和配对材料里的已有输入，每次最多处理 256 个不同新值，正反顺序一致后生成待审文件。输入保留原样。新值没有独立真值，仍需人工确认。
+对通过检查的转换，可用 `python -m nivri.table_watch work --convert 运行目录名 --input incoming.csv --output review.json` 批量处理带有原输入列的新记录。跳过空值和配对材料里的已有输入，每次最多处理 256 个不同新值，正反顺序一致后生成待审文件。输入保留原样。新值没有独立真值，仍需人工确认。
 
 普通缺失字段研究可在观察时加 `--audit-changes`。启用后会在 Docker 中复核本版登记的工具。每轮最多核对四个工具与项目的组合，每组最多八个新增配对。报告一致只覆盖抽中的配对。错误单独复现后暂停对应复用。该选项不自动修订源文件。
+
+### 在多个公开 Python 项目间分配研究预算
+
+明确指定允许访问的公开 PyPI 包名和全新的本地目录。第一条命令会联网下载各项目两版通用 wheel 和当前源码包，保留下载地址和摘要。每份归档最多 4 MB，最多 12 个项目，研究预算 1 到 4 项。第二条只用已封存的材料，把 SEAL 换成第一条返回的摘要。它先在本机静态比较有公开例证的变化，优先给能分别进行修订和盲验的项目分配预算。有可研究的候选才启动模型，项目代码和生成代码只在离线容器里执行。
+
+```text
+python -m nivri.portfolio campaign PACKAGE_A PACKAGE_B --budget 2
+python scripts/local_model.py --server SERVER --weights MODEL.gguf --portfolio campaign --seal SEAL --low-memory
+```
+
+查看 allocation.json 中的选择顺序及各编号目录的 study.json、judgment.json 和 verified.json。没有候选时不会分配预算。任一下载失败保留失败类型，已分配的批次不得重新分配。可用 STOP 文件阻止后续项目。容器中断后，按原运行目录和摘要使用 intake 的接续命令，工具库指定该批次目录中的 tools.sqlite，模型配置保持相同。
 
 ## 验证与继续开发
 

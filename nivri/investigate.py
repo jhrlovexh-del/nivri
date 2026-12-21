@@ -499,6 +499,47 @@ def followup(model, raws, dependencies, before, after, log, reserved):
     return dict(evidence, stop="reproduced difference", differences=pair[1])
 
 
+def screen_candidate(tool, model, rows, reference, consult, controls=()):
+    """Use only a surplus published panel. The first eight cases remain sealed."""
+    if tool["selected"] is None or len(rows) <= 8:
+        return tool, None
+    panel = sorted(rows, key=w.digest)[8:16]
+    public = {w.digest(x) for x, _ in tool["examples"] + tool["conjectures"]}
+    public.update(tool.get("reuse_inputs", []))
+    if any(w.digest(x) in public for x, _ in rows):
+        return tool, None
+    expected = w.pack(dict(results=[dict(value=y) for _, y in panel]))
+    inputs = [x for x, _ in panel]
+    if not all(w.pack(reference(inputs)) == expected for _ in range(2)):
+        return tool, None
+    source = transfer.lib.source(tool)
+    failure = w.crosscheck(source, panel)
+    record = dict(suite=w.digest(panel), count=len(panel), original=w.digest(source), repaired=False)
+    if not failure:
+        return tool, record
+    if not w.reproduces(source, failure):
+        return dict(tool, selected=None), dict(record, stop="inconsistent candidate")
+    case = [failure["input"], failure["expected"]]
+    examples = tool["examples"][:7] + [case]
+    record.update(counterexample=case)
+    try:
+        w.cases(examples)
+    except ValueError:
+        return dict(tool, selected=None), dict(record, stop="revision context exceeded")
+    review = [p for p in panel if w.pack(p) != w.pack(case)] + tool["examples"][7:] + list(controls)
+    updated = w.develop(
+        dict(goal=tool["goal"], examples=examples),
+        model,
+        2,
+        seed=dict(case=case, source=source, parent=w.digest(source)),
+        review=review,
+        research=True,
+        consult=consult,
+    )
+    updated["reuse_inputs"] = sorted(set(updated.get("reuse_inputs", [])) | public)
+    return updated, dict(record, repaired=updated["selected"] is not None)
+
+
 def study(raws, model, dependencies=(), *, checks=None, library=None):
     start = time.monotonic()
     before, after = map(index, raws)
@@ -639,6 +680,22 @@ def study(raws, model, dependencies=(), *, checks=None, library=None):
             )
             if seed and not tool["history"][0].get("parent"):
                 meta.update(mode="new", discarded=meta.pop("parent"))
+        if checks is not None:
+            tool, screen = screen_candidate(
+                tool,
+                model,
+                withheld(key, entry, suite),
+                lambda xs: invoke(change, raws[1], key, xs, dependencies),
+                lambda query: lookup(after, query, key),
+                controls=review + log.get("implementation_review", {}).get("examples", []),
+            )
+            if screen:
+                report["screen"] = screen
+                if screen["repaired"] and library is not None:
+                    if meta["mode"] == "reuse":
+                        meta["mode"] = "adapt"
+                    elif meta["mode"] == "adapt":
+                        meta.update(mode="new", discarded=meta.pop("parent"))
         report["tool"] = tool
         log["stop"] = (
             "research budget spent"
@@ -709,9 +766,24 @@ def _judge(raws, report, dependencies, checks, db):
     reserved = withheld(key, after[key], suite)
     if not reserved or w.digest(reserved) != change["commitment"]:
         raise ValueError("inconsistent reference cases")
-    eligible = transfer.fresh(db, reserved) if db is not None else reserved
+    screen = report.get("screen")
+    regression = []
+    if screen:
+        regression = sorted(reserved, key=w.digest)[8:16]
+        if (
+            checks is None
+            or not regression
+            or screen["suite"] != w.digest(regression)
+            or screen["count"] != len(regression)
+        ):
+            raise ValueError("changed screening panel")
+        if screen.get("counterexample") and screen["counterexample"] not in regression:
+            raise ValueError("unconfirmed counterexample")
+    used = {w.pack(x) for x, _ in regression}
+    untouched = [p for p in reserved if w.pack(p[0]) not in used]
+    eligible = transfer.fresh(db, untouched) if db is not None else untouched
     rows = sorted(eligible, key=w.digest)[:8] if checks is not None else eligible
-    if not rows:
+    if not rows or (screen and len(rows) < 8):
         return dict(passed=False, report=w.digest(report), cases=0, reason="no fresh upstream cases")
     tool = report["tool"]
     if tool["selected"] is None or tool["image"] != w.IMAGE:
@@ -723,7 +795,7 @@ def _judge(raws, report, dependencies, checks, db):
         if trial["change"]["api"] == key:
             visible.update(w.pack(x) for x in trial.get("inputs", []))
             visible.update(w.pack(x) for x in trial.get("followup", {}).get("inputs", []))
-    if any(w.pack(x) in visible or w.digest(x) in tool.get("reuse_inputs", []) for x, _ in reserved):
+    if any(w.pack(x) in visible or w.digest(x) in tool.get("reuse_inputs", []) for x, _ in untouched):
         raise ValueError("overlap with development")
     check = invoke(change, raws[1], key, [x for x, _ in rows], dependencies)
     confirmed = w.pack(check) == w.pack(dict(results=[dict(value=y) for _, y in rows]))
@@ -747,6 +819,8 @@ def _judge(raws, report, dependencies, checks, db):
             ]
     eligible_for_check = confirmed and len(extra) >= 2
     mismatch = w.check(source, rows + extra) if eligible_for_check else None
+    if eligible_for_check and not mismatch and regression:
+        mismatch = w.crosscheck(source, list(reversed(regression)))
     passed = eligible_for_check and mismatch is None
     decision = {}
     if db is not None:
@@ -754,6 +828,7 @@ def _judge(raws, report, dependencies, checks, db):
         if mismatch and "actual" in mismatch and report["transfer"]["mode"] == "reuse":
             replay = w.check(source, [[mismatch["input"], mismatch["expected"]]])
             reproduced = w.pack(replay) == w.pack(mismatch)
+        transfer.lib.remember(db, regression)
         result = transfer.register(
             db,
             report["transfer"],
@@ -771,6 +846,7 @@ def _judge(raws, report, dependencies, checks, db):
         suite=w.digest(rows),
         cases=len(rows),
         available=len(reserved),
+        regression_cases=len(regression),
         additional=len(extra),
         extra_digest=w.digest(extra),
         published_examples_confirmed=confirmed,
