@@ -53,7 +53,7 @@ def verify(dest, handover_python=None, jobs=1):
                 timeout=30,
             )
             if p.returncode:
-                raise Exception(str(at) + str(args) + p.stderr[:450])
+                raise Exception(str(at) + str(args) + p.stderr[-1800:])
             return json.loads(p.stdout)
 
         sub = dest / f"{index}-{tip[:8]}"

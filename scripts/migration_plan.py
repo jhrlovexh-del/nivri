@@ -40,7 +40,11 @@ def versions(ids):
     return [tomllib.loads(part)["project"]["version"] for part in parts[1:]]
 
 
-EXTRA = ("d904306c9534686b86d1f2189bb79e840f461156",)
+EXTRA = (
+    "d904306c9534686b86d1f2189bb79e840f461156",
+    "afceaa698efa15298fbb0a411b41c983d3f8256b",
+    "0e9a61148c034b7b426a0f48eb5f967ddfe617f0",
+)
 
 
 def challenge(rows, approved):
