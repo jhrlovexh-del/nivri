@@ -9,6 +9,7 @@ import re
 import subprocess
 import sys
 import tarfile
+import time
 import urllib.request
 import zipfile
 from pathlib import Path, PurePosixPath
@@ -98,11 +99,14 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def fetch(project, folder):
+def normalize(project):
     if not re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9._-]{0,98}[A-Za-z0-9])?", project):
         raise ValueError("provide a public package name")
-    project = re.sub(r"[-_.]+", "-", project).lower()
-    folder.mkdir()
+    return re.sub(r"[-_.]+", "-", project).lower()
+
+
+def proposal(project):
+    project = normalize(project)
     meta = download("https://pypi.org/pypi/" + project + "/json")
     index = json.loads(meta)
     if re.sub(r"[-_.]+", "-", index["info"]["name"]).lower() != project:
@@ -117,7 +121,18 @@ def fetch(project, folder):
         plan["files"][name] = dict(
             url=asset["url"], size=asset["size"], sha256=asset["digests"]["sha256"]
         )
-    (folder / "plan.json").write_bytes(w.pack(plan).encode())
+    return plan
+
+
+def fetch(project, folder):
+    plan = proposal(project)
+    folder.mkdir()
+    return materialize(plan, folder)
+
+
+def materialize(plan, folder):
+    with (folder / "plan.json").open("xb") as target:
+        target.write(w.pack(plan).encode())
     for name, asset in plan["files"].items():
         data = download(asset["url"])
         if len(data) != asset["size"] or sha(data) != asset["sha256"]:
@@ -130,7 +145,7 @@ def fetch(project, folder):
     return dict(versions=plan["versions"], digest=w.digest([plan, sha(tests)]))
 
 
-def run(folder, digest):
+def run(folder, digest, library=None):
     plan = w.load(folder / "plan.json")
     checks = investigate.wheel(folder / "tests.zip")
     if w.digest([plan, sha(checks)]) != digest:
@@ -143,6 +158,9 @@ def run(folder, digest):
     if export.exists() or report.exists():
         raise ValueError("study already exists")
     args = [folder / "prior.whl", folder / "current.whl", report, "--checks", folder / "tests.zip"]
+
+    if library is not None:
+        args.extend(["--library", library])
 
     def phase(action, *extra):
         runtime = "import runpy,sys;sys.path.insert(0,sys.argv.pop(1));runpy.run_module('nivri.investigate',run_name='__main__')"
@@ -178,6 +196,82 @@ def run(folder, digest):
     return second.returncode
 
 
+def watch(folder, projects, *, polls, interval, budget):
+    """One explicit sharing scope. Reserve each release before any acquisition or inference."""
+    projects = list(dict.fromkeys(normalize(p) for p in projects))
+    if not (
+        1 <= len(projects) <= 12 and 1 <= budget <= 12 and 1 <= polls <= 24 and 900 <= interval <= 86400
+    ):
+        raise ValueError("invalid monitoring budget")
+    if not investigate.LocalModel.configured():
+        raise ValueError("configure a local model first")
+    folder.mkdir(exist_ok=True)
+    stop = folder / "STOP"
+    for turn in range(polls):
+        if turn:
+            for _ in range(interval):
+                if stop.exists():
+                    return
+                time.sleep(1)
+        for project in projects:
+            if stop.exists() or not budget:
+                return
+            try:
+                started = time.monotonic()
+                plan = proposal(project)
+                current = plan["versions"][-1]
+                location = folder / w.digest([project, current])
+                if stop.exists():
+                    return
+                try:
+                    location.mkdir()
+                except FileExistsError:
+                    if not (location / "result.json").is_file():
+                        yield dict(project=project, state="reserved", folder=location.name)
+                        continue
+                    prior = w.load(location / "plan.json")
+                    changed = any(
+                        prior["files"][key]["sha256"] != plan["files"][key]["sha256"]
+                        for key in ("current.whl", "source")
+                    )
+                    yield dict(
+                        project=project,
+                        state="changed_artifact" if changed else "unchanged",
+                        previous=w.load(location / "result.json")["state"],
+                        folder=location.name,
+                    )
+                    continue
+                budget -= 1
+                frozen = materialize(plan, location)
+                if stop.exists():
+                    return
+                code = run(location, frozen["digest"], folder / "tools.sqlite")
+                passed = not code and (location / "verified.json").is_file()
+                receipt = dict(
+                    project=project,
+                    folder=location.name,
+                    **frozen,
+                    state="verified" if passed else "unverified",
+                    seconds=round(time.monotonic() - started, 3),
+                )
+                with (location / "result.json").open("xb") as out:
+                    out.write(w.pack(receipt).encode())
+                yield receipt
+                if not budget:
+                    return
+            except (
+                ValueError,
+                OSError,
+                KeyError,
+                TypeError,
+                zipfile.BadZipFile,
+                tarfile.TarError,
+            ) as exc:
+                yield dict(project=project, state="unavailable", error=type(exc).__name__)
+                if not budget:
+                    return
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     actions = parser.add_subparsers(dest="action", required=True)
@@ -187,11 +281,32 @@ def main():
     study = actions.add_parser("run", help="Local only. Requires Docker and configured local model.")
     study.add_argument("folder", type=Path)
     study.add_argument("--digest", required=True)
+    study.add_argument("--library", type=Path)
+    monitor = actions.add_parser(
+        "watch",
+        help="Poll only these public PyPI projects and share verified tools in the selected folder",
+    )
+    monitor.add_argument("folder", type=Path)
+    monitor.add_argument("projects", nargs="+")
+    monitor.add_argument("--budget", type=int, default=1)
+    monitor.add_argument("--polls", type=int, default=1)
+    monitor.add_argument("--interval", type=int, default=3600)
     args = parser.parse_args()
+    if args.action == "watch":
+        failed = False
+        for outcome in watch(
+            args.folder, args.projects, polls=args.polls, interval=args.interval, budget=args.budget
+        ):
+            print(w.pack(outcome), flush=True)
+            failed |= (
+                outcome["state"] not in ("verified", "unchanged")
+                or outcome.get("previous") == "unverified"
+            )
+        return int(failed)
     if args.action == "fetch":
         print(w.pack(fetch(args.project, args.folder)))
         return 0
-    return run(args.folder, args.digest)
+    return run(args.folder, args.digest, args.library)
 
 
 if __name__ == "__main__":

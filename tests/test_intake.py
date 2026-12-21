@@ -64,3 +64,54 @@ def test_freeze_before_fetch_and_detect_changes(tmp_path, monkeypatch):
     metadata["releases"]["1.3.1"][0]["url"] = "https://example.org/packages/pkg.whl"
     with pytest.raises(ValueError, match="location"):
         intake.fetch("pkg", tmp_path / "blocked")
+
+
+def test_watch_skips_duplicate_packages_and_never_retries_reserved_version(tmp_path, monkeypatch):
+    calls = []
+    checks = []
+    fingerprint = ["same"]
+    monkeypatch.setattr(intake.investigate.LocalModel, "configured", lambda: True)
+
+    def proposal(project):
+        checks.append(project)
+        return dict(
+            versions=["1.0", "1.1"],
+            project=project,
+            files={k: dict(sha256=fingerprint[0]) for k in ("current.whl", "source")},
+        )
+
+    def materialize(plan, folder):
+        (folder / "plan.json").write_text(json.dumps(plan))
+        if plan["project"] == "interrupted":
+            raise OSError("disconnected")
+        return dict(digest="test", versions=plan["versions"])
+
+    def run(folder, digest, library):
+        calls.append(library)
+        (folder / "verified.json").write_text("{}")
+        return 0
+
+    monkeypatch.setattr(intake, "proposal", proposal)
+    monkeypatch.setattr(intake, "materialize", materialize)
+    monkeypatch.setattr(intake, "run", run)
+
+    def tick():
+        return [
+            e["state"]
+            for e in intake.watch(
+                tmp_path, ["one", "One", "interrupted", "two"], budget=2, polls=1, interval=900
+            )
+        ]
+
+    assert tick() == ["verified", "unavailable"]
+    assert checks == ["one", "interrupted"]
+    assert tick() == ["unchanged", "reserved", "verified"]
+    assert calls == [tmp_path / "tools.sqlite"] * 2
+    fingerprint[0] = "new"
+    assert tick() == ["changed_artifact", "reserved", "changed_artifact"]
+    count = len(checks)
+    (tmp_path / "STOP").touch()
+    assert tick() == [] and len(checks) == count
+    with pytest.raises(ValueError):
+        list(intake.watch(tmp_path, ["one", "https://other"], polls=1, budget=1, interval=900))
+    assert len(checks) == count

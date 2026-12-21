@@ -12,7 +12,7 @@ import time
 import zipfile
 from pathlib import Path
 
-from . import published
+from . import published, transfer
 from . import workshop as w
 from .provider import LocalModel
 
@@ -352,7 +352,7 @@ def challenge(model, raw, key, log, reserved, dependencies):
     return measured, "reproduced" if measured else "no comparable result"
 
 
-def study(raws, model, dependencies=(), *, checks=None):
+def study(raws, model, dependencies=(), *, checks=None, library=None):
     start = time.monotonic()
     before, after = map(index, raws)
     suite = published.link(published.collect(checks), raws[1], after)
@@ -461,14 +461,23 @@ def study(raws, model, dependencies=(), *, checks=None):
             review, status = challenge(model, raws[1], key, log, reserved, dependencies)
             log["counterstudy"] = dict(status=status, examples=review)
         split = max(1, len(observations) - 1)
-        tool = w.develop(
-            dict(goal=goal, examples=observations[:split]),
-            model,
-            3,
-            challenges=observations[split:],
-            review=review,
-            research=True,
-        )
+        tool = None
+        seed = None
+        if library is not None:
+            meta, tool, seed = transfer.choose(library, observations + review, goal, key)
+            report["transfer"] = meta
+        if tool is None:
+            tool = w.develop(
+                dict(goal=goal, examples=observations[:split]),
+                model,
+                3,
+                challenges=observations[split:],
+                review=review,
+                research=True,
+                seed=seed,
+            )
+            if seed and not tool["history"][0].get("parent"):
+                meta.update(mode="new", discarded=meta.pop("parent"))
         report["tool"] = tool
         log["stop"] = (
             "research budget spent"
@@ -512,7 +521,17 @@ def variations(values, excluded, arity=1):
     return list(result.values())[:4]
 
 
-def judge(raws, report, dependencies=(), *, checks=None):
+def judge(raws, report, dependencies=(), *, checks=None, library=None):
+    if ("transfer" in report) != (library is not None):
+        raise ValueError("same library required")
+    if library is not None:
+        with transfer.lib.library(library) as db:
+            transfer.validate(db, report["transfer"])
+            return _judge(raws, report, dependencies, checks, db)
+    return _judge(raws, report, dependencies, checks, None)
+
+
+def _judge(raws, report, dependencies, checks, db):
     """Separate, read-only replay against the original published examples."""
     if [hashlib.sha256(r).hexdigest() for r in raws] != report["packages"]:
         raise ValueError("release changed")
@@ -529,7 +548,10 @@ def judge(raws, report, dependencies=(), *, checks=None):
     reserved = withheld(key, after[key], suite)
     if not reserved or w.digest(reserved) != change["commitment"]:
         raise ValueError("inconsistent reference cases")
-    rows = sorted(reserved, key=w.digest)[:8] if checks is not None else reserved
+    eligible = transfer.fresh(db, reserved) if db is not None else reserved
+    rows = sorted(eligible, key=w.digest)[:8] if checks is not None else eligible
+    if not rows:
+        return dict(passed=False, report=w.digest(report), cases=0, reason="no fresh upstream cases")
     tool = report["tool"]
     if tool["selected"] is None or tool["image"] != w.IMAGE:
         raise ValueError("no compatible tool")
@@ -543,13 +565,15 @@ def judge(raws, report, dependencies=(), *, checks=None):
         raise ValueError("overlap with development")
     check = invoke(change, raws[1], key, [x for x, _ in rows], dependencies)
     confirmed = w.pack(check) == w.pack(dict(results=[dict(value=y) for _, y in rows]))
-    if confirmed and checks is not None:
+    if confirmed and (checks is not None or db is not None):
         confirmed = w.pack(check) == w.pack(
             invoke(change, raws[1], key, [x for x, _ in rows], dependencies)
         )
     additional = variations(
         [x for x, _ in rows], visible | {w.pack(x) for x, _ in reserved}, after[key].get("arity", 1)
     )
+    if db is not None:
+        additional = [x for x, _ in transfer.fresh(db, [(x, None) for x in additional])]
     extra = []
     if additional:
         responses = invoke(change, raws[1], key, additional, dependencies)
@@ -559,8 +583,27 @@ def judge(raws, report, dependencies=(), *, checks=None):
                 for x, r in zip(additional, responses.get("results", []))
                 if "value" in r
             ]
-    passed = confirmed and len(extra) >= 2 and w.check(source, rows + extra) is None
+    eligible_for_check = confirmed and len(extra) >= 2
+    mismatch = w.check(source, rows + extra) if eligible_for_check else None
+    passed = eligible_for_check and mismatch is None
+    decision = {}
+    if db is not None:
+        reproduced = False
+        if mismatch and "actual" in mismatch and report["transfer"]["mode"] == "reuse":
+            replay = w.check(source, [[mismatch["input"], mismatch["expected"]]])
+            reproduced = w.pack(replay) == w.pack(mismatch)
+        result = transfer.register(
+            db,
+            report["transfer"],
+            tool,
+            rows + extra,
+            passed,
+            refuted=reproduced,
+        )
+        decision["transfer"] = result
+        passed = passed and result["registered"]
     return dict(
+        **decision,
         report=w.digest(report),
         tool=w.digest(tool),
         suite=w.digest(rows),
@@ -581,6 +624,7 @@ def main():
     parser.add_argument("record")
     parser.add_argument("--digest")
     parser.add_argument("--export")
+    parser.add_argument("--library", type=Path)
     parser.add_argument("--checks", help="Separately supplied upstream test ZIP")
     parser.add_argument("--dependency", action="append", default=[])
     args = parser.parse_args()
@@ -594,7 +638,7 @@ def main():
         model = LocalModel.configured()
         if not model or target.exists():
             parser.error("configure a local model and choose a new record path")
-        report = study(raws, model, dependencies, checks=checks)
+        report = study(raws, model, dependencies, checks=checks, library=args.library)
         with target.open("x", encoding="utf8") as out:
             out.write(w.pack(report))
         print(w.pack(dict(stop=report["stop"], digest=w.digest(report))))
@@ -602,7 +646,7 @@ def main():
     report = w.load(target)
     if args.digest != w.digest(report):
         parser.error("supply the frozen study digest")
-    result = judge(raws, report, dependencies, checks=checks)
+    result = judge(raws, report, dependencies, checks=checks, library=args.library)
     if result["passed"] and args.export:
         with Path(args.export).open("x", encoding="utf8") as out:
             out.write(w.pack(report["tool"]))

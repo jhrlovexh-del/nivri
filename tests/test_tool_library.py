@@ -77,3 +77,60 @@ def test_cli_admission_returns_success_and_reuses_offline(tmp_path, monkeypatch)
     monkeypatch.setattr(sys, "argv", ["workshop", "verify", str(output), str(suite)])
     with pytest.raises(SystemExit):
         w.main()
+
+
+def test_local_refutation_rolls_back_only_for_affected_interface(tmp_path, monkeypatch):
+    from nivri import transfer
+
+    path = tmp_path / "versions.db"
+
+    def execute(source, x, *, batch=False):
+        if batch:
+            return dict(actual=[execute(source, a) for a in x])
+        return dict(actual=x + 1)
+
+    monkeypatch.setattr(w, "execute", execute)
+    with lib.library(path) as db:
+        for key in ("older", "latest"):
+            db.execute(
+                "INSERT INTO versions(tool,report,state) VALUES(?,?,'ready')",
+                (w.digest(key), w.pack(version(key))),
+            )
+    meta, tool, _ = transfer.choose(path, [[1, 2], [2, 3]], "goal", "first.api")
+    assert meta["parent"] == w.digest("latest")
+    with lib.library(path) as db:
+        result = transfer.register(db, meta, tool, [[101, 999]], False, refuted=True)
+        assert result["skipped_on"] == "first.api"
+    assert transfer.choose(path, [[3, 4]], "goal", "first.api")[0]["parent"] == w.digest("older")
+    assert transfer.choose(path, [[3, 4]], "goal", "other.api")[0]["parent"] == w.digest("latest")
+    with lib.library(path) as db:
+        assert len(list(lib.candidates(db))) == 2
+        with pytest.raises(ValueError, match="refuted"):
+            transfer.validate(db, meta)
+
+
+def test_adaptation_requires_independent_gain(tmp_path, monkeypatch):
+    from nivri import transfer
+
+    path = tmp_path / "versions.db"
+
+    def execute(source, x, *, batch=False):
+        if batch:
+            return dict(actual=[execute(source, a) for a in x])
+        return dict(actual=x if source == "old" and x % 4 == 0 else x + 1)
+
+    monkeypatch.setattr(w, "execute", execute)
+    with lib.library(path) as db:
+        db.execute(
+            "INSERT INTO versions(tool,report,state) VALUES(?,?,'ready')",
+            (w.digest("old"), w.pack(version("old"))),
+        )
+    meta, tool, seed = transfer.choose(path, [[1, 2], [2, 3], [4, 5]], "goal", "project.api")
+    assert not tool and seed["case"] == [4, 5]
+    candidate = version("new")
+    candidate["history"].insert(0, dict(source="old", parent=seed["parent"]))
+    candidate["selected"] = 1
+    with lib.library(path) as db:
+        assert not transfer.register(db, meta, candidate, [[5, 6]], True)["registered"]
+        assert transfer.register(db, meta, candidate, [[8, 9]], True)["registered"]
+        assert len(list(lib.candidates(db))) == 2

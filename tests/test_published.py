@@ -140,3 +140,61 @@ def test_one():
     assert all(len(x) == 2 for x in lab.variations([[1, 2]], set(), 2))
     with pytest.raises(ValueError, match="shape"):
         lab.invoke(record, raw, "garden.join", [[1]], ())
+
+
+def test_research_reuses_code_but_cannot_reuse_prior_assessments(tmp_path, monkeypatch):
+    from nivri import tool_library as lib
+
+    path = tmp_path / "scope.db"
+    model = SimpleNamespace(model="fixture")
+    monkeypatch.setattr(
+        lab,
+        "plan",
+        lambda *a: dict(inputs=[1, 2, 3], prediction=2, query="fixture", hypothesis="trial"),
+    )
+
+    def observe(raw, key, inputs, deps):
+        return (
+            dict(results=[dict(value=x * 2) for x in inputs]) if raw != before else dict(missing=True)
+        )
+
+    before = bundle("old.py", "")
+    monkeypatch.setattr(lab, "observe", observe)
+
+    def execute(code, x, *, batch=False):
+        if batch:
+            return dict(actual=[execute(code, v) for v in x])
+        return dict(actual=x * 2)
+
+    monkeypatch.setattr(w, "execute", execute)
+    monkeypatch.setattr(w, "ask", lambda m, i, d, **kw: "[]" if i.startswith("Design") else "first")
+    first = [
+        before,
+        bundle(
+            "a.py",
+            'def f(n):\n    """First public documentation.\n\n    >>> f(90)\n    180\n    """\n    pass\n',
+        ),
+    ]
+    second = [
+        before,
+        bundle(
+            "b.py",
+            'def g(n):\n    """Another public interface.\n\n    >>> g(120)\n    240\n    """\n    pass\n',
+        ),
+    ]
+    report = lab.study(first, model, library=path)
+    assert lab.judge(first, report, library=path)["transfer"]["registered"]
+    monkeypatch.setattr(w, "develop", lambda *a, **kw: pytest.fail("generated duplicate"))
+    reuse = lab.study(second, model, library=path)
+    assert reuse["transfer"]["mode"] == "reuse"
+    with pytest.raises(ValueError, match="different research library"):
+        lab.judge(second, reuse, library=tmp_path / "other.db")
+    with pytest.raises(ValueError, match="same library"):
+        lab.judge(second, reuse)
+    assert lab.judge(second, reuse, library=path)["passed"]
+    assert not lab.judge(second, reuse, library=path)["passed"]
+    with lib.library(path) as db:
+        assert len(list(lib.candidates(db))) == 1
+        db.execute("UPDATE versions SET state='disabled'")
+    with pytest.raises(ValueError, match="disabled"):
+        lab.judge(second, reuse, library=path)
