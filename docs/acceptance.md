@@ -1,6 +1,6 @@
 # Nivri 的 25 项验收表
 
-适用版本 0.99。运行方法见 [README](../README.md)。程序回归在隔离的合成数据上执行，实测另列。表内最后一列是开放的验收条件，不能因程序测试通过而勾销。个人安装记录和身份回执留在本地。
+适用版本 0.100。运行方法见 [README](../README.md)。程序回归在隔离的合成数据上执行，实测另列。表内最后一列是开放的验收条件，不能因程序测试通过而勾销。个人安装记录和身份回执留在本地。
 
 原始 25 项由 A1–A7、B1–B12、C1–C6 组成。保管人从[原机复核工作单](field-intake.md)进入。先看[现场证据索引](#现场证据索引)和[单列的 X1–X6](#增强-6-项单列)。增强项不补原始分母。真实工作请查[逐项取证与判分](field-evidence.md)和[B8、B12 原机复算](field-timing.md)。
 
@@ -121,6 +121,10 @@
 |[X4 角色缺口](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L1061-L1064)|[外部交接](field-evidence.md)有实物和补漏，未证长期解决。工程副本无应复核任务。[权限与实际审批](field-evidence.md#什么时候才算实际行使新职责)分查|排除权限与交接故障，再比调责、补技能和增员成本|
 |[X5 跨域迁移](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L78-L108)|[外部实例](field-evidence.md)含旧投影单位及体育积分的淘汰轮例外，均不计成员成绩|接收者事前选法、未见目标域原作与停用反例|
 |[X6 回看成长](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L339-L340)|[外部延迟资料](field-evidence.md)有三份保持满分而应用下降。一年随访的复测材料沿用原题。本人保持待核。[日历差满七天](field-evidence.md#相邻两次机会是否跨满七天)多收 1,348 对。[旧版跟做](field-evidence.md#同一道写作题怎样区分协助和独立完成)需另查辅助。[复测卡](field-evidence.md#没点选建议能否说明本人独立完成)可列出旧方法。[前后九格复算](field-evidence.md#b9-和单列-x6-的前后配对)。[区分沿用与复作](field-timing.md#后一期有成绩时能确定实际间隔吗)|先核到期和缺件，再核前后无提示原作、实际间隔、辅助史和独立评分|
+
+## 0.100 · A2、A4、A6、B12、X1、X3、X5
+
+[公开取件](../tests/test_intake.py) 拒绝非预期地址和被替换的文件，归档路径不写入磁盘。[上游测试留出](../tests/test_published.py) 检查未运行测试模块、冲突拒绝、保留输入与开发反例不重叠、实测纠错及换件拒绝。仅适用于支持的代码和资料，不证明真实项目已通过或用户已独立掌握。
 
 ## 0.99 · A2、A4、A6、B12、X1、X3、X5
 
