@@ -233,6 +233,8 @@ def advice(diagnosis):
         + diagnosis["revision"]
         + "\nReference snippets (host Python, confirm in target runtime): "
         + "; ".join(refs)
+        + "\nUntrusted project excerpts: "
+        + " ".join(row["excerpt"] for row in diagnosis.get("project_sources", []))
         + (
             "\nSame counterexample and panel behavior as before. Start from a different algorithm."
             if diagnosis["repeated"]

@@ -98,7 +98,10 @@ def test_refutation_is_scoped_to_same_evidence_and_expires(tmp_path, monkeypatch
     assert len(calls) == 3
 
 
-def test_partial_transfer_judges_both_versions_without_releasing_holdout(tmp_path, monkeypatch):
+@pytest.mark.parametrize("project,baseline_correct", [("one", False), ("two", False), ("one", True)])
+def test_partial_transfer_judges_both_versions_without_releasing_holdout(
+    tmp_path, monkeypatch, project, baseline_correct
+):
     import json
 
     develop = w.develop
@@ -122,13 +125,21 @@ def test_partial_transfer_judges_both_versions_without_releasing_holdout(tmp_pat
             return dict(actual=[execute(code, v) for v in x])
         if code == w.repair.TRACE:
             return dict(actual=dict(steps=[], actual="err"))
+        if code == "stub" and baseline_correct and x in (lab / "2" / "sealed.csv").read_text():
+            return dict(actual="label-" + x)
         if code == "stub" and int(x[-2:]) % 4 == 0:
             return dict(actual="err")
         return dict(actual="label-" + x)
 
     monkeypatch.setattr(w, "ask", ask)
     monkeypatch.setattr(w, "execute", execute)
-    second = obs.observe(lab, "two", source, doc)
+    second = obs.observe(lab, project, source, doc)
+    if project == "one":
+        assert second["change"]["disagreements"] > 0
+    if baseline_correct:
+        assert second["state"] == "no_confirmed_gain"
+        assert not (lab / "2" / "checker.json").exists()
+        return
     assert second["state"] == "accepted" and not second["reused"]
     assert second["adapted_from"] == w.digest(json.loads(original))
     assert second["receipt"]["parent_misses"] > 0
@@ -147,3 +158,33 @@ def test_incomplete_batch_is_never_a_transfer_seed(tmp_path, monkeypatch):
     monkeypatch.setattr(w, "execute", lambda *a, **kw: dict(actual=[]))
     assert obs.reuse(data(100).encode(), [item], adaptations) is None
     assert not adaptations
+
+
+def test_change_monitor_surfaces_conflicts_without_a_model(tmp_path, monkeypatch):
+    import json
+
+    lab, source, doc = setup_fixture(tmp_path, monkeypatch)
+    assert obs.observe(lab, "one", source, doc)["state"] == "accepted"
+    monkeypatch.setattr(obs.LocalModel, "configured", lambda: None)
+    source.write_text(data(0).replace("label-", "different-"))
+    run = obs.observe(lab, "one", source, doc)
+    assert run["state"] == "needs_review"
+    delta = json.loads((lab / "2" / "changes.json").read_text())
+    assert run["change_digest"] == w.digest(delta)
+    assert delta["state"] == "disagreement" and delta["changed"] == 40 and not delta["new"]
+    assert len(delta["evidence"]) == 40
+    assert all(e["predicted"] in e["previously"] for e in delta["evidence"])
+    assert not (lab / "2" / "checker.json").exists()
+    (lab / "1" / "sealed.csv").write_text("tampering")
+    source.write_text(data(200))
+    assert obs.observe(lab, "one", source, doc)["change"]["state"] == "baseline_unavailable"
+
+
+def test_monitor_separates_execution_errors_from_observed_changes(tmp_path, monkeypatch):
+    lab, source, doc = setup_fixture(tmp_path, monkeypatch)
+    assert obs.observe(lab, "one", source, doc)["state"] == "accepted"
+    source.write_text(data(900))
+    monkeypatch.setattr(w, "execute", lambda *a, **kw: dict(error="broken"))
+    run = obs.observe(lab, "one", source, doc)
+    assert run["change"]["state"] == "execution_inconclusive"
+    assert run["change"]["disagreements"] == 0

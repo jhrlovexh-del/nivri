@@ -9,6 +9,7 @@ from contextlib import closing
 from pathlib import Path
 
 from . import fieldwork as field
+from . import priority
 from . import workshop as w
 from .provider import LocalModel
 
@@ -51,7 +52,7 @@ def reuse(raw, tools, adaptations=None):
     if not tools:
         return None
     choices = field.discover(names, rows)
-    for selection in choices[:3]:
+    for selection, allocation in priority.agenda(names, rows, choices):
         cases = field.diverse(field.examples(names, rows, selection), 12)
         for item in tools:
             source = field.validated_source(item)
@@ -90,7 +91,9 @@ def reuse(raw, tools, adaptations=None):
             return dict(
                 snapshot=hashlib.sha256(raw).hexdigest(),
                 opportunities=len(choices),
-                attempts=[dict(selection=selection, evidence=[], tool=candidate)],
+                attempts=[
+                    dict(selection=selection, evidence=[], tool=candidate, allocation=allocation)
+                ],
                 stop="candidate ready",
             )
     return None
@@ -111,6 +114,7 @@ def phase(directory):
             except (ValueError, RecursionError):
                 continue
             if isinstance(event, dict) and event.get("step") in (
+                "compare",
                 "reuse",
                 "predict",
                 "generate",
@@ -122,6 +126,81 @@ def phase(directory):
     except OSError:
         pass
     return None
+
+
+def changes(db, directory, run, opened):
+    """Compare only the open partition to the last accepted scope for this project."""
+    row = db.execute(
+        """
+        SELECT t.run,t.fingerprint,t.artifact FROM tools t JOIN runs r ON t.run=r.id
+        WHERE r.project=(SELECT project FROM runs WHERE id=?) AND t.state='ready'
+        ORDER BY t.run DESC LIMIT 1
+        """,
+        (run,),
+    ).fetchone()
+    if not row:
+        return None
+    previous, mark, body = row
+    tool = json.loads(body)
+    if w.digest(tool) != mark:
+        raise ValueError("stored tool changed")
+    source = field.validated_source(tool)
+    scope = tool["field_check"]
+    sel = scope["selection"]
+    names, rows = field.table(opened)
+    report = dict(baseline=previous, fields=[sel["input"], sel["output"]])
+    if not set(report["fields"]).issubset(names):
+        return dict(report, state="fields_missing")
+    folder = directory.parent / str(previous)
+    try:
+        study = w.load(folder / "study.json")
+        if w.digest(study) != scope["record"]:
+            raise ValueError("study changed")
+        before = {}
+        for name, key in (("open", "snapshot"), ("sealed", "commitment")):
+            blob = field.blob(folder / (name + ".csv"))
+            if hashlib.sha256(blob).hexdigest() != study[key]:
+                raise ValueError("previous partition changed")
+            columns, old = field.table(blob)
+            for x, y in field.examples(columns, old, sel):
+                before.setdefault(x, set()).add(y)
+    except (OSError, ValueError, KeyError):
+        return dict(report, state="baseline_unavailable")
+    present = set(field.examples(names, rows, sel))
+    if len(dict(present)) != len(present):
+        return dict(report, state="conflicting_observations")
+    if not present:
+        return dict(report, state="no_comparable_values")
+    delta = [p for p in present if p[1] not in before.get(p[0], ())]
+    delta.sort(key=lambda p: (p[0] not in before, w.digest(p)))
+    panel = delta[:64]
+    errors = list(w.discrepancies(source, panel))
+    state = "consistent" if panel else "no_new_pairs"
+    if any("actual" not in e for e in errors):
+        state = "execution_inconclusive"
+    elif errors:
+        state = "disagreement"
+    failed = {e["input"] for e in errors if "input" in e}
+    return dict(
+        report,
+        suite=w.digest(panel),
+        distinct_matches=len({y for x, y in panel if x not in failed}),
+        state=state,
+        changed=sum(x in before for x, _ in delta),
+        new=sum(x not in before for x, _ in delta),
+        scheduled=len(panel),
+        disagreements=sum("actual" in e for e in errors),
+        evidence=[
+            dict(
+                key=e["input"],
+                recorded=e["expected"],
+                predicted=e["actual"],
+                previously=sorted(before.get(e["input"], set()))[:3],
+            )
+            for e in errors
+            if "actual" in e
+        ],
+    )
 
 
 def process(db, directory, run, raw, docs):
@@ -136,18 +215,63 @@ def process(db, directory, run, raw, docs):
 
     manifest = field.partition(raw, directory)
     opened = field.blob(directory / "open.csv")
-    progress("reuse")
+    progress("compare")
+    delta = changes(db, directory, run, opened)
+    details = {}
+    focus = None
     adaptations = {}
-    report = reuse(opened, list(transferable(db)), adaptations)
+    if delta:
+        write(directory / "changes.json", delta)
+        details = dict(
+            change={k: v for k, v in delta.items() if k != "evidence"}, change_digest=w.digest(delta)
+        )
+        if delta["state"] == "disagreement" and not delta["changed"]:
+            focus = delta
+        elif delta["state"] not in ("consistent", "no_new_pairs") or delta["changed"]:
+            return dict(state="needs_review", reused=False, **details)
+    progress("reuse")
+    if focus:
+        report = None
+        source = json.loads(
+            db.execute(
+                "SELECT artifact FROM tools WHERE run=? AND state='ready'", (delta["baseline"],)
+            ).fetchone()[0]
+        )
+        mismatch = delta["evidence"][0]
+        matched = delta["scheduled"] - delta["disagreements"]
+        if 2 * matched < delta["scheduled"] or delta["distinct_matches"] < 3:
+            return dict(state="needs_review", reused=False, **details)
+        else:
+            focus = dict(
+                delta,
+                seed=dict(
+                    source=field.validated_source(source),
+                    parent=w.digest(source),
+                    matched=matched,
+                    tested=delta["scheduled"],
+                    suite=delta["suite"],
+                    case=[mismatch["key"], mismatch["recorded"]],
+                ),
+            )
+    else:
+        report = reuse(opened, list(transferable(db)), adaptations)
     if report is None:
         model = LocalModel.configured()
+        if not model and focus:
+            return dict(state="needs_review", reused=False, **details)
         if not model:
             raise ValueError("no verified match and no configured local model")
         negative = {
             key for (key,) in db.execute("SELECT key FROM refutations WHERE run>=?", (run - 10,))
         }
         report = field.research(
-            opened, docs, model, negative=negative, progress=progress, adaptations=adaptations
+            opened,
+            docs,
+            model,
+            negative=negative,
+            progress=progress,
+            adaptations=adaptations,
+            focus=focus,
         )
         for entry in report["attempts"]:
             predictions = entry.get("predictions", [])
@@ -163,7 +287,7 @@ def process(db, directory, run, raw, docs):
         raise ValueError("snapshot changed during execution")
     write(directory / "study.json", report)
     mark = w.digest(report)
-    result = dict(study=mark, state="no_candidate", reused=False)
+    result = dict(study=mark, state="no_candidate", reused=False, **details)
     if report["stop"] != "candidate ready":
         return result
     item = report["attempts"][-1]
@@ -187,6 +311,8 @@ def process(db, directory, run, raw, docs):
             raise
         return dict(result, state="conflicting_evidence")
     result.update(receipt=receipt, state="accepted" if receipt["passed"] else "unverified")
+    if receipt["passed"] and focus and not receipt.get("parent_misses"):
+        return dict(result, state="no_confirmed_gain")
     if receipt["passed"]:
         artifact = dict(tool, field_check=dict(receipt=receipt, selection=selection, record=mark))
         write(directory / "checker.json", artifact)

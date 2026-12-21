@@ -146,3 +146,32 @@ def test_no_third_repeated_truncation(monkeypatch):
     monkeypatch.setattr(w, "ask", ask)
     report = w.develop(dict(goal="fixture", examples=[[1, 2]]), SimpleNamespace(model="stub"), 4)
     assert len(calls) == 3 and report["calls"] == 3 and report["selected"] is None
+
+
+def test_falsification_searches_for_new_evidence_and_retests(monkeypatch):
+    text = (
+        "<html><nav>exception forbidden</nav><main>sensor input calibration. "
+        + ("a " * 120)
+        + "</main><article>exception range. 复测偏差</article><script>exception forbidden</script></html>"
+    )
+    library = f.passages.Library(text)
+    refs = library.search("sensor")
+    assert len(refs) == 1
+    assert "复测" in library.search("复测")[0]["excerpt"]
+    assert not library.search("forbidden")
+    assert not library.search("sensor", refs)
+    monkeypatch.setattr(f, "idea", lambda *a: "first")
+    monkeypatch.setattr(f, "predict", lambda m, h, s, x: "bad" if h == "first" else "6")
+
+    def ask(model, instructions, payload, **kwargs):
+        if instructions.startswith("Give"):
+            return "exception"
+        assert "exception range" in payload["references"][0]
+        return "second"
+
+    monkeypatch.setattr(w, "ask", ask)
+    sample = [[str(i), str(i + 1)] for i in range(8)]
+    idea, trace = f.experiment(None, dict(input="left", output="right"), sample, refs, library)
+    assert idea == "second" and len(refs) == 2
+    assert trace[0]["search"]["hits"] == [refs[1]["sha256"]]
+    assert trace[0]["input"] != trace[1]["input"]

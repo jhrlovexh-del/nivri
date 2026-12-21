@@ -225,6 +225,7 @@ def develop(
     research=False,
     hypothesis="",
     seed=None,
+    consult=None,
 ):
     start = time.monotonic()
     if (
@@ -258,6 +259,12 @@ def develop(
         spec["goal"] + "\nRequired examples:\n" + "\n".join(f"solve({x!r}) == {y!r}" for x, y in rows)
     )
     context = task + ("\nInitial unverified idea: " + hypothesis[:260] if hypothesis else "")
+
+    def guidance(diagnosis):
+        if consult and diagnosis.get("query"):
+            diagnosis["project_sources"] = consult(diagnosis["query"])
+        return repair.advice(diagnosis)
+
     diagnosis_calls = 0
     incomplete = 0
     if seed:
@@ -280,7 +287,7 @@ def develop(
             if diagnosis:
                 history[-1]["diagnosis"] = diagnosis
                 diagnosis_calls += 1
-                context += repair.advice(diagnosis)
+                context += guidance(diagnosis)
     for turn in range(attempts):
         if progress:
             progress("generate", turn + 1)
@@ -329,7 +336,7 @@ def develop(
                 history[-1]["diagnosis"] = investigation
                 if investigation["repeated"]:
                     context = feedback(task, history, restart=True)
-                context += repair.advice(investigation)
+                context += guidance(investigation)
     viable = [t for t in history if not t["failure"]]
     chosen = min(viable, key=lambda t: bool(t["conjecture_failure"]), default=None)
     return dict(
