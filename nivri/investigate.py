@@ -13,7 +13,7 @@ import zipfile
 from functools import lru_cache
 from pathlib import Path
 
-from . import exports, probe, published, transfer
+from . import checkpoint, exports, probe, published, transfer
 from . import workshop as w
 from .provider import LocalModel
 
@@ -787,6 +787,8 @@ def main():
     parser.add_argument("--digest")
     parser.add_argument("--export")
     parser.add_argument("--library", type=Path)
+    parser.add_argument("--journal", type=Path)
+    parser.add_argument("--resume-journal")
     inputs = parser.add_mutually_exclusive_group()
     inputs.add_argument("--checks", help="Separately supplied upstream test ZIP")
     inputs.add_argument(
@@ -811,12 +813,13 @@ def main():
         model = LocalModel.configured()
         if not model or target.exists():
             parser.error("configure a local model and choose a new record path")
-        if args.preserve:
-            report = consumer.study(
-                raws, model, dependencies, archive, args.library, historical=args.historical
-            )
-        else:
-            report = study(raws, model, dependencies, checks=checks, library=args.library)
+        with checkpoint.study(args.journal, args.resume_journal):
+            if args.preserve:
+                report = consumer.study(
+                    raws, model, dependencies, archive, args.library, historical=args.historical
+                )
+            else:
+                report = study(raws, model, dependencies, checks=checks, library=args.library)
         with target.open("x", encoding="utf8") as out:
             out.write(w.pack(report))
         print(w.pack(dict(stop=report["stop"], digest=w.digest(report))))
@@ -840,4 +843,8 @@ def main():
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    except w.RuntimeInterrupted as exc:
+        print(w.pack(dict(interrupted=exc.receipt)))
+        raise SystemExit(75) from None

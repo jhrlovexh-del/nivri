@@ -9,7 +9,7 @@ import time
 import uuid
 from pathlib import Path
 
-from . import repair
+from . import checkpoint, repair
 from .provider import Control, LocalModel, infer
 from .store import clean
 
@@ -50,7 +50,21 @@ print(json.dumps(answers,allow_nan=False))
 """
 
 
+class RuntimeInterrupted(RuntimeError):
+    """The sandbox failed, so no program verdict is available."""
+
+    def __init__(self, reason, name, cleanup="not_requested"):
+        super().__init__(reason)
+        self.receipt = dict(reason=reason, container=name, cleanup=cleanup)
+
+
 def execute(source, value, *, batch=False):
+    return checkpoint.perform(
+        "sandbox", [IMAGE, source, value, batch], lambda: _execute(source, value, batch=batch)
+    )
+
+
+def _execute(source, value, *, batch):
     name = "nivri-" + uuid.uuid4().hex
     command = [
         *ENGINE,
@@ -90,10 +104,18 @@ def execute(source, value, *, batch=False):
             timeout=20,
         )
     except subprocess.TimeoutExpired:
-        subprocess.run([*ENGINE, "rm", "-f", name], capture_output=True, timeout=15)
-        raise RuntimeError("container timeout") from None
+        cleanup = "unknown"
+        try:
+            stopped = subprocess.run([*ENGINE, "rm", "-f", name], capture_output=True, timeout=15)
+            if not stopped.returncode:
+                cleanup = "removed"
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+        raise RuntimeInterrupted("container timeout", name, cleanup) from None
+    except OSError:
+        raise RuntimeInterrupted("local Docker client unavailable", name) from None
     if result.returncode in (125, 126, 127):
-        raise RuntimeError("local Docker engine or pinned image unavailable")
+        raise RuntimeInterrupted("local Docker engine or pinned image unavailable", name)
     if len(result.stdout) > 8192:
         return {"error": "output limit"}
     if result.returncode:
@@ -189,7 +211,7 @@ def ask(model, instructions, data, *, schema=None, limit=None):
     )
     if schema:
         body["response_format"] = dict(type="json_object", schema=schema)
-    response = infer(body, Control(model))
+    response = checkpoint.perform("model", body, lambda: infer(body, Control(model)))
     if response["finish"] != "stop":
         return ""
     match = re.search(r"```(?:python|json)?\s*(.*?)```", response["text"], re.S)

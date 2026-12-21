@@ -2,6 +2,7 @@
 
 import uuid
 
+from . import checkpoint
 from . import tool_library as lib
 from . import workshop as w
 
@@ -19,6 +20,16 @@ def identity(db):
 
 
 def choose(path, observed, goal, api):
+    def select():
+        return _choose(path, observed, goal, api)
+
+    result = checkpoint.perform("transfer", [str(path), observed, goal, api], select)
+    with lib.library(path) as db:
+        validate(db, result[0])
+    return result
+
+
+def _choose(path, observed, goal, api):
     """An old success gives no credit until the program runs on this project's inputs."""
     with lib.library(path) as db:
         meta = dict(

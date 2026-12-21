@@ -5,6 +5,7 @@ import gzip
 import hashlib
 import io
 import json
+import os
 import re
 import subprocess
 import sys
@@ -14,7 +15,7 @@ import urllib.request
 import zipfile
 from pathlib import Path, PurePosixPath
 
-from . import consumer_source, investigate
+from . import checkpoint, consumer_source, investigate
 from . import workshop as w
 
 
@@ -160,7 +161,7 @@ def materialize(plan, folder):
     return dict(versions=plan["versions"], digest=w.digest([plan, sha(tests)]))
 
 
-def run(folder, digest, library=None, preserve=None):
+def run(folder, digest, library=None, preserve=None, *, resume=False):
     plan = w.load(folder / "plan.json")
     checks = investigate.wheel(folder / "tests.zip")
     commitment = [plan, sha(checks)]
@@ -178,12 +179,25 @@ def run(folder, digest, library=None, preserve=None):
             raise ValueError("changed release")
     report = folder / "study.json"
     export = folder / "verified.json"
-    if export.exists() or report.exists():
+    interrupted = folder / "interrupted.json"
+    previous = w.load(interrupted) if resume else None
+    judging = bool(previous and previous["phase"] == "judge")
+    journal = folder / "study.jsonl"
+    if (
+        export.exists()
+        or report.exists() != judging
+        or (folder / "judgment.json").exists()
+        or (folder / "recovered.json").exists()
+    ):
         raise ValueError("study already exists")
+    if not resume and (interrupted.exists() or journal.exists()):
+        raise ValueError("explicit recovery required")
     args = [folder / "prior.whl", folder / "current.whl", report, "--checks", folder / "tests.zip"]
 
     expected = {"checks": sha(checks)}
     if preserve is not None:
+        if resume and preserve.is_dir():
+            preserve = folder / "consumer.zip"
         if preserve.is_dir():
             data = consumer_source.snapshot(preserve)
             preserve = folder / "consumer.zip"
@@ -198,10 +212,33 @@ def run(folder, digest, library=None, preserve=None):
                 raise ValueError("changed historical evidence")
     if library is not None:
         args.extend(["--library", library])
+    model = investigate.LocalModel.configured()
+    binding = w.digest(
+        [
+            digest,
+            expected,
+            str(library.resolve()) if library else None,
+            checkpoint.engine(),
+            model.info() if model else None,
+        ]
+    )
+    attempt = 0
+    if previous:
+        if (
+            previous["binding"] != binding
+            or previous["journal"] != checkpoint.checksum(journal)
+            or (judging and previous["study"] != w.digest(w.load(report)))
+        ):
+            raise ValueError("recovery inputs changed")
+        if not check_runtime(folder)["ready"]:
+            raise ValueError("sandbox not ready for recovery")
+        attempt = previous["attempt"] + 1
+        with (folder / f"resume-{attempt}.json").open("xb") as claim:
+            claim.write(w.pack(previous).encode())
 
     def phase(action, *extra):
         runtime = "import runpy,sys;sys.path.insert(0,sys.argv.pop(1));runpy.run_module('nivri.investigate',run_name='__main__')"
-        return subprocess.run(
+        result = subprocess.run(
             [
                 sys.executable,
                 "-I",
@@ -215,25 +252,68 @@ def run(folder, digest, library=None, preserve=None):
             ],
             stdout=subprocess.PIPE,
         )
+        if result.returncode == 75:
+            temp = folder / f"incident-{attempt}.tmp"
+            with temp.open("xb") as trace:
+                trace.write(
+                    w.pack(
+                        dict(
+                            phase=action,
+                            binding=binding,
+                            attempt=attempt,
+                            journal=checkpoint.checksum(journal),
+                            study=study_digest if action == "judge" else None,
+                            **json.loads(result.stdout),
+                        )
+                    ).encode()
+                )
+            temp.replace(interrupted)
+        return result
 
-    first = phase("study")
-    sys.stdout.buffer.write(first.stdout)
-    sys.stdout.buffer.flush()
-    if first.returncode:
-        return first.returncode
+    if judging:
+        study_digest = previous["study"]
+    else:
+        extra = ["--journal", journal]
+        if previous:
+            extra.extend(["--resume-journal", previous["journal"]])
+        first = phase("study", *extra)
+        sys.stdout.buffer.write(first.stdout)
+        sys.stdout.buffer.flush()
+        if first.returncode:
+            if resume and first.returncode != 75:
+                (folder / "recovered.json").write_bytes(
+                    w.pack(dict(state="unverified", attempt=attempt)).encode()
+                )
+            return first.returncode
+        study_digest = json.loads(first.stdout)["digest"]
     study = w.load(report)
     if study["packages"] != [
         plan["files"][name]["sha256"] for name in ("prior.whl", "current.whl")
     ] or any(study.get(k) != v for k, v in expected.items()):
         raise ValueError("inputs changed during study")
-    second = phase("judge", "--digest", json.loads(first.stdout)["digest"], "--export", export)
+    second = phase("judge", "--digest", study_digest, "--export", export)
+    if second.returncode == 75:
+        sys.stdout.buffer.write(second.stdout)
+        return 75
     with (folder / "judgment.json").open("xb") as out:
         out.write(second.stdout)
     sys.stdout.buffer.write(second.stdout)
+    if resume:
+        with (folder / "recovered.json").open("xb") as recovery:
+            recovery.write(
+                w.pack(
+                    dict(
+                        state="verified"
+                        if not second.returncode and export.is_file()
+                        else "unverified",
+                        attempt=attempt,
+                    )
+                ).encode()
+            )
     return second.returncode
 
 
-def watch(folder, projects, *, polls, interval, budget, preserve=None, historical=False):
+def watch(folder, projects, *, polls, interval, budget, preserve=None, historical=False, recover=False):
     """One explicit sharing scope. Reserve each release before any acquisition or inference."""
     projects = list(dict.fromkeys(normalize(p) for p in projects))
     if not (
@@ -248,12 +328,45 @@ def watch(folder, projects, *, polls, interval, budget, preserve=None, historica
         raise ValueError("configure a local model first")
     folder.mkdir(exist_ok=True)
     stop = folder / "STOP"
+    pending = None
     for turn in range(polls):
         if turn:
             for _ in range(interval):
                 if stop.exists():
                     return
                 time.sleep(1)
+        if pending:
+            original, location, started = pending
+            if stop.exists():
+                return
+            try:
+                if not check_runtime(location)["ready"]:
+                    continue
+                if stop.exists():
+                    return
+                code = run(
+                    location,
+                    original["digest"],
+                    folder / "tools.sqlite",
+                    location / "consumer.zip" if preserve is not None else None,
+                    resume=True,
+                )
+                yield dict(
+                    original,
+                    state="interrupted"
+                    if code == 75
+                    else "verified"
+                    if not code and (location / "verified.json").is_file()
+                    else "unverified",
+                    resumed=True,
+                    seconds=round(time.monotonic() - started, 3),
+                )
+                if code == 75:
+                    return
+                pending = None
+            except (OSError, ValueError, KeyError, TypeError) as exc:
+                yield dict(project=original["project"], state="unavailable", error=type(exc).__name__)
+                return
         for project in projects:
             if stop.exists() or not budget:
                 return
@@ -290,7 +403,14 @@ def watch(folder, projects, *, polls, interval, budget, preserve=None, historica
                     yield dict(
                         project=project,
                         state="changed_artifact" if changed else "unchanged",
-                        previous=w.load(location / "result.json")["state"],
+                        previous=w.load(
+                            location
+                            / (
+                                "recovered.json"
+                                if (location / "recovered.json").exists()
+                                else "result.json"
+                            )
+                        )["state"],
                         folder=location.name,
                     )
                     continue
@@ -312,12 +432,17 @@ def watch(folder, projects, *, polls, interval, budget, preserve=None, historica
                     project=project,
                     folder=location.name,
                     **frozen,
-                    state="verified" if passed else "unverified",
+                    state="interrupted" if code == 75 else "verified" if passed else "unverified",
                     seconds=round(time.monotonic() - started, 3),
                 )
                 with (location / "result.json").open("xb") as out:
                     out.write(w.pack(receipt).encode())
                 yield receipt
+                if code == 75:
+                    if recover and turn + 1 < polls:
+                        pending = (receipt, location, started)
+                        break
+                    return
                 if not budget:
                     return
             except (
@@ -333,15 +458,49 @@ def watch(folder, projects, *, polls, interval, budget, preserve=None, historica
                     return
 
 
+def check_runtime(folder=None):
+    """Inspect only the named interrupted run. Never retry or remove anything."""
+    if folder is not None:
+        name = w.load(folder / "interrupted.json")["interrupted"]["container"]
+        if not re.fullmatch("nivri-[0-9a-f]{32}", name):
+            raise ValueError("invalid container reference")
+        try:
+            status = subprocess.run(
+                [*w.ENGINE, "ps", "-a", "--filter", "name=^/" + name + "$", "--format", "{{.Names}}"],
+                capture_output=True,
+                timeout=10,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            return dict(ready=False, original="unknown")
+        if status.returncode or status.stdout.strip():
+            return dict(ready=False, original="unknown" if status.returncode else "present")
+    token = os.urandom(16).hex()
+    try:
+        ready = w.execute("def solve(value): return value", token) == dict(actual=token)
+        return dict(ready=ready, original="absent" if folder else "not_checked")
+    except w.RuntimeInterrupted as exc:
+        return dict(ready=False, interrupted=exc.receipt)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     actions = parser.add_subparsers(dest="action", required=True)
+    check = actions.add_parser(
+        "check-runtime",
+        help="Check the offline container without launching a model or retrying a project",
+    )
+    check.add_argument("--interrupted", type=Path)
     get = actions.add_parser("fetch", help="Contact PyPI and download public releases")
     get.add_argument("project")
     get.add_argument("folder", type=Path)
     study = actions.add_parser("run", help="Local only. Requires Docker and configured local model.")
     study.add_argument("folder", type=Path)
     study.add_argument("--digest", required=True)
+    study.add_argument(
+        "--resume",
+        action="store_true",
+        help="Continue an interrupted local investigation with unchanged materials",
+    )
     study.add_argument("--library", type=Path)
     study.add_argument("--preserve", type=Path, help="Authorized local consumer test directory or ZIP")
     monitor = actions.add_parser(
@@ -354,6 +513,11 @@ def main():
     monitor.add_argument("--polls", type=int, default=1)
     monitor.add_argument("--interval", type=int, default=3600)
     monitor.add_argument(
+        "--recover",
+        action="store_true",
+        help="Resume once on a later poll after sandbox recovery, using the original frozen inputs",
+    )
+    monitor.add_argument(
         "--historical",
         action="store_true",
         help="Freeze and compare the prior release's published expectations",
@@ -362,8 +526,13 @@ def main():
         "--preserve", type=Path, help="Authorized local consumer test directory or ZIP"
     )
     args = parser.parse_args()
+    if args.action == "check-runtime":
+        result = check_runtime(args.interrupted)
+        print(w.pack(result))
+        return int(not result["ready"])
     if args.action == "watch":
         failed = False
+        interrupted = set()
         for outcome in watch(
             args.folder,
             args.projects,
@@ -372,17 +541,23 @@ def main():
             budget=args.budget,
             preserve=args.preserve,
             historical=args.historical,
+            recover=args.recover,
         ):
             print(w.pack(outcome), flush=True)
-            failed |= (
-                outcome["state"] not in ("verified", "unchanged")
-                or outcome.get("previous") == "unverified"
+            if outcome["state"] == "interrupted":
+                interrupted.add(outcome["folder"])
+                continue
+            if outcome.get("resumed"):
+                interrupted.discard(outcome["folder"])
+            failed |= outcome["state"] not in ("verified", "unchanged") or outcome.get("previous") in (
+                "unverified",
+                "interrupted",
             )
-        return int(failed)
+        return int(failed or bool(interrupted))
     if args.action == "fetch":
         print(w.pack(fetch(args.project, args.folder)))
         return 0
-    return run(args.folder, args.digest, args.library, args.preserve)
+    return run(args.folder, args.digest, args.library, args.preserve, resume=args.resume)
 
 
 if __name__ == "__main__":
