@@ -129,3 +129,57 @@ def test_blocked_module_does_not_consume_model_budget(monkeypatch):
     result = lab.study(raw, SimpleNamespace(model="fixture"))
     assert len(calls) == 1 and result["proposal_calls"] == 0
     assert len(result["investigations"]) == 2
+
+
+def test_control_flow_can_trigger_new_experiment_without_showing_answers(monkeypatch):
+    template = 'def sample(n):\n    """A numerical fixture.\n\n    >>> sample(91)\n    91\n    """\n    if n<0:\n        return {}\n    return n\n'
+    raws = [archive(template.format("n")), archive(template.format("-n"))]
+    seen = []
+
+    def observe(raw, key, inputs, dependencies, **kwargs):
+        assert 91 not in inputs
+        result = dict(results=[dict(value=abs(x) if raw == raws[1] else x) for x in inputs])
+        if kwargs.get("targets"):
+            result.update(hits=[])
+        return result
+
+    def propose(model, prompt, data, fields):
+        assert all(not r["reached"] for r in data["changes"])
+        assert "return -n" not in w.pack(data)
+        seen.append(True)
+        return dict(inputs=[-4, 8, 91], old=-4, new=4, alternative="changed negatives")
+
+    monkeypatch.setattr(lab, "observe", observe)
+    monkeypatch.setattr(
+        lab, "plan", lambda *args: dict(inputs=[1, 2], hypothesis="early", query="fixture")
+    )
+    monkeypatch.setattr(lab, "structured", propose)
+
+    def develop(spec, *args, **kwargs):
+        assert [-4, 4] in spec["examples"]
+        assert kwargs["challenges"] == [[8, 8]]
+        return dict(selected=0)
+
+    monkeypatch.setattr(w, "develop", develop)
+    result = lab.study(raws, SimpleNamespace(model="fixture"))
+    experiment = result["investigations"][0]["followup"]
+    assert seen == [True] and experiment["prediction_matched"]
+    assert experiment["differences"] == [0] and experiment["inputs"] == [-4, 8]
+
+
+def test_incomplete_output_and_unstable_baseline_block_development(monkeypatch):
+    assert lab.probe.compare([1], dict(results=[]), dict(results=[dict(value=1)])) is None
+    raw = releases()
+    old = iter([0, 5])
+
+    def observe(blob, key, inputs, dependencies):
+        if not inputs:
+            return dict(results=[])
+        value = next(old) if blob == raw[0] else 1
+        return dict(results=[dict(value=value) for x in inputs])
+
+    monkeypatch.setattr(lab, "observe", observe)
+    monkeypatch.setattr(lab, "plan", lambda *args: dict(inputs=[1, 2], hypothesis="x", query="test"))
+    monkeypatch.setattr(w, "develop", lambda *a, **kw: pytest.fail("unstable baseline"))
+    result = lab.study(raw, SimpleNamespace(model="fixture"))
+    assert result["investigations"][0]["stop"] == "unstable observations"
