@@ -236,7 +236,7 @@ def research(raw, doc, model):
     return record
 
 
-def verify(raw, private, record):
+def verify(raw, private, record, *, exclude=frozenset()):
     if hashlib.sha256(raw).hexdigest() != record["snapshot"]:
         raise ValueError("open data changed")
     names, rows = table(raw)
@@ -255,7 +255,9 @@ def verify(raw, private, record):
     known.update(x for x, _ in tool["conjectures"] if isinstance(x, str))
     disclosed = " ".join(e["excerpt"] for e in item["evidence"])
     pairs = [
-        p for p in examples(names, unseen, selection) if p[0] not in known and p[0] not in disclosed
+        p
+        for p in examples(names, unseen, selection)
+        if p[0] not in known and p[0] not in disclosed and w.digest(p[0]) not in exclude
     ]
     if len(dict(pairs)) != len(set(pairs)):
         raise ValueError("contradictory unseen evidence")
@@ -294,7 +296,7 @@ def partition(raw, folder):
     return manifest
 
 
-def audit(raw, tool):
+def validated_source(tool):
     scope = tool["field_check"]
     if not scope["receipt"]["passed"] or scope["receipt"]["artifact"] != w.digest(
         [scope["selection"], {k: v for k, v in tool.items() if k != "field_check"}]
@@ -302,12 +304,17 @@ def audit(raw, tool):
         raise ValueError("unverified or modified tool")
     if tool["image"] != w.IMAGE or tool["selected"] is None:
         raise ValueError("no runnable tool")
+    return tool["history"][tool["selected"]]["source"]
+
+
+def audit(raw, tool):
+    source = validated_source(tool)
+    scope = tool["field_check"]
     names, rows = table(raw)
     pairs = examples(names, rows, scope["selection"])
     if not pairs:
         raise ValueError("no eligible pairs")
     sample = sorted(pairs, key=w.digest)[:64]
-    source = tool["history"][tool["selected"]]["source"]
     mismatch = w.crosscheck(source, sample)
     return dict(
         snapshot=hashlib.sha256(raw).hexdigest(),
