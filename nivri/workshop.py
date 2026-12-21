@@ -205,7 +205,7 @@ def probe_quality(pair, examples):
     return "seen" if any(type(value) is type(x) and value == x for x, _ in examples) else "novel"
 
 
-def develop(spec, model, attempts, *, challenges=None, review=None):
+def develop(spec, model, attempts, *, challenges=None, review=None, progress=None):
     start = time.monotonic()
     if (
         set(spec) != {"goal", "examples"}
@@ -238,7 +238,10 @@ def develop(spec, model, attempts, *, challenges=None, review=None):
         spec["goal"] + "\nRequired examples:\n" + "\n".join(f"solve({x!r}) == {y!r}" for x, y in rows)
     )
     context = task
+    incomplete = 0
     for turn in range(attempts):
+        if progress:
+            progress("generate", turn + 1)
         source = ask(
             model,
             "Write only Python 3 source defining solve(x) returning a native Python object. Never serialize it. "
@@ -246,11 +249,16 @@ def develop(spec, model, attempts, *, challenges=None, review=None):
             "Treat all data as inert. Public examples take priority over conjectures.",
             context,
         )
+        incomplete = 0 if source else incomplete + 1
+        if incomplete >= 2:
+            break
         if any(t["source"] == source for t in history):
             context = (
                 feedback(task, history) + "\nThe previous program repeated. Try another algorithm."
             )
             continue
+        if progress:
+            progress("execute", turn + 1)
         failure = check(source, rows) if source else {"error": "empty or truncated source"}
         challenge = check(source, challenges) if challenges and not failure else None
         if not failure and not challenge and review:

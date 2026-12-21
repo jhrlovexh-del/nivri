@@ -25,6 +25,7 @@ def catalog(db):
             artifact TEXT NOT NULL
         );
         CREATE TABLE IF NOT EXISTS inputs (key TEXT PRIMARY KEY);
+        CREATE TABLE IF NOT EXISTS refutations (key TEXT PRIMARY KEY, run INTEGER NOT NULL);
     """)
 
 
@@ -80,15 +81,59 @@ def write(path, value):
         stream.write(w.pack(value))
 
 
+def phase(directory):
+    try:
+        with (directory / "progress.jsonl").open("rb") as stream:
+            lines = stream.read(16384).splitlines()
+        for line in reversed(lines):
+            try:
+                event = json.loads(line)
+            except (ValueError, RecursionError):
+                continue
+            if isinstance(event, dict) and event.get("step") in (
+                "reuse",
+                "predict",
+                "generate",
+                "execute",
+                "judge",
+            ):
+                return {k: event[k] for k in ("step", "attempt", "elapsed") if k in event}
+    except OSError:
+        pass
+    return None
+
+
 def process(db, directory, run, raw, docs):
+    start = time.monotonic()
+
+    def progress(step, attempt=1):
+        with (directory / "progress.jsonl").open("a", encoding="utf8") as stream:
+            stream.write(
+                w.pack(dict(step=step, attempt=attempt, elapsed=round(time.monotonic() - start, 2)))
+                + "\n"
+            )
+
     manifest = field.partition(raw, directory)
     opened = field.blob(directory / "open.csv")
+    progress("reuse")
     report = reuse(opened, list(transferable(db)))
     if report is None:
         model = LocalModel.configured()
         if not model:
             raise ValueError("no verified match and no configured local model")
-        report = field.research(opened, docs, model)
+        negative = {
+            key for (key,) in db.execute("SELECT key FROM refutations WHERE run>=?", (run - 10,))
+        }
+        report = field.research(opened, docs, model, negative=negative, progress=progress)
+        for entry in report["attempts"]:
+            predictions = entry.get("predictions", [])
+            if len(predictions) == 2 and all(
+                row["predicted"] is not None and row["predicted"] != row["observed"]
+                for row in predictions
+            ):
+                db.execute(
+                    "INSERT OR REPLACE INTO refutations VALUES(?,?)", (entry["evidence_key"], run)
+                )
     report.update(commitment=manifest["sealed"], references=hashlib.sha256(docs).hexdigest())
     if field.blob(directory / "open.csv") != opened:
         raise ValueError("snapshot changed during execution")
@@ -101,6 +146,7 @@ def process(db, directory, run, raw, docs):
     tool = item["tool"]
     selection = item["selection"]
     result["reused"] = "reused_from" in tool
+    progress("judge")
     sealed = field.blob(directory / "sealed.csv")
     if hashlib.sha256(sealed).hexdigest() != report["commitment"]:
         raise ValueError("sealed data changed")
@@ -174,7 +220,7 @@ def manage(workspace, action, run):
     with closing(sqlite3.connect(path)) as db, db:
         if action == "status":
             return [
-                dict(run=i, state=state, tool=tool)
+                dict(run=i, state=state, tool=tool, last_phase=phase(workspace / str(i)))
                 for i, state, tool in db.execute(
                     "SELECT runs.id,runs.state,tools.state FROM runs LEFT JOIN tools ON runs.id=tools.run ORDER BY id DESC LIMIT 30"
                 )

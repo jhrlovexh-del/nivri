@@ -18,7 +18,7 @@ def setup_fixture(tmp_path, monkeypatch):
     doc = tmp_path / "notes"
     doc.write_text("test only")
     monkeypatch.setattr(obs.LocalModel, "configured", lambda: SimpleNamespace(model="fixture"))
-    monkeypatch.setattr(obs.field, "idea", lambda *args: "test")
+    monkeypatch.setattr(obs.field, "experiment", lambda *args: ("test", []))
     monkeypatch.setattr(
         w,
         "develop",
@@ -40,6 +40,7 @@ def test_reuse_requires_new_unseen_inputs_and_disable_propagates(tmp_path, monke
     lab, source, doc = setup_fixture(tmp_path, monkeypatch)
     first = obs.observe(lab, "one", source, doc)
     assert first["state"] == "accepted" and not first["reused"]
+    assert obs.manage(lab, "status", None)[0]["last_phase"]["step"] == "judge"
     assert obs.observe(lab, "one", source, doc)["state"] == "unchanged"
     with monkeypatch.context() as m:
         m.setattr(obs.LocalModel, "configured", lambda: pytest.fail("called model before reuse"))
@@ -75,3 +76,23 @@ def test_interrupted_does_not_silently_retry(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="no verified"):
         obs.observe(lab, "one", source, doc)
     assert obs.observe(lab, "one", source, doc)["previous"] == "interrupted"
+
+
+def test_refutation_is_scoped_to_same_evidence_and_expires(tmp_path, monkeypatch):
+    lab, source, doc = setup_fixture(tmp_path, monkeypatch)
+    calls = []
+
+    def experiment(*args):
+        calls.append(True)
+        return "", [dict(predicted="bad", observed="actual")] * 2
+
+    monkeypatch.setattr(obs.field, "experiment", experiment)
+    monkeypatch.setattr(w, "develop", lambda *args, **kwargs: pytest.fail("unsupported proposal"))
+    for i in range(11):
+        assert obs.observe(lab, str(i), source, doc)["state"] == "no_candidate"
+    assert len(calls) == 1
+    obs.observe(lab, "expired", source, doc)
+    assert len(calls) == 2
+    source.write_text(data(100))
+    obs.observe(lab, "new", source, doc)
+    assert len(calls) == 3

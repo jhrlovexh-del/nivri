@@ -182,7 +182,57 @@ def idea(model, selection, rows, sources):
     return ""
 
 
-def research(raw, doc, model):
+def predict(model, statement, shown, probe):
+    """An inexpensive attempted prediction, without revealing the expected value."""
+    schema = {
+        "type": "object",
+        "properties": {"value": {"type": "string", "maxLength": 120}},
+        "required": ["value"],
+        "additionalProperties": False,
+    }
+    response = w.ask(
+        model,
+        "Apply the proposed transformation to a new input. Return its exact output as a JSON string in value. Do not copy a previous output unless it truly matches.",
+        dict(hypothesis=statement, observations=shown, input=probe),
+        schema=schema,
+        limit=140,
+    )
+    try:
+        answer = json.loads(response)
+    except (ValueError, RecursionError):
+        return None
+    if isinstance(answer, dict) and isinstance(answer.get("value"), str):
+        return answer["value"]
+    return None
+
+
+def experiment(model, selection, sample, refs):
+    """A failed prediction can be explained, but only a fresh trial can support a revision."""
+    statement = idea(model, selection, sample[:4], refs)
+    trace = []
+    for index in (4, 5):
+        if not statement or statement.strip().upper() == "UNKNOWN":
+            break
+        x, y = sample[index]
+        guess = predict(model, statement, sample[:index], x)
+        trace.append(dict(statement=statement, observed=y, predicted=guess, input=x))
+        if guess == y:
+            return statement, trace
+        if index == 4:
+            statement = w.ask(
+                model,
+                "Revise the falsified hypothesis using this counterexample. State one general algorithm in a sentence; reply UNKNOWN if inconsistent.",
+                dict(previous=statement, counterexample=trace[-1], examples=sample[:index]),
+                limit=150,
+            )
+    return "", trace
+
+
+def evidence_key(model, selection, sample, refs):
+    return w.digest([model.model, selection["input"], selection["output"], sample, refs])
+
+
+def research(raw, doc, model, *, negative=frozenset(), progress=None):
     start = time.monotonic()
     names, rows = table(raw)
     choices = discover(names, rows)
@@ -205,12 +255,22 @@ def research(raw, doc, model):
         pairs = examples(names, rows, selection)
         sample = diverse(pairs, 8)
         refs = retrieve(doc.decode("utf-8-sig"), [selection["input"], selection["output"]])
-        hypothesis = idea(model, selection, sample[:4], refs)
-        item = dict(selection=selection, evidence=refs, hypothesis=hypothesis)
+        fingerprint = evidence_key(model, selection, sample, refs)
+        item = dict(selection=selection, evidence=refs, evidence_key=fingerprint)
         record["attempts"].append(item)
-        if (not hypothesis or "UNKNOWN" in hypothesis.upper()) and selection["alignment_gain"] < 0.08:
-            item["stop"] = "no testable proposal"
+        if fingerprint in negative:
+            item["stop"] = "previously refuted on unchanged evidence"
             continue
+        if progress:
+            progress("predict", len(tried))
+        hypothesis, trace = experiment(model, selection, sample, refs)
+        item.update(hypothesis=hypothesis, predictions=trace)
+        if not hypothesis:
+            item["stop"] = "no supported prediction"
+            continue
+        if sum("tool" in a for a in record["attempts"]) >= 2:
+            item["stop"] = "development budget exhausted"
+            break
         goal = (
             "Build an offline consistency check for this dataset. solve(x) takes one raw field string from column "
             + repr(selection["input"])
@@ -223,7 +283,12 @@ def research(raw, doc, model):
         pool = [p for p in pairs if p[0] not in known]
         review = diverse(pool, 32)
         tool = w.develop(
-            dict(goal=goal, examples=sample[:4]), model, 3, challenges=sample[4:], review=review
+            dict(goal=goal, examples=sample[:6]),
+            model,
+            3,
+            challenges=sample[6:],
+            review=review,
+            progress=progress,
         )
         item["tool"] = tool
         if tool["selected"] is not None:

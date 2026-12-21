@@ -14,7 +14,7 @@ def test_reject_multiple_outputs_even_when_frequencies_differ():
 
 def test_missing_or_conflicting_heldout_never_passes(monkeypatch):
     raw = b"key,out\n" + b"".join(f"{i},{i % 3}\n".encode() for i in range(20)) * 2
-    monkeypatch.setattr(f, "idea", lambda *args: "fixture")
+    monkeypatch.setattr(f, "experiment", lambda *args: ("fixture", []))
     monkeypatch.setattr(
         w,
         "develop",
@@ -112,3 +112,32 @@ def test_audit_checks_scope_before_invoking_code(monkeypatch):
     selection["input"] = "changed"
     with pytest.raises(ValueError, match="modified"):
         f.audit(raw, tool)
+
+
+def test_prediction_revision_must_earn_support_on_another_input(monkeypatch):
+    sample = [[str(i), str(i + 1)] for i in range(8)]
+    monkeypatch.setattr(f, "idea", lambda *a: "guess")
+    monkeypatch.setattr(w, "ask", lambda *a, **k: "revised")
+    seen = []
+
+    def predict(model, statement, observations, target):
+        seen.append((statement, target))
+        assert target not in [x for x, y in observations]
+        return "wrong" if statement == "guess" else "6"
+
+    monkeypatch.setattr(f, "predict", predict)
+    answer, trace = f.experiment(None, {}, sample, [])
+    assert seen == [("guess", "4"), ("revised", "5")]
+    assert answer == "revised" and len(trace) == 2
+
+
+def test_no_third_repeated_truncation(monkeypatch):
+    calls = []
+
+    def ask(*args, **kwargs):
+        calls.append(True)
+        return ""
+
+    monkeypatch.setattr(w, "ask", ask)
+    report = w.develop(dict(goal="fixture", examples=[[1, 2]]), SimpleNamespace(model="stub"), 4)
+    assert len(calls) == 3 and report["calls"] == 3 and report["selected"] is None
