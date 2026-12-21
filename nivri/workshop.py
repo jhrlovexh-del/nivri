@@ -125,6 +125,24 @@ def ask(model, instructions, data):
     return match[1].strip() if match else response["text"]
 
 
+def probe_quality(pair, examples):
+    """Never infer a contract from a single type. Detect serialized duplicates explicitly."""
+    value, expected = pair
+    if isinstance(value, str):
+        try:
+            decoded = json.loads(value)
+        except (ValueError, RecursionError):
+            pass
+        else:
+            if isinstance(decoded, (dict, list)) and any(decoded == x for x, _ in examples):
+                return "serialized_public_input"
+    for item, index in ((value, 0), (expected, 1)):
+        observed = {type(row[index]) for row in examples}
+        if type(item) not in observed and not ({type(item)} | observed <= {float, int}):
+            return "unconfirmed_input_type" if not index else "unconfirmed_output_type"
+    return "seen" if any(type(value) is type(x) and value == x for x, _ in examples) else "novel"
+
+
 def develop(spec, model, attempts):
     start = time.monotonic()
     if (
@@ -144,7 +162,7 @@ def develop(spec, model, attempts):
     try:
         probes = cases(json.loads(proposal))
 
-        probes = [p for p in probes if pack(p[0]) not in {pack(r[0]) for r in rows}][:1]
+        probes = [p for p in probes if probe_quality(p, rows) == "novel"][:1]
     except (ValueError, RecursionError):
         probes = []
     history = []
@@ -208,15 +226,44 @@ def main():
     parser.add_argument("action", choices=["develop", "verify", "run"])
     parser.add_argument("artifact")
     parser.add_argument("data")
+    parser.add_argument("--library", type=Path)
     parser.add_argument("--attempts", type=int, default=3)
     args = parser.parse_args()
     data = load(args.data)
     path = Path(args.artifact)
     if args.action == "develop":
-        model = LocalModel.configured()
-        if not model or path.exists():
-            parser.error("configure local model and choose a new artifact path")
-        report = develop(data, model, args.attempts)
+        if path.exists():
+            parser.error("choose a new artifact path")
+        report = None
+        if args.library:
+            from .tool_library import library, select
+
+            if (
+                set(data) != {"goal", "examples"}
+                or not isinstance(data["goal"], str)
+                or not data["goal"].strip()
+            ):
+                parser.error("provide goal and examples")
+            if args.library.resolve() == path.resolve() or not args.library.is_file():
+                parser.error("choose an existing library separate from the output")
+            with library(args.library) as db:
+                report = select(db, data["examples"])
+            if report:
+                report = dict(
+                    report,
+                    reused_from=digest(report),
+                    request=digest(data),
+                    reuse_inputs=sorted(
+                        set(report.get("reuse_inputs", [])) | {digest(x) for x, _ in data["examples"]}
+                    ),
+                    calls=0,
+                    seconds=None,
+                )
+        if report is None:
+            model = LocalModel.configured()
+            if not model:
+                parser.error("no matching tool; configure a local model to develop")
+            report = develop(data, model, args.attempts)
         with path.open("x", encoding="utf8") as file:
             file.write(pack(report))
         print(pack(dict(selected=report["selected"], artifact=digest(report))))
@@ -231,7 +278,7 @@ def main():
         return int("error" in result)
     rows = cases(data)
     visible = {pack(p[0]) for p in report["examples"] + report["conjectures"]}
-    if any(pack(p[0]) in visible for p in rows):
+    if any(pack(p[0]) in visible or digest(p[0]) in report.get("reuse_inputs", []) for p in rows):
         parser.error("reused input")
     passed = check(source, rows) is None
     print(pack(dict(artifact=digest(report), suite=digest(rows), passed=passed)))

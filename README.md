@@ -4,7 +4,7 @@
 
 一个让人带着 AI 团队持续工作的本地工作台。项目换了版本，能查到哪条证据还有效。成员意见相左，能先独立回答，再面对同一个反例。助手交付了作品，还能单独检验使用者自己掌握了多少。
 
-**0.92.0 · 开发候选版**。Python 负责验收、记录和复查，React 提供工作区。内置六种专业视角，人数可调。核心不依赖特定助手、模型或 API 密钥。普通笔记保存在本机。可选的[本机模型](docs/model.md)支持在项目内向指定成员提问，预览后再发送。回答会留下来源与回执。
+**0.93.0 · 开发候选版**。Python 负责验收、记录和复查，React 提供工作区。内置六种专业视角，人数可调。核心不依赖特定助手、模型或 API 密钥。普通笔记保存在本机。可选的[本机模型](docs/model.md)支持在项目内向指定成员提问，预览后再发送。回答会留下来源与回执。
 
 拿到答复后，在「选择复核人」弹窗里点「根据已有回执建议复核人和疑点」。Nivri 会筛选符合当前项目限制的复核人。证据足够时，还会从此前签收及被驳回的结构化答复中推导候选检查规则。也可以用 [next 命令](docs/project-decisions.md) 查看项目下一步。查询不会发出任务。
 
@@ -153,6 +153,18 @@ Windows 再次使用可双击 `Nivri.cmd`。macOS 或 Linux 把 npm.cmd 换成 n
     python -m nivri.workshop run local/tool.json local/input.json
 
 第二步由验收者另备未见输入与预期值数组。先固定文件摘要，核对输出的工具与题集摘要。拒绝公开或自测输入，答案留在宿主，结果不回灌模型。第三步只需一个 JSON 输入。运行不代表通过验收。无自动安装、晋升、派工或项目写入。停用时停止调用，旧成果原样保留。
+
+### 让通过独立检查的工具参与下一次选择
+
+每个库仅对应一个由本人指定的行为约定。仅用可信本地文件。验收者先冻结候选摘要、全新检查数据和预期值，再明确选择是否加入。验收按输入摘要排除本库已记录的输入。请自行保管不同检查集，库外用过的输入无法全面识别。
+
+    python -m nivri.tool_library local/tools.db admit --artifact local/tool.json --suite local/fresh.json
+    python -m nivri.workshop develop local/next.json local/another.json --library local/tools.db
+    python -m nivri.tool_library local/tools.db challenge --suite local/new-check.json
+    python -m nivri.tool_library local/tools.db list
+    python -m nivri.tool_library local/tools.db disable --tool SOURCE_SHA256
+
+最多保留四个可选版本。新请求按新到旧重跑公开样例，首个通过者直接复用，记录来源和请求摘要。未命中才读取本机模型配置，未配置时停止。样例可能不足以表达目标，复用后仍应独立检查。新检查从最新版开始，失败则停用并复查旧版，直至找到通过者或耗尽。新版本入库失败即使回退成功也返回非零。容器设施报错中止事务。停用仅影响库内后续选择，已导出的文件保持独立。数据库含源码与公开样例，只保存在本机。
 
 ## 验证与继续开发
 
