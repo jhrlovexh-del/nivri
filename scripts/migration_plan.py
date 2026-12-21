@@ -1,0 +1,80 @@
+"""Derive an offline migration test plan without importing historical code."""
+
+import json
+import re
+import tomllib
+from itertools import groupby
+
+from scripts.inspect_relations import git, revisions
+
+
+def plan(rows, approved):
+    """Check every contiguous release interval, keeping all reviewed snapshots."""
+    positions = {sha: i for i, (sha, _) in enumerate(rows)}
+    if not rows or len(positions) != len(rows) or len(rows) > 2048:
+        raise ValueError("Incomplete or ambiguous history")
+    if not approved or not set(approved) <= positions.keys() or len(set(approved)) != len(approved):
+        raise ValueError("Unknown or duplicate approval")
+    if sorted(approved, key=positions.get) != approved or approved[0] != rows[0][0]:
+        raise ValueError("Check the first revision and order")
+    selected = set(approved)
+    cases = []
+    missing = []
+    for version, group in groupby(rows, key=lambda r: r[1]):
+        block = [sha for sha, _ in group]
+        if not re.fullmatch(r"[0-9]+(?:\.[0-9]+){2}", version):
+            raise ValueError("Unrecognized release")
+        hits = [sha for sha in block if sha in selected]
+        cases.extend(hits)
+        if not hits and block[-1] != rows[-1][0]:
+            missing.append(dict(version=version, first=block[0], proposed=block[-1]))
+    return dict(cases=cases, missing=missing)
+
+
+def versions(ids):
+    # Read committed package metadata in one batch. No checkout or execution.
+    raw = git("cat-file", "--batch", stdin="".join(f"{sha}:pyproject.toml\n" for sha in ids))[0]
+    parts = re.split(r"(?m)^[0-9a-f]{40} blob [0-9]+\n", raw)
+    if parts[0] or len(parts) != len(ids) + 1:
+        raise ValueError("Missing package metadata")
+    return [tomllib.loads(part)["project"]["version"] for part in parts[1:]]
+
+
+EXTRA = (
+    "d904306c9534686b86d1f2189bb79e840f461156",
+    "afceaa698efa15298fbb0a411b41c983d3f8256b",
+    "0e9a61148c034b7b426a0f48eb5f967ddfe617f0",
+    "7d320737501be4536b449f2eff3b3c4474f49e37",
+    "72f29bcc9c66480904ae0ff86a66bc06824cb026",
+    "5a13f95a0283d22e95b80974ba5d89199a0d3943",
+)
+
+
+def challenge(rows, approved):
+    """Omit each reviewed snapshot once. Other pins for that release are controls."""
+    result = plan(rows, approved)
+    if result["missing"]:
+        return result
+    labels = dict(rows)
+    trials = []
+    for omitted in approved[1:]:
+        remaining = [sha for sha in approved if sha != omitted]
+        gaps = plan(rows, remaining)["missing"]
+        trials.append(dict(omitted=omitted, version=labels[omitted], gaps=gaps))
+    return dict(**result, trials=trials)
+
+
+def discover(extra=EXTRA):
+    *approved, head = revisions()
+    chain = git("rev-list", "--first-parent", "--max-count=2049", head)[0].splitlines()
+    chain = chain[: chain.index(approved[0]) + 1][::-1]
+    if len(chain) > 2048:
+        raise ValueError("History exceeds review budget")
+    ordered = sorted([*approved, *extra], key=chain.index)
+    if [sha for sha in ordered if sha in approved] != approved:
+        raise ValueError("Integration order changed")
+    return challenge(list(zip(chain, versions(chain), strict=True)), ordered)
+
+
+if __name__ == "__main__":
+    print(json.dumps(discover(), indent=2))
