@@ -42,8 +42,22 @@ def verify(dest, handover_python=None, jobs=1):
 
         def cmd(at, home, *args, body={}):
             interpreter = handover_python if handover_python and handover and at != work else py
+            command = ["nivri.py", *args]
+            if tip == "0e9a61148c034b7b426a0f48eb5f967ddfe617f0" and at == old and args == ("run",):
+                # The 0.91 CLI silently skipped run. Use its unchanged transaction and service.
+                command = [
+                    "-c",
+                    """
+import sys,json
+sys.path.insert(0,sys.argv[1])
+from nivri.cli import database,home,encode,execute
+with database(home() / 'personal.sqlite3') as s:
+    print(encode(execute(s,json.load(sys.stdin))))
+""",
+                    str(old),
+                ]
             p = sp.run(
-                [interpreter, "-I", "-B", "-X", "utf8", "nivri.py", *args],
+                [interpreter, "-I", "-B", "-X", "utf8", *command],
                 cwd=at,
                 env={**env, "NIVRI_HOME": str(home)},
                 input=json.dumps(body),
