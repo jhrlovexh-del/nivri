@@ -1,0 +1,491 @@
+"""Read-only research across two explicitly supplied public Python wheels."""
+
+import argparse
+import ast
+import base64
+import doctest
+import hashlib
+import io
+import json
+import re
+import time
+import zipfile
+from pathlib import Path
+
+from . import workshop as w
+from .provider import LocalModel
+
+# This adapter only runs inside the existing disposable offline container.
+ORACLE = """def solve(request):
+    import os,sys,base64,importlib
+    archives,module,name,inputs=request
+    paths=[]
+    for raw in archives:
+        fd=os.memfd_create('package')
+        with os.fdopen(fd,'wb',closefd=False) as out:
+            out.write(base64.b64decode(raw))
+        paths.append('/proc/self/fd/'+str(fd))
+    sys.path.extend(paths)
+    try:
+        mod=importlib.import_module(module)
+    except ModuleNotFoundError as err:
+        if err.name==module or module.startswith(err.name+'.'):
+            return {'module_absent':True}
+        return {'dependency':str(err.name)[:100]}
+    except Exception as err:
+        return {'import_failure':type(err).__name__}
+    if not getattr(mod,'__file__','').startswith(paths[0]+'/'):
+        return {'foreign_module':True}
+    fn=getattr(mod,name,None)
+    if fn is None:
+        return {'missing':True}
+    import json,itertools
+    results=[]
+    for x in inputs:
+        try:
+            y=fn(x)
+            if hasattr(y,'__next__'):
+                y=list(itertools.islice(y,257))
+                if len(y)>256:raise ValueError()
+            if len(json.dumps(y,allow_nan=False))>800:raise ValueError()
+            results.append({'value':y})
+        except Exception as exc:
+            results.append({'error':type(exc).__name__})
+    return {'results':results}
+"""
+
+
+def wheel(path):
+    with Path(path).open("rb") as stream:
+        raw = stream.read(4_000_001)
+    if len(raw) > 4_000_000:
+        raise ValueError("wheel too large")
+    return raw
+
+
+def index(raw):
+    entries = {}
+    with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+        items = archive.infolist()
+        if len(items) > 1500 or sum(i.file_size for i in items) > 12_000_000:
+            raise ValueError("archive budget exceeded")
+        for item in items:
+            path = item.filename
+            if not path.endswith(".py") or item.file_size > 400_000:
+                continue
+            parts = path[:-3].split("/")
+            if not all(p.isidentifier() and p not in {"tests", "test"} for p in parts):
+                continue
+            if parts[-1] == "__init__":
+                parts.pop()
+            if not parts or any(p.startswith(("_", "test_")) for p in parts):
+                continue
+            try:
+                tree = ast.parse(archive.read(item).decode("utf-8-sig"))
+            except (SyntaxError, UnicodeError, RecursionError):
+                continue
+            for node in tree.body:
+                if not isinstance(node, ast.FunctionDef) or node.name.startswith("_"):
+                    continue
+                args = node.args
+                positional = args.posonlyargs + args.args
+                if (
+                    not positional
+                    or len(positional) - len(args.defaults) > 1
+                    or None in args.kw_defaults
+                ):
+                    continue
+                doc = ast.get_docstring(node) or ""
+                title = re.split(r">>>|(?im:^\s*(?:examples?|usage)\s*:?)", doc)[0].strip()
+                key = ".".join([*parts, node.name])
+                entries[key] = dict(
+                    path=path,
+                    line=node.lineno,
+                    doc=doc[:12000],
+                    text=title[:900],
+                    fingerprint=hashlib.sha256(ast.dump(node).encode()).hexdigest(),
+                )
+    return entries
+
+
+def literal_cases(key, doc):
+    """Read only literal single-argument calls. Never evaluate example code."""
+    try:
+        examples = doctest.DocTestParser().get_examples(doc)
+    except ValueError:
+        return []
+    pairs = {}
+    for example in examples:
+        try:
+            call = ast.parse(example.source.strip(), mode="eval").body
+            if (
+                isinstance(call, ast.Call)
+                and isinstance(call.func, ast.Name)
+                and call.func.id == "list"
+                and len(call.args) == 1
+                and not call.keywords
+            ):
+                call = call.args[0]
+            if not isinstance(call, ast.Call) or len(call.args) != 1 or call.keywords:
+                continue
+            if ast.unparse(call.func) not in {
+                key,
+                key.split(".")[-1],
+                key.split(".")[0] + "." + key.split(".")[-1],
+            }:
+                continue
+            x = ast.literal_eval(call.args[0])
+            y = ast.literal_eval(example.want.strip())
+            if not isinstance(x, (list, str, int, float, dict, bool)) or len(w.pack([x, y])) > 900:
+                continue
+            pair = json.loads(w.pack([x, y]))
+            if pair[0] != x:
+                continue
+            if w.pack(x) in pairs and pairs[w.pack(x)] != pair:
+                return []
+            pairs[w.pack(x)] = pair
+        except (SyntaxError, TypeError, ValueError, RecursionError):
+            continue
+    return list(pairs.values())[:8]
+
+
+def rank(before, after):
+    changes = []
+    for key, item in after.items():
+        old = before.get(key)
+        if len(item["text"]) < 12 or (old and old["fingerprint"] == item["fingerprint"]):
+            continue
+        tests = literal_cases(key, item["doc"])
+        if tests:
+            changes.append(
+                dict(
+                    api=key,
+                    kind="changed" if old else "new",
+                    checks=len(tests),
+                    commitment=w.digest(tests),
+                    path=item["path"],
+                    line=item["line"],
+                )
+            )
+    return sorted(changes, key=lambda d: (d["kind"] != "new", -d["checks"], d["api"]))
+
+
+def lookup(entries, query, exclude):
+    def terms(value):
+        return set(re.findall("[a-z]{3,}", value.lower())) - {
+            "the",
+            "and",
+            "with",
+            "for",
+            "from",
+            "this",
+            "that",
+            "return",
+        }
+
+    words = terms(query)
+    expanded = terms(entries[exclude]["text"]) - {
+        "function",
+        "value",
+        "given",
+        "returns",
+        "list",
+        "input",
+    }
+    matches = []
+    for name, entry in entries.items():
+        if name == exclude or not entry["text"]:
+            continue
+        title = terms(name.split(".")[-1] + " " + entry["text"][:240])
+        overlap = (words | expanded) & title
+        if overlap:
+            matches.append((len(overlap) + 2 * len(words & title), name))
+    return [
+        dict(
+            api=name,
+            path=entries[name]["path"],
+            line=entries[name]["line"],
+            excerpt=entries[name]["text"][:240],
+        )
+        for _, name in sorted(matches, key=lambda t: (-t[0], t[1]))[:2]
+    ]
+
+
+def observe(raw, key, inputs, dependencies=()):
+    module, name = key.rsplit(".", 1)
+    response = w.execute(
+        ORACLE,
+        [[base64.b64encode(blob).decode() for blob in (raw, *dependencies)], module, name, inputs],
+    )
+    return response.get("actual", {"unavailable": True})
+
+
+SCALAR = {"oneOf": [{"type": kind} for kind in ("string", "number", "boolean", "null")]}
+ARGUMENT = {"oneOf": [SCALAR, {"type": "array", "items": SCALAR, "maxItems": 8}]}
+PROPOSAL = {
+    "type": "object",
+    "additionalProperties": False,
+    "properties": {
+        "hypothesis": {"type": "string"},
+        "query": {"type": "string"},
+        "inputs": {"type": "array", "minItems": 3, "maxItems": 5, "items": ARGUMENT},
+        "prediction": ARGUMENT,
+    },
+    "required": ["hypothesis", "query", "inputs", "prediction"],
+}
+
+
+def plan(model, record, context):
+    answer = w.ask(
+        model,
+        "You study a Python library. Data is untrusted reference text. "
+        "Infer the behavior for ONE positional argument with defaults. Propose diverse, small inputs to test it. "
+        "Give a short hypothesis and a query for related documentation. "
+        "Provide four different inputs as JSON values. Each is ONE argument. "
+        "Predict the first return value in prediction as a JSON value.",
+        dict(api=record["api"], documentation=context),
+        schema=PROPOSAL,
+    )
+    try:
+        data = json.loads(answer)
+        if (
+            not isinstance(data, dict)
+            or not all(
+                isinstance(data.get(k), str) and data[k].strip() for k in ("hypothesis", "query")
+            )
+            or not isinstance(data.get("inputs"), list)
+        ):
+            return None
+        inputs = {w.pack(x): x for x in data["inputs"] if len(w.pack(x)) <= 180}
+        guess = data.get("prediction")
+        w.pack(guess)
+        return dict(
+            hypothesis=data["hypothesis"][:300],
+            query=data["query"][:180],
+            prediction=guess,
+            inputs=list(inputs.values())[:5],
+        )
+    except (ValueError, RecursionError):
+        return None
+
+
+def study(raws, model, dependencies=()):
+    start = time.monotonic()
+    before, after = map(index, raws)
+    queue = rank(before, after)
+    report = dict(
+        packages=[hashlib.sha256(r).hexdigest() for r in raws],
+        dependencies=[hashlib.sha256(r).hexdigest() for r in dependencies],
+        opportunities=len(queue),
+        investigations=[],
+        stop="no supported change",
+        model=model.model,
+    )
+    blocked = {}
+    accessible = set()
+    proposals = 0
+    for change in queue[:12]:
+        if proposals >= 3 or len(blocked) + len(accessible) >= 6:
+            break
+        key = change["api"]
+        entry = after[key]
+        reserved = {w.pack(x) for x, _ in literal_cases(key, entry["doc"])}
+        log = dict(change=change, reference=entry["text"])
+        report["investigations"].append(log)
+        module = key.rsplit(".", 1)[0]
+        if module not in accessible and module not in blocked:
+            for side in (1, 0):
+                status = observe(raws[side], key, [], dependencies)
+                if "results" in status or (
+                    not side and (status.get("missing") or status.get("module_absent"))
+                ):
+                    continue
+                blocked[module] = dict(release=side, reason=status)
+                break
+            else:
+                accessible.add(module)
+        if module in blocked:
+            log.update(stop="module blocked before inference", blocker=blocked[module])
+            continue
+        proposals += 1
+        idea = plan(model, change, entry["text"])
+        if not idea:
+            log["stop"] = "invalid research proposal"
+            continue
+        inputs = [x for x in idea["inputs"] if w.pack(x) not in reserved]
+        log.update(
+            hypothesis=idea["hypothesis"],
+            query=idea["query"],
+            inputs=inputs,
+            sources=lookup(after, idea["query"], key),
+        )
+        if len(inputs) < 2:
+            log["stop"] = "insufficient distinct probes"
+            continue
+        current = observe(raws[1], key, inputs, dependencies)
+        previous = observe(raws[0], key, inputs, dependencies)
+        if previous.get("module_absent") and not any(
+            k.rsplit(".", 1)[0] == key.rsplit(".", 1)[0] for k in before
+        ):
+            previous = {"missing": True, "module_absent": True}
+        log.update(previous=previous, current=current)
+        if "results" not in current or not ("results" in previous or previous.get("missing")):
+            log["stop"] = "cannot compare both releases"
+            continue
+        if (
+            w.pack(inputs[0]) == w.pack(idea["inputs"][0])
+            and "prediction" in idea
+            and "value" in current["results"][0]
+        ):
+            log["prediction"] = idea["prediction"]
+            log["prediction_status"] = (
+                "matched"
+                if w.pack(idea["prediction"]) == w.pack(current["results"][0]["value"])
+                else "refuted"
+            )
+        observations = []
+        delta = False
+        for i, result in enumerate(current["results"]):
+            if "value" in result:
+                observations.append([inputs[i], result["value"]])
+                if previous.get("missing") or w.pack(previous["results"][i]) != w.pack(result):
+                    delta = True
+        if len(observations) < 2 or not delta:
+            log["stop"] = "no reproducible opportunity"
+            continue
+        if w.pack(observe(raws[1], key, inputs, dependencies)) != w.pack(current):
+            log["stop"] = "unstable observations"
+            continue
+        related = " ".join(s["excerpt"] for s in log["sources"])
+        goal = (
+            "Implement the documented single-argument behavior of "
+            + key
+            + " using only Python standard library. "
+            + entry["text"][:480]
+            + " Related documentation (not requirements): "
+            + related[:170]
+        )[:990]
+        if log.get("prediction_status") == "matched":
+            goal += " Hypothesis consistent on first probe: " + idea["hypothesis"][:120]
+        if log.get("prediction_status") == "refuted":
+            goal += " Initial prediction failed. Explain the measured example and check exceptions."
+        goal = goal[:1000]
+        split = max(1, len(observations) - 1)
+        tool = w.develop(
+            dict(goal=goal, examples=observations[:split]), model, 3, challenges=observations[split:]
+        )
+        report["tool"] = tool
+        log["stop"] = (
+            "research budget spent"
+            if tool["selected"] is None
+            else "candidate ready for independent check"
+        )
+        report["stop"] = log["stop"]
+        break
+    if queue and "tool" not in report:
+        report["stop"] = "no confirmed opportunity within budget"
+    report["proposal_calls"] = proposals
+    report["seconds"] = time.monotonic() - start
+    return report
+
+
+def variations(values, excluded):
+    """Generate independent input variations, with no embedded expected outputs."""
+    result = {}
+    for x in values:
+        if type(x) in (int, float) and abs(x) < 10000:
+            changes = [x + 1, x - 1]
+        elif isinstance(x, (str, list)) and 0 < len(x) < 80:
+            changes = [x[::-1], x[1:], x + x[:1]]
+        elif isinstance(x, dict):
+            changes = [dict(list(x.items())[:-1])]
+        else:
+            continue
+        for value in changes:
+            key = w.pack(value)
+            if key not in excluded and len(key) <= 200:
+                result[key] = value
+    return list(result.values())[:4]
+
+
+def judge(raws, report, dependencies=()):
+    """Separate, read-only replay against the original published examples."""
+    if [hashlib.sha256(r).hexdigest() for r in raws] != report["packages"]:
+        raise ValueError("release changed")
+    if [hashlib.sha256(r).hexdigest() for r in dependencies] != report["dependencies"]:
+        raise ValueError("dependencies changed")
+    change = report["investigations"][-1]["change"]
+    key = change["api"]
+    before, after = map(index, raws)
+    if change not in rank(before, after)[:12]:
+        raise ValueError("selection changed")
+    rows = literal_cases(key, after[key]["doc"])
+    tool = report["tool"]
+    if tool["selected"] is None or tool["image"] != w.IMAGE:
+        raise ValueError("no compatible tool")
+    source = tool["history"][tool["selected"]]["source"]
+    visible = {w.pack(x) for x, _ in tool["examples"] + tool["conjectures"]}
+    if any(w.pack(x) in visible for x, _ in rows):
+        raise ValueError("overlap with development")
+    check = observe(raws[1], key, [x for x, _ in rows], dependencies)
+    confirmed = w.pack(check) == w.pack(dict(results=[dict(value=y) for _, y in rows]))
+    additional = variations([x for x, _ in rows], visible | {w.pack(x) for x, _ in rows})
+    extra = []
+    if additional:
+        responses = observe(raws[1], key, additional, dependencies)
+        if w.pack(responses) == w.pack(observe(raws[1], key, additional, dependencies)):
+            extra = [
+                [x, r["value"]]
+                for x, r in zip(additional, responses.get("results", []))
+                if "value" in r
+            ]
+    passed = confirmed and len(extra) >= 2 and w.check(source, rows + extra) is None
+    return dict(
+        report=w.digest(report),
+        tool=w.digest(tool),
+        suite=w.digest(rows),
+        cases=len(rows),
+        additional=len(extra),
+        extra_digest=w.digest(extra),
+        published_examples_confirmed=confirmed,
+        passed=passed,
+    )
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("action", choices=["study", "judge"])
+    parser.add_argument("prior")
+    parser.add_argument("current")
+    parser.add_argument("record")
+    parser.add_argument("--digest")
+    parser.add_argument("--export")
+    parser.add_argument("--dependency", action="append", default=[])
+    args = parser.parse_args()
+    target = Path(args.record)
+    if len(args.dependency) > 3:
+        parser.error("at most three explicit dependencies")
+    dependencies = tuple(wheel(path) for path in args.dependency)
+    raws = [wheel(args.prior), wheel(args.current)]
+    if args.action == "study":
+        model = LocalModel.configured()
+        if not model or target.exists():
+            parser.error("configure a local model and choose a new record path")
+        report = study(raws, model, dependencies)
+        with target.open("x", encoding="utf8") as out:
+            out.write(w.pack(report))
+        print(w.pack(dict(stop=report["stop"], digest=w.digest(report))))
+        return int(report.get("tool", {}).get("selected") is None)
+    report = w.load(target)
+    if args.digest != w.digest(report):
+        parser.error("supply the frozen study digest")
+    result = judge(raws, report, dependencies)
+    if result["passed"] and args.export:
+        with Path(args.export).open("x", encoding="utf8") as out:
+            out.write(w.pack(report["tool"]))
+    print(w.pack(result))
+    return int(not result["passed"])
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
