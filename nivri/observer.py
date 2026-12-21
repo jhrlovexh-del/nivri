@@ -46,7 +46,7 @@ def transferable(db):
             break
 
 
-def reuse(raw, tools):
+def reuse(raw, tools, adaptations=None):
     names, rows = field.table(raw)
     if not tools:
         return None
@@ -55,13 +55,33 @@ def reuse(raw, tools):
         cases = field.diverse(field.examples(names, rows, selection), 12)
         for item in tools:
             source = field.validated_source(item)
-            if w.crosscheck(source, cases) is not None:
+            errors = list(w.discrepancies(source, cases))
+            if errors:
+                if adaptations is None or any("input" not in err for err in errors):
+                    continue
+                failed = {err["input"] for err in errors}
+                matched = [y for x, y in cases if x not in failed]
+                key = w.digest(selection)
+                if (
+                    2 * len(matched) >= len(cases)
+                    and len(set(matched)) >= 3
+                    and len(matched) > adaptations.get(key, {}).get("matched", 0)
+                ):
+                    adaptations[key] = dict(
+                        parent=w.digest(item),
+                        source=source,
+                        matched=len(matched),
+                        tested=len(cases),
+                        suite=w.digest(cases),
+                        case=[errors[0]["input"], errors[0]["expected"]],
+                    )
                 continue
             candidate = dict(item)
             del candidate["field_check"]
             candidate.update(
                 reused_from=w.digest(item),
                 calls=0,
+                diagnosis_calls=0,
                 seconds=None,
                 reuse_inputs=sorted(
                     {w.digest(x) for x, _ in cases} | set(candidate.get("reuse_inputs", []))
@@ -95,6 +115,7 @@ def phase(directory):
                 "predict",
                 "generate",
                 "execute",
+                "diagnose",
                 "judge",
             ):
                 return {k: event[k] for k in ("step", "attempt", "elapsed") if k in event}
@@ -116,7 +137,8 @@ def process(db, directory, run, raw, docs):
     manifest = field.partition(raw, directory)
     opened = field.blob(directory / "open.csv")
     progress("reuse")
-    report = reuse(opened, list(transferable(db)))
+    adaptations = {}
+    report = reuse(opened, list(transferable(db)), adaptations)
     if report is None:
         model = LocalModel.configured()
         if not model:
@@ -124,7 +146,9 @@ def process(db, directory, run, raw, docs):
         negative = {
             key for (key,) in db.execute("SELECT key FROM refutations WHERE run>=?", (run - 10,))
         }
-        report = field.research(opened, docs, model, negative=negative, progress=progress)
+        report = field.research(
+            opened, docs, model, negative=negative, progress=progress, adaptations=adaptations
+        )
         for entry in report["attempts"]:
             predictions = entry.get("predictions", [])
             if len(predictions) == 2 and all(
@@ -146,6 +170,8 @@ def process(db, directory, run, raw, docs):
     tool = item["tool"]
     selection = item["selection"]
     result["reused"] = "reused_from" in tool
+    if not result["reused"] and tool["history"][0].get("parent"):
+        result["adapted_from"] = tool["history"][0]["parent"]
     progress("judge")
     sealed = field.blob(directory / "sealed.csv")
     if hashlib.sha256(sealed).hexdigest() != report["commitment"]:
@@ -155,7 +181,7 @@ def process(db, directory, run, raw, docs):
             return dict(result, state="disabled")
     prior = {key for (key,) in db.execute("SELECT key FROM inputs")}
     try:
-        receipt = field.verify(opened, sealed, report, exclude=prior)
+        receipt = field.verify(opened, sealed, report, exclude=prior, extended=True)
     except ValueError as exc:
         if str(exc) != "contradictory unseen evidence":
             raise

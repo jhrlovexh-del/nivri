@@ -369,7 +369,11 @@ def study(raws, model, dependencies=()):
         goal = goal[:1000]
         split = max(1, len(observations) - 1)
         tool = w.develop(
-            dict(goal=goal, examples=observations[:split]), model, 3, challenges=observations[split:]
+            dict(goal=goal, examples=observations[:split]),
+            model,
+            3,
+            challenges=observations[split:],
+            research=True,
         )
         report["tool"] = tool
         log["stop"] = (

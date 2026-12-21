@@ -96,3 +96,54 @@ def test_refutation_is_scoped_to_same_evidence_and_expires(tmp_path, monkeypatch
     source.write_text(data(100))
     obs.observe(lab, "new", source, doc)
     assert len(calls) == 3
+
+
+def test_partial_transfer_judges_both_versions_without_releasing_holdout(tmp_path, monkeypatch):
+    import json
+
+    develop = w.develop
+    lab, source, doc = setup_fixture(tmp_path, monkeypatch)
+    first = obs.observe(lab, "one", source, doc)
+    assert first["state"] == "accepted"
+    original = (lab / "1" / "checker.json").read_bytes()
+    source.write_text(data(100))
+    monkeypatch.setattr(w, "develop", develop)
+    monkeypatch.setattr(obs.field, "experiment", lambda *a: pytest.fail("ignored working predecessor"))
+    seen = []
+
+    def ask(model, instructions, content, **kwargs):
+        seen.append(w.pack(content))
+        if kwargs.get("schema"):
+            return "{}"
+        return "[]" if instructions.startswith("Design") else "revision"
+
+    def execute(code, x, *, batch=False):
+        if batch:
+            return dict(actual=[execute(code, v) for v in x])
+        if code == w.repair.TRACE:
+            return dict(actual=dict(steps=[], actual="err"))
+        if code == "stub" and int(x[-2:]) % 4 == 0:
+            return dict(actual="err")
+        return dict(actual="label-" + x)
+
+    monkeypatch.setattr(w, "ask", ask)
+    monkeypatch.setattr(w, "execute", execute)
+    second = obs.observe(lab, "two", source, doc)
+    assert second["state"] == "accepted" and not second["reused"]
+    assert second["adapted_from"] == w.digest(json.loads(original))
+    assert second["receipt"]["parent_misses"] > 0
+    assert (lab / "1" / "checker.json").read_bytes() == original
+    for line in (lab / "2" / "sealed.csv").read_text().splitlines()[1:]:
+        assert line.split(",")[0] not in "".join(seen)
+
+
+def test_incomplete_batch_is_never_a_transfer_seed(tmp_path, monkeypatch):
+    import json
+
+    lab, source, doc = setup_fixture(tmp_path, monkeypatch)
+    obs.observe(lab, "one", source, doc)
+    item = json.loads((lab / "1" / "checker.json").read_bytes())
+    adaptations = {}
+    monkeypatch.setattr(w, "execute", lambda *a, **kw: dict(actual=[]))
+    assert obs.reuse(data(100).encode(), [item], adaptations) is None
+    assert not adaptations

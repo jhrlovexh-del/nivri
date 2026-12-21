@@ -33,6 +33,11 @@ def test_missing_or_conflicting_heldout_never_passes(monkeypatch):
     monkeypatch.setattr(w, "execute", lambda source, x: dict(actual=str(int(x) % 3)))
     fresh = b"key,out\n" + b"".join(f"{i},{i % 3}\n".encode() for i in range(20, 30))
     assert f.verify(raw, fresh, report)["passed"]
+    with pytest.raises(ValueError, match="contradictory"):
+        f.verify(raw, fresh + b"1,2\n", report)
+    monkeypatch.setattr(w, "crosscheck", lambda src, cases: {"error": "mismatch"} if cases else None)
+    extended = f.verify(raw, fresh, report, extended=True)
+    assert not extended["passed"] and extended["rows"] == 10
 
 
 def test_only_failed_stage_retries(monkeypatch):

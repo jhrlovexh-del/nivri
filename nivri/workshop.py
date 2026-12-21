@@ -9,6 +9,7 @@ import time
 import uuid
 from pathlib import Path
 
+from . import repair
 from .provider import Control, LocalModel, infer
 from .store import clean
 
@@ -124,7 +125,7 @@ def check(source, rows):
     return None
 
 
-def crosscheck(source, rows):
+def discrepancies(source, rows):
     """Expose input values only. Preserve failed pairs for the next synthesis attempt."""
     if len(rows) > 64:
         raise ValueError("review budget exceeded")
@@ -133,16 +134,21 @@ def crosscheck(source, rows):
         response = execute(source, [x for x, _ in block], batch=True)
         outputs = response.get("actual")
         if not isinstance(outputs, list) or len(outputs) != len(block):
-            return {"error": "incomplete batch"}
+            yield {"error": "incomplete batch"}
+            return
         for (x, y), result in zip(block, outputs, strict=True):
             if not isinstance(result, dict) or set(result) not in ({"actual"}, {"error"}):
-                return {"error": "invalid batch response"}
+                yield {"error": "invalid batch response"}
+                return
             if "error" in result or pack(result["actual"]) != pack(y):
-                return dict(input=x, expected=y, **result)
-    return None
+                yield dict(input=x, expected=y, **result)
 
 
-def feedback(task, history):
+def crosscheck(source, rows):
+    return next(discrepancies(source, rows), None)
+
+
+def feedback(task, history, *, restart=False):
     evidence = []
     for row in history:
         failure = row["failure"]
@@ -158,8 +164,11 @@ def feedback(task, history):
         )
     return (
         task
-        + "\nFailed implementation:\n"
-        + last["source"][:1600]
+        + (
+            "\nStart afresh without copying the previous implementation."
+            if restart
+            else "\nFailed implementation:\n" + last["source"][:1600]
+        )
         + "\nObserved discrepancies, fix all confirmed failures:\n"
         + notes
         + "\nDiscard any earlier hypothesis inconsistent with measurements. Infer a general algorithm. "
@@ -205,7 +214,18 @@ def probe_quality(pair, examples):
     return "seen" if any(type(value) is type(x) and value == x for x, _ in examples) else "novel"
 
 
-def develop(spec, model, attempts, *, challenges=None, review=None, progress=None):
+def develop(
+    spec,
+    model,
+    attempts,
+    *,
+    challenges=None,
+    review=None,
+    progress=None,
+    research=False,
+    hypothesis="",
+    seed=None,
+):
     start = time.monotonic()
     if (
         set(spec) != {"goal", "examples"}
@@ -237,8 +257,30 @@ def develop(spec, model, attempts, *, challenges=None, review=None, progress=Non
     task = (
         spec["goal"] + "\nRequired examples:\n" + "\n".join(f"solve({x!r}) == {y!r}" for x, y in rows)
     )
-    context = task
+    context = task + ("\nInitial unverified idea: " + hypothesis[:260] if hypothesis else "")
+    diagnosis_calls = 0
     incomplete = 0
+    if seed:
+        # Require a real single-input regression before treating a prior tool as repairable.
+        failure = check(seed["source"], [seed["case"]])
+        if failure:
+            history.append(
+                dict(
+                    source=seed["source"],
+                    failure=failure,
+                    conjecture_failure=None,
+                    counterexample=True,
+                    parent=seed["parent"],
+                )
+            )
+            context = feedback(task, history)
+            if progress:
+                progress("diagnose", 0)
+            diagnosis = repair.explain(model, history, rows + challenges, execute, ask, pack, digest)
+            if diagnosis:
+                history[-1]["diagnosis"] = diagnosis
+                diagnosis_calls += 1
+                context += repair.advice(diagnosis)
     for turn in range(attempts):
         if progress:
             progress("generate", turn + 1)
@@ -254,7 +296,9 @@ def develop(spec, model, attempts, *, challenges=None, review=None, progress=Non
             break
         if any(t["source"] == source for t in history):
             context = (
-                feedback(task, history) + "\nThe previous program repeated. Try another algorithm."
+                feedback(task, history, restart=True)
+                + repair.advice(history[-1].get("diagnosis"))
+                + "\nThe previous program repeated. Try another algorithm."
             )
             continue
         if progress:
@@ -274,10 +318,23 @@ def develop(spec, model, attempts, *, challenges=None, review=None, progress=Non
         if not failure and not probe:
             break
         context = feedback(task, history)
+        if research and turn + 1 < attempts and source and failure:
+            if progress:
+                progress("diagnose", turn + 1)
+            investigation = repair.explain(
+                model, history, rows + challenges, execute, ask, pack, digest
+            )
+            if investigation:
+                diagnosis_calls += 1
+                history[-1]["diagnosis"] = investigation
+                if investigation["repeated"]:
+                    context = feedback(task, history, restart=True)
+                context += repair.advice(investigation)
     viable = [t for t in history if not t["failure"]]
     chosen = min(viable, key=lambda t: bool(t["conjecture_failure"]), default=None)
     return dict(
-        calls=turn + 2,
+        calls=turn + 2 + diagnosis_calls,
+        diagnosis_calls=diagnosis_calls,
         reuse_inputs=[digest(x) for x, _ in review],
         goal=spec["goal"],
         model=model.model,
@@ -340,7 +397,7 @@ def main():
             model = LocalModel.configured()
             if not model:
                 parser.error("no matching tool; configure a local model to develop")
-            report = develop(data, model, args.attempts)
+            report = develop(data, model, args.attempts, research=True)
         with path.open("x", encoding="utf8") as file:
             file.write(pack(report))
         print(pack(dict(selected=report["selected"], artifact=digest(report))))

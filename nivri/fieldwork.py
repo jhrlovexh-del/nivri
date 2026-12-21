@@ -232,7 +232,7 @@ def evidence_key(model, selection, sample, refs):
     return w.digest([model.model, selection["input"], selection["output"], sample, refs])
 
 
-def research(raw, doc, model, *, negative=frozenset(), progress=None):
+def research(raw, doc, model, *, negative=frozenset(), progress=None, adaptations=None):
     start = time.monotonic()
     names, rows = table(raw)
     choices = discover(names, rows)
@@ -244,6 +244,8 @@ def research(raw, doc, model, *, negative=frozenset(), progress=None):
         attempts=[],
         stop="no supported relation",
     )
+    adaptations = adaptations or {}
+    choices.sort(key=lambda c: -adaptations.get(w.digest(c), {}).get("matched", 0))
     tried = set()
     for selection in choices:
         pair = frozenset((selection["input"], selection["output"]))
@@ -258,16 +260,23 @@ def research(raw, doc, model, *, negative=frozenset(), progress=None):
         fingerprint = evidence_key(model, selection, sample, refs)
         item = dict(selection=selection, evidence=refs, evidence_key=fingerprint)
         record["attempts"].append(item)
-        if fingerprint in negative:
-            item["stop"] = "previously refuted on unchanged evidence"
-            continue
-        if progress:
-            progress("predict", len(tried))
-        hypothesis, trace = experiment(model, selection, sample, refs)
-        item.update(hypothesis=hypothesis, predictions=trace)
-        if not hypothesis:
-            item["stop"] = "no supported prediction"
-            continue
+        seed = adaptations.get(w.digest(selection))
+        if seed:
+            item["transfer"] = {k: v for k, v in seed.items() if k != "source"}
+            hypothesis = ""
+            if seed["case"] not in sample:
+                sample[-1] = seed["case"]
+        else:
+            if fingerprint in negative:
+                item["stop"] = "previously refuted on unchanged evidence"
+                continue
+            if progress:
+                progress("predict", len(tried))
+            hypothesis, trace = experiment(model, selection, sample, refs)
+            item.update(hypothesis=hypothesis, predictions=trace)
+            if not hypothesis:
+                item["stop"] = "no supported prediction"
+                continue
         if sum("tool" in a for a in record["attempts"]) >= 2:
             item["stop"] = "development budget exhausted"
             break
@@ -276,8 +285,7 @@ def research(raw, doc, model, *, negative=frozenset(), progress=None):
             + repr(selection["input"])
             + " and must return the corresponding raw string of column "
             + repr(selection["output"])
-            + ". Infer a general algorithm. No lookup tables. Preserve exact text. Hypothesis to challenge: "
-            + (hypothesis or "Infer directly from the paired observations.")
+            + ". Infer a general algorithm. No lookup tables. Preserve exact text."
         )[:990]
         known = {x for x, _ in sample}
         pool = [p for p in pairs if p[0] not in known]
@@ -289,6 +297,9 @@ def research(raw, doc, model, *, negative=frozenset(), progress=None):
             challenges=sample[6:],
             review=review,
             progress=progress,
+            research=True,
+            hypothesis=hypothesis,
+            seed=seed,
         )
         item["tool"] = tool
         if tool["selected"] is not None:
@@ -301,7 +312,7 @@ def research(raw, doc, model, *, negative=frozenset(), progress=None):
     return record
 
 
-def verify(raw, private, record, *, exclude=frozenset()):
+def verify(raw, private, record, *, exclude=frozenset(), extended=False):
     if hashlib.sha256(raw).hexdigest() != record["snapshot"]:
         raise ValueError("open data changed")
     names, rows = table(raw)
@@ -319,17 +330,42 @@ def verify(raw, private, record, *, exclude=frozenset()):
     known = {r[names.index(selection["input"])] for r in rows}
     known.update(x for x, _ in tool["conjectures"] if isinstance(x, str))
     disclosed = " ".join(e["excerpt"] for e in item["evidence"])
+    blind = examples(names, unseen, selection)
+    observed = dict(examples(names, rows, selection))
+    if any(x in observed and observed[x] != y for x, y in blind):
+        raise ValueError("contradictory unseen evidence")
     pairs = [
         p
-        for p in examples(names, unseen, selection)
+        for p in blind
         if p[0] not in known and p[0] not in disclosed and w.digest(p[0]) not in exclude
     ]
     if len(dict(pairs)) != len(set(pairs)):
         raise ValueError("contradictory unseen evidence")
-    checks = diverse(pairs, 8)
-    passed = len(checks) >= 6 and len({y for x, y in checks}) >= 3 and w.check(source, checks) is None
+    checks = diverse(pairs, 64 if extended else 8)
+    passed = (
+        len(checks) >= 6
+        and len({y for x, y in checks}) >= 3
+        and w.check(source, checks[:8]) is None
+        and w.crosscheck(source, checks[8:]) is None
+    )
+    comparison = {}
+    previous = tool["history"][0]
+    if passed and previous.get("parent") and "reused_from" not in tool:
+        # Evaluate the frozen predecessor only after selection. No blind case goes to the model.
+        baseline = previous["source"]
+        errors = [w.check(baseline, [case]) for case in checks[:8]]
+        errors.extend(w.discrepancies(baseline, checks[8:]))
+        misses = [e for e in errors if e]
+        comparison = dict(
+            parent=previous["parent"],
+            parent_misses=len(misses) if all("actual" in e for e in misses) else None,
+        )
     return dict(
-        passed=passed, rows=len(checks), suite=w.digest(checks), artifact=w.digest([selection, tool])
+        **comparison,
+        passed=passed,
+        rows=len(checks),
+        suite=w.digest(checks),
+        artifact=w.digest([selection, tool]),
     )
 
 
