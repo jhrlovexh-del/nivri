@@ -107,7 +107,7 @@ def check(source, rows):
     return None
 
 
-def ask(model, instructions, data):
+def ask(model, instructions, data, *, schema=None):
     clean(data)
     body = dict(
         model=model.model,
@@ -118,6 +118,8 @@ def ask(model, instructions, data):
             dict(role="user", content=data if isinstance(data, str) else pack(data)),
         ],
     )
+    if schema:
+        body["response_format"] = dict(type="json_object", schema=schema)
     response = infer(body, Control(model))
     if response["finish"] != "stop":
         return ""
@@ -143,7 +145,7 @@ def probe_quality(pair, examples):
     return "seen" if any(type(value) is type(x) and value == x for x, _ in examples) else "novel"
 
 
-def develop(spec, model, attempts):
+def develop(spec, model, attempts, *, challenges=None):
     start = time.monotonic()
     if (
         set(spec) != {"goal", "examples"}
@@ -154,6 +156,9 @@ def develop(spec, model, attempts):
     rows = cases(spec["examples"])
     if not 1 <= attempts <= 4:
         raise ValueError("attempts outside budget")
+    challenges = challenges or []
+    if challenges:
+        cases(rows + challenges)
     proposal = ask(
         model,
         "Design one NEW edge case for the goal. Return JSON only: [[input,expected_output]].",
@@ -162,7 +167,7 @@ def develop(spec, model, attempts):
     try:
         probes = cases(json.loads(proposal))
 
-        probes = [p for p in probes if probe_quality(p, rows) == "novel"][:1]
+        probes = [p for p in probes if probe_quality(p, rows + challenges) == "novel"][:1]
     except (ValueError, RecursionError):
         probes = []
     history = []
@@ -182,8 +187,15 @@ def develop(spec, model, attempts):
             context = task + "\nUse another algorithm."
             continue
         failure = check(source, rows) if source else {"error": "empty or truncated source"}
+        challenge = check(source, challenges) if challenges and not failure else None
+        if challenge:
+            failure = challenge
         probe = check(source, probes) if not failure else None
-        history.append(dict(source=source, failure=failure, conjecture_failure=probe))
+        history.append(
+            dict(
+                source=source, failure=failure, conjecture_failure=probe, counterexample=bool(challenge)
+            )
+        )
         if not failure and not probe:
             break
         context = (
@@ -205,7 +217,7 @@ def develop(spec, model, attempts):
         goal=spec["goal"],
         model=model.model,
         image=IMAGE,
-        examples=rows,
+        examples=rows + challenges,
         conjectures=probes,
         history=history,
         selected=history.index(chosen) if chosen else None,
