@@ -4,7 +4,7 @@
 
 一个让人带着 AI 团队持续工作的本地工作台。项目换了版本，能查到哪条证据还有效。成员意见相左，能先独立回答，再面对同一个反例。助手交付了作品，还能单独检验使用者自己掌握了多少。
 
-**0.107.0 · 开发候选版**。Python 负责验收、记录和复查，React 提供工作区。内置六种专业视角，人数可调。核心不依赖特定助手、模型或 API 密钥。普通笔记保存在本机。可选的[本机模型](docs/model.md)支持在项目内向指定成员提问，预览后再发送。回答会留下来源与回执。
+**0.108.0 · 开发候选版**。Python 负责验收、记录和复查，React 提供工作区。内置六种专业视角，人数可调。核心不依赖特定助手、模型或 API 密钥。普通笔记保存在本机。可选的[本机模型](docs/model.md)支持在项目内向指定成员提问，预览后再发送。回答会留下来源与回执。
 
 拿到答复后，在「选择复核人」弹窗里点「根据已有回执建议复核人和疑点」。Nivri 会筛选符合当前项目限制的复核人。证据足够时，还会从此前签收及被驳回的结构化答复中推导候选检查规则。也可以用 [next 命令](docs/project-decisions.md) 查看项目下一步。查询不会发出任务。
 
@@ -299,11 +299,26 @@ python -m nivri.table_watch work --observe public_tables --reference manual.md
 python -m nivri.table_watch work --reconcile public_tables
 ```
 
-第一条只观察一次，默认最多研究一份新材料。可省略参考文档，或提供已审阅的 UTF-8 纯文本或 Markdown（最多 96,000 字节）。只检索该文件。表格限顶层 32 个普通 UTF-8 CSV，每份最多 2 MB、25,000 行和 48 列。用 `--polls 4 --interval 3600 --budget 2` 分四次观察，每小时间隔，总计最多研究两份新材料。在工作目录放置 STOP 文件可阻止下一次研究。容器中断时，恢复环境后用 `python -m nivri.table_watch work --resume 运行目录名` 接续。
+第一条只观察一次，默认最多研究一份新材料。可省略参考文档，或提供已审阅的 UTF-8 纯文本或 Markdown文件或最多含 16 份此类文档的目录（合计最多 96,000 字节）。只在本机检索指定材料，目录只读顶层。表格限顶层 32 个普通 UTF-8 CSV，每份最多 2 MB、25,000 行和 256 列。用 `--polls 4 --interval 3600 --budget 2` 分四次观察，每小时间隔，总计最多研究两份新材料。在工作目录放置 STOP 文件可阻止下一次研究。容器中断时，恢复环境后用 `python -m nivri.table_watch work --resume 运行目录名` 接续。
 
 在对应运行目录查看 study.json 的依据和 judgment.json 的判定。只有通过留出检查才导出 verified.json，可用 `python -m nivri.workshop run 工具文件 输入JSON文件` 独立调用。建议中 record 从表头之后的第一条记录起算，原表保持不变。缺失本身可能有意义，每条建议都需复核。
 
 第二条只核对后来补齐的记录，无需模型。表路径、列顺序及其他字段必须相同且能唯一匹配。发现冲突会暂停该工具在对应项目和输入输出字段上的自动复用。观察时也会先核对。同一工作目录共享候选工具和用过的输入，隔离项目请分开工作目录。
+
+### 研究数据格式变化
+
+两份已审阅的公开资料按新旧版本分开放置，使用相同的 CSV 文件名。下面第一条用已配置的本地服务，第二条在需要研究时启动可信的 llama-server，完成后关闭。二选一即可。
+
+```text
+python -m nivri.table_watch work --observe current --prior previous --reference manuals
+python scripts/local_model.py --server SERVER --weights MODEL.gguf --low-memory --work work --observe current --prior previous --reference manuals
+```
+
+Nivri 寻找两版共有且唯一的键。至少 24 条记录、两侧各至少 80% 能匹配，覆盖最高的候选键得到相同对应关系后才继续。它只考虑同名字段的一对一值转换，在可见部分测算变化，交给本地模型查阅资料、区分格式变化和事实更新。列名、文本相似度与键重合都不能单独保证语义一致。请核对 freeze.json 的匹配依据。低内存模式使用 CPU，禁用额外权重重排，需模型后端支持相应选项。
+
+对通过检查的转换，可用 `python -m nivri.table_watch work --convert 运行目录名 --input incoming.csv --output review.json` 批量处理同名字段。跳过空值和配对材料里的已有输入，每次最多处理 256 个不同新值，正反顺序一致后生成待审文件。输入保留原样。新值没有独立真值，仍需人工确认。
+
+普通缺失字段研究可在观察时加 `--audit-changes`。启用后会在 Docker 中复核本版登记的工具。每轮最多核对四个工具与项目的组合，每组最多八个新增配对。报告一致只覆盖抽中的配对。错误单独复现后暂停对应复用。该选项不自动修订源文件。
 
 ## 验证与继续开发
 

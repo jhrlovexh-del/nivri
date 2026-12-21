@@ -251,3 +251,17 @@ def test_observation_delivers_only_after_assessment(tmp_path, monkeypatch):
     assert tool == w.load(folder / "study.json")["tool"]
     assert w.load(folder / "judgment.json")["passed"]
     assert table.read_bytes() == data()
+    assert not field_feedback.audit(source, work)
+    table.write_bytes(data() + b"500,R500\n")
+    [checked] = field_feedback.audit(source, work)
+    assert checked["state"] == "consistent" and checked["cases"] == 1
+    assert not field_feedback.audit(source, work)
+    table.write_bytes(data() + b"500,R500\n501,other\n")
+    [changed] = field_feedback.audit(source, work)
+    assert changed["state"] == "suspended" and changed["cases"] == 1
+    assert not field_feedback.audit(source, work)
+    meta = w.load(folder / "study.json")["transfer"]
+    with transfer.lib.library(work / "tools.sqlite") as db:
+        assert field_feedback.disallowed(db, meta, checked["tool"])
+        assert not field_feedback.disallowed(db, dict(api="other-project"), checked["tool"])
+        assert not transfer.fresh(db, [["500", "R500"], ["501", "other"]])

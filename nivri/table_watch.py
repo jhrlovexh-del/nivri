@@ -8,7 +8,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import checkpoint, field_feedback, field_study, intake, records
+from . import alignment, checkpoint, field_feedback, field_study, intake, records
 from . import workshop as w
 
 
@@ -17,36 +17,50 @@ def save(path, data):
         out.write(data if isinstance(data, bytes) else w.pack(data).encode())
 
 
-def freeze(root, work, reference=None, *, preflight=False):
+def freeze(root, work, reference=None, *, preflight=False, rejected=None, prepare=None, prior=None):
     if work.resolve().is_relative_to(root.resolve()) or root.resolve().is_relative_to(work.resolve()):
         raise ValueError("keep project and workspace separate")
-    notes = ""
-    if reference:
-        if (
-            reference.is_symlink()
-            or reference.is_junction()
-            or reference.suffix.lower() not in (".md", ".txt")
-        ):
-            raise ValueError("expected a reviewed text reference")
-        with reference.open("rb") as stream:
-            notes = stream.read(96001).decode("utf-8-sig")
-        if len(notes.encode()) > 96000:
-            raise ValueError("reference too large")
+    if (
+        reference
+        and reference.is_dir()
+        and (
+            work.resolve().is_relative_to(reference.resolve())
+            or reference.resolve().is_relative_to(work.resolve())
+        )
+    ):
+        raise ValueError("keep the reference directory outside the workspace")
+    if prior and (
+        not prior.is_dir()
+        or prior.is_symlink()
+        or prior.is_junction()
+        or work.resolve().is_relative_to(prior.resolve())
+        or prior.resolve().is_relative_to(work.resolve())
+        or prior.resolve() == root.resolve()
+    ):
+        raise ValueError("expected a separate reviewed previous release")
+    notes = records.references(reference)
     work.mkdir(parents=True, exist_ok=True)
     best = None
-    for path, raw, options in records.sources(root):
+    sources = (
+        alignment.sources(root, prior, rejected)
+        if prior
+        else ((path, raw, options, None) for path, raw, options in records.sources(root, rejected))
+    )
+    for path, raw, options, releases in sources:
         identity = field_study.fingerprint(raw, notes)
         folder = work / w.digest(identity)
         if folder.exists():
             continue
         if best is None or best[0] < options[0]["priority"]:
-            best = options[0]["priority"], path, raw, identity, folder
+            best = options[0]["priority"], path, raw, identity, folder, releases
     if best is None:
         return None
     if preflight and (not w.LocalModel.configured() or not intake.check_runtime()["ready"]):
         raise ValueError("local model and sandbox required")
-    priority, path, raw, identity, folder = best
+    priority, path, raw, identity, folder, releases = best
     training = records.training(raw)
+    if prepare:
+        prepare()
     folder.mkdir()
     manifest = dict(
         **identity,
@@ -58,6 +72,10 @@ def freeze(root, work, reference=None, *, preflight=False):
         holdout="content-v1",
         max_drafts=5,
     )
+    if releases:
+        manifest["alignment"] = releases[0]
+        save(folder / "prior.csv", releases[1])
+        save(folder / "current.csv", releases[2])
     save(folder / "original.csv", raw)
     save(folder / "visible.csv", training)
     save(folder / "reference.txt", notes.encode())
@@ -81,6 +99,8 @@ def verify(folder, seal, *, judge):
     raw = (folder / "original.csv").read_bytes()
     if hashlib.sha256(raw).hexdigest() != manifest["table"] or records.training(raw) != visible:
         raise ValueError("changed holdout")
+    if "alignment" in manifest:
+        alignment.verify(folder, manifest["alignment"], raw)
     return raw, notes
 
 
@@ -94,12 +114,14 @@ def phase(folder, seal, study_digest=None, previous=None):
     revised = step.startswith("rejudge:")
     judging = bool(step) and not correcting
     raw, notes = verify(folder, seal, judge=judging)
+    manifest = w.load(folder / "freeze.json")
+    migration = "alignment" in manifest
     library = folder.parent / "tools.sqlite"
     if judging:
         report = w.load(folder / ("revision.json" if revised else "study.json"))
         if w.digest(report) != step.split(":")[-1]:
             raise ValueError("study changed")
-        verdict = field_study.judge(raw, notes, report, library)
+        verdict = field_study.judge(raw, notes, report, library, migration=migration)
         if "counterexample" in verdict and not revised:
             save(folder / "refutation.json", verdict)
             return dict(state="refuted", next_step="repair:" + w.digest(verdict))
@@ -123,7 +145,7 @@ def phase(folder, seal, study_digest=None, previous=None):
             )
         else:
             report = field_study.study(
-                raw, notes, model, library, lineage=w.load(folder / "freeze.json")["lineage"]
+                raw, notes, model, library, lineage=manifest["lineage"], migration=migration
             )
     save(folder / ("revision.json" if correcting else "study.json"), report)
     if report.get("tool", {}).get("selected") is None:
@@ -214,7 +236,18 @@ def run(folder, seal, resume=False):
     return result
 
 
-def observe(root, work, reference=None, *, polls=1, interval=3600, budget=1):
+def observe(
+    root,
+    work,
+    reference=None,
+    *,
+    polls=1,
+    interval=3600,
+    budget=1,
+    prepare=None,
+    audit_changes=False,
+    prior=None,
+):
     if not (1 <= polls <= 24 and 900 <= interval <= 86400 and 1 <= budget <= 8):
         raise ValueError("invalid observation limits")
     stop = work / "STOP"
@@ -229,11 +262,24 @@ def observe(root, work, reference=None, *, polls=1, interval=3600, budget=1):
         feedback = field_feedback.reconcile(root, work)
         if feedback:
             yield dict(state="reconciled", feedback=feedback)
+        if audit_changes:
+            checks = field_feedback.audit(root, work)
+            if checks:
+                yield dict(state="audited", checks=checks)
+                if any(r["state"] == "inconclusive" for r in checks):
+                    return
         while budget and not stop.exists():
-            snapshot = freeze(root, work, reference, preflight=True)
+            rejected = []
+            snapshot = freeze(
+                root, work, reference, preflight=True, rejected=rejected, prepare=prepare, prior=prior
+            )
+            if rejected:
+                yield dict(state="incomplete scan", rejected=rejected)
             if not snapshot:
-                yield dict(state="no new opportunity")
+                if not rejected:
+                    yield dict(state="no new opportunity")
                 break
+            prepare = None
             budget -= 1
             result = run(*snapshot)
             yield result
@@ -249,14 +295,48 @@ def main():
     actions = parser.add_mutually_exclusive_group(required=True)
     actions.add_argument("--observe", type=Path)
     actions.add_argument("--resume")
+    actions.add_argument("--convert", help="Run a verified migration on a new public CSV")
+    parser.add_argument("--input", type=Path)
+    parser.add_argument("--output", type=Path)
     actions.add_argument(
         "--reconcile", type=Path, help="Check later observations only, without inference"
     )
     parser.add_argument("--reference", type=Path)
+    parser.add_argument(
+        "--prior", type=Path, help="Compare with an earlier directory of public CSV files"
+    )
+    parser.add_argument(
+        "--audit-changes", action="store_true", help="Recheck prior tools on new labels in Docker"
+    )
     parser.add_argument("--budget", type=int, default=1)
     parser.add_argument("--polls", type=int, default=1)
     parser.add_argument("--interval", type=int, default=3600)
     args = parser.parse_args()
+    if args.convert is not None:
+        if (
+            len(args.convert) != 64
+            or any(c not in "abcdef0123456789" for c in args.convert)
+            or not args.input
+            or not args.output
+            or args.output.suffix.lower() != ".json"
+            or args.output.exists()
+            or args.reference
+            or args.audit_changes
+            or args.prior
+        ):
+            parser.error("expected a conversion identifier, --input CSV and unused --output JSON")
+        folder = args.work / args.convert
+        raw, _ = verify(folder, w.digest(w.load(folder / "freeze.json")), judge=True)
+        result = alignment.convert(folder, raw, args.input)
+        save(args.output, result)
+        print(w.pack(dict(proposals=len(result["proposals"]), unverified=True)))
+        return 0
+    if args.input or args.output:
+        parser.error("--input and --output require --convert")
+    if args.prior and not args.observe:
+        parser.error("--prior requires --observe")
+    if args.audit_changes and not args.observe:
+        parser.error("--audit-changes requires --observe")
     if args.reconcile:
         print(w.pack(dict(feedback=field_feedback.reconcile(args.reconcile, args.work))))
         return 0
@@ -278,9 +358,12 @@ def main():
             budget=args.budget,
             polls=args.polls,
             interval=args.interval,
+            audit_changes=args.audit_changes,
+            prior=args.prior,
         ):
             print(w.pack(result), flush=True)
-            failed |= result["state"] not in ("verified", "no new opportunity", "reconciled")
+            failed |= result["state"] not in ("verified", "no new opportunity", "reconciled", "audited")
+            failed |= any(r["state"] != "consistent" for r in result.get("checks", []))
         return int(failed)
     print(w.pack(result))
     return int(result["state"] not in ("verified", "no new opportunity"))

@@ -8,6 +8,7 @@ import socket
 import subprocess
 import sys
 import time
+from contextlib import ExitStack
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -21,7 +22,7 @@ def available(port):
         s.bind(("127.0.0.1", port))
 
 
-def launch(server, weights, port, model, threads):
+def launch(server, weights, port, model, threads, *, low_memory=False):
     server = server.resolve(strict=True)
     weights = weights.resolve(strict=True)
     if not server.is_file() or not weights.is_file():
@@ -39,7 +40,7 @@ def launch(server, weights, port, model, threads):
         "--alias",
         model,
         "-c",
-        "4096",
+        "6144" if low_memory else "4096",
         "-t",
         str(threads),
         "--parallel",
@@ -51,6 +52,28 @@ def launch(server, weights, port, model, threads):
         "--no-context-shift",
         "--no-mmproj",
     ]
+    if low_memory:
+        # Map the existing weights instead of reserving another packed copy.
+        cmd.extend(
+            [
+                "--device",
+                "none",
+                "-ngl",
+                "0",
+                "--no-repack",
+                "--no-warmup",
+                "-b",
+                "128",
+                "-ub",
+                "64",
+                "-ctk",
+                "q8_0",
+                "-ctv",
+                "q8_0",
+                "-fa",
+                "on",
+            ]
+        )
     env = {
         key: val
         for key, val in os.environ.items()
@@ -115,18 +138,46 @@ def main():
     parser.add_argument("--model-port", type=int, default=17317)
     parser.add_argument("--threads", type=int, default=4, choices=range(1, 33))
     parser.add_argument("--open", action="store_true")
+    parser.add_argument("--low-memory", action="store_true", help="CPU 映射权重，禁用额外重排副本")
+    parser.add_argument("--observe", type=Path, help="仅观察一次公开 CSV 目录，随后关闭模型")
+    parser.add_argument("--work", type=Path)
+    parser.add_argument("--reference", type=Path)
+    parser.add_argument("--prior", type=Path)
     a = parser.parse_args()
-    available(a.port)
+    if (
+        bool(a.observe) != bool(a.work)
+        or ((a.reference or a.prior) and not a.observe)
+        or (a.observe and a.open)
+    ):
+        parser.error("观察时同时指定 --observe 和 --work，可加 --reference，不启动网页")
+    if not a.observe:
+        available(a.port)
     if a.port == a.model_port:
         raise ValueError("工作台和模型需要不同端口")
     os.environ.update(NIVRI_MODEL=a.alias, NIVRI_MODEL_PORT=str(a.model_port))
+    if a.observe:
+        os.environ.setdefault("NIVRI_MAX_TOKENS", "950")
+        os.environ.setdefault("NIVRI_TIMEOUT", "160")
     LocalModel.configured()
-    proc = launch(a.server, a.weights, a.model_port, a.alias, a.threads)
-    try:
+    with ExitStack() as stack:
+
+        def start():
+            proc = launch(
+                a.server, a.weights, a.model_port, a.alias, a.threads, low_memory=a.low_memory
+            )
+            stack.callback(stop, proc)
+
+        if a.observe:
+            from nivri.table_watch import observe
+
+            failed = False
+            for result in observe(a.observe, a.work, a.reference, prepare=start, prior=a.prior):
+                print(json.dumps(result), flush=True)
+                failed |= result["state"] not in ("verified", "no new opportunity", "reconciled")
+            raise SystemExit(int(failed))
+        start()
         print(f"Local model ready. http://127.0.0.1:{a.port}/", flush=True)
         serve_local(home(), a.port, a.open)
-    finally:
-        stop(proc)
 
 
 if __name__ == "__main__":
