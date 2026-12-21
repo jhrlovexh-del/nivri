@@ -749,7 +749,10 @@ def main():
         "--preserve", help="Read a reviewed consumer test ZIP and preserve prior behavior"
     )
     parser.add_argument("--dependency", action="append", default=[])
+    parser.add_argument("--historical", action="store_true")
     args = parser.parse_args()
+    if args.historical and not args.preserve:
+        parser.error("original release tests required")
     target = Path(args.record)
     if len(args.dependency) > 3:
         parser.error("at most three explicit dependencies")
@@ -765,7 +768,9 @@ def main():
         if not model or target.exists():
             parser.error("configure a local model and choose a new record path")
         if args.preserve:
-            report = consumer.study(raws, model, dependencies, archive, args.library)
+            report = consumer.study(
+                raws, model, dependencies, archive, args.library, historical=args.historical
+            )
         else:
             report = study(raws, model, dependencies, checks=checks, library=args.library)
         with target.open("x", encoding="utf8") as out:
@@ -776,7 +781,9 @@ def main():
     if args.digest != w.digest(report):
         parser.error("supply the frozen study digest")
     if args.preserve:
-        result = consumer.judge(raws, report, dependencies, archive, args.library)
+        result = consumer.judge(
+            raws, report, dependencies, archive, args.library, historical=args.historical
+        )
     else:
         if "consumer" in report:
             raise ValueError("consumer tests required")

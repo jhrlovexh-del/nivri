@@ -74,9 +74,71 @@ def parameters(fn, aliases):
     ]
 
 
+def functions(tree, aliases):
+    for stmt in tree.body:
+        if isinstance(stmt, ast.FunctionDef):
+            yield stmt, None
+        elif isinstance(stmt, ast.ClassDef) and not stmt.decorator_list and not stmt.keywords:
+            unit = len(stmt.bases) == 1 and resolve(stmt.bases[0], aliases) == "unittest.TestCase"
+            if not unit and (stmt.bases or not stmt.name.startswith("Test")):
+                continue
+            if any(
+                isinstance(n, ast.FunctionDef)
+                and n.name in ("__init__", "assertEqual", "setUp", "setup_method")
+                for n in stmt.body
+            ):
+                continue
+            for method in stmt.body:
+                if (
+                    isinstance(method, ast.FunctionDef)
+                    and len(method.args.args) == 1
+                    and not method.decorator_list
+                ):
+                    yield method, method.args.args[0].arg if unit else None
+
+
+def equality(statement, receiver):
+    if isinstance(statement, ast.Assert):
+        test = statement.test
+        if isinstance(test, ast.Compare) and len(test.ops) == 1 and isinstance(test.ops[0], ast.Eq):
+            return test.left, test.comparators[0]
+    if receiver and isinstance(statement, ast.Expr):
+        call = statement.value
+        if (
+            isinstance(call, ast.Call)
+            and isinstance(call.func, ast.Attribute)
+            and isinstance(call.func.value, ast.Name)
+            and call.func.value.id == receiver
+            and call.func.attr == "assertEqual"
+            and len(call.args) == 2
+            and not call.keywords
+        ):
+            return tuple(call.args)
+    return None
+
+
+def table_loop(stmt, receiver, aliases):
+    if stmt.orelse or len(stmt.body) != 1 or not isinstance(stmt.iter, (ast.Tuple, ast.List)):
+        return None
+    if not isinstance(stmt.target, (ast.Tuple, ast.List)) or not 2 <= len(stmt.target.elts) <= 5:
+        return None
+    names = [n.id for n in stmt.target.elts if isinstance(n, ast.Name)]
+    if (
+        len(set(names)) != len(stmt.target.elts)
+        or set(names).intersection(aliases)
+        or receiver in names
+    ):
+        return None
+    if len(stmt.iter.elts) > 128 or not all(
+        isinstance(n, (ast.Tuple, ast.List)) and len(n.elts) == len(names) for n in stmt.iter.elts
+    ):
+        return None
+    return stmt.body[0], [dict(zip(names, row.elts, strict=True)) for row in stmt.iter.elts]
+
+
 def assertions(tree):
     aliases = imports(tree)
-    for fn in tree.body:
+    for fn, receiver in functions(tree, aliases):
         if not isinstance(fn, ast.FunctionDef) or not fn.name.startswith("test_"):
             continue
         try:
@@ -85,17 +147,22 @@ def assertions(tree):
             continue
         if not rows:
             continue
-        for statement in fn.body:
+        for i, statement in enumerate(fn.body):
             if isinstance(statement, ast.Expr) and isinstance(statement.value, ast.Constant):
                 continue
-            if not isinstance(statement, ast.Assert):
+            if isinstance(statement, ast.For):
+                if i != len(fn.body) - 1 or rows != [{}]:
+                    break
+                table = table_loop(statement, receiver, aliases)
+                if not table:
+                    break
+                statement, rows = table
+            pair = equality(statement, receiver)
+            if not pair:
                 break
-            test = statement.test
-            if not (
-                isinstance(test, ast.Compare) and len(test.ops) == 1 and isinstance(test.ops[0], ast.Eq)
-            ):
-                continue
-            call = test.left
+            call, expected = pair
+            if isinstance(expected, ast.Call) and not isinstance(call, ast.Call):
+                call, expected = expected, call
             if not (isinstance(call, ast.Call) and 1 <= len(call.args) <= 4 and not call.keywords):
                 continue
             key = resolve(call.func, aliases)
@@ -105,7 +172,7 @@ def assertions(tree):
                 try:
                     *args, y = [
                         literal(row.get(node.id, node) if isinstance(node, ast.Name) else node)
-                        for node in [*call.args, test.comparators[0]]
+                        for node in [*call.args, expected]
                     ]
                     x = args[0] if len(args) == 1 else args
                     if x is not None and len(w.pack([x, y])) <= 900:

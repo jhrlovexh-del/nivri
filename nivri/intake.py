@@ -105,7 +105,7 @@ def normalize(project):
     return re.sub(r"[-_.]+", "-", project).lower()
 
 
-def proposal(project):
+def proposal(project, *, historical=False):
     project = normalize(project)
     meta = download("https://pypi.org/pypi/" + project + "/json")
     index = json.loads(meta)
@@ -113,7 +113,12 @@ def proposal(project):
         raise ValueError("unexpected package")
     before, after = choose(index)
     plan = dict(project=project, metadata=sha(meta), versions=[before[0], after[0]], files={})
-    for name, asset in (("prior.whl", before[1]), ("current.whl", after[1]), ("source", after[2])):
+    assets = [("prior.whl", before[1]), ("current.whl", after[1]), ("source", after[2])]
+    if historical:
+        if not before[2]:
+            raise ValueError("missing original test source")
+        assets.append(("prior.source", before[2]))
+    for name, asset in assets:
         if not re.fullmatch(
             r"https://files\.pythonhosted\.org/packages/[A-Za-z0-9./_+%-]+", asset["url"]
         ):
@@ -139,16 +144,34 @@ def materialize(plan, folder):
             raise ValueError("artifact changed")
         with (folder / name).open("xb") as target:
             target.write(data)
-    tests = source_tests(data)
+    tests = source_tests(investigate.wheel(folder / "source"))
     with (folder / "tests.zip").open("xb") as out:
         out.write(tests)
+    if "prior.source" in plan["files"]:
+        historical = source_tests(investigate.wheel(folder / "prior.source"))
+        with (folder / "historical.zip").open("xb") as out:
+            out.write(historical)
+        return dict(
+            versions=plan["versions"],
+            evidence="historical",
+            consumer=sha(historical),
+            digest=w.digest([plan, sha(tests), sha(historical)]),
+        )
     return dict(versions=plan["versions"], digest=w.digest([plan, sha(tests)]))
 
 
 def run(folder, digest, library=None, preserve=None):
     plan = w.load(folder / "plan.json")
     checks = investigate.wheel(folder / "tests.zip")
-    if w.digest([plan, sha(checks)]) != digest:
+    commitment = [plan, sha(checks)]
+    if "prior.source" in plan["files"]:
+        if preserve is not None:
+            raise ValueError("historical evidence cannot be replaced")
+        preserve = folder / "historical.zip"
+        commitment.append(sha(investigate.wheel(preserve)))
+        if sha(investigate.wheel(folder / "prior.source")) != plan["files"]["prior.source"]["sha256"]:
+            raise ValueError("changed original test source")
+    if w.digest(commitment) != digest:
         raise ValueError("changed study material")
     for name in ("prior.whl", "current.whl", "source"):
         if sha(investigate.wheel(folder / name)) != plan["files"][name]["sha256"]:
@@ -168,6 +191,11 @@ def run(folder, digest, library=None, preserve=None):
                 out.write(data)
         expected = {"consumer": sha(investigate.wheel(preserve))}
         args = args[:3] + ["--preserve", preserve]
+        if "prior.source" in plan["files"]:
+            args.append("--historical")
+            expected["historical"] = True
+            if expected["consumer"] != commitment[-1]:
+                raise ValueError("changed historical evidence")
     if library is not None:
         args.extend(["--library", library])
 
@@ -205,13 +233,15 @@ def run(folder, digest, library=None, preserve=None):
     return second.returncode
 
 
-def watch(folder, projects, *, polls, interval, budget, preserve=None):
+def watch(folder, projects, *, polls, interval, budget, preserve=None, historical=False):
     """One explicit sharing scope. Reserve each release before any acquisition or inference."""
     projects = list(dict.fromkeys(normalize(p) for p in projects))
     if not (
         1 <= len(projects) <= 12 and 1 <= budget <= 12 and 1 <= polls <= 24 and 900 <= interval <= 86400
     ):
         raise ValueError("invalid monitoring budget")
+    if historical and preserve is not None:
+        raise ValueError("choose only one evidence source")
     if preserve is not None and len(projects) != 1:
         raise ValueError("one consumer archive applies to one package")
     if not investigate.LocalModel.configured():
@@ -229,7 +259,7 @@ def watch(folder, projects, *, polls, interval, budget, preserve=None):
                 return
             try:
                 started = time.monotonic()
-                plan = proposal(project)
+                plan = proposal(project, historical=True) if historical else proposal(project)
                 current = plan["versions"][-1]
                 consumer = None
                 if preserve is not None:
@@ -239,6 +269,8 @@ def watch(folder, projects, *, polls, interval, budget, preserve=None):
                         else investigate.wheel(preserve)
                     )
                 scope = [project, current]
+                if historical:
+                    scope.extend(["historical", plan["versions"][0]])
                 if consumer is not None:
                     scope.append(sha(consumer))
                 location = folder / w.digest(scope)
@@ -253,7 +285,7 @@ def watch(folder, projects, *, polls, interval, budget, preserve=None):
                     prior = w.load(location / "plan.json")
                     changed = any(
                         prior["files"][key]["sha256"] != plan["files"][key]["sha256"]
-                        for key in ("current.whl", "source")
+                        for key in plan["files"]
                     )
                     yield dict(
                         project=project,
@@ -322,6 +354,11 @@ def main():
     monitor.add_argument("--polls", type=int, default=1)
     monitor.add_argument("--interval", type=int, default=3600)
     monitor.add_argument(
+        "--historical",
+        action="store_true",
+        help="Freeze and compare the prior release's published expectations",
+    )
+    monitor.add_argument(
         "--preserve", type=Path, help="Authorized local consumer test directory or ZIP"
     )
     args = parser.parse_args()
@@ -334,6 +371,7 @@ def main():
             interval=args.interval,
             budget=args.budget,
             preserve=args.preserve,
+            historical=args.historical,
         ):
             print(w.pack(outcome), flush=True)
             failed |= (
