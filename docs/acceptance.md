@@ -122,6 +122,10 @@
 |[X5 跨域迁移](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L78-L108)|[外部实例](field-evidence.md)含旧投影单位及体育积分的淘汰轮例外，均不计成员成绩|接收者事前选法、未见目标域原作与停用反例|
 |[X6 回看成长](https://github.com/jhrlovexh-del/nivri/blob/36b29962225f2cd6608835d2fcb7e66eab5a36b7/docs/field-evidence.md#L339-L340)|[外部延迟资料](field-evidence.md)有三份保持满分而应用下降。一年随访的复测材料沿用原题。本人保持待核。[日历差满七天](field-evidence.md#相邻两次机会是否跨满七天)多收 1,348 对。[旧版跟做](field-evidence.md#同一道写作题怎样区分协助和独立完成)需另查辅助。[复测卡](field-evidence.md#没点选建议能否说明本人独立完成)可列出旧方法。[前后九格复算](field-evidence.md#b9-和单列-x6-的前后配对)。[区分沿用与复作](field-timing.md#后一期有成绩时能确定实际间隔吗)|先核到期和缺件，再核前后无提示原作、实际间隔、辅助史和独立评分|
 
+## 0.92 · A2、A4、A6、B12、X3、X5
+
+[nivri.workshop](../nivri/workshop.py) 按显式需求生成 Python 源码。公开反例可触发重写。自拟检验与独立留出检验分开。[负例](../tests/test_workshop.py) 覆盖假设错误、修订退化、复用输入和布尔值误判。仅合成开发验证。没有独立项目效果、真实团队或自动采用证据。原 25+6 项门槛不变。
+
 ## 0.91 · 回执如何影响下一次决定
 
 | 目标 | 这次增加的行为 | 尚缺的证据 |
