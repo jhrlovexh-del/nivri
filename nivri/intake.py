@@ -145,7 +145,7 @@ def materialize(plan, folder):
     return dict(versions=plan["versions"], digest=w.digest([plan, sha(tests)]))
 
 
-def run(folder, digest, library=None):
+def run(folder, digest, library=None, preserve=None):
     plan = w.load(folder / "plan.json")
     checks = investigate.wheel(folder / "tests.zip")
     if w.digest([plan, sha(checks)]) != digest:
@@ -159,6 +159,10 @@ def run(folder, digest, library=None):
         raise ValueError("study already exists")
     args = [folder / "prior.whl", folder / "current.whl", report, "--checks", folder / "tests.zip"]
 
+    expected = {"checks": sha(checks)}
+    if preserve is not None:
+        expected = {"consumer": sha(investigate.wheel(preserve))}
+        args = args[:3] + ["--preserve", preserve]
     if library is not None:
         args.extend(["--library", library])
 
@@ -187,7 +191,7 @@ def run(folder, digest, library=None):
     study = w.load(report)
     if study["packages"] != [
         plan["files"][name]["sha256"] for name in ("prior.whl", "current.whl")
-    ] or study["checks"] != sha(checks):
+    ] or any(study.get(k) != v for k, v in expected.items()):
         raise ValueError("inputs changed during study")
     second = phase("judge", "--digest", json.loads(first.stdout)["digest"], "--export", export)
     with (folder / "judgment.json").open("xb") as out:
@@ -196,13 +200,15 @@ def run(folder, digest, library=None):
     return second.returncode
 
 
-def watch(folder, projects, *, polls, interval, budget):
+def watch(folder, projects, *, polls, interval, budget, preserve=None):
     """One explicit sharing scope. Reserve each release before any acquisition or inference."""
     projects = list(dict.fromkeys(normalize(p) for p in projects))
     if not (
         1 <= len(projects) <= 12 and 1 <= budget <= 12 and 1 <= polls <= 24 and 900 <= interval <= 86400
     ):
         raise ValueError("invalid monitoring budget")
+    if preserve is not None and len(projects) != 1:
+        raise ValueError("one consumer archive applies to one package")
     if not investigate.LocalModel.configured():
         raise ValueError("configure a local model first")
     folder.mkdir(exist_ok=True)
@@ -220,7 +226,11 @@ def watch(folder, projects, *, polls, interval, budget):
                 started = time.monotonic()
                 plan = proposal(project)
                 current = plan["versions"][-1]
-                location = folder / w.digest([project, current])
+                consumer = investigate.wheel(preserve) if preserve is not None else None
+                scope = [project, current]
+                if consumer is not None:
+                    scope.append(sha(consumer))
+                location = folder / w.digest(scope)
                 if stop.exists():
                     return
                 try:
@@ -245,7 +255,15 @@ def watch(folder, projects, *, polls, interval, budget):
                 frozen = materialize(plan, location)
                 if stop.exists():
                     return
-                code = run(location, frozen["digest"], folder / "tools.sqlite")
+                if consumer is not None:
+                    with (location / "consumer.zip").open("xb") as out:
+                        out.write(consumer)
+                    frozen["consumer"] = sha(consumer)
+                    code = run(
+                        location, frozen["digest"], folder / "tools.sqlite", location / "consumer.zip"
+                    )
+                else:
+                    code = run(location, frozen["digest"], folder / "tools.sqlite")
                 passed = not code and (location / "verified.json").is_file()
                 receipt = dict(
                     project=project,
@@ -282,6 +300,9 @@ def main():
     study.add_argument("folder", type=Path)
     study.add_argument("--digest", required=True)
     study.add_argument("--library", type=Path)
+    study.add_argument(
+        "--preserve", type=Path, help="Preserve the behavior specified by this local consumer test ZIP"
+    )
     monitor = actions.add_parser(
         "watch",
         help="Poll only these public PyPI projects and share verified tools in the selected folder",
@@ -291,11 +312,19 @@ def main():
     monitor.add_argument("--budget", type=int, default=1)
     monitor.add_argument("--polls", type=int, default=1)
     monitor.add_argument("--interval", type=int, default=3600)
+    monitor.add_argument(
+        "--preserve", type=Path, help="Check one package against a local consumer test archive"
+    )
     args = parser.parse_args()
     if args.action == "watch":
         failed = False
         for outcome in watch(
-            args.folder, args.projects, polls=args.polls, interval=args.interval, budget=args.budget
+            args.folder,
+            args.projects,
+            polls=args.polls,
+            interval=args.interval,
+            budget=args.budget,
+            preserve=args.preserve,
         ):
             print(w.pack(outcome), flush=True)
             failed |= (
@@ -306,7 +335,7 @@ def main():
     if args.action == "fetch":
         print(w.pack(fetch(args.project, args.folder)))
         return 0
-    return run(args.folder, args.digest, args.library)
+    return run(args.folder, args.digest, args.library, args.preserve)
 
 
 if __name__ == "__main__":

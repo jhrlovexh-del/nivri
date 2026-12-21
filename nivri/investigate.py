@@ -743,7 +743,11 @@ def main():
     parser.add_argument("--digest")
     parser.add_argument("--export")
     parser.add_argument("--library", type=Path)
-    parser.add_argument("--checks", help="Separately supplied upstream test ZIP")
+    inputs = parser.add_mutually_exclusive_group()
+    inputs.add_argument("--checks", help="Separately supplied upstream test ZIP")
+    inputs.add_argument(
+        "--preserve", help="Read a reviewed consumer test ZIP and preserve prior behavior"
+    )
     parser.add_argument("--dependency", action="append", default=[])
     args = parser.parse_args()
     target = Path(args.record)
@@ -752,11 +756,18 @@ def main():
     dependencies = tuple(wheel(path) for path in args.dependency)
     raws = [wheel(args.prior), wheel(args.current)]
     checks = wheel(args.checks) if args.checks else None
+    if args.preserve:
+        from . import consumer
+
+        archive = wheel(args.preserve)
     if args.action == "study":
         model = LocalModel.configured()
         if not model or target.exists():
             parser.error("configure a local model and choose a new record path")
-        report = study(raws, model, dependencies, checks=checks, library=args.library)
+        if args.preserve:
+            report = consumer.study(raws, model, dependencies, archive, args.library)
+        else:
+            report = study(raws, model, dependencies, checks=checks, library=args.library)
         with target.open("x", encoding="utf8") as out:
             out.write(w.pack(report))
         print(w.pack(dict(stop=report["stop"], digest=w.digest(report))))
@@ -764,7 +775,12 @@ def main():
     report = w.load(target)
     if args.digest != w.digest(report):
         parser.error("supply the frozen study digest")
-    result = judge(raws, report, dependencies, checks=checks, library=args.library)
+    if args.preserve:
+        result = consumer.judge(raws, report, dependencies, archive, args.library)
+    else:
+        if "consumer" in report:
+            raise ValueError("consumer tests required")
+        result = judge(raws, report, dependencies, checks=checks, library=args.library)
     if result["passed"] and args.export:
         with Path(args.export).open("x", encoding="utf8") as out:
             out.write(w.pack(report["tool"]))

@@ -115,3 +115,27 @@ def test_watch_skips_duplicate_packages_and_never_retries_reserved_version(tmp_p
     with pytest.raises(ValueError):
         list(intake.watch(tmp_path, ["one", "https://other"], polls=1, budget=1, interval=900))
     assert len(checks) == count
+
+
+def test_watch_freezes_local_consumer_separately(tmp_path, monkeypatch):
+    src = tmp_path / "user.zip"
+    src.write_bytes(b"local")
+    monkeypatch.setattr(intake.investigate.LocalModel, "configured", lambda: True)
+    monkeypatch.setattr(intake, "proposal", lambda name: dict(versions=["1.0", "1.1"]))
+
+    def materialize(plan, folder):
+        src.write_bytes(b"new")
+        return dict(digest="frozen")
+
+    monkeypatch.setattr(intake, "materialize", materialize)
+
+    def run(folder, digest, lib, preserve):
+        assert preserve.read_bytes() == b"local"
+        return 1
+
+    monkeypatch.setattr(intake, "run", run)
+    options = dict(polls=1, budget=1, interval=900, preserve=src)
+    with pytest.raises(ValueError, match="one package"):
+        list(intake.watch(tmp_path, ["a", "b"], **options))
+    result = list(intake.watch(tmp_path, ["a"], **options))[0]
+    assert result["consumer"] == intake.sha(b"local") and result["state"] == "unverified"
