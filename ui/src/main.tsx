@@ -1,4 +1,5 @@
 import type { Row } from "./types";
+import { MeetingTask } from "./MeetingTask";
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -2954,6 +2955,7 @@ function App() {
                 </p>
               ))}
               {x.decision ? (
+                <>
                 <FieldBook
                   data={{
                     decision: x.decision.decision,
@@ -2961,6 +2963,8 @@ function App() {
                     reopen: x.decision.reopen,
                   }}
                 />
+                <MeetingTask meeting={x} members={ms} projects={ps} session={{space,token:data.token}} send={send} />
+                </>
               ) : (
                 <div className="actions">
                   <button

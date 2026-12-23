@@ -3,7 +3,7 @@
 import secrets
 import time
 
-from . import channels, dispatch, handoff, model_center, profiles, provenance
+from . import channels, dispatch, handoff, meeting_task, model_center, profiles, provenance
 from .connections import Directory
 from .learning import apply_memory, current, prepare_memory
 from .store import clean, digest, fields, integer, require
@@ -127,6 +127,8 @@ def _prepare(s, d, issued, config, directory=None):
         return model_center.preview(s, d, config, directory)
     if d["op"] in profiles.OPS:
         return profiles.preview(s, d, config, directory)
+    if d["op"] == "meeting_task":
+        return meeting_task.preview(s, d)
     if d["op"] == "handoff_draft":
         return dispatch.preview(s, d, issued)
     if d["op"] in handoff.CHANGES:
@@ -228,6 +230,8 @@ class OwnerChanges:
             return model_center.save(s, view)
         if cmd["change"]["op"] in profiles.OPS:
             return profiles.apply(s, cmd["change"]["op"], view)
+        if cmd["change"]["op"] == "meeting_task":
+            return meeting_task.commit(s, view)
         if cmd["change"]["op"] == "handoff_draft":
             return dispatch.commit(s, cmd["change"], issued, view)
         if cmd["change"]["op"] in handoff.CHANGES:

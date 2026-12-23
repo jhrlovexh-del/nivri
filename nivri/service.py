@@ -283,6 +283,8 @@ def execute(s, d):
 
 def state(s):
     """Owner dashboard. Sealed opinions, exam keys and role-private facts stay out."""
+    from .meeting_task import feedback
+
     practice = {row["id"]: row for row in s.get("practice")}
     active, archive = inbox(s, practice)
     signals = {row["id"]: row for row in s.get("explore")}
@@ -340,7 +342,10 @@ def state(s):
         tiers=STEPS,
         labels=exams.LABELS,
         goal=(s.last("goal", "team") or s.last("start", "team") or {}).get("goal", ""),
-        meetings=[discussion(s, None, v["key"], "meeting", {}) for v in s.get("council")],
+        meetings=[
+            dict(discussion(s, None, v["key"], "meeting", {}), task=feedback(s, v["key"], jobs))
+            for v in s.get("council")
+        ],
         memories=list(facts.values()),
         practice=list(practice.values()),
         learning_review=growth.review(s, practice.values()),
