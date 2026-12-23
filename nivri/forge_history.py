@@ -36,10 +36,11 @@ def history(db, prior):
                 older and older["key"] == prior["key"] and older["id"] < prior["id"], "方法来源不符"
             )
             prior = older
+        rejected = {row["run"] for row in s.get("forge_reject")}
         # Protect effective transfers too, without adding negative screens to
         # the cost of every subsequent upgrade.
         for row in s.get("forge_result"):
-            if row["status"] != "reviewed":
+            if row["status"] != "reviewed" or row["key"] in rejected:
                 continue
             token = row["key"]
             if not re.fullmatch("[a-f0-9]{32}", token) or any(c[0] == token for c in cases):

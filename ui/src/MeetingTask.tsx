@@ -1,8 +1,10 @@
+import { Research } from "./Research";
 import { useState } from "react";
 import type { Row } from "./types";
 import { ownerRequest } from "./Owner";
 
 const states: Record<string, string> = {
+  delivered: "项目已交付",
   pending: "待本人派工",
   ready: "待领取",
   claimed: "处理中",
@@ -44,6 +46,24 @@ export function MeetingTask({
           {task.title} · {task.name} · {states[task.status] ?? "待核对"}
         </strong>
         <p style={{ whiteSpace: "pre-wrap" }}>{task.message}</p>
+        {session.space === "personal" &&
+          (task.status === "pending" || task.receipt) &&
+          projects
+            .filter(
+              (p) =>
+                p.key === task.project &&
+                (p.id === task.project_id ||
+                  p.research?.meeting === meeting.meeting.key),
+            )
+            .map((p) => (
+              <Research
+                key={p.id}
+                p={p}
+                send={send}
+                token={session.token}
+                meeting={meeting.meeting.key}
+              />
+            ))}
         {task.receipt && (
           <p>
             成果回执 #{task.receipt} · {task.result}

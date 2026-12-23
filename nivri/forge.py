@@ -2,6 +2,7 @@
 
 import difflib
 import inspect
+import time
 import uuid
 from hashlib import sha256
 from zipfile import BadZipFile
@@ -22,11 +23,30 @@ def save(folder, name, content):
     return sha256(raw).hexdigest()
 
 
-def snapshot(s, key, expected, library):
-    p = project_research.current(s, key)
+def active_version(s, scope):
+    # A failed ancestor also invalidates descendants which embed its operations.
+    current = s.last("forge_version", scope)
+    selected = current
+    while current:
+        parent = s.by_id("forge_version", current["parent"]) if current["parent"] else None
+        require(
+            not current["parent"]
+            or (parent and parent["key"] == scope and parent["id"] < current["id"]),
+            "方法历史异常",
+        )
+        if s.last("forge_reject", str(current["id"])):
+            selected = parent
+        current = parent
+    return selected
+
+
+def snapshot(s, key, expected, library, *, audit=False):
+    p = s.last("project", key) if audit else project_research.current(s, key)
+    require(p, "缺少项目")
     require(p["id"] == expected, "项目版本已变化")
-    scope = str(p["owner"]) if library else f"local-{expected}"
-    prior = s.last("forge_version", scope)
+    revision = p.get("research", {}).get("revision", expected)
+    scope = str(p["owner"]) if library else f"local-{revision}"
+    prior = active_version(s, scope)
     return p, scope, prior, digest([p, team.member(s, p["owner"]), prior])
 
 
@@ -103,7 +123,7 @@ def run(db, args):
     if args.recheck:
         require(db.is_file() and not args.release, "离线复核需要已有项目且不指定发布版本")
         with database(db) as s:
-            _, _, prior, _ = snapshot(s, args.project, args.expected, args.library)
+            _, _, prior, _ = snapshot(s, args.project, args.expected, args.library, audit=True)
             require(prior, "无可复核版本")
         source = program.compile_tool(prior["rules"])
         require(sha256(source.encode()).hexdigest() == prior["sha"], "工具版本已变化")
@@ -114,6 +134,7 @@ def run(db, args):
                 db.parent / "forge", forge_history.history(db, prior), source, ablate=prior["rules"]
             ),
         )
+    started = time.monotonic()
     package = forge_sources.project_name(args.public)
     require(db.is_file(), "请先初始化")
     token = uuid.uuid4().hex
@@ -126,6 +147,7 @@ def run(db, args):
             project=p["id"],
             package=package,
             release=args.release,
+            meeting=getattr(args, "meeting", ""),
             binding=binding,
             library=args.library,
             prior=prior["id"] if prior else None,
@@ -177,6 +199,7 @@ def run(db, args):
                 if result["before"] or result["unsupported"]
                 else "quiet"
             )
+            result["seconds"] = round(time.monotonic() - started, 3)
             evidence = save(folder, "outcome.json", result)
             s.put("forge_result", token, sha=evidence, project=p["id"], status=result["status"])
             message = f"Nivri 本机编译检查 · {package} · 变更 {result['changed']} 个文件，告警 {result['before']} → {result['after']}，未能双版本检查 {result['unsupported']}。待人工复核，未运行项目。forge/{token} · {evidence}"
@@ -191,6 +214,10 @@ def run(db, args):
                     message=message,
                 ),
             )
+            if result["changed"] and p["stage"] <= 4:
+                from .research_flow import submit
+
+                result["round"] = submit(s, p, result, evidence, protocol["meeting"], result["seconds"])
         return result
     except (Exception, KeyboardInterrupt) as exc:
         failure = save(

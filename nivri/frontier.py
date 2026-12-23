@@ -118,7 +118,7 @@ def _public(host, path):
         conn.close()
 
 
-def watch(path, args):
+def watch(path, args, *, guard=None):
     """A foreground invocation is the entire grant. Restart never resumes it."""
     require(args.public and not args.atom and not args.rss, "公开巡查与本地快照不能混用")
     rounds = integer(args.rounds, 1, 14)
@@ -131,6 +131,14 @@ def watch(path, args):
 
     def active(s):
         p = scope(s, args)
+        if guard:
+            stamp, initial_stop, cancel = guard
+            require(
+                not cancel.is_set()
+                and stop == initial_stop
+                and stamp == digest([vars(args), s.last("member", str(p["owner"]))]),
+                "已撤销巡查",
+            )
         require(
             stop == s.last("frontier_stop", args.project)
             and digest([p, s.last("member", str(p["owner"]))]) == origin,

@@ -763,6 +763,7 @@ export function Prepare({
   );
   const [lesson, selectLesson] = useState<number>();
   const [reviewer, choose] = useState(0);
+  const [transferMethod, setTransferMethod] = useState(false);
   const [jsonObject, setJSON] = useState(!!previousJSON && !source);
   const [fields, setFields] = useState(previousFields ?? "");
   const [share, setShare] = useState(false);
@@ -786,7 +787,7 @@ export function Prepare({
     const route = m.binding;
     const permitted =
       route?.mode === "legacy" ||
-      (route?.mode === "adapter" &&
+      ((route?.mode === "adapter" || route?.mode === "model") &&
         route.project_id === project.id &&
         route.project === project.key);
     return (
@@ -836,6 +837,10 @@ export function Prepare({
               op: "handoff_review",
               job: source.id,
               reviewer,
+              ...(available.find((m) => m.number === reviewer)?.binding
+                ?.mode === "model"
+                ? { local_review: true }
+                : {}),
               ...chosen,
               ...(share ? { budget_id: source.source_budget } : {}),
             }
@@ -843,6 +848,9 @@ export function Prepare({
               ...chosen,
               ...(pinned ? { wire_sha256: hash } : {}),
               ...(jsonObject ? { json_object: true } : {}),
+              ...(jsonObject && fields.trim() && transferMethod
+                ? { transfer_method: true }
+                : {}),
               ...(jsonObject && fields.trim()
                 ? { json_fields: fields.trim() }
                 : {}),
@@ -1055,6 +1063,12 @@ export function Prepare({
                   ? "默认只提供任务和成员答复。请检查答复中是否包含不宜共享的内容。"
                   : "没有符合条件的复核人。请选择未参与实施、允许逐次确认或已绑定本项目本机领取的成员。"}
               </div>
+              {available.find((m) => m.number === reviewer)?.binding?.mode ===
+                "model" && (
+                <p>
+                  仅为此复核授权本机适配器领取，不调用绑定模型。请确认本机接收人可查看任务与答复。
+                </p>
+              )}
               {source.source_budget && (
                 <section className="referencePicker">
                   <label className="memoryOption">
@@ -1109,6 +1123,14 @@ export function Prepare({
       )}
       {!preview && !source && jsonObject && (
         <div className="fieldContract">
+          <label>
+            <input
+              type="checkbox"
+              checked={transferMethod}
+              onChange={(e) => setTransferMethod(e.target.checked)}
+            />
+            允许该成员跨项目复用相同字段检查，不带入原文
+          </label>
           <label>
             约定字段和类型（可选）
             <input

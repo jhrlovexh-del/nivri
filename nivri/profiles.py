@@ -123,14 +123,35 @@ def _copy(s, d):
     )
 
 
+def same_scope(s, p, revision):
+    # Only consecutive normal transitions in the original authorization scope.
+    # A reset, a scope change and a later change back never revive an old grant.
+    while p and p["id"] != revision:
+        if not p.get("previous") or p["previous"] >= p["id"]:
+            return False
+        old = s.by_id("project", p["previous"])
+        if (
+            not old
+            or old["stage"] + 1 != p["stage"]
+            or any(
+                old.get(k) != p.get(k)
+                for k in ("key", "version", "owner", "goal", "mode", "contributors", "scope_revision")
+            )
+        ):
+            return False
+        p = old
+    return bool(p)
+
+
 def route(s, person):
     last = s.last("binding", str(person["number"]))
     if not last:
         return dict(mode="off" if person.get("managed") else "legacy", id=0)
     if last["mode"] != "off":
         p = s.last("project", last["project"])
-        if last["member_id"] != person["id"] or not p or p["id"] != last["project_id"]:
+        if last["member_id"] != person["id"] or not same_scope(s, p, last["project_id"]):
             return dict(mode="off", id=last["id"], outdated=True)
+        return dict(last, scope_revision=last["project_id"], project_id=p["id"])
     return last
 
 
@@ -376,11 +397,30 @@ def scoped(s, person, p):
     return binding
 
 
-def authorize(s, person, p, *, config=None, review=False):
+def review_route(s, binding):
+    if binding["mode"] != "model":
+        return False
+    from .model_center import kind
+    from .store import digest
+
+    target = binding["target"]
+    key = ("app-" if "provider" in target else "") + digest(target)
+    row = s.last(kind(key), key)
+    return (not row and binding.get("model_revision") == 0) or bool(
+        row and not row.get("paused") and row["id"] == binding.get("model_revision")
+    )
+
+
+def authorize(s, person, p, *, config=None, review=False, local_review=False):
     binding = scoped(s, person, p)
     mode = binding["mode"]
     if mode == "legacy":
         return {}
+    if review and mode == "model":
+        require(
+            local_review is True and review_route(s, binding), "请单独授权本次本机领取，或核对连接状态"
+        )
+        return dict(binding_id=binding["id"], mode="adapter", local_review=True)
     if config is not None:
         require(
             mode == "model" and binding["target"] == config.info(),
@@ -399,7 +439,11 @@ def authorize(s, person, p, *, config=None, review=False):
 def current(s, job):
     person = team.member(s, job["role"])
     binding = route(s, person)
-    return binding["mode"] != "off" and binding["id"] == job.get("binding_id", 0)
+    return (
+        binding["mode"] != "off"
+        and binding["id"] == job.get("binding_id", 0)
+        and (not job.get("local_review") or review_route(s, binding))
+    )
 
 
 def exam_stamp(s, role):

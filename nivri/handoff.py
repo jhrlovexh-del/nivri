@@ -232,7 +232,7 @@ def revoke_on_restore(s):
 def prepare(s, d, issued):
     if d["op"] == "handoff":
         require(
-            set(d) - {"lesson", "json_object", "json_fields", "wire_sha256"}
+            set(d) - {"lesson", "json_object", "json_fields", "wire_sha256", "transfer_method"}
             == {"op", "key", "expected", "note", "memory_ids"},
             "请重新选择任务和资料",
         )
@@ -244,7 +244,10 @@ def prepare(s, d, issued):
         role, ids, parent = item["role"], d["memory_ids"], None
         require(type(ids) is list, "请重新选择记忆")
     else:
-        require(set(d) - {"budget_id", "lesson"} == {"op", "job", "reviewer"}, "请单独选择复核人")
+        require(
+            set(d) - {"budget_id", "lesson", "local_review"} == {"op", "job", "reviewer"},
+            "请单独选择复核人",
+        )
         previous = live(s, integer(d["job"], 1))
         require(previous["status"] in ("submitted", "unknown"), "先取得本次任务的有效答复")
         item = _request(s, previous["project"], previous["note"])
@@ -263,7 +266,7 @@ def prepare(s, d, issued):
         parent=parent,
         role=role,
         member_id=m["id"],
-        **profiles.authorize(s, m, p, review=bool(parent)),
+        **profiles.authorize(s, m, p, review=bool(parent), local_review=d.get("local_review", False)),
         project=p["key"],
         project_id=p["id"],
         version=p["version"],
@@ -276,6 +279,9 @@ def prepare(s, d, issued):
         job["review_budget"] = d["budget_id"]
     wire.prepare(s, d, item, job)
     output.contract(d, job)
+    if "transfer_method" in d:
+        require(d["transfer_method"] is True and job.get("json_fields"), "跨项目仅复用同结构字段检查")
+        job["transfer_method"] = True
     if "lesson" in d:
         from .evolution import attach_lesson
 

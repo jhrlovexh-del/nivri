@@ -1226,3 +1226,8 @@ dd {
     animation: none !important;
   }
 }
+.researchAction {margin:.6rem 0; font-size:14px; min-width:0; max-width:100%}
+.researchAction summary {cursor:pointer; color:var(--accent, #346961); width:fit-content}
+.researchAction pre {overflow:auto; max-height:45vh; padding:1rem; background:#f3f5f4; color:#1c302c; font:13px/1.6 monospace}
+.researchAction .profileForm {max-width:32rem; margin:1rem 0}
+.researchAction input[type=checkbox] {width:auto}

@@ -202,7 +202,7 @@ def _consistent(plan, results, cases):
 
 
 def report(s, items):
-    """Only a current reproducible local run can establish S3. No imported field claim certifies S4."""
+    """Rebuild S3 from local replay and S4 only from independently accepted transport records."""
     current = {(r["role"], r["key"]): r["id"] for r in s.get("skill")}
     for x in items:
         role, key = x["role"], x["key"]
@@ -239,7 +239,14 @@ def report(s, items):
                 and results["decision"] == "review"
                 and _consistent(plan, results, cases)
             ):
-                x.update(verified_stage=3, verification="local", reuse=_reuse(s, plan))
+                reuse = _reuse(s, plan, run["id"])
+                x.update(verified_stage=3, verification="local", reuse=reuse)
+                if (
+                    len(reuse["field"]) >= 2
+                    and not reuse["stopped"]
+                    and tool.get("rollback", "").strip()
+                ):
+                    x.update(verified_stage=4, verification="field", fallback="syntax")
         except (ValueError, KeyError, TypeError):
             continue
     return items
@@ -274,16 +281,19 @@ def snapshot(s, jobs):
     )
 
 
-def _reuse(s, plan):
+def _reuse(s, plan, run_id):
     """Owner acceptance is distinct from both local replay and field certification."""
     src = source(s, plan["role"], plan["source"])
-    jobs = handoff.rows(s, project=src["project"])
+    jobs = handoff.rows(s)
     accepted = {j["parent"] for j in jobs if j["parent"] and j["status"] == "accepted"}
     rejected = {j["parent"] for j in jobs if j["parent"] and j["status"] == "fail"}
-    result = dict(accepted=[], stopped=None)
+    result = dict(accepted=[], stopped=None, field=[])
+    seen = set()
+    environment = None
+    reviews = {j["parent"]: j for j in jobs if j["parent"] and j["status"] == "accepted"}
     for j in jobs:
         method = j.get("method")
-        if not method or method["skill"] != plan["skill"] or j["project_id"] != src["project_id"]:
+        if not method or method["skill"] != plan["skill"] or method["run"] != run_id:
             continue
         check = s.last("method_check", str(j["id"]))
         if j["status"] in ("format_error", "disputed") or j["id"] in rejected:
@@ -296,9 +306,48 @@ def _reuse(s, plan):
             and check["receipt"] == j["reply"]["id"]
             and check["run"] == method["run"]
             and check["passed"] is True
+            and check["receiver"] == j["member_id"]
+            and check["task"] == j["id"]
             and method["run"] < j["id"] < check["receipt"] < check["id"]
         ):
             result["accepted"].append(j["id"])
+            if (
+                j["role"] != plan["role"]
+                or not j["matched"]
+                or j["assistant_match"] != "same"
+                or j["member_id"] != src["member_id"]
+            ):
+                continue
+            rev = reviews[j["id"]]
+            delivery = s.last("handoff_sent", str(j["id"]))
+            project = s.by_id("project", j["project_id"])
+            if (
+                not delivery
+                or rev["id"] <= check["id"]
+                or rev["role"] in (project["owner"], j["role"], *project["contributors"])
+                or not rev["reply"].get("counterexample", "").strip()
+            ):
+                continue
+            stamp = (
+                delivery["recipient"],
+                delivery["provider"],
+                delivery["terminal"],
+                j.get("binding_id"),
+                plan["tool_sha256"],
+            )
+            keys = {
+                ("project", j["project"]),
+                ("goal", attempts.family(project["goal"])),
+                ("task", attempts.family(s.by_id("note", j["note"])["message"])),
+                ("reply", digest(j["reply"]["text"])),
+            }
+            if keys & seen or (environment and environment != stamp):
+                continue
+            seen.update(keys)
+            environment = stamp
+            result["field"].append(
+                dict(job=j["id"], review=rev["id"], accept=rev["accepted"], environment=digest(stamp))
+            )
     return result
 
 
@@ -306,7 +355,7 @@ def match(s, item, job):
     """Derive a data-only preflight from a replayed failure. No old payload enters a task."""
     if (
         not job.get("json_fields")
-        or job.get("mode") not in (None, "adapter")
+        or job.get("mode") not in (None, "adapter", "orca")
         or job.get("parent")
         or "wire_sha256" in job
         or "lesson" in job
@@ -314,15 +363,18 @@ def match(s, item, job):
         return None
     candidates = []
     for row in report(s, list(s.get("skill"))):
-        if row["verified_stage"] != 3 or row["reuse"]["stopped"]:
+        if row["verified_stage"] not in (3, 4) or row["reuse"]["stopped"]:
             continue
         run = s.by_id("skill_run", row["run"])
         plan = s.by_id("skill_plan", run["plan"])
         src = source(s, row["role"], plan["source"])
         if (
-            src["project_id"] != item["project_id"]
+            (
+                src["project_id"] != item["project_id"]
+                and not (job.get("transfer_method") and job["role"] == row["role"])
+            )
             or src["json_fields"] != job["json_fields"]
-            or src.get("mode") not in (None, "adapter")
+            or src.get("mode") not in (None, "adapter", "orca")
             or attempts.family(s.by_id("note", src["note"])["message"])
             == attempts.family(item["message"])
         ):

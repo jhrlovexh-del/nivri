@@ -1,5 +1,6 @@
 import type { Row } from "./types";
 import { Dictation, Speak } from "./Voice";
+import { Research } from "./Research";
 import { MeetingTask } from "./MeetingTask";
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -179,6 +180,7 @@ const labels: Row = {
   claim: "复核的主张",
   counterexample: "反例",
   result: "复核结果",
+  applies: "下次适用条件",
   ability: "交付后的无提示练习编号（L2、L4 或 L5）",
   panel: "参会成员编号（逗号分隔，含发起人）",
   material: "共同材料",
@@ -1094,6 +1096,9 @@ function Thread({
                 </button>
               </div>
               <h1>{p.title}</h1>
+              {space === "personal" && (
+                <Research key={p.id} p={p} token={token} send={send} />
+              )}
               {activeJob && (
                 <button
                   className="resumeTask"
@@ -2087,6 +2092,17 @@ function App() {
   const send = async (o: Row) => {
     const result = await load(o);
     close();
+    if (o.op === "forge_launch" || o.op === "forge_promote") {
+      openTab(o.key);
+      say(
+        result?.round
+          ? "补丁已提交独立复核"
+          : result?.status === "quiet"
+            ? "未发现可处理告警，项目阶段未变"
+            : "未取得可交付差异，已保留检查记录",
+      );
+      return;
+    }
     if (o.op === "project") openTab(o.key);
     if (o.op === "owner_confirm" && result?.project && o.change?.use_model)
       openTab(result.project);
@@ -2538,6 +2554,21 @@ function App() {
             }}
           />
           <div className="actions">
+            {p.stage === 6 && (
+              <button
+                onClick={() =>
+                  form(
+                    "沉淀团队方法",
+                    "advance",
+                    ["proof", "method", "applies", "stop"],
+                    { ...base, stage: 7, track: "team" },
+                    "只记录通过复核的团队经验，不计入个人练习或成员评级。",
+                  )
+                }
+              >
+                沉淀团队方法
+              </button>
+            )}
             {p.stage === 5 &&
             !s.members.some(
               (x: Row) =>

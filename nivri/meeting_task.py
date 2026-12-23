@@ -57,6 +57,25 @@ def feedback(s, key, jobs):
     task = s.last("meeting_task", key)
     if not task:
         return None
+    research = s.last("meeting_research", key)
+    if research and research["task"] == task["id"]:
+        rework = s.last("meeting_rework", key)
+        if rework and rework["run"] == research["run"]:
+            task.update(status="fail", receipt=rework["review"], result=rework["proof"])
+            return task
+        p = s.last("project", task["project"])
+        if p.get("research", {}).get("run") == research["run"]:
+            review = s.last("review", p["key"])
+            task.update(
+                status="delivered"
+                if p["stage"] >= 6
+                else review["result"]
+                if review and review["round"] == p["id"]
+                else "submitted",
+                receipt=p["id"],
+                result=research["summary"],
+            )
+            return task
     latest = next((j for j in reversed(jobs) if j["note"] == task["note"]), None)
     if latest:
         task.update(status=latest["status"], job=latest["id"])

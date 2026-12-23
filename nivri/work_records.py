@@ -127,6 +127,10 @@ def candidate(s, project, revision, number):
 
 
 def verify_delivery(s, project):
+    if project.get("research"):
+        from .research_flow import files
+
+        files(s, project["research"])
     link = project.get("work")
     if link:
         current = candidate(s, project["key"], link["revision"], link["event"])

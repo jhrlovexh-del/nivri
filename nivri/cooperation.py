@@ -12,7 +12,11 @@ def eligible(s, person, project):
     binding = profiles.route(s, person)
     if binding["mode"] == "legacy":
         return True  # A manual suggestion only.
-    return bool(project and binding["mode"] == "adapter" and binding["project_id"] == project["id"])
+    return bool(
+        project
+        and (binding["mode"] == "adapter" or profiles.review_route(s, binding))
+        and binding["project_id"] == project["id"]
+    )
 
 
 def capacity(d, count):

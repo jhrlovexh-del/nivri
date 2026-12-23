@@ -111,7 +111,13 @@ def _project_action(s, p, jobs, d, base):
     key = p["key"]
     stage = p["stage"]
     if stage == 7:
-        return dict(base, action="complete", reason="本轮已经交付并记录了本人独立成果。")
+        return dict(
+            base,
+            action="complete",
+            reason="本轮已交付并沉淀团队方法，未增加个人成绩。"
+            if p.get("team_lesson")
+            else "本轮已经交付并记录了本人独立成果。",
+        )
     if stage == 6:
         work = next(
             (

@@ -46,12 +46,16 @@ export function SkillCheck({
       </h3>
       {skill.current && (
         <p>
-          {skill.verified_stage === 3
-            ? "程序核验 S3 · 本机字段检查"
-            : skill.verification === "recheck"
-              ? "原核验已失效，请重新检查"
-              : "尚无可复核的程序凭据"}
-          {skill.stage === 4 ? "。真实任务原件尚未核实。" : ""}
+          {skill.verified_stage === 4
+            ? "程序核验 S4 · 跨项目交付与独立验收"
+            : skill.verified_stage === 3
+              ? "程序核验 S3 · 本机字段检查"
+              : skill.verification === "recheck"
+                ? "原核验已失效，请重新检查"
+                : "尚无可复核的程序凭据"}
+          {skill.stage === 4 && skill.verified_stage !== 4
+            ? "。真实任务原件尚未核实。"
+            : ""}
         </p>
       )}
       <ClaimReview skill={skill} />

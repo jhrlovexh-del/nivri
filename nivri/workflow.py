@@ -15,7 +15,7 @@ def latest(s, kind):
     return list({x["key"]: x for x in s.get(kind)}.values())
 
 
-def project(s, role, key, op, d):
+def project(s, role, key, op, d, *, research=None):
     old = s.last("project", key)
     if op == "project":
         require(not old, "项目键已存在")
@@ -54,6 +54,31 @@ def project(s, role, key, op, d):
             d["result"] == "fail",
             origin="review_result",
         )
+        if d["result"] == "fail" and old.get("research"):
+            link = old["research"]
+            s.put("forge_reject", str(link["tool"]), review=receipt["id"], run=link["run"])
+            revision = project(
+                s,
+                old["owner"],
+                key,
+                "advance",
+                dict(
+                    expected=old["id"],
+                    stage=4,
+                    version=old["version"],
+                    reason=data["counterexample"],
+                    proof=data["proof"],
+                ),
+            )
+            receipt.update(rework=revision["id"])
+            if link.get("meeting"):
+                s.put(
+                    "meeting_rework",
+                    link["meeting"],
+                    run=link["run"],
+                    review=receipt["id"],
+                    proof=data["proof"],
+                )
         return receipt
     require(role == old["owner"], "只有主责可以推进阶段")
     j = integer(d.get("stage", i + 1), 0, len(STAGES) - 1)
@@ -68,6 +93,8 @@ def project(s, role, key, op, d):
     data = text(d, "proof")
     if j <= i:
         data.update(text(d, "reason"))
+        new.pop("research", None)
+        new.pop("team_lesson", None)
         if new.pop("work", None):
             new["contributors"] = new.pop("original_contributors")
         for field in ("failure_case", "selfcheck", "unknowns", "assumption", "artifact"):
@@ -78,6 +105,8 @@ def project(s, role, key, op, d):
     if j == 5:
         require(version == old["version"], "版本改变先返回实现")
         data.update(text(d, "selfcheck failure_case assumption unknowns"))
+        if research:
+            data["research"] = research
         if "work_event" in d:
             link = work_records.candidate(s, key, old["id"], d["work_event"])
             data["work"] = link
@@ -101,6 +130,10 @@ def project(s, role, key, op, d):
             )
             work_records.verify_delivery(s, old)
             data["review_id"] = rev["id"]
+        elif d.get("track") == "team":
+            from .research_flow import team_lesson
+
+            data.update(team_lesson=team_lesson(s, old, d), review_id=old["review_id"])
         else:
             exam = next(
                 (

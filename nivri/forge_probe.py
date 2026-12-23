@@ -39,15 +39,26 @@ def run(db, args):
     root = db.parent / "forge" / token
     require(root.resolve().parent == (db.parent / "forge").resolve(), "目录越界")
     with database(db) as s:
-        p, scope, _, binding = forge.snapshot(s, args.project, args.expected, args.library)
+        p, scope, _, binding = forge.snapshot(s, args.project, args.expected, args.library, audit=True)
         row = s.last("forge_result", token)
         require(
-            row and row["project"] == args.expected and row["status"] == "reviewed",
+            row
+            and row["status"] == "reviewed"
+            and (
+                row["project"] == args.expected
+                or (
+                    p.get("research", {}).get("run") == token
+                    and p["research"]["revision"] == row["project"]
+                )
+            ),
             "缺少本项目的已复核补丁",
         )
         result = json.loads(forge_history.checked(root, "outcome.json", row["sha"]))
         version = s.by_id("forge_version", result.get("version", result["prior"]))
         require(version and version["key"] == scope, "工具范围不符")
+        from .research_flow import check_version
+
+        check_version(s, version)
     meta = json.loads(forge_history.checked(root, "source.json", result["input"]))
     original = forge_sources.sources(forge_history.checked(root, "input.whl", meta["sha256"]))
     source = forge_program.compile_tool(version["rules"])
@@ -62,7 +73,8 @@ def run(db, args):
     lines = sorted({line for rows in audit.values() if rows[0] for line in rows[0][4]})
     with database(db) as s:
         require(
-            forge.snapshot(s, args.project, args.expected, args.library)[3] == binding, "项目已变化"
+            forge.snapshot(s, args.project, args.expected, args.library, audit=True)[3] == binding,
+            "项目已变化",
         )
     report = compare(original, revised, lines)
     if (
@@ -76,7 +88,8 @@ def run(db, args):
     report.update(run=token, package=meta["package"], evidence=row["sha"])
     with database(db) as s:
         require(
-            forge.snapshot(s, args.project, args.expected, args.library)[3] == binding, "项目已变化"
+            forge.snapshot(s, args.project, args.expected, args.library, audit=True)[3] == binding,
+            "项目已变化",
         )
         probe = s.put("forge_probe", token, report=report)["id"]
         label = {

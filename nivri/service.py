@@ -324,7 +324,9 @@ def state(s):
                 and row.get("project") == p["key"]
                 and p.get("previous", p["id"]) < row["id"] < p["id"]
             )
-            p["achievement"] = "independent" if verified else "unverified"
+            p["achievement"] = (
+                "team" if p.get("team_lesson") else "independent" if verified else "unverified"
+            )
         rev = s.last("review", p["key"])
         p["review"] = rev if rev and rev["round"] == p["id"] else None
         p["stalled"] = p["stage"] != 7 and s.now - datetime.fromisoformat(p["at"]) >= timedelta(days=14)

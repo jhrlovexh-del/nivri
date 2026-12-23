@@ -8,7 +8,7 @@ from .team import member
 
 def preview(s, d, issued):
     require(
-        set(d) - {"lesson", "json_object", "json_fields", "wire_sha256"}
+        set(d) - {"lesson", "json_object", "json_fields", "wire_sha256", "transfer_method"}
         == {"op", "role", "key", "expected", "message", "memory_ids"},
         "请重新核对派工",
     )
@@ -37,6 +37,9 @@ def preview(s, d, issued):
     )
     wire.prepare(s, d, item, job)
     output.contract(d, job)
+    if "transfer_method" in d:
+        require(d["transfer_method"] is True and job.get("json_fields"), "跨项目仅复用同结构字段检查")
+        job["transfer_method"] = True
     if "lesson" in d:
         from .evolution import attach_lesson
 

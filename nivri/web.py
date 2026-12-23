@@ -42,7 +42,20 @@ def instance_id(root, dist=DIST):
 
 def app_for(root, port=7316, dist=DIST, runtime=None):
     runtime = runtime if runtime is not None else Runtime(LocalModel.configured())
-    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+    from contextlib import asynccontextmanager
+
+    from .release_watch import Watches
+
+    watches = Watches()
+
+    @asynccontextmanager
+    async def lifetime(app):
+        try:
+            yield
+        finally:
+            watches.close()
+
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifetime)
     instance = instance_id(root, dist)
     folder = os.getenv("NIVRI_PUBLIC_POOL")
     release_view = (Path(root) / "work" / ".release-workspace").is_file()
@@ -54,6 +67,7 @@ def app_for(root, port=7316, dist=DIST, runtime=None):
     lock = threading.Lock()
     owner = OwnerChanges(runtime.config)
     discovering = threading.Lock()
+    researching = threading.Lock()
     providers = connections.available()
     voice = Voice(os.getenv("NIVRI_ASR_DIR") if not release_view else None)
 
@@ -115,6 +129,25 @@ def app_for(root, port=7316, dist=DIST, runtime=None):
                 if release_view and cmd["op"] not in ("work_file", "work_list"):
                     raise ValueError("发行核对工作区只允许查看研究记录和获取已验证文件")
                 return {"result": jobs.action(cmd)}
+            research = isinstance(cmd, dict) and cmd.get("op") in ("forge_launch", "forge_promote")
+            watching = isinstance(cmd, dict) and cmd.get("op") in ("watch_start", "watch_stop")
+            if watching:
+                if space != "personal" or release_view:
+                    raise ValueError("仅个人工作区可发起巡查")
+                out = watches.command(path, cmd)
+            if research:
+                from .research_flow import launch, promote
+
+                if space != "personal" or release_view:
+                    raise ValueError("请在个人开发工作区运行")
+                if not researching.acquire(blocking=False):
+                    raise ValueError("本机已有研发任务运行中")
+                try:
+                    out = promote(path, cmd) if cmd["op"] == "forge_promote" else launch(path, cmd)
+                except (OSError, RuntimeError) as exc:
+                    raise ValueError("公开源或隔离环境不可用，未提交复核") from exc
+                finally:
+                    researching.release()
             model_action = isinstance(cmd, dict) and cmd.get("op") in MODEL_OPS
             if model_action:
                 out = runtime.action(path, space, cmd)
@@ -123,14 +156,37 @@ def app_for(root, port=7316, dist=DIST, runtime=None):
                     seed(s)
                 else:
                     setup(s)
-                if cmd is not None and not model_action:
+                if cmd is not None and not model_action and not research and not watching:
                     if not isinstance(cmd, dict):
                         raise ValueError("请输入 JSON 对象")
+                    if cmd.get("op") == "forge_diff":
+                        from .research_flow import files
+
+                        p = s.last("project", cmd["key"])
+                        if (
+                            space != "personal"
+                            or not p
+                            or p["id"] != cmd["expected"]
+                            or not p.get("research")
+                        ):
+                            raise ValueError("候选已变化")
+                        return {"result": files(s, p["research"])}
                     out = owner.action(s, space, cmd) if cmd.get("op") in OWNER_OPS else execute(s, cmd)
                 elif cmd is None:
                     tick(s)
                     out = None
                 data = state(s)
+                if space == "personal" and not release_view:
+                    active_watches = watches.keys()
+                    pending = {
+                        r["project"]: r["key"]
+                        for r in s.get("forge_result")
+                        if r["status"] == "reviewed"
+                    }
+                    for p in data["projects"]:
+                        p["watching"] = p["key"] in active_watches
+                        if p["id"] in pending:
+                            p["research_pending"] = pending[p["id"]]
                 active = catalog(s, runtime.config)
                 data.update(
                     voice_enabled=bool(voice.folder and space == "personal"),
@@ -191,7 +247,10 @@ def app_for(root, port=7316, dist=DIST, runtime=None):
             cmd = json.loads(data)
         except (ValueError, RecursionError):
             return JSONResponse({"error": "JSON 格式错误"}, 422)
-        if isinstance(cmd, dict) and str(cmd.get("op")).startswith("voice_"):
+        if isinstance(cmd, dict) and (
+            cmd.get("op") in ("forge_launch", "forge_promote")
+            or str(cmd.get("op")).startswith("voice_")
+        ):
             from starlette.concurrency import run_in_threadpool
 
             return await run_in_threadpool(visit, space, cmd)
