@@ -50,6 +50,13 @@ def run(argv=None):
     verify.add_argument("folder", type=Path)
     assets = sub.add_parser("research-tools", help="下载已锁定的公开测试依赖，不安装")
     assets.add_argument("folder", type=Path)
+    feed = sub.add_parser("frontier", help="比对手选的 GitHub Atom 和 PyPI RSS 本地快照")
+    for name in ("project", "repo", "package", "current"):
+        feed.add_argument(name)
+    feed.add_argument("--expected", type=int, required=True)
+    feed.add_argument("--atom", type=Path, required=True)
+    feed.add_argument("--rss", type=Path, required=True)
+    feed.add_argument("--keep", action="store_true", help="为项目负责人保留一次本地提醒")
     sub.add_parser("demo")
     sub.add_parser("status")
     work = sub.add_parser("next", help="从当前项目的实际派工中选择下一步，不调用助手")
@@ -176,6 +183,10 @@ def run(argv=None):
             with Path(args.file).open("x", encoding="utf-8", newline="\n") as f:
                 f.write(encode(data) + "\n")
             return dict(version=data["version"], lens=data["lens"], private=False)
+        if args.cmd == "frontier":
+            from .frontier import inspect
+
+            return inspect(s, args)
         if args.cmd == "status":
             return state(s)
         if args.cmd == "next":

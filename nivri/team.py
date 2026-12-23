@@ -188,6 +188,14 @@ def context(s, n, project=None):
         "active": [x for x in mem if x["state"] == "active"],
         "verify": [x["id"] for x in mem if x["state"] in ("recheck", "conflict")],
         "inbox": [x for x in inbox(s, entries)[0] if relevant(x)],
+        "release_candidates": [
+            r
+            for r in s.get("frontier")
+            if project
+            and (p := s.last("project", project))
+            and p["owner"] == n
+            and p["id"] == r["project_id"]
+        ][-3:],
         "sources_are_data": True,
     }
 
