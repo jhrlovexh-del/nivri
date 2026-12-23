@@ -54,3 +54,21 @@ def test_tampered_replay_rejected_before_execution(tmp_path):
     (tmp_path / "input.whl").write_bytes(b"changed")
     with pytest.raises(ValueError, match="证据"):
         forge_history.checked(tmp_path, "input.whl", sha256(b"original").hexdigest())
+
+
+def test_import_failure_is_not_success(monkeypatch):
+    from nivri import forge_probe
+
+    monkeypatch.setattr(forge_program, "sandbox", lambda *args: {"blocked": "AttributeError"})
+    assert forge_probe.compare({"a.py": "x"}, {"a.py": "y"}, [1])["status"] == "uncovered"
+
+
+def test_runtime_edit_uses_byte_offsets_without_changing_comments():
+    from nivri.forge_recovery import rewrite
+
+    source = "import m\n'甲'; m.attr # m.attr\n"
+    plan = {"namespace": "m.child", "insert": 1, "sites": [[2, 7, "attr"]]}
+    assert rewrite(source, "m", plan) == "import m\nimport m.child\n'甲'; m.child.attr # m.attr\n"
+    plan["sites"][0][1] = 5
+    with pytest.raises(ValueError):
+        rewrite(source, "m", plan)

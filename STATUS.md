@@ -1334,3 +1334,8 @@ Final development-tree rerun with the sibling regression included passed 1,293 c
 ## P1/P2/P5 · 受限程序合成与独立复核 · continuity-lab
 
 本地候选 codex/inductive-research。开发者选择公开包和版本、实现字符编辑搜索空间与验收器，Nivri forge 自行定位编译告警、搜索操作、生成隔离 Python 工具和补丁。25 次公开输入中 6 次因编码、预算或缺少匹配 wheel 中止，16 次未发现可处理告警，3 次交付差异。pydub 0.25.1 搜索 144 次消除 4 条，mistune 0.8.4 旧工具无效，搜索 361 次增加一条规则后消除 1 条。pyparsing 2.1.10 在新项目直接执行已冻结的工具，4→0，无新搜索。复核为隔离 CPython 3.10/3.11 的 AST、编译结果和告警对照及 Ruff F/W 诊断严格减少。离线回放三份补丁一致，pyparsing 去掉第一和第二条规则分别回升 3 和 0 条。只证明历史版本上的受限迁移。未运行上游程序或测试，不代表通用研发、真实成员、用户成长或团队提速。命令 `nivri.py forge PROJECT --expected ID --public PACKAGE [--release VERSION] --library`，同主责显式复用。改用 `--recheck` 替换公开包和版本可离线回放。拒绝升级保留旧版，禁用跨项目复用可省略 --library。下一步验证跨诊断类别的独立收益和真实功能行为。四项合成回归通过。
+
+
+## P2 · 隔离运行与兼容性候选 · continuity-lab
+
+2492200 干净副本 1350 项通过。新增 `forge PROJECT --expected ID --library --probe RUN` 仅在显式选择时对封存的独立单文件执行原版、修改版、原版对照。mistune 第 435 行在三个入口各一次可比较调用中命中，结果一致。pyparsing 原版和词法修改版均因 AttributeError 无法导入。开发者在看到失败后增加通用标准库子模块检索，Nivri 在隔离环境内枚举并选出 collections.abc，生成独立兼容性候选。3.10 和 3.11 各自跑原入口对照，修改后均完成，标准输出相同，标准错误流分别 0 和 74 字符。两处引用由上游入口覆盖，剩余一处由额外 oneOf 调用覆盖。限定复核，不计新迁移。未执行完整上游测试，未将运行时修复升级为技能。撤回方式为保留原件不采纳差异。下一步在新项目盲测符号迁移，增加独立行为判据。

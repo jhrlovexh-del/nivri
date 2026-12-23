@@ -30,6 +30,9 @@ def run(argv=None):
     forge.add_argument("project")
     forge.add_argument("--expected", type=int, required=True)
     target = forge.add_mutually_exclusive_group(required=True)
+    target.add_argument(
+        "--probe", metavar="RUN", help="在无网容器内运行本项目已封存的公开单文件模块并对照修改行"
+    )
     target.add_argument("--public", metavar="PYPI_NAME")
     target.add_argument("--recheck", action="store_true", help="离线回放工具升级历史，不计新任务")
     forge.add_argument("--release", help="指定公开发布版本，默认使用最新版本")
@@ -182,6 +185,10 @@ def run(argv=None):
         )
     path = home() / "personal.sqlite3"
     if args.cmd == "forge":
+        if args.probe:
+            from . import forge_probe
+
+            return forge_probe.run(path, args)
         from . import forge
 
         return forge.run(path, args)
