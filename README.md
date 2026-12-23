@@ -113,6 +113,15 @@ Windows 再次使用可双击 `Nivri.cmd`。macOS 或 Linux 把 npm.cmd 换成 n
 
 使用 [发行维护](docs/release-research.md) 从 PyPI 一手发行文件查找兼容性问题。程序会核对原始失败、生成旧版兼容候选、在断网环境核对两版测试，并把差异、候选和回退原件送到独立工作台。此入口不调用模型，不会替你发布或安装候选。
 
+## 隔离开发分支的入口
+
+- 添加成员时可从空白开始，也可导入获准使用的 Orca 名称和职责。应用目录需点击读取。当前订阅连接只可预览和手动回填，回填没有模型执行证明。
+- 本机提问有同项目、同成员练习时，可选“本次练习引导”。字段检查器复验通过后，新任务预览可出现易错项。模型换绑和旧草稿需重新核对。
+- 运行 `python nivri.py frontier PROJECT ORG/REPO PACKAGE X.Y.Z --expected PROJECT_ID --atom github.atom --rss pypi.xml` 比对手选的两份公开快照。默认预览，加 `--keep` 才留提醒。只提示更高的主次版本，不负责补丁或安全公告监控。
+- 圆桌先独立提交、揭示和记录决定。在决定下生成待办，派工另行确认。验收通过后在原会议查回执。
+- 中文转写为可选本地组件。在独立环境安装 `sherpa-onnx==2.0.4` 和 `numpy==2.5.5`。将 [Zipformer 中文模型](https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-zh-14M-2023-02-23/tree/204ad334e2e683fd295359930cc16fc0432a23ac) 的三个 int8 ONNX 文件及 tokens.txt 放在同一目录，启动前把 `NIVRI_ASR_DIR` 指向该目录。首次转写校验文件，不下载模型。个人区发起圆桌、登记意见或质疑时，可选两分钟内单声道 WAV 或手动开启麦克风。转写文本只进入可编辑草稿。朗读仅用浏览器标识为本地的中文语音。
+- 使用 `python scripts/e2e_continuity.py` 测试练习和圆桌。装好可选组件并指定该模型的 `--sample test_wavs/0.wav` 可验证文件转写，测试不打开麦克风。
+
 ## 验证与继续开发
 
 使用包含历史开发分支的完整副本。先按[迁移说明](docs/integration.md)核对历史，再运行以下检查。发布前运行 `python scripts/review_identities.py --base origin/main --approved 已核准公开署名的提交号`，另行审查提交正文和所有上传文件。

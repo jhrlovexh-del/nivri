@@ -23,6 +23,7 @@ from .provider import LocalModel
 from .service import execute, state
 from .store import database, digest
 from .team import setup, tick
+from .voice import Voice
 
 DIST = Path(__file__).resolve().parents[1] / "ui" / "dist"
 
@@ -54,6 +55,7 @@ def app_for(root, port=7316, dist=DIST, runtime=None):
     owner = OwnerChanges(runtime.config)
     discovering = threading.Lock()
     providers = connections.available()
+    voice = Voice(os.getenv("NIVRI_ASR_DIR") if not release_view else None)
 
     @app.get("/api/health")
     def health():
@@ -87,6 +89,10 @@ def app_for(root, port=7316, dist=DIST, runtime=None):
         if space not in ("personal", "demo"):
             return JSONResponse({"error": "无此工作区"}, 404)
         try:
+            if isinstance(cmd, dict) and str(cmd.get("op")).startswith("voice_"):
+                if space != "personal":
+                    raise ValueError("仅个人区使用本机转写")
+                return {"result": voice.action(cmd)}
             if isinstance(cmd, dict) and cmd.get("op") == "clock_sheet":
                 if set(cmd) != {"op", "text"}:
                     raise ValueError("时段核算只接受时段文本。")
@@ -127,6 +133,7 @@ def app_for(root, port=7316, dist=DIST, runtime=None):
                 data = state(s)
                 active = catalog(s, runtime.config)
                 data.update(
+                    voice_enabled=bool(voice.folder and space == "personal"),
                     providers=providers if space == "personal" else {},
                     app_models=[
                         dict(model_key=k, **m.info()) for k, m in connections.connected(s).items()
@@ -184,6 +191,10 @@ def app_for(root, port=7316, dist=DIST, runtime=None):
             cmd = json.loads(data)
         except (ValueError, RecursionError):
             return JSONResponse({"error": "JSON 格式错误"}, 422)
+        if isinstance(cmd, dict) and str(cmd.get("op")).startswith("voice_"):
+            from starlette.concurrency import run_in_threadpool
+
+            return await run_in_threadpool(visit, space, cmd)
         return visit(space, cmd)
 
     if dist.is_dir():

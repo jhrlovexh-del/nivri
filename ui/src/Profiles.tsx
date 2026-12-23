@@ -194,7 +194,11 @@ export function Identity({
         <WorkHistory number={x.number} session={session} />
       )}
       {x.source_format && (
-        <p>导入副本 · {x.source_format==="orca_home" ? "Orca" : "name / instructions"} · 本机执行方式单独指定</p>
+        <p>
+          导入副本 ·{" "}
+          {x.source_format === "orca_home" ? "Orca" : "name / instructions"} ·
+          本机执行方式单独指定
+        </p>
       )}
       {b.outdated && <p>档案或项目已变化，请重新绑定。</p>}
       {x.boundary && <p>{x.boundary}</p>}
@@ -276,7 +280,7 @@ export function Profiles({ person: x, state: s, session, close, send }: Props) {
   );
   const [reading, readingNow] = useState(false);
   const [format, setFormat] = useState("v1");
-  const [soul,setSoul] = useState("");
+  const [soul, setSoul] = useState("");
   const externalFields = format !== "v1";
   const [template, write] = useState("");
   const [portable, setPortable] = useState("");
@@ -409,7 +413,12 @@ export function Profiles({ person: x, state: s, session, close, send }: Props) {
       ? { use_model: { model_key: modelKey, ...scope } }
       : {};
     if (importing && externalFields)
-      return { op: "agent_copy", template, ...(format==="orca" ? {soul} : {}), ...use };
+      return {
+        op: "agent_copy",
+        template,
+        ...(format === "orca" ? { soul } : {}),
+        ...use,
+      };
     if (importing)
       return { op: "profile_import", template, include_skills: skills, ...use };
     return {
@@ -566,7 +575,11 @@ export function Profiles({ person: x, state: s, session, close, send }: Props) {
                   )}
                   {candidate.source_format && (
                     <p>
-                      name → 名称，{candidate.source_format==="orca_home" ? "SOUL.md" : "instructions"} →
+                      name → 名称，
+                      {candidate.source_format === "orca_home"
+                        ? "SOUL.md"
+                        : "instructions"}{" "}
+                      →
                       职责。其他字段使用本地默认值。原平台的账号、记忆与权限不会转入。
                     </p>
                   )}
@@ -838,7 +851,11 @@ export function Profiles({ person: x, state: s, session, close, send }: Props) {
                   来源格式
                   <select
                     value={format}
-                    onChange={(e) => { setFormat(e.target.value); write(""); setSoul(""); }}
+                    onChange={(e) => {
+                      setFormat(e.target.value);
+                      write("");
+                      setSoul("");
+                    }}
                   >
                     <option value="v1">Nivri 通用档案 v1</option>
                     <option value="orca">Orca · bot.json 与 SOUL.md</option>
@@ -847,10 +864,19 @@ export function Profiles({ person: x, state: s, session, close, send }: Props) {
                     </option>
                   </select>
                 </label>
-                {format==="orca" ? (
-                  <label>SOUL.md 中允许迁移的职责
-                    <textarea required rows={4} value={soul} onChange={e=>setSoul(e.target.value)} />
-                    <small>仅粘贴获准使用的文字。下方只需 bot.json 中的 id、name、agent，不读取记忆或关联项目。</small>
+                {format === "orca" ? (
+                  <label>
+                    SOUL.md 中允许迁移的职责
+                    <textarea
+                      required
+                      rows={4}
+                      value={soul}
+                      onChange={(e) => setSoul(e.target.value)}
+                    />
+                    <small>
+                      仅粘贴获准使用的文字。下方只需 bot.json 中的
+                      id、name、agent，不读取记忆或关联项目。
+                    </small>
                   </label>
                 ) : externalFields ? (
                   <>

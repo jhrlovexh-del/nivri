@@ -1,4 +1,5 @@
 import type { Row } from "./types";
+import { Dictation, Speak } from "./Voice";
 import { MeetingTask } from "./MeetingTask";
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -621,6 +622,22 @@ function Modal({
                 </p>
               )}
               {daily && <ClockSheet session={session} />}
+              {s.voice_enabled &&
+                ["opinion", "challenge", "council"].includes(v.base?.op) && (
+                  <Dictation
+                    session={session}
+                    apply={(text) => {
+                      const k = (
+                        {
+                          council: "material",
+                          opinion: "position",
+                          challenge: "reason",
+                        } as Record<string, string>
+                      )[v.base!.op];
+                      change(k, [form[k], text].filter(Boolean).join("\n"));
+                    }}
+                  />
+                )}
               {shown.map((k, i) => {
                 const val = form[k] ?? v.base?.[k] ?? "";
                 return (
@@ -2886,6 +2903,11 @@ function App() {
                 {x.opinions.map((o: Row) => (
                   <p key={o.id}>
                     {m(o.role).name} · {o.position} {read("审阅依据", o)}
+                    <Speak
+                      text={o.position}
+                      role={o.role}
+                      name={m(o.role).name}
+                    />
                   </p>
                 ))}
               </div>
@@ -2956,14 +2978,20 @@ function App() {
               ))}
               {x.decision ? (
                 <>
-                <FieldBook
-                  data={{
-                    decision: x.decision.decision,
-                    dissent: x.decision.dissent,
-                    reopen: x.decision.reopen,
-                  }}
-                />
-                <MeetingTask meeting={x} members={ms} projects={ps} session={{space,token:data.token}} send={send} />
+                  <FieldBook
+                    data={{
+                      decision: x.decision.decision,
+                      dissent: x.decision.dissent,
+                      reopen: x.decision.reopen,
+                    }}
+                  />
+                  <MeetingTask
+                    meeting={x}
+                    members={ms}
+                    projects={ps}
+                    session={{ space, token: data.token }}
+                    send={send}
+                  />
                 </>
               ) : (
                 <div className="actions">

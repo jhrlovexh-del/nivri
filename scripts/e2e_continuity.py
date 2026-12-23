@@ -1,5 +1,6 @@
 """Offline practice and decision workflow, with no live model requests."""
 
+import argparse
 import tempfile
 from argparse import Namespace
 from pathlib import Path
@@ -13,6 +14,9 @@ from nivri.team import setup
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--sample", type=Path)
+    sample = parser.parse_args().sample
     args = Namespace(server=None, dist=ROOT / "ui/dist")
     with (
         tempfile.TemporaryDirectory() as tmp,
@@ -100,6 +104,18 @@ def main():
         check()
         page.keyboard.press("Escape")
         page.locator(".rail").get_by_text("圆桌讨论", exact=True).click()
+        if sample:
+            page.get_by_role("button", name="发起圆桌").first.click()
+            page.get_by_text("本机中文转写").click()
+            page.locator('input[type="file"]').last.set_input_files(sample)
+            page.get_by_role("button", name="填入并校对").click(timeout=30000)
+            material = page.get_by_label("共同材料", exact=True).input_value()
+            assert "研究" in material and "感兴趣" in material
+            check()
+            page.locator(".modal").get_by_role("button", name="关闭", exact=True).click()
+            with database(Path(tmp) / "personal.sqlite3") as s:
+                assert len(list(s.get("council"))) == 1
+            print("Local file transcription reached editable material, no automatic submission")
         page.get_by_text("将决定转为项目待办").click()
         page.get_by_label("目标项目").select_option(index=1)
         page.locator("select[name=role]").select_option("1")

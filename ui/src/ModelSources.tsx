@@ -44,7 +44,10 @@ export function origin(m: Row) {
   if (!m.provider) return m.host ?? "127.0.0.1:" + m.port;
   const label = names[m.provider] || m.provider;
   return m.provider === "grok"
-    ? label + " · " + m.account + (m.account === "cursor.com" ? "（可能与 Cursor 共用登录）" : "")
+    ? label +
+        " · " +
+        m.account +
+        (m.account === "cursor.com" ? "（可能与 Cursor 共用登录）" : "")
     : m.provider === "freebuff"
       ? "交互终端 · 手动回填"
       : label;
@@ -60,8 +63,7 @@ export function describeModel(m: Row) {
 export function scopeHint(m?: Row) {
   if (m?.provider === "freebuff")
     return "在 Freebuff 终端粘贴任务，把结果带回本项目。";
-  if (m?.provider)
-    return "未核实免费额度，仅支持预览和手动回填。";
+  if (m?.provider) return "未核实免费额度，仅支持预览和手动回填。";
   if (m?.host) return "外部接口仅接受逐次确认的公开问题。";
   return "";
 }
