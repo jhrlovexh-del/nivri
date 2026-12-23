@@ -1329,3 +1329,8 @@ Final development-tree rerun with the sibling regression included passed 1,293 c
 ## P2 · B3/C4 手动授权的公开巡查 · continuity-lab
 
 增加前台限定轮次的 --public 和 frontier-stop，不携带凭据、不跟随重定向。开发者在临时项目指定 pytest 仓库、包名及假设基线 8.0.0。Nivri 自行读取两处真实公开索引，匹配 pytest 9.2.0，留下一项候选和两份快照摘要。第二次读取前撤销的合成反例通过。未启动后台轮询，未执行新包或调用真实成员。下一步区分同名包与仓库权属、关联项目依赖清单。回退到 a064c9f 可继续仅用离线文件。
+
+
+## P1/P2/P5 · 受限程序合成与独立复核 · continuity-lab
+
+本地候选 codex/inductive-research。开发者选择公开包和版本、实现字符编辑搜索空间与验收器，Nivri forge 自行定位编译告警、搜索操作、生成隔离 Python 工具和补丁。25 次公开输入中 6 次因编码、预算或缺少匹配 wheel 中止，16 次未发现可处理告警，3 次交付差异。pydub 0.25.1 搜索 144 次消除 4 条，mistune 0.8.4 旧工具无效，搜索 361 次增加一条规则后消除 1 条。pyparsing 2.1.10 在新项目直接执行已冻结的工具，4→0，无新搜索。复核为隔离 CPython 3.10/3.11 的 AST、编译结果和告警对照及 Ruff F/W 诊断严格减少。离线回放三份补丁一致，pyparsing 去掉第一和第二条规则分别回升 3 和 0 条。只证明历史版本上的受限迁移。未运行上游程序或测试，不代表通用研发、真实成员、用户成长或团队提速。命令 `nivri.py forge PROJECT --expected ID --public PACKAGE [--release VERSION] --library`，同主责显式复用。改用 `--recheck` 替换公开包和版本可离线回放。拒绝升级保留旧版，禁用跨项目复用可省略 --library。下一步验证跨诊断类别的独立收益和真实功能行为。四项合成回归通过。

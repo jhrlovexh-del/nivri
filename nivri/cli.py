@@ -26,6 +26,14 @@ def run(argv=None):
     p = argparse.ArgumentParser(prog="nivri")
     p.add_argument("--version", action="version", version=__version__)
     sub = p.add_subparsers(dest="cmd", required=True)
+    forge = sub.add_parser("forge", help="检查指定公开 Python 包，在本机隔离生成与复核工具")
+    forge.add_argument("project")
+    forge.add_argument("--expected", type=int, required=True)
+    target = forge.add_mutually_exclusive_group(required=True)
+    target.add_argument("--public", metavar="PYPI_NAME")
+    target.add_argument("--recheck", action="store_true", help="离线回放工具升级历史，不计新任务")
+    forge.add_argument("--release", help="指定公开发布版本，默认使用最新版本")
+    forge.add_argument("--library", action="store_true", help="允许同一主责的项目复用并更新方法")
     plugin = sub.add_parser("plugin", help="列出插件、处理选定记录或启动本机标准输入输出工具服务")
     plugin.add_argument("operation", nargs="?", default="list")
     linking = sub.add_parser("link-evidence", help="从标准输入学习或独立复核两组证据的对应关系")
@@ -173,6 +181,10 @@ def run(argv=None):
             initialized=(home() / "personal.sqlite3").is_file(),
         )
     path = home() / "personal.sqlite3"
+    if args.cmd == "forge":
+        from . import forge
+
+        return forge.run(path, args)
     if args.cmd == "frontier" and args.public:
         from .frontier import watch
 
