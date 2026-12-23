@@ -18,10 +18,10 @@ from nivri.series_challenge import alternatives, coupled, emit
 LIMIT = 256 * 1024
 
 
-def table(data, minimum):
+def table(data, minimum, *, delimiter=","):
     if len(data) > LIMIT:
         raise ValueError("CSV too large")
-    rows = csv.reader(io.StringIO(data.decode("utf-8-sig")), strict=True)
+    rows = csv.reader(io.StringIO(data.decode("utf-8-sig")), delimiter=delimiter, strict=True)
     names = next(rows, [])
     if not 2 <= len(names) <= 16 or len(set(names)) != len(names) or not all(x.strip() for x in names):
         raise ValueError("Expected 2 to 16 distinct columns")
@@ -52,7 +52,7 @@ def features(rows, target):
             yield f"p[{i}]", [p[i] for p in rows[1:-1]]
 
 
-def fit(rows, target, contrast):
+def fit(rows, target, contrast, *, structured=False):
     # Screen cheap explanations on a prefix. Keep the tail separate for refutation.
     y = [r[target] for r in rows[2:]]
     n = len(y) * 2 // 3
@@ -115,17 +115,26 @@ def fit(rows, target, contrast):
             yield dict(
                 column=target,
                 expression=expression,
+                **(
+                    {
+                        "formula": dict(
+                            column=target, offset=intercept, terms=[[t[0], w] for w, t in parts]
+                        )
+                    }
+                    if structured
+                    else {}
+                ),
                 refuted_by=phase if first is not None else None,
                 first_bad_row=None if first is None else first + 4,
                 baseline_misses=sum(not close(v, avg) for v in y[n:]),
             )
 
 
-def discover(rows, contrast):
+def discover(rows, contrast, *, structured=False):
     rules = []
     rejected = []
     for target in range(len(rows[0])):
-        for rule in fit(rows, target, contrast):
+        for rule in fit(rows, target, contrast, structured=structured):
             if rule["first_bad_row"] is not None:
                 rejected.append(rule)
             elif rule["baseline_misses"]:

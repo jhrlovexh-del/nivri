@@ -13,6 +13,7 @@ from . import (
     handoff,
     opportunities,
     profiles,
+    project_study,
     provenance,
     quantity_lab,
 )
@@ -49,6 +50,8 @@ def execute(s, d):
         from .coordinator import next_step
 
         return next_step(s, d)
+    if op in project_study.OPS:
+        return project_study.action(s, d)
     if op in quantity_lab.OPS:
         return quantity_lab.action(s, d)
     if op in opportunities.OPS:
@@ -174,7 +177,7 @@ def execute(s, d):
             t.notify(s, n, k, d["version"], data["impact"], True)
         return result
     if op == "revise_evidence":
-        return revise(s, n, k, d)
+        return project_study.observe(s, k, revise(s, n, k, d))
     if op == "note":
         require("memory_ids" not in d, "记录不发送记忆，请先保存待办，再单独预览派工")
         require(
@@ -197,6 +200,8 @@ def execute(s, d):
             version=current["version"],
             **body,
         )
+        if d["kind"] == "evidence":
+            return project_study.observe(s, k, row)
         if d["kind"] == "request":
             t.notify(s, n, k, str(row["id"]), body["message"])
         return row
@@ -339,13 +344,14 @@ def state(s):
         memories=list(facts.values()),
         practice=list(practice.values()),
         learning_review=growth.review(s, practice.values()),
-        older_retests=growth.older_retests(s.now, practice.values(), projects),
+        older_retests=growth.older_retests(s.now, practice.values(), s.get("project")),
         route_reviews=growth.routes(s),
         discovery=dict(
             offer=opportunities.scan(s, jobs),
             reports=opportunities.history(s),
             tracking=opportunities.tracking(s, jobs),
         ),
+        studies=project_study.views(s),
         proof_lab=evidence_lab.snapshot(s),
         quantity_lab=quantity_lab.snapshot(s),
         **skills,

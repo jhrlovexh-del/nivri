@@ -55,6 +55,7 @@ import {
   ClipboardCopy,
 } from "lucide-react";
 import "./style.css";
+import { EvidenceTable, Study } from "./Study";
 import { ModelPreview, ModelReply, type ReviewMode } from "./Model";
 import { QuickCheck } from "./References";
 import { Handoff, Prepare } from "./Handoff";
@@ -760,6 +761,16 @@ function Thread({
   const stream = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const notes = s.notes.filter((x: Row) => x.key === p.key);
+  const studies = new Map<number, Row>(
+    (s.studies ?? [])
+      .filter((x: Row) => x.key === p.key)
+      .map((x: Row) => [x.note, x]),
+  );
+  const previousTables = new Set(
+    Array.from(studies.values())
+      .map((x) => x.parent_note)
+      .filter(Boolean),
+  );
   const activeJob = [
     ...new Map<number, Row>(
       s.handoffs
@@ -1226,15 +1237,41 @@ function Thread({
                         已撤回 · {n.withdrawal_reason}
                       </div>
                     )}
-                    <p
-                      className={
-                        n.superseded_by || n.withdrawn
-                          ? "oldMaterial"
-                          : undefined
-                      }
-                    >
-                      {n.message}
-                    </p>
+                    {studies.has(n.id) ? (
+                      <Study
+                        key={studies.get(n.id)!.id}
+                        study={studies.get(n.id)!}
+                        localParent={notes.some(
+                          (row: Row) =>
+                            row.id === studies.get(n.id)!.parent_note,
+                        )}
+                        note={n}
+                        project={p}
+                        space={space}
+                        token={token}
+                        send={send}
+                        prepare={(role, text) => {
+                          if (sessionStorage.getItem(id))
+                            throw Error("请先保存或清空当前草稿");
+                          setKind("request");
+                          choose(role);
+                          edit(text);
+                          input.current?.focus();
+                        }}
+                      />
+                    ) : previousTables.has(n.id) ? (
+                      <EvidenceTable note={n} />
+                    ) : (
+                      <p
+                        className={
+                          n.superseded_by || n.withdrawn
+                            ? "oldMaterial"
+                            : undefined
+                        }
+                      >
+                        {n.message}
+                      </p>
+                    )}
                     {n.note_type === "request" && (
                       <Handoff
                         space={space}
@@ -1322,6 +1359,19 @@ function Thread({
               ref={input}
               value={draft}
               maxLength={1000}
+              onPaste={(event) => {
+                if (kind !== "evidence") return;
+                const box = event.currentTarget;
+                const size =
+                  box.value.length -
+                  (box.selectionEnd - box.selectionStart) +
+                  event.clipboardData.getData("text").replace(/\r\n/g, "\n")
+                    .length;
+                if (size > 1000) {
+                  event.preventDefault();
+                  say("表格或文字超过 1000 字，已保留原稿。请缩小范围再粘贴。");
+                }
+              }}
               placeholder={
                 kind === "request"
                   ? "添加到成员的本地待办…"
@@ -1330,7 +1380,7 @@ function Thread({
                         0
                     ? "写下问题或笔记…"
                     : kind === "evidence"
-                      ? "写明观察结果、来源、时间和统计范围…"
+                      ? "记录来源和观察，或粘贴带表头的数值表（首次 22 行起）…"
                       : "记录想法、证据或下一步…"
               }
               onChange={(e) => edit(e.target.value)}
@@ -2013,7 +2063,8 @@ function App() {
     const result = await load(o);
     close();
     if (o.op === "project") openTab(o.key);
-    if (o.op === "exam" && o.holdout) say("已封存。开题前不会显示题目。");
+    if (result?.study_notice) say(result.study_notice);
+    else if (o.op === "exam" && o.holdout) say("已封存。开题前不会显示题目。");
     else if (o.op === "exam" || o.op === "exam_open")
       modal({
         title: "独立考题",
@@ -2275,7 +2326,10 @@ function App() {
     const scope = item.project
       ? item.project + " · " + (item.project_version || "版本未记录")
       : "通用练习";
-    return scope + " · " + item.key + " #" + item.id + " · " + x.message;
+    const message = x.prior_release
+      ? "往期练习，保留原提醒。本轮请另记练习。"
+      : x.message;
+    return scope + " · " + item.key + " #" + item.id + " · " + message;
   };
   const openTask = (x: Row) => {
     const linked =

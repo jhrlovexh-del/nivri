@@ -21,13 +21,26 @@ def text(d, names):
     return {k: d[k].strip() for k in names.split()}
 
 
+def releases(projects):
+    """Version and first event of each project's uninterrupted run."""
+    result = {}
+    for p in projects:
+        key = p["key"]
+        if key not in result or result[key][0] != p["version"]:
+            result[key] = p["version"], p["id"]
+    return result
+
+
 def _current_release(s, key):
-    """First event of the uninterrupted run bearing the current label."""
-    version, start = None, 0
-    for project in s.get("project", key):
-        if project["version"] != version:
-            version, start = project["version"], project["id"]
-    return version, start
+    return releases(s.get("project", key)).get(key, (None, 0))
+
+
+def current_practice(row, scopes):
+    project = row.get("project")
+    if project is None:
+        return True
+    version, start = scopes.get(project, (None, 0))
+    return bool(start and row.get("project_version") == version and row["id"] > start)
 
 
 def current(s, role):
@@ -172,7 +185,7 @@ def independent(item):
 
 def due_practices(s):
     """One current exercise per member, project and name. Keep global work separate."""
-    versions = {p["key"]: p["version"] for p in s.get("project")}
+    versions = releases(s.get("project"))
     return due_by_scope(s.now, versions, s.get("practice"))
 
 
@@ -180,9 +193,7 @@ def due_by_scope(now, versions, items):
     latest = {}
     for row in items:
         project = row.get("project")
-        if project is not None and (
-            project not in versions or versions[project] != row.get("project_version")
-        ):
+        if not current_practice(row, versions):
             continue
         latest[row["role"], project, row["key"]] = row
     return [row for row in latest.values() if datetime.fromisoformat(row["again"]) <= now]
@@ -195,7 +206,7 @@ def profile(s, role, *, project=...):
 def practice_view(s, role, project, items=None):
     """Resolve the profile and its hidden reminder references in one pass."""
     # An omitted scope is the owner's review across projects, not member context.
-    version = (s.last("project", project) or {}).get("version") if isinstance(project, str) else None
+    scopes = releases(s.get("project", project)) if isinstance(project, str) else {}
     latest = {}
     specific = {}
     references = set()
@@ -205,7 +216,7 @@ def practice_view(s, role, project, items=None):
         references.add(("practice." + row["key"], str(row["id"])))
         if project is ... or not row.get("project"):
             latest[row["key"]] = row
-        elif version and row["project"] == project and row.get("project_version") == version:
+        elif row["project"] == project and current_practice(row, scopes):
             specific[row["key"]] = row
     # Compare recency within each scope. A later general example cannot
     # silently override a method recorded for this release.

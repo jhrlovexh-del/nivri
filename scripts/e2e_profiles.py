@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+import re
 import subprocess
 import tempfile
 from argparse import Namespace
@@ -632,6 +633,79 @@ def project_delivery(page, url, tmp):
         assert s.last("review", "sample")["role"] == 3
 
 
+def project_study(page, url, tmp):
+    """A fresh synthetic table via normal project controls. Do not contact any provider."""
+    with database(Path(tmp) / "personal.sqlite3") as s:
+        setup(s, ["采集", "复核", "分析"], "本机研究")
+        execute(
+            s,
+            dict(
+                op="project",
+                role=1,
+                key="observations",
+                title="传感器读数核对",
+                goal="查找异常观测",
+                version="1",
+            ),
+        )
+    page.set_viewport_size(dict(width=1440, height=880))
+    page.goto(url + "?space=personal")
+    page.locator(".rail button").filter(has_text="传感器读数核对").first.click()
+    data = ["通道甲,通道乙,合计"]
+    for i in range(24):
+        x, y = (i * i + 13 * i) % 163, (i * 51 + 12) % 137
+        data.append(f"{x},{y},{x + y + 7}")
+    page.get_by_label("类型", exact=True).select_option("evidence")
+    editor = page.locator(".composer textarea")
+    editor.fill("保留我的草稿")
+    editor.evaluate("""box => {
+      const clipboardData = new DataTransfer();
+      clipboardData.setData("text/plain", "9".repeat(1001));
+      if (box.dispatchEvent(new ClipboardEvent("paste", {clipboardData, bubbles:true, cancelable:true})))
+          throw Error("Expected oversized paste to be stopped");
+    }""")
+    expect(editor).to_have_value("保留我的草稿")
+    editor.fill("\n".join(data))
+    page.get_by_role("button", name="保存到项目", exact=True).click()
+    study = page.locator(".study")
+    expect(study).to_contain_text("留出检验 6 行")
+    expect(page.get_by_text("已保存至个人工作区", exact=True)).to_be_hidden()
+    for width in (1440, 390):
+        page.set_viewport_size(dict(width=width, height=880))
+        expect(study).to_be_visible()
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        if out := os.getenv("NIVRI_SCREENSHOTS"):
+            page.screenshot(path=str(Path(out) / f"study-{width}.png"))
+    with page.expect_download() as download:
+        study.get_by_text("下载检查工具").click()
+    assert download.value.suggested_filename == "check.py"
+    updated = [data[0]]
+    for row in data[1:]:
+        a, b, _ = map(int, row.split(","))
+        updated.append(f"{a + 200},{b},{a + 200 + b + 14}")
+    editor.fill("\n".join(updated))
+    page.get_by_role("button", name="保存到项目", exact=True).click()
+    expect(study).to_contain_text("原方法错 6 行")
+    previous = page.locator(".previousTable pre")
+    expect(previous).to_be_hidden()
+    study.get_by_text("回看上批数据").click()
+    expect(previous).to_be_visible()
+    expect(previous).to_contain_text(data[-1])
+    page.locator(".previousTable summary").click()
+    study.get_by_text("起草独立核对待办").click()
+    expect(editor).to_have_value(re.compile("请独立检查证据.*"))
+    assert page.get_by_label("关联成员", exact=True).input_value() != "1"
+    assert "合计" not in editor.input_value() and "14" not in editor.input_value().split("]")[-1]
+    study.locator("summary").click()
+    study.get_by_text("暂停此方法").click()
+    expect(study).to_contain_text("已暂停检查")
+    expect(study.get_by_text("下载检查工具")).to_have_count(0)
+    study.get_by_text("恢复本项目试算").click()
+    expect(study.get_by_text("下载检查工具")).to_be_visible()
+    with database(Path(tmp) / "personal.sqlite3") as s:
+        assert not any(x["note_type"] == "request" for x in s.get("note", "observations"))
+
+
 def main():
     args = Namespace(server=None, dist=ROOT / "ui/dist")
     with (
@@ -655,6 +729,7 @@ def main():
                 workbench(args, port, model, home=delivery) as handover,
             ):
                 project_delivery(page, handover, delivery)
+                project_study(page, handover, delivery)
             assert not errors and not calls
             print("Profile, import, CLI pickup, review and revocation OK at 1440 / 390 / 320")
         finally:

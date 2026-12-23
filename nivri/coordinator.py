@@ -2,7 +2,7 @@
 
 from collections import Counter
 
-from . import attempts, handoff, induction, learning, output, team
+from . import attempts, handoff, induction, learning, output, project_study, team
 from .store import fields, integer, require
 from .workflow import STAGES
 
@@ -159,8 +159,33 @@ def _project_action(s, p, jobs, d, base):
             records=pending,
             reason="项目依据有冲突或已过期，先确认当前适用的版本。",
         )
-    if p["mode"] == "core" and not any(x.get("project") == key for x in s.get("practice")):
-        return dict(base, action="try_first", reason="当前项目选择了亲手练，先保留本人初答。")
+    if p["mode"] == "core":
+        scopes = learning.releases(s.get("project", key))
+        if not any(
+            x.get("project") == key and learning.current_practice(x, scopes) and learning.independent(x)
+            for x in s.get("practice")
+        ):
+            return dict(base, action="try_first", reason="当前项目选择了亲手练，先保留本轮的独立初答。")
+    studies = [
+        x
+        for x in project_study.views(s)
+        if x["key"] == key and not x["stopped"] and x["status"] in project_study.USABLE | {"refuted"}
+    ]
+    if studies:
+        study = max(studies, key=lambda x: (x["status"] == "refuted", x["id"]))
+        why = (
+            f"第 {study['first']['row']} 行与推导不符，先核对原始记录、单位和条件。"
+            if study["first"]
+            else "用未参与推导的新观测独立核对，检查是否存在反例。"
+        )
+        return dict(
+            base,
+            action="check_sources" if study["first"] else "selfcheck",
+            study=study["id"],
+            references=[study["note"]],
+            reason=f"证据 [{study['note']}] 的数值检查。{why}",
+            **_reviewers(s, p, study["role"], jobs, d),
+        )
     action, reason = (
         ("assess", "明确收益、成本、替代方案和停止条件。"),
         ("learn", "按当前项目范围核对已知方法和缺少的一手资料。"),

@@ -105,11 +105,6 @@ export function Growth({
       {s.learning_review.map((r: Row) => {
         const latest = byId.get(r.next_id)!;
         const previous = byId.get(byId.get(r.first)?.retest_of);
-        const current =
-          !r.project ||
-          s.projects.some(
-            (x: Row) => x.key === r.project && x.version === r.version,
-          );
         return (
           <section className="panel examReserve" key={r.first}>
             <strong>
@@ -142,7 +137,7 @@ export function Growth({
             )}
             {!r.eligible ? (
               <p>原题或依据缺少可核对的内容，请另记练习。</p>
-            ) : !current ? (
+            ) : !r.current ? (
               <p>项目版本已改变，请另记练习。</p>
             ) : r.continued ? (
               <p>已有后续记录，请从最近一次练习继续。</p>

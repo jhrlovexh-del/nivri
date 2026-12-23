@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 
 from .attempts import family
 from .evidence import locator
-from .learning import due_by_scope, independent, reported_unaided, text
+from .learning import current_practice, due_by_scope, independent, releases, reported_unaided, text
 from .store import integer, require
 
 USES = ("course", "research", "engineering", "competition")
@@ -64,7 +64,8 @@ def attach(s, role, key, d, data, level):
         and first["role"] == role
         and first["key"] == key
         and first.get("project") == project
-        and first.get("project_version") == data.get("project_version"),
+        and first.get("project_version") == data.get("project_version")
+        and current_practice(first, releases(s.get("project", project))),
         "练习、等级、成员或项目版本不匹配",
     )
     require(independent(first) and independent(dict(level=level, **data)), "两次均需无提示独立完成")
@@ -85,7 +86,7 @@ def deadline(item):
 
 def older_retests(now, items, projects):
     """Offer only actionable overdue tails outside the owner's review window."""
-    versions = {p["key"]: p["version"] for p in projects}
+    versions = releases(projects)
     occupied = {x["retest_of"] for x in items if x.get("retest_of")}
     return [
         row["id"]
@@ -101,6 +102,7 @@ def review(s, all_items=None):
     if all_items is None:
         all_items = list(s.get("practice"))
     warnings = _legacy_rechecks(all_items)
+    scopes = releases(s.get("project"))
     goals = None
     later = {x["retest_of"]: x for x in all_items if x.get("retest_of")}
     recent = {x["id"] for x in all_items if timedelta(0) <= s.now - moment(x) <= WINDOW}
@@ -135,6 +137,7 @@ def review(s, all_items=None):
         # attach() accepts at most one child. Keep earlier pairs for review,
         # but do not offer an action that would reuse an occupied parent.
         continued = latest["id"] in later
+        current = current_practice(latest, scopes)
         recheck = sorted(set(warnings.get(first["id"], []) + warnings.get(latest["id"], [])))
         rows.append(
             dict(
@@ -154,7 +157,8 @@ def review(s, all_items=None):
                 again=deadline(latest).isoformat(),
                 continued=continued,
                 eligible=independent(latest),
-                due=not continued and independent(latest) and s.now >= deadline(latest),
+                current=current,
+                due=current and not continued and independent(latest) and s.now >= deadline(latest),
                 bottleneck=latest["bottleneck"],
                 method=latest["method"],
             )

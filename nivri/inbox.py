@@ -1,7 +1,7 @@
 """Project receipts determine the visible queue without mutating past notifications."""
 
 from .growth import deadline, moment
-from .learning import PROMPTS, independent
+from .learning import PROMPTS, current_practice, independent, releases
 
 PRACTICE_MESSAGE = "本人练习待复测，换一个输入验证"
 
@@ -134,6 +134,7 @@ def _source(row, projects, reviews):
 def inbox(s, practice=None):
     checked = links = None
     projects = {p["id"]: p for p in s.get("project")}
+    scopes = releases(projects.values())
     advances = {p["previous"]: p for p in projects.values() if p.get("previous")}
     reviews = {r["id"]: r for r in s.get("review")}
     first = {}
@@ -175,6 +176,17 @@ def inbox(s, practice=None):
                 receipt = dict(
                     id=follow["id"], at=follow["at"], proof="已关联本人登记的延迟变式，未判定能力提升"
                 )
+            elif row["revision"].isdecimal() and len(row["revision"]) <= 18:
+                old = practice.get(int(row["revision"]))
+                if (
+                    old
+                    and old["role"] == row["role"]
+                    and row["subject"] == "practice." + old["key"]
+                    and old.get("project") in scopes
+                    and not current_practice(old, scopes)
+                ):
+                    # The owner still owns this notice. A version change is not a receipt.
+                    row["prior_release"] = True
         if not receipt and row["revision"] in ("recheck", "conflict"):
             match = retired.get((row["role"], row["subject"]))
             if match and match["id"] > row["id"]:
