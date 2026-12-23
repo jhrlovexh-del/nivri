@@ -47,6 +47,102 @@ function WorkRecord({
           ? "复核未通过"
           : "待独立复核"
     : "抽样一致";
+  if (o.upstream) {
+    const x = o.upstream;
+    const e = events[0];
+    const plan = x.plan;
+    const passed = !!e?.passed && !record.changed_source;
+    return (
+      <section className="releaseCheck">
+        <h3>
+          {x.versions[0]} → {x.versions[1]} ·{" "}
+          {record.changed_source
+            ? "上游已变化，暂停交付"
+            : passed
+              ? "兼容候选已生成"
+              : "校验未通过"}
+        </h3>
+        <p>
+          旧版本在新版维护者测试中有 {x.failed} 项失败。程序根据上游变更生成{" "}
+          {x.edits} 处语法树编辑，保留旧包的其他文件。
+        </p>
+        <div className="checkResults">
+          {(["old", "new"] as const).map((k) => {
+            const run = x.checks[k];
+            return (
+              <div key={k}>
+                <strong>{k === "old" ? "旧版" : "新版"}用例</strong>
+                <span>
+                  参照通过 {k === "old" ? x.original : x.reference} 项
+                </span>
+                {run.blocked ? (
+                  <span>验证受阻</span>
+                ) : (
+                  <span>
+                    候选通过 {run.passed} 项 · 跳过 {run.skipped} 项
+                  </span>
+                )}
+              </div>
+            );
+          })}
+        </div>
+        <p>
+          {plan.workers === 2
+            ? "根据 " +
+              plan.learned_from +
+              " 的独立安装耗时，本次并行核对两套用例。"
+            : "本次分开核对两套用例。"}
+          验证在断网容器完成，未调用模型。
+        </p>
+        {passed && (
+          <>
+            <div className="releaseFiles">
+              {[
+                ["patch", "源码差异"],
+                ["wheel", "候选包"],
+                ["original", "回退包"],
+              ].map(([part, text]) => (
+                <button
+                  key={part}
+                  onClick={() =>
+                    action("file", { job: o.key, event: e.id, part })
+                  }
+                >
+                  {text}
+                </button>
+              ))}
+            </div>
+            {linked ? (
+              <p>{label}</p>
+            ) : (
+              canSubmit &&
+              (record.reviewers.length ? (
+                <>
+                  <p>可独立复核 · {record.reviewers.join("、")}</p>
+                  <button className="submitWork" onClick={() => submit(e)}>
+                    提交候选复核
+                  </button>
+                </>
+              ) : (
+                <p>
+                  等待独立复核。请从「智能体」添加或导入可复核的成员。当前安装未改动。
+                </p>
+              ))
+            )}
+          </>
+        )}
+        <details>
+          <summary>一手资料与修改范围</summary>
+          <p>{x.repo}</p>
+          <p>{x.index}</p>
+          {x.modules.map((path: string) => (
+            <code key={path}>{path}</code>
+          ))}
+          <p>用于需要保留旧版本的项目。优先考虑直接升级到维护者发布的版本。</p>
+        </details>
+      </section>
+    );
+  }
   const outcome =
     blocked ||
     (events.some((e: Row) => e.passed)
@@ -327,7 +423,7 @@ export function ProjectWork({
           show(true);
         }}
       >
-        自主研发
+        {s.release_view ? "查看研究结果" : "自主研发"}
       </button>
       <dialog
         className="projectwork"
@@ -341,91 +437,98 @@ export function ProjectWork({
           <strong>{p.title} · 自主研发</strong>
           <button onClick={() => dialog.current?.close()}>关闭</button>
         </header>
-        <h3>优化 Python 包启动速度</h3>
-        <p>
-          成员独立评估导入项。程序在断网容器中修改并验证新项目，保留回退包，不改动当前安装。
-        </p>
-        {!eligible.length ? (
-          <p>在成员详情为此项目绑定本机模型即可开始。</p>
-        ) : (
-          <form
-            hidden={!!preview}
-            onSubmit={(e) => {
-              e.preventDefault();
-              const f = new FormData(e.currentTarget);
-              action("preview", {
-                key: p.key,
-                expected: p.id,
-                budget: Number(f.get("budget")),
-                memory: f.has("memory"),
-                compare: f.has("compare"),
-                members: eligible
-                  .filter((m) => f.has("use" + m.number))
-                  .map((m) => ({
-                    number: m.number,
-                    model: f.get("model" + m.number),
-                    role: f.get("role" + m.number),
-                  })),
-              });
-            }}
-          >
-            {eligible.map((m) => (
-              <div className="workrow" key={m.number}>
+        {!s.release_view && (
+          <>
+            <h3>优化 Python 包启动速度</h3>
+            <p>
+              成员独立评估导入项。程序在断网容器中修改并验证新项目，保留回退包，不改动当前安装。
+            </p>
+            {!eligible.length ? (
+              <p>在成员详情为此项目绑定本机模型即可开始。</p>
+            ) : (
+              <form
+                hidden={!!preview}
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const f = new FormData(e.currentTarget);
+                  action("preview", {
+                    key: p.key,
+                    expected: p.id,
+                    budget: Number(f.get("budget")),
+                    memory: f.has("memory"),
+                    compare: f.has("compare"),
+                    members: eligible
+                      .filter((m) => f.has("use" + m.number))
+                      .map((m) => ({
+                        number: m.number,
+                        model: f.get("model" + m.number),
+                        role: f.get("role" + m.number),
+                      })),
+                  });
+                }}
+              >
+                {eligible.map((m) => (
+                  <div className="workrow" key={m.number}>
+                    <label>
+                      <input
+                        type="checkbox"
+                        name={"use" + m.number}
+                        defaultChecked
+                      />{" "}
+                      {m.name}
+                    </label>
+                    <select
+                      aria-label={m.name + "职责"}
+                      name={"role" + m.number}
+                    >
+                      <option value="auto">自动分工</option>
+                      <option value="lead">主责</option>
+                      <option value="review">质疑</option>
+                    </select>
+                    <select
+                      aria-label={m.name + "本次模型"}
+                      name={"model" + m.number}
+                    >
+                      <option value="">默认 · {m.binding.target.model}</option>
+                      <option value="auto">授权按经验选择本机模型</option>
+                      {s.local_models.map((x: Row) => (
+                        <option key={x.model_key} value={x.model_key}>
+                          {x.model} · {x.port}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                ))}
+                <label>
+                  每组最多尝试{" "}
+                  <input
+                    type="number"
+                    min="1"
+                    max="8"
+                    defaultValue="3"
+                    name="budget"
+                  />{" "}
+                  项
+                </label>
                 <label>
                   <input
                     type="checkbox"
-                    name={"use" + m.number}
-                    defaultChecked
+                    name="memory"
+                    checked={memory}
+                    onChange={(e) => setMemory(e.target.checked)}
                   />{" "}
-                  {m.name}
+                  参考成员的历史方法
                 </label>
-                <select aria-label={m.name + "职责"} name={"role" + m.number}>
-                  <option value="auto">自动分工</option>
-                  <option value="lead">主责</option>
-                  <option value="review">质疑</option>
-                </select>
-                <select
-                  aria-label={m.name + "本次模型"}
-                  name={"model" + m.number}
-                >
-                  <option value="">默认 · {m.binding.target.model}</option>
-                  <option value="auto">授权按经验选择本机模型</option>
-                  {s.local_models.map((x: Row) => (
-                    <option key={x.model_key} value={x.model_key}>
-                      {x.model} · {x.port}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            ))}
-            <label>
-              每组最多尝试{" "}
-              <input
-                type="number"
-                min="1"
-                max="8"
-                defaultValue="3"
-                name="budget"
-              />{" "}
-              项
-            </label>
-            <label>
-              <input
-                type="checkbox"
-                name="memory"
-                checked={memory}
-                onChange={(e) => setMemory(e.target.checked)}
-              />{" "}
-              参考成员的历史方法
-            </label>
-            <label>
-              <input type="checkbox" name="compare" disabled={!memory} />{" "}
-              另跑无经验组和纯程序组
-            </label>
-            <button disabled={busy || occupied}>
-              {occupied ? "等待当前任务结束" : "预览分工"}
-            </button>
-          </form>
+                <label>
+                  <input type="checkbox" name="compare" disabled={!memory} />{" "}
+                  另跑无经验组和纯程序组
+                </label>
+                <button disabled={busy || occupied}>
+                  {occupied ? "等待当前任务结束" : "预览分工"}
+                </button>
+              </form>
+            )}
+          </>
         )}
         {preview && (
           <section>
@@ -465,7 +568,7 @@ export function ProjectWork({
           </section>
         )}
         {error && <p role="alert">{error}</p>}
-        {records.length > 0 && <h3>项目记录</h3>}
+        {!s.release_view && records.length > 0 && <h3>项目记录</h3>}
         {records.map((record) => (
           <WorkRecord
             key={record.order.key}

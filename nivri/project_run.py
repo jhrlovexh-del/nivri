@@ -236,10 +236,20 @@ class Jobs:
             job = order["key"]
             status = s.last("work_state", job)
             events = list(s.get("work_event", job))
+            reviewers = []
+            if order.get("upstream"):
+                current = s.last("project", project)
+                plan = team.plan(
+                    s,
+                    dict(role=current["owner"], kind="critical", project=project, mode=current["mode"]),
+                )
+                reviewers = [team.member(s, number)["name"] for number in plan["candidates"]]
             active = job == current_job
             rows.append(
                 dict(
                     order=order,
+                    reviewers=reviewers,
+                    changed_source=s.last("work_source_change", job) if order.get("upstream") else None,
                     overlap=order["scope"]["sha256"] in blocked,
                     status=status,
                     active=active,

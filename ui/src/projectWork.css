@@ -113,3 +113,29 @@ button.workopen {
     width: 100%;
   }
 }
+
+.releaseCheck .checkResults {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
+  gap: 10px;
+}
+.checkResults > div {
+  border-radius: 12px;
+  background: var(--rail);
+  padding: 12px;
+  display: grid;
+  gap: 4px;
+}
+.checkResults span,
+.releaseCheck code {
+  font-size: 13px;
+  display: block;
+}
+.checkResults strong {
+  color: var(--green);
+}
+.releaseFiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}

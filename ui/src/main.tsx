@@ -1082,16 +1082,17 @@ function Thread({
               )}
             </header>
 
-            {s.work_enabled && (
-              <ProjectWork
-                key={p.id}
-                space={space}
-                token={token}
-                s={s}
-                p={p}
-                review={openProject}
-              />
-            )}
+            {s.work_enabled &&
+              (!s.release_view || p.key.startsWith("upstream.")) && (
+                <ProjectWork
+                  key={p.id}
+                  space={space}
+                  token={token}
+                  s={s}
+                  p={p}
+                  review={openProject}
+                />
+              )}
             {!transcript.length && (
               <div className="startnote">
                 <FolderOpen size={27} />

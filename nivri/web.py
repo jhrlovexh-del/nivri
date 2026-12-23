@@ -44,7 +44,10 @@ def app_for(root, port=7316, dist=DIST, runtime=None):
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     instance = instance_id(root, dist)
     folder = os.getenv("NIVRI_PUBLIC_POOL")
-    jobs = Jobs(root, folder) if folder else None
+    release_view = (Path(root) / "work" / ".release-workspace").is_file()
+    jobs = (
+        Jobs(root, Path(root) / "work" if release_view else folder) if release_view or folder else None
+    )
     nonce = secrets.token_urlsafe(32)
     allowed = {f"127.0.0.1:{port}", f"localhost:{port}"}
     lock = threading.Lock()
@@ -90,6 +93,8 @@ def app_for(root, port=7316, dist=DIST, runtime=None):
             if isinstance(cmd, dict) and str(cmd.get("op")).startswith("work_"):
                 if space != "personal" or not jobs:
                     raise ValueError("未启用项目目录")
+                if release_view and cmd["op"] not in ("work_file", "work_list"):
+                    raise ValueError("发行核对工作区只允许查看研究记录和获取已验证文件")
                 return {"result": jobs.action(cmd)}
             model_action = isinstance(cmd, dict) and cmd.get("op") in MODEL_OPS
             if model_action:
@@ -115,6 +120,7 @@ def app_for(root, port=7316, dist=DIST, runtime=None):
                     if space == "personal"
                     else [],
                     work_enabled=bool(jobs and space == "personal"),
+                    release_view=release_view,
                     instance=instance,
                     version=__version__,
                     preview=bool(s.last("preview", "upgrade")),

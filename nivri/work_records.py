@@ -90,9 +90,27 @@ def candidate(s, project, revision, number):
         order and order["project"] == project and order["version"] == revision, "候选不属于本轮项目版本"
     )
     require(state and state["state"] == "done" and event["lane"] in order["lanes"], "候选任务尚未结束")
+    require(not s.last("work_source_change", job), "上游发行已变化，请重新核对来源")
     path = s.conn.execute("PRAGMA database_list").fetchone()[2]
     require(path, "需要原工作区的交付文件")
     root = Path(path).parent / "work"
+    if order.get("upstream"):
+        from .release_cycle import verified
+        from .workshop import digest as report_digest
+
+        try:
+            require(re.fullmatch("[a-f0-9]{32}", job) and event["lane"] == "tool", "研究任务已变化")
+            folder = root / job / "tool"
+            require(folder.resolve().is_relative_to(root.resolve()), "凭据不在当前工作区")
+            report, _, _ = verified(folder)
+            require(
+                report["passed"]
+                and report_digest(report) == event["report"]
+                and report["files"] == event["files"],
+                "研究凭据与交付文件不一致",
+            )
+        except (OSError, KeyError, TypeError, ValueError) as error:
+            raise ValueError("研究凭据不完整或已变化，请核对来源") from error
     for part in ("patch", "wheel", "original"):
         artifact(root, event, part)
     require(order["scope"]["sha256"] == event["files"]["original"][1], "回退包与原件不一致")

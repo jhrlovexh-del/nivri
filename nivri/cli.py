@@ -36,6 +36,20 @@ def run(argv=None):
     stage = sub.add_parser("stage", help="从备份建立隔离试用副本，保留回退文件")
     stage.add_argument("source")
     stage.add_argument("target")
+    research = sub.add_parser("research", help="追踪官方发行，生成隔离验证的兼容候选")
+    research.add_argument("folder", type=Path)
+    research.add_argument("--assets", required=True, type=Path)
+    research.add_argument("--exclude", type=Path, action="append", default=[])
+    research.add_argument("--snapshot", help="指定当前目录下已封存的 watch 文件名，禁止联网")
+    research.add_argument("--limit", type=int, default=25)
+    research.add_argument("--budget", type=int, default=2)
+    research.add_argument("--workers", type=int, default=1)
+    research.add_argument("--rounds", type=int, default=1, help="前台巡查轮数，默认只查一次")
+    research.add_argument("--hours", type=int, default=24, help="两轮间隔小时数")
+    verify = sub.add_parser("research-audit", help="只核对现有原件和回执，无网络和测试执行")
+    verify.add_argument("folder", type=Path)
+    assets = sub.add_parser("research-tools", help="下载已锁定的公开测试依赖，不安装")
+    assets.add_argument("folder", type=Path)
     sub.add_parser("demo")
     sub.add_parser("status")
     work = sub.add_parser("next", help="从当前项目的实际派工中选择下一步，不调用助手")
@@ -62,6 +76,28 @@ def run(argv=None):
     serve.add_argument("--port", type=int, default=7316)
     serve.add_argument("--open", action="store_true")
     args = p.parse_args(argv)
+    if args.cmd == "research-tools":
+        from .release_checks import provision
+
+        return provision(args.folder)
+    if args.cmd == "research-audit":
+        from .release_cycle import audit
+
+        return audit(args.folder)
+    if args.cmd == "research":
+        from .release_cycle import monitor
+
+        return monitor(
+            args.folder,
+            args.assets,
+            args.exclude,
+            limit=args.limit,
+            budget=args.budget,
+            workers=args.workers,
+            snapshot=args.snapshot,
+            rounds=args.rounds,
+            interval=args.hours,
+        )
     if args.cmd == "plugin":
         from . import plugins
         from .plugin_stdio import LIMIT, _object, serve

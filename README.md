@@ -109,6 +109,10 @@ Windows 再次使用可双击 `Nivri.cmd`。macOS 或 Linux 把 npm.cmd 换成 n
 | 使用者与模型的表现 | [exams.py](nivri/exams.py) · [team.py](nivri/team.py) | 个人实做、模型测评与程序测试分别记录。 |
 | 本地接续 | [接入与回退](docs/operations.md) · [协议](docs/commands.md) | 可选 Orca 文件适配器，默认预览。其他平台可传递 JSON。无需读取聊天或凭据。 |
 
+## 追踪开源项目
+
+使用 [发行维护](docs/release-research.md) 从 PyPI 一手发行文件查找兼容性问题。程序会核对原始失败、生成旧版兼容候选、在断网环境核对两版测试，并把差异、候选和回退原件送到独立工作台。此入口不调用模型，不会替你发布或安装候选。
+
 ## 验证与继续开发
 
 使用包含历史开发分支的完整副本。先按[迁移说明](docs/integration.md)核对历史，再运行以下检查。发布前运行 `python scripts/review_identities.py --base origin/main --approved 已核准公开署名的提交号`，另行审查提交正文和所有上传文件。
