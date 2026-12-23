@@ -118,6 +118,7 @@ Windows 再次使用可双击 `Nivri.cmd`。macOS 或 Linux 把 npm.cmd 换成 n
 - 添加成员时可从空白开始，也可导入获准使用的 Orca 名称和职责。应用目录需点击读取。当前订阅连接只可预览和手动回填，回填没有模型执行证明。
 - 本机提问有同项目、同成员练习时，可选“本次练习引导”。字段检查器复验通过后，新任务预览可出现易错项。模型换绑和旧草稿需重新核对。
 - 运行 `python nivri.py frontier PROJECT ORG/REPO PACKAGE X.Y.Z --expected PROJECT_ID --atom github.atom --rss pypi.xml` 比对手选的两份公开快照。默认预览，加 `--keep` 才留提醒。只提示更高的主次版本，不负责补丁或安全公告监控。
+- 若明确授权本次匿名在线读取，可将两个文件参数换成 `--public`。仅向 GitHub 与 PyPI 请求指定的公开仓库和包名，不跟随跳转。默认一轮，带 `--keep --rounds 2 --hours 24` 时前台执行两轮。Ctrl+C 结束进程，或在同一安装执行 `python nivri.py frontier-stop PROJECT`。已发出的请求无法收回，撤销后不再采用响应或发起下一步。重启不会自动续订。
 - 圆桌先独立提交、揭示和记录决定。在决定下生成待办，派工另行确认。验收通过后在原会议查回执。
 - 中文转写为可选本地组件。在独立环境安装 `sherpa-onnx==2.0.4` 和 `numpy==2.5.5`。将 [Zipformer 中文模型](https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-zh-14M-2023-02-23/tree/204ad334e2e683fd295359930cc16fc0432a23ac) 的三个 int8 ONNX 文件及 tokens.txt 放在同一目录，启动前把 `NIVRI_ASR_DIR` 指向该目录。首次转写校验文件，不下载模型。个人区发起圆桌、登记意见或质疑时，可选两分钟内单声道 WAV 或手动开启麦克风。转写文本只进入可编辑草稿。朗读仅用浏览器标识为本地的中文语音。
 - 使用 `python scripts/e2e_continuity.py` 测试练习和圆桌。装好可选组件并指定该模型的 `--sample test_wavs/0.wav` 可验证文件转写，测试不打开麦克风。
@@ -149,7 +150,7 @@ python -X utf8 scripts/e2e_profiles.py
 python -X utf8 scripts/e2e_knowledge.py
 ```
 
-可信的完整 Git 副本另执行 `.venv\Scripts\python.exe -I -B -X utf8 scripts/check_upgrade.py` 复验历史迁移及回退。最后十四项需当前 Python 环境安装 playwright 包及本机 Chrome。浏览器测试自动建立临时区并在退出时停止测试服务。通过 [25 项验收表](docs/acceptance.md) 追踪每项目标、反例及仍需真人和模型验证的部分。后续建设先读 [愿景](VISION.md)、[续建记录](STATUS.md) 和 [协作约定](AGENTS.md)。
+可信的完整 Git 副本另执行 `.venv\Scripts\python.exe -I -B -X utf8 scripts/check_upgrade.py` 复验历史迁移及回退。最后十四项需当前 Python 环境安装 playwright 包及本机 Chrome。浏览器测试自动建立临时区并在退出时停止测试服务。查看 [31 项工程清单](docs/engineering-map.md)。通过 [25 项验收表](docs/acceptance.md) 追踪每项目标、反例及仍需真人和模型验证的部分。后续建设先读 [愿景](VISION.md)、[续建记录](STATUS.md) 和 [协作约定](AGENTS.md)。
 
 ## 个人数据
 

@@ -37,3 +37,40 @@ def test_disagreement_quiet_and_scoped_notice(tmp_path):
         a.rss.write_text("<!DOCTYPE a><a/>")
         with pytest.raises(ValueError):
             inspect(s, a)
+
+
+def test_public_read_stops_between_sources_on_revocation(tmp_path, monkeypatch):
+    from nivri import frontier
+
+    db, d = fixture(tmp_path)
+    args = Namespace(
+        project="demo",
+        expected=d["expected"],
+        repo="org/demo",
+        package="sample",
+        current="1.0.0",
+        public=True,
+        rounds=1,
+        hours=24,
+        keep=True,
+        atom=None,
+        rss=None,
+    )
+    requests = []
+
+    def read(host, path):
+        requests.append((host, path))
+        with database(db) as s:
+            s.put("frontier_stop", "demo")
+        return b'<feed xmlns="http://www.w3.org/2005/Atom"><entry><link href="https://github.com/org/demo/releases/tag/v2.0.0"/></entry></feed>'
+
+    monkeypatch.setattr(frontier, "_public", read)
+    with pytest.raises(ValueError, match="撤销"):
+        frontier.watch(db, args)
+    assert requests == [("github.com", "/org/demo/releases.atom")]
+    with database(db) as s:
+        assert not list(s.get("frontier_sync"))
+    args.repo = "org/../other"
+    with pytest.raises(ValueError):
+        frontier.watch(db, args)
+    assert len(requests) == 1

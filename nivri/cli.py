@@ -54,8 +54,15 @@ def run(argv=None):
     for name in ("project", "repo", "package", "current"):
         feed.add_argument(name)
     feed.add_argument("--expected", type=int, required=True)
-    feed.add_argument("--atom", type=Path, required=True)
-    feed.add_argument("--rss", type=Path, required=True)
+    feed.add_argument("--atom", type=Path)
+    feed.add_argument("--rss", type=Path)
+    feed.add_argument(
+        "--public", action="store_true", help="授权本次前台匿名读取指定 GitHub 与 PyPI 公开索引"
+    )
+    feed.add_argument("--rounds", type=int, default=1)
+    feed.add_argument("--hours", type=int, default=24)
+    cancel = sub.add_parser("frontier-stop", help="撤销本项目正在进行的公开巡查")
+    cancel.add_argument("project")
     feed.add_argument("--keep", action="store_true", help="为项目负责人保留一次本地提醒")
     sub.add_parser("demo")
     sub.add_parser("status")
@@ -166,6 +173,10 @@ def run(argv=None):
             initialized=(home() / "personal.sqlite3").is_file(),
         )
     path = home() / "personal.sqlite3"
+    if args.cmd == "frontier" and args.public:
+        from .frontier import watch
+
+        return watch(path, args)
     with database(path) as s:
         if args.cmd == "restore":
             return restore_file(s, args.file)
@@ -183,7 +194,14 @@ def run(argv=None):
             with Path(args.file).open("x", encoding="utf-8", newline="\n") as f:
                 f.write(encode(data) + "\n")
             return dict(version=data["version"], lens=data["lens"], private=False)
+        if args.cmd == "frontier-stop":
+            require(s.last("project", args.project), "项目不存在")
+            return s.put("frontier_stop", args.project)
         if args.cmd == "frontier":
+            require(
+                args.atom and args.rss and args.rounds == 1 and args.hours == 24,
+                "请选择两份本地快照，或明确授权 --public",
+            )
             from .frontier import inspect
 
             return inspect(s, args)
