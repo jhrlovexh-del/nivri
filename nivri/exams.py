@@ -150,6 +150,7 @@ def seal(item):
                 "version",
                 "member_id",
                 "binding_id",
+                *(("connection_revision",) if "connection_revision" in item else ()),
                 "question",
                 "expected",
                 "rubric",
@@ -210,7 +211,15 @@ def ledger(s, grade_rows=None):
     for x in s.get("exam"):
         role, key = x["role"], x["key"]
         pool = "holdout" if x.get("holdout") else "practice"
-        group = (role, x["version"], x["suite"], x.get("member_id"), x.get("binding_id"), pool)
+        group = (
+            role,
+            x["version"],
+            x["suite"],
+            x.get("member_id"),
+            x.get("binding_id"),
+            x.get("connection_revision"),
+            pool,
+        )
         row = groups.setdefault(
             group,
             dict(
@@ -218,6 +227,7 @@ def ledger(s, grade_rows=None):
                 version=x["version"],
                 suite=x["suite"],
                 binding_id=x.get("binding_id"),
+                connection_revision=x.get("connection_revision"),
                 pool=pool,
                 issued=0,
                 repeated=0,

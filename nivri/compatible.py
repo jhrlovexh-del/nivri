@@ -27,6 +27,8 @@ class Endpoint:
         require(
             isinstance(self.host, str)
             and len(self.host) < 254
+            and "skydive" not in re.sub(r"[^a-z0-9]", "", self.host)
+            and "skydive" not in re.sub(r"[^a-z0-9]", "", str(self.path).lower())
             and re.fullmatch(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}", self.host),
             "invalid HTTPS host",
         )

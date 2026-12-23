@@ -115,3 +115,35 @@ def test_restore_keeps_locations_inactive_until_owner_review(tmp_path):
         resume = dict(op="model_pause", model_key=key, paused=False)
         apply(gate, s, resume, prepare(gate, s, resume))
         assert list(catalog(s, None)) == [key]
+
+
+@pytest.mark.parametrize("paused", [0, 1])
+def test_pause_and_resume_during_temporary_run_cannot_publish_old_reply(tmp_path, paused):
+    from test_model import answer, wait
+
+    from nivri import profiles
+
+    db, d = fixture(tmp_path)
+    with database(db) as s:
+        person = confirm(s, profile())
+        keys = [
+            confirm(s, dict(op="model_add", model=name, port=18204, tokens=128, timeout=60))["key"]
+            for name in ("alpha", "beta")
+        ]
+        confirm(s, binding(s, person, "model", model_key=keys[0]))
+        before = profiles.exam_stamp(s, person["role"])
+
+    def interrupted(body, control):
+        with database(db) as s:
+            for value in (True, False):
+                confirm(s, dict(op="model_pause", model_key=keys[paused], paused=value))
+        return answer(body, control)
+
+    rt = Runtime(None, infer=interrupted)
+    request = dict(d, role=person["role"], once=keys[1])
+    permit = rt.action(db, "personal", request)["permit"]
+    rt.action(db, "personal", dict(request, op="model_run", permit=permit))
+    result = wait(db)
+    assert result["status"] == "stale" and "text" not in result
+    with database(db) as s:
+        assert profiles.same_exam(before, profiles.exam_stamp(s, person["role"])) == bool(paused)

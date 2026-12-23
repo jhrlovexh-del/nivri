@@ -162,3 +162,22 @@ def test_decision_changes_with_budget_and_review_not_project_name(tmp_path):
             assert execute(s, req)["action"] == action
         delivery = execute(s, dict(step, expected=row["id"]))
         assert execute(s, dict(req, expected=delivery["id"]))["action"] == "delivered"
+
+
+def test_reviewer_blockers_do_not_recommend_hiring_for_a_paused_route(tmp_path):
+    from test_profiles import binding
+
+    from nivri.team import member
+
+    db, d = fixture(tmp_path)
+    with database(db) as s:
+        job = assign(s, d, "estimate", '{"total":12}')
+        cap = execute(s, decision(d, job=job, max_reviewers=0))
+        assert cap["action"] == "blocked" and "budget" in cap["blockers"]
+        model = confirm(s, dict(op="model_add", model="offline", port=8001, tokens=128, timeout=60))
+        confirm(s, binding(s, dict(member(s, 2), role=2), "model", model_key=model["key"]))
+        confirm(s, dict(op="model_pause", model_key=model["key"], paused=True))
+        before = s.conn.total_changes
+        result = execute(s, decision(d, job=job))
+        assert set(result["blockers"]) == {"paused"} and not result["launch"]
+        assert s.conn.total_changes == before

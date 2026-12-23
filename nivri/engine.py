@@ -488,6 +488,25 @@ class Runtime:
                 self.active[2].stop()
         return {"id": job, "status": "cancelled"}
 
+    def _still_current(self, s, project, basis):
+        # A pause followed by resume looks identical by value. Re-resolve both revisions.
+        request = {}
+        if basis.get("temporary"):
+            target = basis["model_target"]
+            prefix = "https-" if "host" in target else "app-" if "provider" in target else ""
+            request["once"] = prefix + digest(target)
+        try:
+            _, stamp = resolve_member(
+                s, member(s, basis["role"]), project, self.config, request, interactive=True
+            )
+            if "practice_id" in basis:
+                from .growth import coaching
+
+                coaching(s, basis["role"], project, basis["practice_id"])
+            return all(basis.get(k) == v for k, v in stamp.items())
+        except (ValueError, KeyError, TypeError):
+            return False
+
     def _run(self, path, job, basis, body, control):
         start = time.monotonic()
         timer = threading.Timer(control.config.timeout, control.stop)
@@ -527,6 +546,7 @@ class Runtime:
                     or project["id"] != basis["project_id"]
                     or references.selected(s, basis, {}) is None
                     or not profiles.current(s, basis)
+                    or not self._still_current(s, project, basis)
                     or member(s, basis["role"])["id"] != basis["member_id"]
                     or any(
                         i not in sources or "superseded_by" in sources[i] or "withdrawn" in sources[i]

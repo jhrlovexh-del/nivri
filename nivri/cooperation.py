@@ -30,27 +30,66 @@ def capacity(d, count):
     return cap, estimates
 
 
+def review_blockers(s, project, roster, author, limits):
+    """Differentiate a missing independent person from an ineligible route or budget."""
+    excluded = {author, project["owner"], *project["contributors"]}
+    candidates = [m for n, m in roster.items() if n not in excluded]
+    reasons = {}
+    cap, _ = capacity(limits, 1)
+    if not cap:
+        reasons["budget"] = "复核人数、费用或时间上限不足，先核对投入。"
+    if not candidates:
+        reasons["conflict"] = "所有成员都参与了实施或负责项目，不能自签。下轮先留出独立席位。"
+    for m in candidates:
+        if eligible(s, m, project):
+            continue
+        route = profiles.route(s, m)
+        if route.get("outdated"):
+            reasons["outdated"] = "成员档案或项目版本已变，请重新核对绑定。"
+        elif route["mode"] == "off":
+            reasons["unbound"] = "有未绑定的独立成员，可由本人检查是否允许本机复核。"
+        elif route["project_id"] != project["id"]:
+            reasons["scope"] = "有成员只授权给其他项目，不借用原授权。"
+        elif route["mode"] == "model":
+            from .model_center import kind
+
+            target = route["target"]
+            key = ("app-" if "provider" in target else "") + digest(target)
+            record = s.last(kind(key), key)
+            if record and record.get("paused"):
+                reasons["paused"] = "模型连接已暂停，先核对连接状态和复核渠道。"
+            else:
+                reasons["interactive"] = "当前是提问渠道，不能作为独立领取授权。"
+        else:
+            reasons["handoff"] = "外部转交渠道不支持独立复核，请核对本机领取范围。"
+    return reasons
+
+
 def gaps(s, projects, members):
     missing = []
+    causes = {}
     for p in projects:
         if p["stage"] >= 6:
             continue
         excluded = {p["owner"], *p["contributors"]}
         if not any(n not in excluded and eligible(s, m, p) for n, m in members.items()):
             missing.append(p["key"])
+            causes[p["key"]] = review_blockers(s, p, members, p["owner"], {})
     if not missing:
         return []
     return [
         dict(
             projects=missing,
+            causes=causes,
             missing=1,
             launch=False,
             recurring=len(missing) > 1,
             alternatives=[
+                *(f"{k} · {msg}" for k, reasons in causes.items() for msg in reasons.values()),
                 "先调整后续任务分工，已参加实现的人仍不能自签。",
                 "整理核验步骤，评估现有成员补学所需时间。",
                 "暂缓交付，另估临时复核的费用和资料范围。未授权不外发。",
-                "仅在缺口持续且其他方案成本更高时，再由本人评估增加成员。",
+                "保持现有成员和权限，先核对可用渠道与独立性。",
             ],
         )
     ]

@@ -241,3 +241,12 @@ def test_restart_temporary_then_rebind_retains_history(tmp_path):
     with database(db) as s:
         assert team.member(s, person["role"])["id"] == person["id"]
         assert runs(s)[0]["receipt"] == first["receipt"]
+
+
+def test_disabled_destination_cannot_hide_behind_model_alias():
+    from nivri.compatible import Endpoint
+
+    with pytest.raises(ValueError):
+        Endpoint("sky-dive.example.org", "default", True)
+    with pytest.raises(ValueError):
+        Endpoint("api.example.org", "default", True, path="/SkyDive/chat/completions")

@@ -93,7 +93,11 @@ def _reviewers(s, project, author, jobs, d):
         ),
         workload=busy,
     )
+    from .cooperation import review_blockers
+
+    causes = review_blockers(s, project, roles, author, limits) if selection["missing"] else {}
     return {
+        **({"blockers": causes} if causes else {}),
         "reviewers": [
             dict(role=number, name=roles[number]["name"], pending=busy[number])
             for number in selection["candidates"]
@@ -138,7 +142,7 @@ def _project_action(s, p, jobs, d, base):
             return dict(base, action=action, review=review["id"], reason=why)
         options = _reviewers(s, p, p["owner"], jobs, d)
         if options["missing"]:
-            return dict(base, **options, action="blocked", reason="复核人选或预算不足，不由作者自签。")
+            return dict(base, **options, action="blocked", reason="".join(options["blockers"].values()))
         return dict(base, **options, action="review", reason="交给未参与本轮实现的成员独立复核。")
     route = team.plan(s, dict(op="plan", role=p["owner"], kind="project", project=key, mode=p["mode"]))
     minutes = route.get("available_minutes")
@@ -266,5 +270,5 @@ def next_step(s, d):
         reason = "历史案例无法区分原因，请独立复核，保留分歧。"
     if options["missing"]:
         action = "blocked"
-        reason = "当前授权、预算或人员范围内没有独立复核人，禁止由实施人自签。"
+        reason = "".join(options["blockers"].values())
     return dict(base, **options, action=action, reason=reason, method=method)

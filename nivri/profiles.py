@@ -405,11 +405,24 @@ def current(s, job):
 def exam_stamp(s, role):
     m = team.member(s, role)
     binding = route(s, m)
-    return dict(member_id=m["id"], binding_id=binding["id"]) if binding["mode"] != "legacy" else {}
+    if binding["mode"] == "legacy":
+        return {}
+    stamp = dict(member_id=m["id"], binding_id=binding["id"])
+    if binding["mode"] == "model":
+        from .store import digest
+
+        target = binding["target"]
+        app = "provider" in target
+        revision = s.last(
+            "app_target" if app else "local_target", ("app-" if app else "") + digest(target)
+        )
+        if revision:
+            stamp["connection_revision"] = revision["id"]
+    return stamp
 
 
 def same_exam(row, stamp):
-    return all(row.get(k) == stamp.get(k) for k in ("member_id", "binding_id"))
+    return all(row.get(k) == stamp.get(k) for k in ("member_id", "binding_id", "connection_revision"))
 
 
 def on_restore(s):
