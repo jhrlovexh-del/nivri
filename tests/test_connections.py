@@ -203,6 +203,7 @@ def test_separate_issuers_and_block_unmetered():
 
 def test_restart_temporary_then_rebind_retains_history(tmp_path):
     from test_model import answer, wait
+
     from nivri.engine import runs
 
     db, d = fixture(tmp_path)

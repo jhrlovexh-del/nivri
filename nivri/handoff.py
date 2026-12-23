@@ -33,10 +33,19 @@ def _message(s, item, job):
     return channels.wrap(s, job, _body(s, item, job))
 
 
+def prepare_method(s, item, job):
+    from .bench import match
+
+    if method := match(s, item, job):
+        job["method"] = method
+
+
 def _body(s, item, job):
     hint = "\n\n本次核对提示\n" + job["lesson"]["text"] if job.get("lesson") else ""
     if job.get("json_object"):
         hint += "\n\n答复格式\n" + output.instruction(job)
+        if method := job.get("method"):
+            hint += "\n交付前先回读并核对易错项：" + method["check"]
     if job.get("parent"):
         reply = s.last("handoff_reply", str(job["parent"]))
         spec = _by_id(s, job["parent"]).get("json_fields")
@@ -279,6 +288,7 @@ def prepare(s, d, issued):
             job.get("review_budget"),
             job,
         )
+    prepare_method(s, item, job)
     message = _message(s, item, job)
     job["request_hash"] = digest(message)
     return dict(job=job, name=m["name"], message=message)
@@ -333,6 +343,10 @@ def agent_action(s, role, cmd, *, relay_bot=None):
             require(relay_bot is None, "仅开放本机领取")
         require(set(cmd) == {"op", "job"} and row["status"] == "ready", "本次授权已用或失效")
         item = _request(s, row["project"], row["note"])
+        if "method" in row:
+            from .bench import match
+
+            require(match(s, item, row) == row["method"], "方法依据已改变，请撤回后重新预览")
         message = _message(s, item, row)
         require(digest(message) == row["request_hash"], "内容已变化，请本人重新预览")
         claim = secrets.token_hex(32)
@@ -362,7 +376,19 @@ def agent_action(s, role, cmd, *, relay_bot=None):
         require(saved == receipt, "回执不同，不可覆盖")
         return dict(id=row["reply"]["id"], duplicate=True)
     require(row["status"] == "claimed", "任务已撤回、超时或依据已失效")
-    return s.put("handoff_reply", key, **receipt)
+    saved = s.put("handoff_reply", key, **receipt)
+    if method := row.get("method"):
+        check = output.inspect_reply(row, receipt)
+        s.put(
+            "method_check",
+            key,
+            run=method["run"],
+            task=row["id"],
+            receipt=saved["id"],
+            receiver=row["member_id"],
+            passed=check["fields"] if check else None,
+        )
+    return saved
 
 
 def reply_text(job, text):

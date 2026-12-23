@@ -1279,3 +1279,8 @@ Final development-tree rerun with the sibling regression included passed 1,293 c
 ## P0 · B4/C1/C5 本地开发 · continuity-lab
 
 从 35bd64e 隔离集成两份开发草稿，未改日常安装。添加成员 → 导入模板 → Orca，核对 bot.json 名称与获准的 SOUL.md 职责。Cursor 与 Grok Build 分列，订阅无免费额度证据时仅预览与手动回填。原版缺 Cursor、拒绝 Orca 分离输入。test_connections.py 合成用例验证重启、临时切换、换绑后拒绝旧许可及保留回执。Chrome 导入与本机交接 1440/390/320 通过。未连私人账号，未验证真实额度、新模型能力或平台迁移。下一步验证独立账户指纹和离线重考。回退可用原工作树，不向旧安装写入试验库。
+
+
+## P1 · A2/A4/A5/A6/B6 · continuity-lab
+
+原先复验后下一张派工单缺少方法引用。现将同项目同字段的有效 S3 反例转成预览中的专项检查，领取时重新核对，回填记录运行、任务、接收成员和回执。独立复核且本人验收才计入 accepted。失败停用，回到普通字段约定。合成试验覆盖跨成员和反例，未验证真实返工减少。未授予 S4。下一步补独立项目血缘与实际执行环境证明。回退到 ef36f3c 时隔离新任务库。

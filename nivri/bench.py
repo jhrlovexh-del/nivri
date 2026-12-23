@@ -239,7 +239,7 @@ def report(s, items):
                 and results["decision"] == "review"
                 and _consistent(plan, results, cases)
             ):
-                x.update(verified_stage=3, verification="local")
+                x.update(verified_stage=3, verification="local", reuse=_reuse(s, plan))
         except (ValueError, KeyError, TypeError):
             continue
     return items
@@ -272,3 +272,76 @@ def snapshot(s, jobs):
             for p in s.get("skill_plan")
         ],
     )
+
+
+def _reuse(s, plan):
+    """Owner acceptance is distinct from both local replay and field certification."""
+    src = source(s, plan["role"], plan["source"])
+    jobs = handoff.rows(s, project=src["project"])
+    accepted = {j["parent"] for j in jobs if j["parent"] and j["status"] == "accepted"}
+    rejected = {j["parent"] for j in jobs if j["parent"] and j["status"] == "fail"}
+    result = dict(accepted=[], stopped=None)
+    for j in jobs:
+        method = j.get("method")
+        if not method or method["skill"] != plan["skill"] or j["project_id"] != src["project_id"]:
+            continue
+        check = s.last("method_check", str(j["id"]))
+        if j["status"] in ("format_error", "disputed") or j["id"] in rejected:
+            result["stopped"] = j["id"]
+        elif (
+            j["id"] in accepted
+            and j["reply"]
+            and j["reply"]["result"] == "done"
+            and check
+            and check["receipt"] == j["reply"]["id"]
+            and check["run"] == method["run"]
+            and check["passed"] is True
+            and method["run"] < j["id"] < check["receipt"] < check["id"]
+        ):
+            result["accepted"].append(j["id"])
+    return result
+
+
+def match(s, item, job):
+    """Derive a data-only preflight from a replayed failure. No old payload enters a task."""
+    if (
+        not job.get("json_fields")
+        or job.get("mode") not in (None, "adapter")
+        or job.get("parent")
+        or "wire_sha256" in job
+        or "lesson" in job
+    ):
+        return None
+    candidates = []
+    for row in report(s, list(s.get("skill"))):
+        if row["verified_stage"] != 3 or row["reuse"]["stopped"]:
+            continue
+        run = s.by_id("skill_run", row["run"])
+        plan = s.by_id("skill_plan", run["plan"])
+        src = source(s, row["role"], plan["source"])
+        if (
+            src["project_id"] != item["project_id"]
+            or src["json_fields"] != job["json_fields"]
+            or src.get("mode") not in (None, "adapter")
+            or attempts.family(s.by_id("note", src["note"])["message"])
+            == attempts.family(item["message"])
+        ):
+            continue
+        # Share only a schema predicate already present in the receiving contract.
+        schema = output._schema(job["json_fields"])
+        value = output._parse(src["reply"]["text"])
+        fields = [
+            k for k, t in schema.items() if k not in value or output._mismatch({k: value[k]}, {k: t})
+        ]
+        check = ", ".join(f"{k}:{schema[k]}" for k in fields) or "只保留约定字段"
+        candidates.append(
+            dict(
+                skill=plan["skill"],
+                run=run["id"],
+                source=src["id"],
+                reviewer_required=True,
+                shared=job["role"] != row["role"],
+                check=check,
+            )
+        )
+    return candidates[0] if len(candidates) == 1 else None

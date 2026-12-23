@@ -200,3 +200,35 @@ def test_no_grant_for_spoofed_stage_and_trial_expires(tmp_path):
                     verified_stage=4,
                 ),
             )
+
+
+def test_scoped_reuse_stops_after_new_failure(tmp_path):
+    from test_pairs import review
+
+    db, d = fixture(tmp_path)
+    with database(db) as s:
+        req = setup(s, d)
+        plan = execute(s, req)
+        run = execute(s, dict(op="skill_trial", key="fields", role=1, plan=plan["id"]))
+        field_claim(s)
+        other = assign(s, d, "other type", '{"active":true}', spec="active:bool")
+        assert "method" not in s.by_id("handoff", other)
+        task = assign(s, d, "Count windows", '{"total":4}')
+        assert s.by_id("handoff", task)["method"]["run"] == run["id"]
+        from test_dispatch import draft
+        from test_handoff import complete, confirm
+
+        shared = confirm(
+            s, dict(draft(d), role=2, message="Count trees", json_object=True, json_fields="total:int")
+        )["id"]
+        assert s.by_id("handoff", shared)["method"]["shared"]
+        complete(s, shared, n=2, text='{"total":3}')
+        assert s.last("method_check", str(shared))["passed"]
+        assert not [x for x in state(s)["skills"] if x["role"] == 2]
+        review(s, task)
+        assert state(s)["skills"][-1]["reuse"]["accepted"] == [task]
+        again = assign(s, d, "Count doors", '{"total":false}')
+        assert state(s)["skills"][-1]["reuse"]["stopped"] == again
+        final = assign(s, d, "Count rooms", '{"total":2}')
+        assert "method" not in s.by_id("handoff", final)
+        assert state(s)["skills"][-1]["verified_stage"] == 3
