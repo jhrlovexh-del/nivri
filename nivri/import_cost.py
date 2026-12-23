@@ -245,23 +245,27 @@ RUN = r"""def solve(data):
         if p.returncode:return dict(blocked=p.stderr.decode(errors='replace')[-180:])
         return json.loads(p.stdout.decode().splitlines()[-1])
     result={}
-    for blind in [False,True]:
-        result['holdout' if blind else 'public']=invoke('cfg='+repr(dict(data['cfg'],blind=blind))+'\n'+data['measure'])
-    result['suite']=invoke("modules="+repr(data['tests'])+"\nmodule="+repr(data['cfg']['module'])+"\n"+data['suite'])
+    config=data['cfg']
+    if config is not None:
+        for blind in [False,True]:
+            result['holdout' if blind else 'public']=invoke('cfg='+repr(dict(config,blind=blind))+'\n'+data['measure'])
+    module=config['module'] if config is not None else None
+    result['suite']=invoke("modules="+repr(data['tests'])+"\nmodule="+repr(module)+"\n"+data['suite'])
     return result
 """
 
 SUITE = r"""import sys,unittest,doctest,importlib,json,io
 sys.path.insert(0,'/tmp/lib')
-target=importlib.import_module(module)
+target=importlib.import_module(module) if module is not None else None
 suite=unittest.defaultTestLoader.loadTestsFromNames(modules) if modules else unittest.TestSuite()
-suite.addTests(doctest.DocTestSuite(target))
+if target is not None:suite.addTests(doctest.DocTestSuite(target))
 result=unittest.TextTestRunner(stream=io.StringIO()).run(suite)
 print(json.dumps(dict(count=result.testsRun,errors=len(result.errors),failures=len(result.failures),skips=len(result.skipped))))
 """
 
 
 def measure(raw, filename, plan, dependencies=None):
+    """With no plan, check only offline installation and the shared bundled tests."""
     require(re.fullmatch(r"[\w.+-]+\.whl", filename), "unsafe filename")
     tests = [
         p[:-3].replace("/", ".")
@@ -272,7 +276,9 @@ def measure(raw, filename, plan, dependencies=None):
         filename=filename,
         wheel=base64.b64encode(raw).decode(),
         assets={k: base64.b64encode(v).decode() for k, v in (dependencies or {}).items()},
-        cfg={k: plan[k] for k in ("module", "functions", "symbol", "dependency", "attribute")},
+        cfg=None
+        if plan is None
+        else {k: plan[k] for k in ("module", "functions", "symbol", "dependency", "attribute")},
         tests=tests,
         measure=MEASURE,
         suite=SUITE,

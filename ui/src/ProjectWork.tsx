@@ -24,14 +24,21 @@ function WorkRecord({ record, action }: { record: Row; action: Action }) {
     can_finalize,
   } = record;
   const pending = ["running", "paused"].includes(t.state);
-  const outcome = events.some((e: Row) => e.passed)
-    ? "有候选待复核"
-    : events.some((e: Row) => e.baseline?.blocked === "missing dependency")
-      ? "缺少依赖"
-      : t.state === "done"
-        ? "未通过"
-        : "";
-  const state = t.state === "running" && !active ? "已中断" : states[t.state];
+  const blocked = t.state === "failed" && record.preflight?.reason;
+  const outcome =
+    blocked ||
+    (events.some((e: Row) => e.passed)
+      ? "有候选待复核"
+      : events.some((e: Row) => e.baseline?.blocked === "missing dependency")
+        ? "缺少依赖"
+        : t.state === "done"
+          ? "未通过"
+          : "");
+  const state = blocked
+    ? "未派工"
+    : t.state === "running" && !active
+      ? "已中断"
+      : states[t.state];
   const member = (seat: string) =>
     o.members.find((m: Row) => String(m.number) === String(seat))?.name ??
     "#" + seat;
@@ -47,7 +54,13 @@ function WorkRecord({ record, action }: { record: Row; action: Action }) {
             .join(" · ")}
         </span>
       </summary>
-      {t.reason && <p role="alert">{t.reason}</p>}
+      {t.reason && !blocked && <p role="alert">{t.reason}</p>}
+      {record.preflight && (
+        <p>
+          派工前检查 · {record.preflight.seconds.toFixed(1)} 秒 · 随包测试
+          {record.preflight.suite}
+        </p>
+      )}
       {overlap && <p role="alert">同批源码含相似函数，不计为陌生项目迁移。</p>}
       {o.shared && <p>成员共用服务，不能视作独立模型复核。</p>}
       {pending && (
@@ -115,6 +128,7 @@ function WorkRecord({ record, action }: { record: Row; action: Action }) {
       })}
       {o.lanes.map((lane: string) => {
         const steps = events.filter((e: Row) => e.lane === lane);
+        if (!steps.length) return null;
         const [first, ...attempts] = steps;
         const elapsed = steps.at(-1)?.seconds;
         return (
@@ -177,7 +191,11 @@ function WorkRecord({ record, action }: { record: Row; action: Action }) {
           </div>
         );
       })}
-      <p>分组耗时含暂停，不含目录准备和人工投入，无法据此推算团队提速。</p>
+      {events.length > 0 && (
+        <p>
+          分组耗时含暂停，不含派工前检查、目录准备和人工投入，无法据此推算团队提速。
+        </p>
+      )}
       <details>
         <summary>原始记录</summary>
         <pre>{JSON.stringify(record, null, 2)}</pre>
@@ -366,7 +384,8 @@ export function ProjectWork({
               {preview.scope.project} · {preview.scope.version}
             </strong>
             <p>
-              离线依赖包 {preview.assets?.length ?? 0}{" "}
+              先在断网容器检查原包安装和随包测试，检查失败不派工。离线依赖包{" "}
+              {preview.assets?.length ?? 0}{" "}
               个。只向下列本机端口提供公开模块名、函数名、依赖和行号。最多{" "}
               {preview.requests} 次请求，每组最多 {preview.budget}{" "}
               次改动。无云端调用，本机电费未知。

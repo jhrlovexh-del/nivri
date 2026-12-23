@@ -135,3 +135,67 @@ def test_unassigned_source_can_exclude_the_only_target(tmp_path, monkeypatch):
     assert project_pool.sibling_conflicts(tmp_path, choices)["blocked"] == ["a"]
     rows.pop()
     assert not project_pool.sibling_conflicts(tmp_path, choices)["blocked"]
+
+
+@pytest.mark.parametrize(
+    "result, reason",
+    [
+        ({"blocked": "missing dependency"}, "缺少依赖"),
+        ({"blocked": "install"}, "安装失败"),
+        ({"blocked": "sandbox"}, "无法执行"),
+        ({"blocked": "interrupted"}, "断网容器"),
+        ({"suite": {"count": 2, "errors": 0, "failures": 1, "skips": 0}}, "原版测试失败"),
+        ({"suite": {"blocked": "private-path"}}, "无法执行"),
+        ({"suite": {"count": 3, "errors": 0, "failures": 0, "skips": 0}}, None),
+        ({"suite": {"count": 0, "errors": 0, "failures": 0, "skips": 0}}, None),
+    ],
+)
+def test_preflight_precedes_every_lane_and_never_credits_a_block(tmp_path, monkeypatch, result, reason):
+    jobs = project_run.Jobs(tmp_path, tmp_path)
+    row = dict(filename="tiny.whl", sha256="a")
+    job = "a" * 32
+    raw = b'[[{"filename":"tiny.whl","sha256":"a"},[{}]]]'
+    (tmp_path / "plans.json").write_bytes(raw)
+    order = dict(
+        scope=row,
+        manifest=project_run.sha(raw),
+        lanes=["tool", "bare", "team"],
+        preflight=True,
+        started=0,
+        members=[],
+    )
+    with database(jobs.db) as s:
+        s.put("work_order", job, **order)
+        s.put("work_state", job, state="running")
+    seen = []
+    monkeypatch.setattr(jobs, "check", lambda *_: None)
+    monkeypatch.setattr(project_run.project_pool, "wheel", lambda *_: b"sample")
+
+    def measure(wheel, name, plan, deps):
+        assert (wheel, name, plan, deps) == (b"sample", "tiny.whl", None, {})
+        seen.append("baseline")
+        if result.get("blocked") == "interrupted":
+            raise project_run.workshop.RuntimeInterrupted("container timeout", "synthetic", "removed")
+        return result
+
+    monkeypatch.setattr(import_cost, "measure", measure)
+    monkeypatch.setattr(jobs, "lane", lambda *args: seen.append(args[-1]))
+    jobs.run(job)
+    with database(jobs.db) as s:
+        state = s.last("work_state", job)
+        if reason:
+            assert state["state"] == "failed" and reason in state["reason"]
+            assert "未派工" in state["reason"]
+            assert seen == ["baseline"]
+        else:
+            assert state["state"] == "done"
+            assert seen == ["baseline", "tool", "bare", "team"]
+        assert not list(s.get("work_credit")) and not list(s.get("work_method"))
+        report = s.last("work_preflight", job)
+        assert "private-path" not in str(report)
+        if result.get("blocked") == "interrupted":
+            assert report["runtime"]["cleanup"] == "removed"
+        assert report["seconds"] >= 0 and report["suite"] == project_run.suite_status(result)
+    if not reason:
+        jobs.preflight(job, order, b"sample")
+        assert seen.count("baseline") == 1

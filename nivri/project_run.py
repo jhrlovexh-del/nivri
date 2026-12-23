@@ -211,6 +211,7 @@ class Jobs:
                     status=status,
                     active=active,
                     events=events,
+                    preflight=s.last("work_preflight", job),
                     credits=credits[job],
                     methods=methods[job],
                     can_finalize=not active and status["state"] == "failed" and complete(order, events),
@@ -249,6 +250,7 @@ class Jobs:
             scope=row,
             assets=assets,
             manifest=sha(catalog),
+            preflight=True,
             count=len(plans),
             members=seats,
             budget=min(budget, len(plans)),
@@ -352,6 +354,37 @@ class Jobs:
             self.check(s, order)
             return order
 
+    def preflight(self, job, order, raw):
+        """Check the unmodified release once, outside all comparison lanes."""
+        with database(self.db) as s:
+            report = s.last("work_preflight", job)
+        if report is None:
+            dependencies = project_pool.bundle(self.folder, order.get("assets", []))
+            self.guard(job)
+            start = time.monotonic()
+            interrupted = None
+            try:
+                original = import_cost.measure(raw, order["scope"]["filename"], None, dependencies)
+            except workshop.RuntimeInterrupted as exc:
+                interrupted = exc.receipt
+                original = {"blocked": "interrupted"}
+            status = suite_status(original)
+            reason = {
+                "missing dependency": "原包缺少依赖",
+                "install": "原包安装失败",
+                "interrupted": "断网容器无法启动或已超时",
+            }.get(original.get("blocked"))
+            if not reason and status in ("失败", "未能执行"):
+                reason = "原版测试失败" if status == "失败" else "无法执行原版检查"
+            # Preserve sandbox cleanup information, never arbitrary stderr from the package.
+            report = dict(suite=status, reason=reason, seconds=time.monotonic() - start)
+            if interrupted:
+                report["runtime"] = interrupted
+            with database(self.db) as s:
+                s.put("work_preflight", job, **report)
+        if report["reason"]:
+            raise ValueError(report["reason"] + "，未派工")
+
     def run(self, job):
         try:
             with self.lock:
@@ -360,6 +393,9 @@ class Jobs:
             catalog = (self.folder / "plans.json").read_bytes()
             require(sha(catalog) == order["manifest"], "目录已改变")
             plans = next(plans for row, plans in json.loads(catalog) if row == order["scope"])
+            # Old tickets did not include permission for a separate preflight.
+            if order.get("preflight"):
+                self.preflight(job, order, raw)
             for lane in order["lanes"]:
                 require(lane in ("team", "bare", "tool"), "invalid lane")
                 self.lane(job, order, raw, plans, lane)
