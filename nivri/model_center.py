@@ -1,0 +1,55 @@
+"""Workspace-local, immutable loopback targets. Registration never probes a service."""
+
+from .provider import LocalModel
+from .store import digest, require
+
+
+def catalog(s, default, *, paused=False):
+    models = {}
+    if default and not paused:
+        models[digest(default.info())] = default
+    for row in s.get("local_target"):
+        model = LocalModel(**row["target"])
+        require(row["key"] == digest(model.info()), "模型配置记录不一致")
+        if row.get("paused", False) == paused:
+            models[row["key"]] = model
+        else:
+            models.pop(row["key"], None)
+    return models
+
+
+def revision(s, model):
+    row = s.last("local_target", digest(model.info()))
+    return row["id"] if row else 0
+
+
+def preview(s, d, default):
+    if d["op"] == "model_pause":
+        require(set(d) == {"op", "model_key", "paused"} and type(d["paused"]) is bool, "请核对模型状态")
+        key = d["model_key"]
+        require(isinstance(key, str), "请选择模型")
+        row = s.last("local_target", key)
+        require(row and row.get("paused", False) != d["paused"], "模型状态已变化")
+        return dict(model_key=key, target=row["target"], paused=d["paused"], previous=row["id"])
+    require(set(d) == {"op", "model", "port", "tokens", "timeout"}, "仅支持本机模型参数")
+    target = LocalModel(d["model"], d["port"], d["tokens"], d["timeout"]).info()
+    key = digest(target)
+    require(not s.last("local_target", key) and key not in catalog(s, default), "此配置已存在")
+    return dict(model_key=key, target=target)
+
+
+def interactive(s, default, key):
+    if isinstance(key, str) and key.startswith("https-"):
+        from .compatible import catalog as external
+
+        target = external().get(key)
+        require(target is not None, "外部服务配置已变化")
+        return target
+    return resolve(s, default, key)
+
+
+def resolve(s, default, key):
+    require(isinstance(key, str), "请选择已登记的模型")
+    value = catalog(s, default).get(key)
+    require(value is not None, "本机模型或配置与绑定不一致，请重新核对")
+    return value
