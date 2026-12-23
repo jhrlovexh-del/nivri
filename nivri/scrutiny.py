@@ -167,22 +167,21 @@ def observe(
 ):
     area = scope(s, key, council)
     previous = active(s, area)
-    recent = (
-        s.last("decide", key)
+    decisions = (
+        []
         if council
-        else next(
-            (
-                n
-                for n in reversed(list(s.get("note", key)))
-                if n["note_type"] == "decision"
-                and n["id"] < source
-                and n["id"] > int(area.split(".")[1])
-            ),
-            None,
-        )
+        else [
+            n
+            for n in s.get("note", key)
+            if n["note_type"] == "decision" and int(area.split(".")[1]) < n["id"] <= source
+        ]
     )
     for item in list(parse(message))[:12]:
-        decision = recent
+        decision = (
+            s.last("decide", key)
+            if council
+            else next((n for n in reversed(decisions) if mentions(n, item["metric"])), None)
+        )
         row = s.put(
             "assertion",
             area,
@@ -202,8 +201,6 @@ def observe(
                 continue
             if other["basis"] == "lead" or basis == "lead":
                 continue
-            if decision and item["metric"] not in decision.get("message", decision.get("decision", "")):
-                decision = None
             outcome = (
                 "after_decision"
                 if decision
@@ -288,8 +285,28 @@ def measurements(text):
             )
 
 
+def mentions(note, metric):
+    return metric in re.sub(r"[ \t]+", " ", unicodedata.normalize("NFKC", note["message"]))
+
+
+def linked(s, area, row, event):
+    if area.startswith("meeting."):
+        return True
+    note = s.by_id("note", event)
+    return bool(
+        note
+        and any(
+            mentions(note, s.by_id("assertion", claim)["metric"]) for claim in row.get("claims", [])
+        )
+    )
+
+
 def link_decision(s, area, event):
-    ids = [f["id"] for f in findings(s, area) if not f["expired"]]
+    ids = [
+        f["id"]
+        for f in findings(s, area)
+        if not f["expired"] and not f["decision_event"] and linked(s, area, f, event)
+    ]
     if ids:
         s.put("finding_decision", area, decision=event, findings=ids[-100:])
 
@@ -376,7 +393,12 @@ def findings(s, area):
             for c in [s.by_id("assertion", id)]
         ]
         row["decision_event"] = row.get("decision") or next(
-            (n["decision"] for n in s.get("finding_decision", area) if row["id"] in n["findings"]), None
+            (
+                n["decision"]
+                for n in s.get("finding_decision", area)
+                if row["id"] in n["findings"] and linked(s, area, row, n["decision"])
+            ),
+            None,
         )
         result.append(row)
     return result

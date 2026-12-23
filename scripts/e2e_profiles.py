@@ -710,7 +710,8 @@ def project_study(page, url, tmp):
     expect(editor).to_have_value(re.compile("请独立检查证据.*"))
     assert page.get_by_label("关联成员", exact=True).input_value() != "1"
     assert "合计" not in editor.input_value() and "14" not in editor.input_value().split("]")[-1]
-    study.locator("summary").click()
+    study.get_by_text("查看方法沿革与独立检查", exact=True).click()
+    study.locator("summary").filter(has_text="原始表格").click()
     study.get_by_text("暂停此方法").click()
     expect(study).to_contain_text("已暂停检查")
     expect(study.get_by_text("下载检查工具")).to_have_count(0)

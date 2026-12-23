@@ -96,7 +96,10 @@ def coverage(s, task, reply, event):
     parts = task.get("required_items", [])
     if not parts:
         return
-    missing = [p for p in parts if p not in reply]
+    # A quoted checklist is not evidence that any of its entries was answered.
+    body = re.sub(r"(?:必须包含|必含小节|必填项)[：:][^。；\n]*", "", reply)
+    missing = [p for p in parts if p not in body]
+    suspended = bool(missing and (task.get("check_source") or task.get("suspended")))
     receipt = s.put(
         "requirement_check",
         task["contract"],
@@ -104,7 +107,8 @@ def coverage(s, task, reply, event):
         actual=event,
         missing=missing,
         intervention=task.get("check_source"),
-        original=digest(task["message"]),
+        original=task["original_request"] if "original_request" in task else digest(task["message"]),
+        suspended=suspended,
     )
     if missing:
         scrutiny.record(
@@ -112,10 +116,12 @@ def coverage(s, task, reply, event):
             scrutiny.scope(s, task["project"]),
             "omission",
             [task["id"], event],
-            "答复未出现要求的条目：" + "、".join(missing),
+            "清单外未找到要求的条目：" + "、".join(missing),
             "可能漏答，也可能改用了同义表述。",
             "先对照原文定位对应段落。",
-            "下次同类要求在发送前提醒逐项自查。",
+            "自查提示未能防止遗漏，已停用，需人工核对。"
+            if suspended
+            else "下次同类要求在发送前提醒逐项自查。",
             context=dict(task=task["id"], check=receipt["id"]),
         )
 
@@ -125,10 +131,13 @@ def preflight(s, p, person, message, binding):
     if not parts:
         return {}
     key = digest([scrutiny.scope(s, p["key"]), person["id"], binding, parts])
-    last = s.last("requirement_check", key)
-    plan = dict(required_items=parts, contract=key)
-    if last and last["missing"] and last["original"] != digest(message) and not last["intervention"]:
-        plan.update(check_source=last["id"])
+    history = list(s.get("requirement_check", key))
+    original = digest(message)
+    plan = dict(required_items=parts, contract=key, original_request=original)
+    if any(row.get("suspended") for row in history):
+        plan.update(suspended=True)
+    elif history and history[-1]["missing"] and not any(row["original"] == original for row in history):
+        plan.update(check_source=history[-1]["id"])
     return plan
 
 
@@ -183,6 +192,7 @@ def handoff_result(s, row, receipt, reply):
         observations["uncertain"] = receipt
     if reply["result"] == "done":
         note = s.by_id("note", row["note"])
+        coverage(s, row, reply["text"], receipt)
         scrutiny.observe(
             s,
             row["project"],

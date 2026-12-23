@@ -42,6 +42,8 @@ def prepare_method(s, item, job):
 
 def _body(s, item, job):
     hint = "\n\n本次核对提示\n" + job["lesson"]["text"] if job.get("lesson") else ""
+    if job.get("check_source"):
+        hint += "\n\n交付前按本次要求逐项自查，缺少依据时请明说，不补造。"
     if job.get("json_object"):
         hint += "\n\n答复格式\n" + output.instruction(job)
         if method := job.get("method"):
@@ -307,6 +309,11 @@ def prepare(s, d, issued):
             job.get("review_budget"),
             job,
         )
+    if not parent and not job.get("json_object"):
+        from .incident import preflight
+
+        route = ["handoff", job.get("mode", "legacy"), job.get("binding_id", 0)]
+        job.update(preflight(s, p, m, item["message"], route))
     prepare_method(s, item, job)
     message = _message(s, item, job)
     job["request_hash"] = digest(message)

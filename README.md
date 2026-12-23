@@ -6,6 +6,10 @@
 
 **0.110.0 · 开发候选版**　[愿景](VISION.md) · [25 项目标与 6 项增强](docs/acceptance.md) · [开发进度](STATUS.md) · [旧版迁移](docs/integration.md)
 
+本机已构建的研究候选可双击 [Nivri-Research.cmd](Nivri-Research.cmd)，在 18743 打开单独的空白工作区。旧工作区继续使用原入口。仅当本人选择试迁移时，才用 `.venv\Scripts\python.exe scripts/research_preview.py --backup <导出的文件路径>` 在 18744 暂存，保留导出原件副本，不恢复旧授权。
+
+在项目中添加带明确单位的约束和采样记录，展开“本机核对”查看原文、复算和裁决。表格试算可展开“查看方法沿革与独立检查”。普通待办可写“必须包含：依据、限制”，回件检查会忽略复述的清单。命中条目仅说明提到了相应文字，内容仍需复核。
+
 - **建队**　从空白成员或公开模板开始，按项目绑定[本机模型](docs/model.md)。可更换默认模型，也可只指定一次。普通笔记留在本机。
 - **做项目**　先预览成员能看到的资料，再确认派工。通过证据编号查看来源，通过「项目详情」核对历史与验收。用 [下一步建议](docs/project-decisions.md) 查看仍待解决的问题。
 - **做研究**　按需进入[工程实验操作手册](docs/research-workflows.md)、[关系核验](docs/relations.md)、[数值表调查](docs/series.md)、[计数实验](docs/quantities.md)或[可选工具](docs/plugins.md)。实验需要单独准备环境与授权。

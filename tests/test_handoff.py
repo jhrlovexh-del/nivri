@@ -37,6 +37,44 @@ def confirm(s, change):
     )
 
 
+def test_omission_changes_next_preview_and_failed_intervention_stays_off(tmp_path):
+    db, d = fixture(tmp_path)
+    with database(db) as s:
+        for subject, prompted in zip(
+            ("甲", "乙", "丙", "丁"), (False, True, False, False), strict=True
+        ):
+            message = subject + "区测绘。必须包含：地貌、湿度"
+            note = execute(
+                s,
+                dict(
+                    op="note",
+                    role=1,
+                    key="demo",
+                    expected=d["expected"],
+                    kind="request",
+                    message=message,
+                ),
+            )
+            change = dict(
+                op="handoff", key="demo", expected=d["expected"], note=note["id"], memory_ids=[]
+            )
+            job = confirm(s, change)["id"]
+            parcel = agent(s, 1, dict(op="handoff_claim", job=job))
+            assert ("逐项自查" in parcel["message"]) == prompted
+            agent(
+                s,
+                1,
+                dict(
+                    op="handoff_reply",
+                    job=job,
+                    claim=parcel["claim"],
+                    result="done",
+                    text=message + "。地貌为丘陵。",
+                ),
+            )
+            assert list(s.get("requirement_check"))[-1]["missing"] == ["湿度"]
+
+
 def test_request_cannot_silently_drop_approval_fields(tmp_path):
     db, d = fixture(tmp_path)
     with database(db) as s, pytest.raises(ValueError):

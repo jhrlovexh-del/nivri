@@ -30,11 +30,17 @@ def test_scoped_observations_and_decision_order():
         assert not list(s.get("finding"))
         actual = add("西区耗时采样(ms)：2100，2500，2300")
         add("西区耗时采样(ms)：2100，2500，2300")
+        add("东区耗时均值另行测量", "decision")
+        assert state(s)["projects"][0]["findings"][0]["decision_event"] is None
         decision = add("西区耗时均值重新测量", "decision")
         finding = state(s)["projects"][0]["findings"][0]
         assert actual["id"] < finding["id"] < finding["decision_event"] == decision["id"]
         assert finding["strength"] == "computed" and finding["detector"] == "rule"
         assert len(list(s.get("finding"))) == 1
+        add("东区耗时均值移交", "decision")
+        add("西区耗时均值为4秒")
+        later = list(s.get("finding"))[-1]
+        assert later["decision"] == decision["id"] and later["timing"] == "after_decision"
 
 
 def test_blind_council_keeps_requested_challenge_separate():

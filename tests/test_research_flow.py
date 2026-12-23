@@ -98,8 +98,8 @@ def test_project_to_delivery_has_no_learner_credit(tmp_path, monkeypatch):
         assert profiles.route(s, team.member(s, 2))["mode"] == "off"
 
 
-@pytest.mark.parametrize("different_account",[False,True])
-def test_synthetic_field_chain_and_dispute(tmp_path,different_account):
+@pytest.mark.parametrize("different_account", [False, True])
+def test_synthetic_field_chain_and_dispute(tmp_path, different_account):
     """Fabricated transport for predicate testing only. No provider is contacted."""
     from test_bench import declare
     from test_dispatch import draft
@@ -181,7 +181,14 @@ def test_synthetic_field_chain_and_dispute(tmp_path,different_account):
                 envelope=digest(answer),
                 answer=digest(answer),
                 assistant_match="same",
-                environment=digest(["synthetic", "switched" if different_account and i==2 else "account", "model", "version"]),
+                environment=digest(
+                    [
+                        "synthetic",
+                        "switched" if different_account and i == 2 else "account",
+                        "model",
+                        "version",
+                    ]
+                ),
             )
             if not i:
                 tool = declare(s, "nivri.output.inspect_reply")
@@ -191,7 +198,7 @@ def test_synthetic_field_chain_and_dispute(tmp_path,different_account):
                 execute(s, dict(op="skill_trial", key="fields", role=1, plan=plan["id"]))
                 continue
             review(s, job)
-            assert state(s)["skills"][-1]["verified_stage"] == (3 if different_account else 2+i)
+            assert state(s)["skills"][-1]["verified_stage"] == (3 if different_account else 2 + i)
         s.put(
             "handoff_transport", str(job), receipt=receipt["id"], request=req, session=digest(project)
         )

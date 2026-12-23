@@ -11,14 +11,14 @@
 |A3 更新专业知识|公开发行双索引按授权前台巡查，可随时撤销。[frontier](../nivri/frontier.py) · [upstream](../nivri/upstream.py)|[Huginn](#huginn) · [GPTResearcher](#gptresearcher)|结论与一手来源建反向依赖，变更只冻结受影响项|下次引用前核对勘误|已撤回结论漏拦率与误冻结率|
 |A4 把方法沉淀成技能|从数值表推导可下载程序，范围有限。[study_formula](../nivri/study_formula.py) · [tool_library](../nivri/tool_library.py)|[Hermes](#hermes) · [OpenHands](#openhands)|工具产物绑定源码、测试、依赖、能力清单与旧版|隔离重放后按输入契约调用|隐藏样本正确率、回退后复现|
 |A5 成员相互学习|本地同项目可跨成员复用专项检查。[bench](../nivri/bench.py) · [handoff](../nivri/handoff.py)|[OpenHands](#openhands) · [Hermes](#hermes)|接收者单独试用，记录采用、执行、评审三类事件|新成员按契约核对，不继承原成绩|区分检索与执行，比较接收者新任务返工|
-|A6 发现自身不足|能区分部分重复失败与复核阻碍。[opportunities](../nivri/opportunities.py) · [cooperation](../nivri/cooperation.py)|[Inspect](#inspect) · [GEPA](#gepa)|记录未预警事例，对照成功样本反驳原因|只选择能区分剩余解释的最小试验|漏报率、错误归因和无效重试成本|
+|A6 发现自身不足|[回件漏项与自查停用](../nivri/incident.py)、[公式隔离核验](../nivri/study_oracle.py)已接入，通用归因待核。[opportunities](../nivri/opportunities.py) · [cooperation](../nivri/cooperation.py)|[Inspect](#inspect) · [GEPA](#gepa)|记录未预警事例，对照成功样本反驳原因|只选择能区分剩余解释的最小试验|漏报率、错误归因和无效重试成本|
 |A7 重新审视职责|可见负荷与缺位，职责修订保留历史。[team](../nivri/team.py) · [cooperation](../nivri/cooperation.py)|[Symphony](#symphony)|按角色关联交付、退回、等待，冻结调整前分工|按月提出分工差异供本人决定|相同任务族的重复劳动与等待变化|
 |B1 识别自己的未知与假设|保存未知条件，数值假设有反例。[workflow](../nivri/workflow.py) · [project_study](../nivri/project_study.py)|[GPTResearcher](#gptresearcher)|断言关联必要前提、可证伪条件与未覆盖范围|优先找能改变结论的缺失证据|盲测隐藏前提发现率|
 |B2 六层记忆和遗忘|六层记忆，冲突和过期可停用。[learning](../nivri/learning.py) · [team](../nivri/team.py)|[Hermes](#hermes)|每次引用记录来源、权限版本、失效期和用途|读取前重新核验，写回时防旧上下文复活|跨期过期引用、越界读取|
 |B3 主动探索|双索引一致才可留提醒，探索有方向。[frontier](../nivri/frontier.py) · [allocation](../nivri/allocation.py)|[Huginn](#huginn) · [Mastodon](#mastodon)|订阅按平台、只读范围、游标和撤销代数分区|新线索先匹配项目依赖和行动价值|人工盲评有效提醒、漏报与重复项|
 |B4 独立思考方式|空白成员、模板可选，支持多种导入。[roles](../nivri/roles.py) · [profiles](../nivri/profiles.py)|[Orca](#orca)|把可迁移身份与工作范围、表达风格分开版本化|新任务按成员职责和冲突条件选人|不选模板、超六人、同模板不同策略实作|
 |B5 独立判断和交叉质疑|先封存后揭示，复核排除实施人。[workflow](../nivri/workflow.py) · [cooperation](../nivri/cooperation.py)|[LangGraph](#langgraph) · [OpenHands](#openhands)|记录共用来源、模型及揭示前可见资料|识别依赖后再挑独立反证人|同源一致意见不得增加事实置信|
-|B6 技能 S0–S4|声明与本机 S3 分离，未授予实证 S4。[bench](../nivri/bench.py) · [learning](../nivri/learning.py)|[GEPA](#gepa) · [Inspect](#inspect)|本机程序的跨包修复不计入成员成绩。同成员、方法和执行环境需两条独立项目血缘与可恢复旧版|每次使用前检查反例、撤销和过期|同源改名、复用回执、失败后仍升阶均否决|
+|B6 技能 S0–S4|历史环境与当次绑定授权分离，换绑仍核验账号、模型、版本和工具。未授予实证 S4。[bench](../nivri/bench.py) · [learning](../nivri/learning.py)|[GEPA](#gepa) · [Inspect](#inspect)|本机程序的跨包修复不计入成员成绩。同成员、方法和执行环境需两条独立项目血缘与可恢复旧版|每次使用前检查反例、撤销和过期|同源改名、复用回执、失败后仍升阶均否决|
 |B7 资源 T0–T4|五档策略和预算上限。[roles](../nivri/roles.py) · [team](../nivri/team.py)|[PydanticAI](#pydanticai) · [Inspect](#inspect)|预留成本与实际计量分账，未知额度停止|先算最小足够档，再确定可行人数|超支率和可降档却升级的比例|
 |B8 机会成本|可登记替代、时机与放弃成本。[workflow](../nivri/workflow.py) · [coordinator](../nivri/coordinator.py)|[Inspect](#inspect)|记录被挤占任务、预测区间与真实耗时|下次同类排期按预测偏差校准|预测误差、失败后剩余价值|
 |B9 本人能力 L0–L5|按本人自述和延迟变式改变引导。[growth](../nivri/growth.py) · [learning](../nivri/learning.py)|[FSRS](#fsrs) · [Inspect](#inspect)|分主题估计独立成功和依赖，缺样本保留未知|按间隔和帮助程度选下一题|无提示陌生题成功率，排除跟做|
@@ -33,7 +33,7 @@
 |C6 按实际结果评价|已有部分配对成本和复核记录。[paired_research](../nivri/paired_research.py) · [cooperation](../nivri/cooperation.py)|[Inspect](#inspect) · [Scientist](#scientist)|同一需求固定开始和首次合格终点，计入人工、等待、失败|质量约束下优先选择更低成本路线|独立任务配对差异和不确定区间，不用缓存耗时替代|
 |X1 反事实对照|固定旧方法与从头拟合同留出集比较。[project_study](../nivri/project_study.py) · [paired_research](../nivri/paired_research.py)|[Scientist](#scientist) · [Inspect](#inspect)|固定处理前快照与同一验收函数，缺失对照留空|以配对错项决定是否继续试验|同时统计新增错误与修复错误|
 |X2 静默比较|纯本地影子计算，不调外部服务。[project_study](../nivri/project_study.py) · [release_checks](../nivri/release_checks.py)|[Scientist](#scientist)|影子路径只读冻结输入，取消、超时和失败单独计量|不写正式结论，独立通过后才晋用|零重复外发、零额外付费与结果污染|
-|X3 主动质疑|能发现索引分歧和数值反例。[frontier](../nivri/frontier.py) · [workflow](../nivri/workflow.py)|[GPTResearcher](#gptresearcher)|异议绑定原主张、证据、提示时点和决定时点|原结论未确认前优先展示实质反例|剔除受提示、决定后提出及无证据异议|
+|X3 主动质疑|[按版本对照指标、采样和决定](../nivri/scrutiny.py)，程序触发单列。[frontier](../nivri/frontier.py) · [workflow](../nivri/workflow.py)|[GPTResearcher](#gptresearcher)|异议绑定原主张、证据、提示时点和决定时点|原结论未确认前优先展示实质反例|剔除受提示、决定后提出及无证据异议|
 |X4 发现团队角色缺口|阻碍分为预算、参与冲突、范围和渠道等。[cooperation](../nivri/cooperation.py) · [coordinator](../nivri/coordinator.py)|[Symphony](#symphony) · [OpenHands](#openhands)|故障排除后比较培训、改责、换模、增员的边际收益|先修复最早可证实的障碍，由本人决定人事|因权限或连接故障误建议增员的次数|
 |X5 跨领域迁移|同名列换序适配和祖先去重。[project_study](../nivri/project_study.py) · [transfer](../nivri/transfer.py)|[GEPA](#gepa) · [Hermes](#hermes)|迁移契约还需量纲、因果方向和失效条件|只在新数据重放后采用，来源撤销废止下游|独立跨领域样本净改善及负迁移|
 |X6 回看个人成长|分开记录首次尝试、延迟复测和再练习。[growth](../nivri/growth.py) · [engine](../nivri/engine.py)|[FSRS](#fsrs) · [Inspect](#inspect)|关联本人新作品、目标变化、提示量与独立评价|依据最近可核结果调整帮助|不同题族的间隔后独立完成和纠错率|
