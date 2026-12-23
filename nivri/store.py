@@ -48,17 +48,24 @@ class Store:
         self.conn = conn
         self.now = now
 
-    def get(self, kind, key=None):
+    def get(self, kind, key=None, *, entry_id=None, latest=False):
         sql = "select id,stamp,ref,payload from entries where kind=?"
         params = (kind,)
         if key is not None:
             sql += " and ref=?"
             params += (key,)
-        for i, stamp, ref, raw in self.conn.execute(sql + " order by id", params):
+        if entry_id is not None:
+            sql += " and id=?"
+            params += (entry_id,)
+        sql += " order by id desc limit 1" if latest else " order by id"
+        for i, stamp, ref, raw in self.conn.execute(sql, params):
             yield {**json.loads(raw), "id": i, "at": stamp, "key": ref}
 
     def last(self, kind, key):
-        return next(reversed(list(self.get(kind, key))), None)
+        return next(self.get(kind, key, latest=True), None)
+
+    def by_id(self, kind, entry_id):
+        return next(self.get(kind, entry_id=integer(entry_id, 1)), None)
 
     def put(self, kind, key, **data):
         fields({"key": key}, "key")
@@ -110,6 +117,24 @@ def export_file(store, name):
 
 
 def restore_file(store, name):
+    """Keep a failed import atomic even if the caller handles the error and continues."""
+    conn = store.conn
+    conn.execute("SAVEPOINT nivri_restore")
+    try:
+        from . import evidence_lab, quantity_lab
+
+        result = _restore_file(store, name)
+        evidence_lab.on_restore(store)
+        quantity_lab.on_restore(store)
+    except BaseException:
+        conn.execute("ROLLBACK TO nivri_restore")
+        conn.execute("RELEASE nivri_restore")
+        raise
+    conn.execute("RELEASE nivri_restore")
+    return result
+
+
+def _restore_file(store, name):
     require(not store.conn.execute("select 1 from entries").fetchone(), "restore only into empty state")
     chain = "nivri/1"
     end = False
@@ -127,4 +152,9 @@ def restore_file(store, name):
             chain = digest([chain, row])
             store.conn.execute("insert into entries values(?,?,?,?,?)", row)
     require(end, "missing footer")
-    return {"verified": chain}
+    from .handoff import revoke_on_restore
+    from .profiles import on_restore
+
+    stopped = revoke_on_restore(store)
+    on_restore(store)
+    return {"verified": chain, **({"stopped_handoffs": stopped} if stopped else {})}
