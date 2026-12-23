@@ -4,7 +4,7 @@ import json
 import re
 import unicodedata
 
-from . import channels, team
+from . import channels, team, work_records
 from .learning import text
 from .roles import ROLES, template_id
 from .store import clean, fields, integer, require
@@ -134,6 +134,10 @@ def _unused(s, person):
     n = person["number"]
     if not person.get("origin") or len(list(s.get("member", str(n)))) != 1:
         return False
+    if any(
+        m["profile"] == person["id"] for task in s.get("work_order") for m in task.get("members", [])
+    ):
+        return False
     for (raw,) in s.conn.execute(
         "select payload from entries where id>? and kind!='binding'", (person["id"],)
     ):
@@ -160,11 +164,15 @@ def _affected(s, person):
         and (row["id"] in direct or row["parent"] in direct)
         and row["status"] in ("ready", "claimed", "submitted", "pass", "unknown")
     ]
-    return outstanding + [
-        dict(id=row["id"], status="running")
-        for row in runs(s)
-        if row["member_id"] == person["id"] and row["status"] == "running"
-    ]
+    return (
+        outstanding
+        + work_records.affected(s, profile=person["id"])
+        + [
+            dict(id=row["id"], status="running")
+            for row in runs(s)
+            if row["member_id"] == person["id"] and row["status"] == "running"
+        ]
+    )
 
 
 def _agent_copy(s, d):

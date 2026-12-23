@@ -31,7 +31,31 @@ const affectedLabels: Record<string, string> = {
   pass: "待验收",
   unknown: "待核实",
   running: "模型运行中",
+  work_running: "项目执行中或已中断",
+  work_paused: "项目已暂停",
 };
+function Affected({
+  records,
+  pause = false,
+}: {
+  records?: Row[];
+  pause?: boolean;
+}) {
+  if (!records?.length) return null;
+  return (
+    <div role="status">
+      <strong>{pause ? "暂停后失效的任务" : "换绑后失效的任务"}</strong>
+      <ul>
+        {records.map((r) => (
+          <li key={r.id}>
+            #{r.id} · {affectedLabels[r.status]}
+          </li>
+        ))}
+      </ul>
+      <p>已发出的请求无法收回。变更后原项目任务不能继续执行。</p>
+    </div>
+  );
+}
 const guidance: Record<string, string> = {
   adapter:
     "成员用本机命令领取一次，按原编号提交答复。仅限可信的本机协作，无法核实操作者身份。",
@@ -395,6 +419,7 @@ export function Profiles({ person: x, state: s, session, close, send }: Props) {
                 ? "恢复后仍需逐次预览，不会重发历史请求。"
                 : "暂停后所有绑定此配置的成员均不能发起新请求。进行中的回答仍可接收，需要时在项目中停止。"}
             </p>
+            <Affected records={v?.affected} pause />
             <p>保留项目、成员绑定和回执。此操作仅影响当前工作区。</p>
           </div>
         ) : x.center ? (
@@ -529,19 +554,7 @@ export function Profiles({ person: x, state: s, session, close, send }: Props) {
                           首次绑定后，这个成员的命令行接口仅保留逐次派工，不能再直接调取历史。解绑后仍保持此限制。
                         </p>
                       )}
-                      {!!v.affected?.length && (
-                        <div role="status">
-                          <strong>换绑后失效的任务</strong>
-                          <ul>
-                            {v.affected.map((r: Row) => (
-                              <li key={r.id}>
-                                #{r.id} · {affectedLabels[r.status]}
-                              </li>
-                            ))}
-                          </ul>
-                          <p>已领取的内容无法收回。请先核对原任务进度。</p>
-                        </div>
-                      )}
+                      <Affected records={v.affected} />
                       {v.mode !== "off" && (
                         <p>原绑定与未完成任务会失效。先前成绩仅保留为历史。</p>
                       )}

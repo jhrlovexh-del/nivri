@@ -12,7 +12,17 @@ const states: Row = {
 };
 type Action = (op: string, data: Row) => void;
 
-function WorkRecord({ record, action }: { record: Row; action: Action }) {
+function WorkRecord({
+  record,
+  action,
+  project,
+  submit,
+}: {
+  record: Row;
+  action: Action;
+  project: Row;
+  submit: (event: Row) => void;
+}) {
   const {
     order: o,
     status: t,
@@ -25,10 +35,26 @@ function WorkRecord({ record, action }: { record: Row; action: Action }) {
   } = record;
   const pending = ["running", "paused"].includes(t.state);
   const blocked = t.state === "failed" && record.preflight?.reason;
+  const linked = project.work?.order === o.id;
+  const canSubmit =
+    t.state === "done" && project.stage === 4 && o.version === project.id;
+  const label = linked
+    ? project.stage >= 6
+      ? "已交付"
+      : project.review?.result === "pass"
+        ? "复核通过，待交付"
+        : project.review?.result === "fail"
+          ? "复核未通过"
+          : "待独立复核"
+    : "抽样一致";
   const outcome =
     blocked ||
     (events.some((e: Row) => e.passed)
-      ? "有候选待复核"
+      ? linked
+        ? label
+        : canSubmit
+          ? "可提交复核"
+          : "有候选"
       : events.some((e: Row) => e.baseline?.blocked === "missing dependency")
         ? "缺少依赖"
         : t.state === "done"
@@ -55,6 +81,14 @@ function WorkRecord({ record, action }: { record: Row; action: Action }) {
         </span>
       </summary>
       {t.reason && !blocked && <p role="alert">{t.reason}</p>}
+      {record.requests?.reserved > 0 && (
+        <p>
+          登记请求 {record.requests.reserved} · 已收回执{" "}
+          {record.requests.receipts}
+          {record.requests.uncertain > 0 &&
+            (active ? " · 等待回执" : " · 回执未齐，不会重发")}
+        </p>
+      )}
       {record.preflight && (
         <p>
           派工前检查 · {record.preflight.seconds.toFixed(1)} 秒 · 随包测试
@@ -72,7 +106,10 @@ function WorkRecord({ record, action }: { record: Row; action: Action }) {
               </button>
             )
           ) : (
-            <button onClick={() => action("resume", { job: o.key })}>
+            <button
+              disabled={record.busy}
+              onClick={() => action("resume", { job: o.key })}
+            >
               继续
             </button>
           )}
@@ -161,7 +198,9 @@ function WorkRecord({ record, action }: { record: Row; action: Action }) {
                 <p>
                   {e.index + 1}. {e.dependency} ·{" "}
                   {e.passed
-                    ? "抽样一致，待复核"
+                    ? project.work?.event === e.id
+                      ? label
+                      : "抽样一致"
                     : e.baseline.blocked === "missing dependency"
                       ? "缺少依赖"
                       : "未通过"}{" "}
@@ -171,6 +210,11 @@ function WorkRecord({ record, action }: { record: Row; action: Action }) {
                   {e.edited.public?.modules ?? "未执行"} · 回退{" "}
                   {e.rollback.public?.modules ?? "未执行"}
                 </p>
+                {e.passed && canSubmit && (
+                  <button className="submitWork" onClick={() => submit(e)}>
+                    提交候选复核
+                  </button>
+                )}
                 {e.passed &&
                   [
                     ["patch", "源码差异"],
@@ -209,11 +253,13 @@ export function ProjectWork({
   token,
   p,
   s,
+  review,
 }: {
   space: string;
   token: string;
   p: Row;
   s: Row;
+  review: (p: Row, event: Row) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [open, show] = useState(false),
@@ -221,6 +267,7 @@ export function ProjectWork({
     [records, list] = useState<Row[]>([]),
     [error, warn] = useState(""),
     [busy, wait] = useState(false);
+  const occupied = records.some((row) => row.busy);
   const eligible: Row[] = s.members.filter(
     (m: Row) =>
       m.binding?.mode === "model" &&
@@ -239,7 +286,7 @@ export function ProjectWork({
         const rows: Row[] = await request("list", { key: p.key });
         if (!live) return;
         list(rows);
-        if (rows.some((r) => r.active)) timer = window.setTimeout(poll, 2500);
+        if (rows.some((r) => r.busy)) timer = window.setTimeout(poll, 2500);
       } catch (e) {
         if (live) warn((e as Error).message);
       }
@@ -375,7 +422,9 @@ export function ProjectWork({
               <input type="checkbox" name="compare" disabled={!memory} />{" "}
               另跑无经验组和纯程序组
             </label>
-            <button disabled={busy}>预览分工</button>
+            <button disabled={busy || occupied}>
+              {occupied ? "等待当前任务结束" : "预览分工"}
+            </button>
           </form>
         )}
         {preview && (
@@ -405,7 +454,7 @@ export function ProjectWork({
             ))}
             {preview.shared && <p>成员共用服务，不能视作独立模型复核。</p>}
             <button
-              disabled={busy}
+              disabled={busy || occupied}
               onClick={() => action("start", { ticket: preview.ticket })}
             >
               确认执行
@@ -418,7 +467,16 @@ export function ProjectWork({
         {error && <p role="alert">{error}</p>}
         {records.length > 0 && <h3>项目记录</h3>}
         {records.map((record) => (
-          <WorkRecord key={record.order.key} record={record} action={action} />
+          <WorkRecord
+            key={record.order.key}
+            record={record}
+            action={action}
+            project={p}
+            submit={(event) => {
+              dialog.current?.close();
+              review(p, event);
+            }}
+          />
         ))}
       </dialog>
     </>

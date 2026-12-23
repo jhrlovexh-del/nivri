@@ -431,6 +431,9 @@ function Modal({
   const agents = Object.fromEntries(
     s.members.map((m: Row) => [m.number, m.number + " · " + m.name]),
   );
+  const reviewing =
+    v.base?.op === "review" &&
+    s.projects.find((p: Row) => p.key === v.base?.key);
   const opts: Row = {
     ...useOptions,
     role:
@@ -440,7 +443,17 @@ function Modal({
               .filter((u: Row) => u.lens === 5)
               .map((u: Row) => [u.number, u.number + " · " + u.name]),
           )
-        : agents,
+        : reviewing
+          ? Object.fromEntries(
+              s.members
+                .filter(
+                  (m: Row) =>
+                    m.number !== reviewing.owner &&
+                    !reviewing.contributors.includes(m.number),
+                )
+                .map((m: Row) => [m.number, m.number + " · " + m.name]),
+            )
+          : agents,
     target: agents,
     lens: Object.fromEntries(
       s.lenses.map((a: string, i: number) => [i + 1, a]),
@@ -699,7 +712,7 @@ type ThreadProps = {
   m: (i: number) => Row;
   space: string;
   send: (o: Row) => Promise<void>;
-  openProject: (p: Row) => void;
+  openProject: (p: Row, candidate?: Row) => void;
   openBudget: (p: Row) => void;
   revise: (p: Row, evidence: Row) => void;
   modal: (v: View) => void;
@@ -1059,7 +1072,14 @@ function Thread({
             </header>
 
             {s.work_enabled && (
-              <ProjectWork key={p.id} space={space} token={token} s={s} p={p} />
+              <ProjectWork
+                key={p.id}
+                space={space}
+                token={token}
+                s={s}
+                p={p}
+                review={openProject}
+              />
             )}
             {!transcript.length && (
               <div className="startnote">
@@ -2338,7 +2358,7 @@ function App() {
       action: "确认处理",
     });
   };
-  function openProject(p: Row) {
+  function openProject(p: Row, candidate?: Row) {
     const next = p.stage + 1;
     const extra =
       next === 1
@@ -2364,6 +2384,22 @@ function App() {
       version: p.version,
       expected: p.id,
     };
+    if (candidate) {
+      form(
+        "提交候选复核",
+        "advance",
+        ["proof", "assumption", "unknowns", "selfcheck", "failure_case"],
+        { ...base, stage: 5, work_event: candidate.id },
+        "候选 #" +
+          candidate.id +
+          " · " +
+          candidate.files.wheel[0] +
+          " · 随包测试" +
+          candidate.suite +
+          "。将核对源码差异、候选包和回退包。参与该组工作的成员不能签署独立复核。",
+      );
+      return;
+    }
     modal({
       title: p.title,
       intro: p.goal,
@@ -2394,6 +2430,10 @@ function App() {
               version: p.version,
               proof: p.proof,
               artifact: p.artifact,
+              参与候选: p.work?.participants?.length
+                ? p.work.participants.map((id: number) => m(id).name).join("、")
+                : null,
+              候选摘要: p.work?.files?.wheel?.[1],
               selfcheck: p.selfcheck,
               failure_case: p.failure_case,
               assumption: p.assumption,
@@ -2404,20 +2444,28 @@ function App() {
             }}
           />
           <div className="actions">
-            {p.stage === 5 && (
-              <button
-                onClick={() =>
-                  form(
-                    "登记独立复核",
-                    "review",
-                    ["role", "claim", "counterexample", "proof", "result"],
-                    { ...base, role: "" },
-                    "按真实复核人的答卷填写。作者和参与实现的成员不得签署。",
-                  )
-                }
-              >
-                独立复核
-              </button>
+            {p.stage === 5 &&
+            !s.members.some(
+              (x: Row) =>
+                x.number !== p.owner && !p.contributors.includes(x.number),
+            ) ? (
+              <p className="reviewHint">请先添加一位未参与该项目的复核人。</p>
+            ) : (
+              p.stage === 5 && (
+                <button
+                  onClick={() =>
+                    form(
+                      "登记独立复核",
+                      "review",
+                      ["role", "claim", "counterexample", "proof", "result"],
+                      { ...base, role: "" },
+                      "按真实复核人的答卷填写。作者和参与实现的成员不得签署。",
+                    )
+                  }
+                >
+                  独立复核
+                </button>
+              )
             )}
             {p.stage === 5 && p.review?.result !== "pass" && (
               <p className="reviewHint">

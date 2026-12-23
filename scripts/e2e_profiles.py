@@ -8,6 +8,7 @@ import tempfile
 from argparse import Namespace
 from datetime import timedelta
 from pathlib import Path
+from unittest.mock import patch
 
 from e2e_model import ROOT, backend, workbench
 from playwright.sync_api import expect, sync_playwright
@@ -527,6 +528,110 @@ def race_servers(client, first, second):
     assert after["binding"]["mode"] == "adapter"
 
 
+def project_delivery(page, url, tmp):
+    """Carry a synthetic candidate through the normal owner and reviewer forms."""
+    folder = Path(tmp)
+    job = "e" * 32
+    lane = folder / "work" / job / "team"
+    lane.mkdir(parents=True)
+    files = {}
+    for part, name in (("patch", "local.diff"), ("wheel", "example.whl"), ("original", "prior.whl")):
+        data = part.encode()
+        (lane / name).write_bytes(data)
+        files[part] = [name, hashlib.sha256(data).hexdigest()]
+    with database(folder / "personal.sqlite3") as s:
+        setup(s, ["负责人", "实施成员", "复核成员"], "检查合成候选")
+        p = s.put(
+            "project",
+            "sample",
+            owner=1,
+            stage=4,
+            contributors=[],
+            mode="collab",
+            title="验收样例",
+            version="1",
+            goal="核对交付文件",
+            proof="合成记录",
+        )
+        s.put(
+            "work_order",
+            job,
+            project="sample",
+            version=p["id"],
+            budget=1,
+            lanes=["team"],
+            scope=dict(project="offline-example", version="1", sha256=files["original"][1]),
+            members=[
+                dict(
+                    number=2,
+                    name="实施成员",
+                    role="lead",
+                    target=dict(model="sample"),
+                    selection="default",
+                )
+            ],
+        )
+        s.put("work_event", job, lane="team", order=[0], votes={}, replies=[], options=[])
+        s.put(
+            "work_event",
+            job,
+            lane="team",
+            index=0,
+            passed=True,
+            suite="通过",
+            files=files,
+            dependency="example",
+            seconds=2.1,
+            baseline={"public": {"modules": 4}},
+            edited={"public": {"modules": 2}},
+            rollback={"public": {"modules": 4}},
+        )
+        s.put("work_state", job, state="done", elapsed=2.8)
+    page.set_viewport_size(dict(width=1440, height=880))
+    page.goto(url + "?space=personal")
+    page.locator(".rail button").filter(has_text="验收样例").first.click()
+    page.locator(".workopen").click()
+    run = page.locator(".projectwork .run")
+    run.locator("summary").first.click()
+    for width in (1440, 390):
+        page.set_viewport_size(dict(width=width, height=880))
+        expect(run).to_contain_text("可提交复核")
+        assert page.locator(".projectwork").evaluate("el=>el.scrollWidth<=el.clientWidth")
+        if out := os.getenv("NIVRI_SCREENSHOTS"):
+            page.screenshot(path=str(Path(out) / f"work-review-{width}.png"))
+    run.get_by_role("button", name="提交候选复核").click()
+    dialog = page.locator(".modal")
+    expect(dialog).to_contain_text("example.whl")
+
+    def save():
+        fields = dialog.locator("input,textarea")
+        for i in range(fields.count()):
+            if not fields.nth(i).input_value():
+                fields.nth(i).fill("合成检查 " + str(i))
+        dialog.get_by_role("button", name="保存记录", exact=True).click()
+        expect(dialog).to_be_hidden()
+
+    save()
+    page.get_by_title("查看项目阶段", exact=True).click()
+    expect(dialog).to_contain_text("实施成员")
+    expect(dialog).to_contain_text(files["wheel"][1])
+    assert not dialog.get_by_role("button", name="进入交付").count()
+    dialog.get_by_role("button", name="独立复核", exact=True).click()
+    reviewer = dialog.locator("select").first
+    expect(reviewer.locator("option")).to_have_count(2)
+    reviewer.select_option("3")
+    dialog.locator("select").last.select_option("pass")
+    save()
+    page.get_by_title("查看项目阶段", exact=True).click()
+    dialog.get_by_role("button", name="进入交付").click()
+    save()
+    page.locator(".workopen").click()
+    expect(run).to_contain_text("已交付")
+    with database(folder / "personal.sqlite3") as s:
+        assert s.last("project", "sample")["stage"] == 6
+        assert s.last("review", "sample")["role"] == 3
+
+
 def main():
     args = Namespace(server=None, dist=ROOT / "ui/dist")
     with (
@@ -544,6 +649,12 @@ def main():
             exercise(page, url, tmp)
             with workbench(args, port, model, home=tmp) as other:
                 race_servers(page.request, url, other)
+            with (
+                tempfile.TemporaryDirectory() as delivery,
+                patch.dict(os.environ, NIVRI_PUBLIC_POOL=delivery),
+                workbench(args, port, model, home=delivery) as handover,
+            ):
+                project_delivery(page, handover, delivery)
             assert not errors and not calls
             print("Profile, import, CLI pickup, review and revocation OK at 1440 / 390 / 320")
         finally:

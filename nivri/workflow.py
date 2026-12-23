@@ -2,7 +2,7 @@
 
 from secrets import token_hex
 
-from . import profiles
+from . import profiles, work_records
 from .cooperation import pressure
 from .learning import independent, text
 from .store import digest, integer, require
@@ -40,6 +40,8 @@ def project(s, role, key, op, d):
         require(i == 5 and d.get("version") == old["version"], "必须复核当前轮次和版本")
         require(role not in [old["owner"], *old["contributors"]], "作者或实施人不能签署独立复核")
         require(d["result"] in ("pass", "fail", "unknown"), "result")
+        if d["result"] == "pass":
+            work_records.verify_delivery(s, old)
         data = text(d, "claim counterexample proof result version")
         receipt = s.put("review", key, role=role, owner=old["owner"], round=old["id"], **data)
         verdict = {"pass": "通过", "fail": "未通过", "unknown": "证据不足"}[d["result"]]
@@ -56,6 +58,7 @@ def project(s, role, key, op, d):
     require(role == old["owner"], "只有主责可以推进阶段")
     j = integer(d.get("stage", i + 1), 0, len(STAGES) - 1)
     require(j == i + 1 or j <= min(i, 4), "不可跳过阶段")
+    require("work_event" not in d or j == 5, "只能在提交复核时关联候选")
     version = text(d, "version")["version"]
     new = {
         k: v
@@ -65,6 +68,8 @@ def project(s, role, key, op, d):
     data = text(d, "proof")
     if j <= i:
         data.update(text(d, "reason"))
+        if new.pop("work", None):
+            new["contributors"] = new.pop("original_contributors")
         for field in ("failure_case", "selfcheck", "unknowns", "assumption", "artifact"):
             new.pop(field, None)
     if j == 1:
@@ -72,7 +77,17 @@ def project(s, role, key, op, d):
         data["minutes"] = integer(d["minutes"], 1)
     if j == 5:
         require(version == old["version"], "版本改变先返回实现")
-        data.update(text(d, "selfcheck failure_case assumption unknowns artifact"))
+        data.update(text(d, "selfcheck failure_case assumption unknowns"))
+        if "work_event" in d:
+            link = work_records.candidate(s, key, old["id"], d["work_event"])
+            data["work"] = link
+            data["artifact"] = (
+                f"候选 #{link['event']} · {link['files']['wheel'][0]} · 随包测试{link['suite']}"
+            )
+            data["original_contributors"] = old["contributors"]
+            data["contributors"] = sorted(set(old["contributors"] + link["participants"]))
+        else:
+            data.update(text(d, "artifact"))
     if j >= 6:
         require(version == old["version"], "改版后须退回实现并复核")
         if j == 6:
@@ -84,6 +99,7 @@ def project(s, role, key, op, d):
                 and rev["result"] == "pass",
                 "本轮尚无通过凭据",
             )
+            work_records.verify_delivery(s, old)
             data["review_id"] = rev["id"]
         else:
             exam = next(
@@ -102,7 +118,7 @@ def project(s, role, key, op, d):
     new.update(data)
     result = s.put("project", key, stage=j, version=version, previous=old["id"], **new)
     if j == 5:
-        route = plan(s, dict(role=role, kind="critical", project=key, contributors=old["contributors"]))
+        route = plan(s, dict(role=role, kind="critical", project=key, contributors=new["contributors"]))
         if route["candidates"]:
             notify(
                 s,

@@ -1,5 +1,6 @@
 """Workspace-local, immutable loopback targets. Registration never probes a service."""
 
+from . import work_records
 from .provider import LocalModel
 from .store import digest, require
 
@@ -30,7 +31,10 @@ def preview(s, d, default):
         require(isinstance(key, str), "请选择模型")
         row = s.last("local_target", key)
         require(row and row.get("paused", False) != d["paused"], "模型状态已变化")
-        return dict(model_key=key, target=row["target"], paused=d["paused"], previous=row["id"])
+        view = dict(model_key=key, target=row["target"], paused=d["paused"], previous=row["id"])
+        if d["paused"]:
+            view["affected"] = work_records.affected(s, model=key)
+        return view
     require(set(d) == {"op", "model", "port", "tokens", "timeout"}, "仅支持本机模型参数")
     target = LocalModel(d["model"], d["port"], d["tokens"], d["timeout"]).info()
     key = digest(target)
