@@ -1,3 +1,5 @@
+import { ownerRequest } from "./Owner";
+import { matchesModel, origin, describeModel, outside } from "./ModelSources";
 import type { Row } from "./types";
 import { runLabels as label } from "./activityLabels";
 import { useEffect, useRef, useState } from "react";
@@ -156,17 +158,19 @@ export function ModelPreview({
   );
   const [once, pickModel] = useState("");
   const bound = person?.binding?.target;
-  const selected = models.find((m) =>
-    ["model", "port", "tokens", "timeout", "host", "path", "auth"].every(
-      (k) => m[k] === bound?.[k],
-    ),
-  );
+  const selected = models.find((m) => matchesModel(m, bound));
+  const [share, shareRole] = useState(false);
+  const [back, fillBack] = useState("");
+  const [notice, notify] = useState("");
   const model = once
     ? models.find((m) => m.model_key === once)
     : person?.binding?.mode === "legacy"
       ? fallback
       : selected;
+  const app = model?.provider;
+  const manual = !!app;
   const input = {
+    ...(app && share ? { share_mission: true } : {}),
     ...(once ? { once } : {}),
     ...(critique ? { critique } : {}),
     role,
@@ -264,6 +268,41 @@ export function ModelPreview({
     diagnosing,
     judging,
   ]);
+  async function transfer(launch: boolean) {
+    if (!ready || busy || !manual) return;
+    setBusy(true);
+    setError("");
+    notify("");
+    try {
+      if (launch) {
+        await ownerRequest(
+          { space, token },
+          {
+            ...input,
+            op: "model_open",
+            permit: preview!.permit,
+            external_ack: model!.model_key,
+          },
+        );
+        notify("已请求打开独立终端。请在终端确认登录并粘贴任务。");
+      } else {
+        await navigator.clipboard.writeText(
+          preview!.messages.map((m: Row) => m.content).join("\n\n"),
+        );
+        notify("已复制。请自行核对目标应用和费用。");
+      }
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  function resetApp() {
+    shareRole(false);
+    fillBack("");
+    notify("");
+    setIds([]);
+  }
   async function confirm() {
     if (!ready || busy) return;
     setBusy(true);
@@ -271,9 +310,10 @@ export function ModelPreview({
     try {
       await run({
         ...input,
-        op: "model_run",
+        op: manual ? "model_return" : "model_run",
+        ...(manual ? { returned_text: back } : {}),
         permit: preview!.permit,
-        ...(model?.host ? { external_ack: model.model_key } : {}),
+        ...(model && outside(model) ? { external_ack: model.model_key } : {}),
       });
       close();
     } catch (e) {
@@ -289,7 +329,7 @@ export function ModelPreview({
           : "modelDialog"
       }
       ref={ref}
-      aria-label={model?.host ? "外部提问" : "本机提问"}
+      aria-label={outside(model) ? "外部提问" : "本机提问"}
       onCancel={(e) => {
         e.preventDefault();
         if (!busy) close();
@@ -319,12 +359,7 @@ export function ModelPreview({
         <div className="modelBody">
           <h3>还没有配置本机模型</h3>
           <p>
-            草稿仍在这里。启动工作台时可选择本机的模型服务，再从这里提问。普通笔记只保存在工作区。
-          </p>
-          <p>
-            已有本机服务时，请到团队设置的模型中心登记，或配置 NIVRI_MODEL 与
-            NIVRI_MODEL_PORT，然后重新启动工作台。单机启动步骤见项目内的
-            docs/model.md。
+            草稿仍在这里。在「添加成员」中选择已有订阅，或到团队设置的模型中心登记本机服务。
           </p>
         </div>
       ) : (
@@ -340,13 +375,19 @@ export function ModelPreview({
                   onChange={(e) => {
                     setMemoryIds([]);
                     setCritique(0);
+                    resetApp();
                     pickModel("");
                     choose(Number(e.target.value));
                   }}
                 >
                   {users.map((x) => (
                     <option key={x.id} value={x.number}>
-                      {x.name} · {x.lens_name}
+                      {x.name}
+                      {x.binding?.target?.model
+                        ? " · " + x.binding.target.model
+                        : x.lens
+                          ? " · " + x.lens_name
+                          : ""}
                     </option>
                   ))}
                 </select>
@@ -360,29 +401,35 @@ export function ModelPreview({
                     onChange={(e) => {
                       setMemoryIds([]);
                       setCritique(0);
+                      resetApp();
                       pickModel(e.target.value);
                     }}
                   >
                     <option value="">
-                      默认 · {selected.model} · {selected.host ?? selected.port}
+                      默认 · {selected.model} · {origin(selected)}
                     </option>
                     {models
                       .filter(
                         (m) =>
                           m !== selected &&
-                          (!m.host || (!ids.length && !inquiry)),
+                          (!outside(m) || (!ids.length && !inquiry)),
                       )
                       .map((m) => (
                         <option key={m.model_key} value={m.model_key}>
-                          {m.model} · {m.host ? "外部 " + m.host : m.port} ·{" "}
-                          {m.tokens} token · {m.timeout} 秒
+                          {describeModel(m)}
                         </option>
                       ))}
                   </select>
                 </label>
               ) : (
                 <div>
-                  <span>{model?.host ? "外部模型" : "本机模型"}</span>
+                  <span>
+                    {app
+                      ? origin(model!)
+                      : model?.host
+                        ? "外部模型"
+                        : "本机模型"}
+                  </span>
                   <b title={model?.model}>
                     <Cpu size={14} />
                     {model?.model ?? "当前不可用"}
@@ -477,51 +524,54 @@ export function ModelPreview({
                 </details>
               </div>
             )}
-            {!diagnosing && !judging && originals.length > 0 && (
-              <fieldset disabled={busy || !!previous}>
-                <legend>
-                  {comparing || inquiry
-                    ? "原材料"
-                    : previous
-                      ? "当前证据"
-                      : "附带证据"}{" "}
-                  <small>
+            {!outside(model) &&
+              !diagnosing &&
+              !judging &&
+              originals.length > 0 && (
+                <fieldset disabled={busy || !!previous}>
+                  <legend>
                     {comparing || inquiry
-                      ? "保留原回答的依据"
+                      ? "原材料"
                       : previous
-                        ? "沿原证据追溯至最新版本"
-                        : "可选 · " + ids.length + " / 3"}
-                  </small>
-                </legend>
-                <div className="modelSources">
-                  {originals.map((x) => (
-                    <label key={x.id}>
-                      <input
-                        type="checkbox"
-                        disabled={ids.length >= 3 && !ids.includes(x.id)}
-                        checked={ids.includes(x.id)}
-                        onChange={(e) =>
-                          setIds(
-                            e.target.checked
-                              ? [...ids, x.id]
-                              : ids.filter((id) => id !== x.id),
-                          )
-                        }
-                      />
-                      <span>
-                        <b>
-                          [{x.id}]{" "}
-                          {x.source ||
-                            "证据 " + String(x.index).padStart(2, "0")}
-                        </b>
-                        {" · "}
-                        {x.message}
-                      </span>
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-            )}
+                        ? "当前证据"
+                        : "附带证据"}{" "}
+                    <small>
+                      {comparing || inquiry
+                        ? "保留原回答的依据"
+                        : previous
+                          ? "沿原证据追溯至最新版本"
+                          : "可选 · " + ids.length + " / 3"}
+                    </small>
+                  </legend>
+                  <div className="modelSources">
+                    {originals.map((x) => (
+                      <label key={x.id}>
+                        <input
+                          type="checkbox"
+                          disabled={ids.length >= 3 && !ids.includes(x.id)}
+                          checked={ids.includes(x.id)}
+                          onChange={(e) =>
+                            setIds(
+                              e.target.checked
+                                ? [...ids, x.id]
+                                : ids.filter((id) => id !== x.id),
+                            )
+                          }
+                        />
+                        <span>
+                          <b>
+                            [{x.id}]{" "}
+                            {x.source ||
+                              "证据 " + String(x.index).padStart(2, "0")}
+                          </b>
+                          {" · "}
+                          {x.message}
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+              )}
             {(comparing || checking || (inquiry && candidates.length > 0)) && (
               <fieldset disabled={busy} className="comparisonSources">
                 <legend>
@@ -588,7 +638,7 @@ export function ModelPreview({
               </fieldset>
             )}
             {once && <p>仅这次换模，不带记忆。下一次提问恢复成员默认配置。</p>}
-            {!previous && !once && !model?.host && drafts.length > 0 && (
+            {!previous && !once && !outside(model) && drafts.length > 0 && (
               <details className="wire" open={critique ? true : undefined}>
                 <summary>
                   请这位成员审稿
@@ -621,7 +671,7 @@ export function ModelPreview({
                 )}
               </details>
             )}
-            {!previous && !once && !model?.host && !critique && (
+            {!previous && !once && !outside(model) && !critique && (
               <MemoryPicker
                 key={role}
                 space={space}
@@ -645,11 +695,58 @@ export function ModelPreview({
                 busy={busy}
               />
             )}
+            {app && (
+              <label className="appShare">
+                <input
+                  type="checkbox"
+                  checked={share}
+                  disabled={busy}
+                  onChange={(e) => shareRole(e.target.checked)}
+                />
+                本次附上成员职责（仅限公开内容）
+              </label>
+            )}
+            {app && share && <p>{person?.mission}</p>}
+            {manual && (
+              <div className="profileSummary">
+                <strong>手动转交 · {origin(model!)}</strong>
+                <div>
+                  <button
+                    className="small"
+                    disabled={busy || !ready}
+                    onClick={() => transfer(false)}
+                  >
+                    复制任务
+                  </button>
+                  {app === "freebuff" && <button
+                    className="small"
+                    disabled={busy || !ready}
+                    onClick={() => transfer(true)}
+                  >
+                    打开独立终端
+                  </button>}
+                </div>
+                {notice && <small role="status">{notice}</small>}
+                <label>
+                  回填结果
+                  <textarea
+                    className="manualReply"
+                    value={back}
+                    onChange={(e) => fillBack(e.target.value)}
+                    maxLength={4000}
+                    placeholder="粘贴可公开的答复，仅作为本人记录保存"
+                  />
+                </label>
+                <small>
+                  不会自动输入问题、代替你同意权限或把回填记为模型回执。
+                </small>
+              </div>
+            )}
             {!needsSource && !warning && (
               <details className="wire">
                 <summary>
                   <ChevronDown size={14} />
-                  查看实际发送内容
+                  {manual ? "查看复制内容" : "查看实际发送内容"}
                 </summary>
                 {ready &&
                   preview?.messages.map((x: Row) => (
@@ -662,7 +759,18 @@ export function ModelPreview({
                   ))}
               </details>
             )}
-            {model ? (
+            {model?.provider ? (
+              manual ? null : (
+                <p className="modelCaption">
+                  <strong>
+                    将本次公开内容交给 {origin(model)}{" "}
+                    的当前登录账号。用量和费用按原服务计算。
+                  </strong>{" "}
+                  不附历史、项目文件或记忆。客户端可能另有设置与记录。最多等待
+                  120 秒。
+                </p>
+              )
+            ) : model ? (
               <p className="modelCaption">
                 {model.host ? (
                   <strong>
@@ -698,23 +806,27 @@ export function ModelPreview({
             <button
               className="primary"
               onClick={confirm}
-              disabled={!ready || busy}
+              disabled={!ready || busy || (manual && !back.trim())}
             >
-              {!model
-                ? "不可发送"
-                : busy
-                  ? "正在提交"
-                  : needsSource
-                    ? checking
-                      ? "请选择有无新材料"
-                      : "请选择补充材料"
-                    : warning
-                      ? warning
-                      : !ready && !error
-                        ? "准备预览…"
-                        : model.host
-                          ? "确认外发至 " + model.host
-                          : "发送给 " + person?.name}
+              {manual
+                ? "保存本人回填"
+                : !model
+                  ? "不可发送"
+                  : busy
+                    ? "正在提交"
+                    : needsSource
+                      ? checking
+                        ? "请选择有无新材料"
+                        : "请选择补充材料"
+                      : warning
+                        ? warning
+                        : !ready && !error
+                          ? "准备预览…"
+                          : model.provider
+                            ? "确认外发至 " + model.model
+                            : model.host
+                              ? "确认外发至 " + model.host
+                              : "发送给 " + person?.name}
               <ArrowUpRight size={15} />
             </button>
           </footer>
@@ -919,7 +1031,7 @@ export function ModelReply({
           {live ? (
             <div className="runWait">
               <LoaderCircle size={16} />
-              {row.model_target?.host
+              {outside(row.model_target)
                 ? "正在等待外部接口"
                 : "正在本机生成"}{" "}
               <button
@@ -1072,8 +1184,7 @@ export function ModelReply({
             >
               <summary>
                 <Cpu size={13} /> {row.model}
-                {row.model_target &&
-                  " · " + (row.model_target.host ?? row.model_target.port)}
+                {row.model_target && " · " + origin(row.model_target)}
                 {row.temporary && " · 仅本次"}
                 {row.model_target &&
                   !live &&

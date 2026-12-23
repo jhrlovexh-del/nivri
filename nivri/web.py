@@ -1,4 +1,4 @@
-"""Loopback UI. No remote access, arbitrary paths, command execution or provider credentials."""
+"""Loopback UI. Optional fixed application connectors, never user-supplied commands."""
 
 import json
 import os
@@ -12,7 +12,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__, compatible
+from . import __version__, compatible, connections
 from .clock_ranges import sheet
 from .demo import seed
 from .engine import MODEL_OPS, Runtime, runs
@@ -52,6 +52,8 @@ def app_for(root, port=7316, dist=DIST, runtime=None):
     allowed = {f"127.0.0.1:{port}", f"localhost:{port}"}
     lock = threading.Lock()
     owner = OwnerChanges(runtime.config)
+    discovering = threading.Lock()
+    providers = connections.available()
 
     @app.get("/api/health")
     def health():
@@ -89,6 +91,17 @@ def app_for(root, port=7316, dist=DIST, runtime=None):
                 if set(cmd) != {"op", "text"}:
                     raise ValueError("时段核算只接受时段文本。")
                 return {"result": sheet(cmd["text"])}
+            if isinstance(cmd, dict) and cmd.get("op") == "model_discover":
+                if space != "personal":
+                    raise ValueError("仅能在个人区连接应用")
+                if not discovering.acquire(blocking=False):
+                    raise ValueError("正在读取模型目录")
+                try:
+                    options = connections.discover(cmd)
+                    with lock:
+                        return {"result": owner.directory.offer(options)}
+                finally:
+                    discovering.release()
             path = Path(root) / (space + ".sqlite3")
             if isinstance(cmd, dict) and str(cmd.get("op")).startswith("work_"):
                 if space != "personal" or not jobs:
@@ -114,6 +127,18 @@ def app_for(root, port=7316, dist=DIST, runtime=None):
                 data = state(s)
                 active = catalog(s, runtime.config)
                 data.update(
+                    providers=providers if space == "personal" else {},
+                    app_models=[
+                        dict(model_key=k, **m.info()) for k, m in connections.connected(s).items()
+                    ]
+                    if space == "personal"
+                    else [],
+                    paused_apps=[
+                        dict(model_key=k, **m.info())
+                        for k, m in connections.connected(s, paused=True).items()
+                    ]
+                    if space == "personal"
+                    else [],
                     external_models=[
                         dict(model_key=k, **v.info()) for k, v in compatible.catalog().items()
                     ]

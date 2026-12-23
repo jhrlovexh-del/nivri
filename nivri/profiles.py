@@ -6,7 +6,7 @@ import unicodedata
 
 from . import channels, team, work_records
 from .learning import text
-from .roles import ROLES, template_id
+from .roles import ROLES, role_for, template_id
 from .store import clean, fields, integer, require
 
 OPS = ("agent_copy", "profile_create", "profile_import", "profile_undo", "binding")
@@ -18,7 +18,7 @@ DEFAULT_BOUNDARY = "只处理本次明确提供的材料，不代替本人决定
 def public_template(s, role):
     """Build from the public preset. Never filter a copy of the private record."""
     lens = template_id(team.member(s, role)["lens"])
-    preset = ROLES[lens]
+    preset = role_for(lens)
     return dict(
         version=1,
         name="示例 · " + preset.title,
@@ -27,7 +27,7 @@ def public_template(s, role):
         question=preset.question,
         test=preset.test,
         boundary=DEFAULT_BOUNDARY,
-        skills=["nivri-" + preset.code],
+        skills=["nivri-" + preset.code] if lens else [],
     )
 
 
@@ -85,8 +85,8 @@ def _copy(s, d):
             "需单独选择执行方式",
         )
         src = d
-    lens = template_id(src.get("lens"))
-    role = ROLES[lens]
+    lens = template_id(src.get("lens", 0))
+    role = role_for(lens)
     values = text(
         {
             "mission": role.mission,
@@ -99,7 +99,11 @@ def _copy(s, d):
     )
     require(len(values["name"]) <= 36, "名称太长")
     for key, value in values.items():
-        _check(value)
+        if imported or key != "mission":
+            _check(value)
+        else:
+            require(all(c.isprintable() or c == "\n" for c in value), "请移除不可见字符")
+            clean(value)
         if imported:
             require(src[key] == value, "导入字段首尾不能含空白")
     refs = src.get("skills", [])
@@ -176,31 +180,75 @@ def _affected(s, person):
 
 
 def _agent_copy(s, d):
-    require(set(d) == {"op", "template", "lens"}, "仅导入名称、职责并指定视角")
+    require(set(d) - {"lens", "soul"} == {"op", "template"}, "仅导入名称和职责")
     raw = d["template"]
     require(type(raw) is str and len(raw) <= 6000, "请粘贴简短的公开 JSON")
     try:
         data = json.loads(raw, object_pairs_hook=_unique)
     except (RecursionError, json.JSONDecodeError) as exc:
         raise ValueError("请检查 JSON 格式") from exc
+    orca = "soul" in d
+    if orca:
+        # Read only the display name. Never resolve project references or import launch settings.
+        require(
+            type(data) is dict
+            and {"id", "name", "agent"} <= data.keys()
+            and all(isinstance(data[k], str) and data[k].strip() for k in ("id", "name", "agent")),
+            "请提供 Orca bot.json 的 id、name、agent",
+        )
+        data = dict(name=data["name"], instructions=d["soul"])
     require(
         type(data) is dict and set(data) == {"name", "instructions"},
         "只支持 name 和 instructions，请移除其他字段",
     )
     clean(data)
+    require(isinstance(data["instructions"], str), "职责须为文字")
+    if orca:
+        for line in data["instructions"].split("\n"):
+            _check(line)
+    else:
+        _check(data["instructions"])
     result = _copy(
-        s, dict(op="profile_create", name=data["name"], mission=data["instructions"], lens=d["lens"])
+        s,
+        dict(
+            op="profile_create", name=data["name"], mission=data["instructions"], lens=d.get("lens", 0)
+        ),
     )
     result["imported"] = True
-    result["candidate"]["source_format"] = "name_instructions"
+    result["candidate"]["source_format"] = "orca_home" if orca else "name_instructions"
     return result
 
 
-def preview(s, d, config):
-    if d["op"] == "agent_copy":
-        return _agent_copy(s, d)
-    if d["op"] in ("profile_create", "profile_import"):
-        return _copy(s, d)
+def _selection(s, view, choice, config, directory, number):
+    from .model_center import revision, selected
+
+    require(type(choice) is dict, "请核对模型和范围")
+    if set(choice) == {"model_key", "new_chat"} and choice["new_chat"] is True:
+        key = "chat-" + str(number)
+        suffix = 0
+        while s.last("project", key):
+            suffix += 1
+            key = f"chat-{number}-{suffix}"
+        view.update(project=key, new_chat=True, title="新对话", version="v1")
+    else:
+        require(set(choice) == {"model_key", "key", "project_id"}, "请选择一个项目或新对话")
+        fields(choice, "key")
+        p = s.last("project", choice["key"])
+        require(p and p["id"] == integer(choice["project_id"], 1), "项目已更新")
+        view.update(project=p["key"], project_id=p["id"], title=p["title"], version=p["version"])
+    model, fresh = selected(s, config, choice["model_key"], directory)
+    view.update(mode="model", target=model.info(), model_revision=revision(s, model))
+    if fresh:
+        view["register"] = choice["model_key"]
+
+
+def preview(s, d, config, directory=None):
+    if d["op"] in ("agent_copy", "profile_create", "profile_import"):
+        identity = {k: v for k, v in d.items() if k != "use_model"}
+        view = _agent_copy(s, identity) if d["op"] == "agent_copy" else _copy(s, identity)
+        if "use_model" in d:
+            _selection(s, view, d["use_model"], config, directory, view["number"])
+        return view
     m = team.member(s, d["role"])
     require(m["id"] == integer(d["expected"], 1), "成员档案已变化")
     before = route(s, m)
@@ -215,6 +263,17 @@ def preview(s, d, config):
     mode = d["mode"]
     require(mode in ("off", "model", "adapter", "orca", *channels.MODES), "请选择执行方式")
     keys.add("mode")
+    if mode == "model" and "model_key" in d:
+        _selection(
+            s, view, {k: v for k, v in d.items() if k not in keys}, config, directory, m["number"]
+        )
+        require(
+            view["target"] != before.get("target")
+            or view.get("project_id") != before.get("project_id"),
+            "执行方式未变",
+        )
+        view["affected"] = _affected(s, m)
+        return view
     if mode != "off":
         keys.update(("key", "project_id"))
         fields(d, "key")
@@ -223,16 +282,11 @@ def preview(s, d, config):
         view.update(project=p["key"], project_id=p["id"], version=p["version"], title=p["title"])
     target = {}
     if mode == "model":
-        from .compatible import Endpoint
-        from .model_center import interactive, resolve, revision
+        from .model_center import resolve, revision
         from .store import digest
 
-        if "model_key" in d:
-            keys.add("model_key")
-            config = interactive(s, config, d["model_key"])
         require(config is not None, "工作台未配置本机模型")
-        if not isinstance(config, Endpoint):
-            config = resolve(s, config, digest(config.info()))
+        config = resolve(s, config, digest(config.info()))
         view["model_revision"] = revision(s, config)
         target = config.info()
     elif mode in channels.MODES:
@@ -262,12 +316,53 @@ def preview(s, d, config):
 def apply(s, op, view):
     if op in ("agent_copy", "profile_create", "profile_import"):
         require(not view["conflict"], "名称冲突，请改名创建副本")
-        return team.configure(s, view["candidate"], origin="import" if view["imported"] else "create")
+        person = team.configure(s, view["candidate"], origin="import" if view["imported"] else "create")
+        if "target" in view:
+            binding = {
+                k: v
+                for k, v in view.items()
+                if k
+                in (
+                    "mode",
+                    "target",
+                    "project",
+                    "project_id",
+                    "version",
+                    "model_revision",
+                    "register",
+                    "new_chat",
+                )
+            }
+            apply(
+                s,
+                "binding",
+                dict(**binding, role=person["role"], member_id=person["id"], before={"id": 0}),
+            )
+            person["project"] = view["project"]
+        return person
     if op == "profile_undo":
         return s.put(
             "profile_undo", str(view["role"]), number=view["role"], member_id=view["member_id"]
         )
     data = {k: v for k, v in view.items() if k not in ("name", "title", "before", "role", "affected")}
+    if "register" in data:
+        from .model_center import save
+
+        data["model_revision"] = save(s, dict(model_key=data.pop("register"), target=data["target"]))[
+            "id"
+        ]
+    if data.pop("new_chat", False):
+        from .workflow import project
+
+        name = team.member(s, view["role"])["name"]
+        chat = project(
+            s,
+            view["role"],
+            data["project"],
+            "project",
+            dict(title="与" + name + "对话", version="v1", goal="从当前问题开始，逐次核对回答。"),
+        )
+        data["project_id"] = chat["id"]
     return s.put("binding", str(view["role"]), previous=view["before"]["id"], **data)
 
 
@@ -318,8 +413,11 @@ def same_exam(row, stamp):
 
 
 def on_restore(s):
+    from .connections import connected
     from .model_center import catalog
 
+    for key, model in connected(s).items():
+        s.put("app_target", key, target=model.info(), paused=True, reason="restore")
     # A port can refer to a different service on the destination machine.
     for key, model in catalog(s, None).items():
         s.put("local_target", key, target=model.info(), paused=True, reason="restore")

@@ -4,6 +4,7 @@ import secrets
 import time
 
 from . import channels, dispatch, handoff, model_center, profiles, provenance
+from .connections import Directory
 from .learning import apply_memory, current, prepare_memory
 from .store import clean, digest, fields, integer, require
 from .team import member
@@ -118,14 +119,14 @@ def _personal_change(s, d, issued):
     return dict(**change, role=role, key=k, latest=related[-1]["id"] if related else 0)
 
 
-def _prepare(s, d, issued, config):
+def _prepare(s, d, issued, config, directory=None):
     require(type(d) is dict, "请重新填写")
     if d["op"] == provenance.WITHDRAW:
         return provenance.preview(s, d)
-    if d["op"] in ("model_add", "model_pause"):
-        return model_center.preview(s, d, config)
+    if d["op"] in ("model_add", "model_pause", "model_import"):
+        return model_center.preview(s, d, config, directory)
     if d["op"] in profiles.OPS:
-        return profiles.preview(s, d, config)
+        return profiles.preview(s, d, config, directory)
     if d["op"] == "handoff_draft":
         return dispatch.preview(s, d, issued)
     if d["op"] in handoff.CHANGES:
@@ -142,6 +143,7 @@ class OwnerChanges:
     def __init__(self, config=None):
         self.config = config
         self.pending = {}
+        self.directory = Directory()
 
     def action(self, s, space, cmd):
         clean(cmd)
@@ -163,7 +165,7 @@ class OwnerChanges:
             _, history, old = _budget(s, cmd)
             return dict(history=history, current=old)
         if op == "owner_template":
-            require(set(cmd) == {"op", "role"}, "通用模板仅按成员视角生成")
+            require(set(cmd) == {"op", "role"}, "通用模板只包含公开内容")
             return profiles.public_template(s, cmd["role"])
         if op == "owner_claim":
             require(set(cmd) == {"op", "key", "expected", "role", "entry"}, "请指定结论和范围")
@@ -189,11 +191,14 @@ class OwnerChanges:
         self.pending = {k: v for k, v in self.pending.items() if 0 <= now - v[0] < TTL}
         if op == "owner_preview":
             require(set(cmd) == {"op", "change"}, "请重新预览")
-            view = _prepare(s, cmd["change"], s.now, self.config)
+            view = _prepare(s, cmd["change"], s.now, self.config, self.directory)
             require(
                 space == "personal"
                 or (
-                    view.get("mode") not in channels.MODES
+                    not (view.get("target") or {}).get("provider")
+                    and not view.get("register")
+                    and cmd["change"]["op"] != "model_import"
+                    and view.get("mode") not in channels.MODES
                     and view.get("job", {}).get("mode") not in channels.MODES
                 ),
                 "外部助手仅限个人区",
@@ -210,7 +215,7 @@ class OwnerChanges:
         require(entry and set(cmd) == {"op", "permit", "change"}, "预览已失效，请重新核对")
         _, issued, expected = entry
         require(0 <= (s.now - issued).total_seconds() < TTL, "预览已过期，请重新核对")
-        view = _prepare(s, cmd["change"], issued, self.config)
+        view = _prepare(s, cmd["change"], issued, self.config, self.directory)
         require(
             digest([cmd["change"], view]) == expected,
             "证据或关联使用发生变化，请重新核对撤回范围"
@@ -219,13 +224,8 @@ class OwnerChanges:
         )
         if cmd["change"]["op"] == provenance.WITHDRAW:
             return provenance.withdraw(s, view)
-        if cmd["change"]["op"] in ("model_add", "model_pause"):
-            return s.put(
-                "local_target",
-                view["model_key"],
-                target=view["target"],
-                paused=view.get("paused", False),
-            )
+        if cmd["change"]["op"] in ("model_add", "model_pause", "model_import"):
+            return model_center.save(s, view)
         if cmd["change"]["op"] in profiles.OPS:
             return profiles.apply(s, cmd["change"]["op"], view)
         if cmd["change"]["op"] == "handoff_draft":

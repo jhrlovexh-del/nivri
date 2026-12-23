@@ -1,6 +1,7 @@
-"""Workspace-local, immutable loopback targets. Registration never probes a service."""
+"""Keep subscriptions out of the local-only automation catalog."""
 
 from . import work_records
+from .connections import AppModel, connected
 from .provider import LocalModel
 from .store import digest, require
 
@@ -20,16 +21,42 @@ def catalog(s, default, *, paused=False):
 
 
 def revision(s, model):
-    row = s.last("local_target", digest(model.info()))
+    row = (
+        s.last("app_target", model.key)
+        if isinstance(model, AppModel)
+        else s.last("local_target", digest(model.info()))
+    )
     return row["id"] if row else 0
 
 
-def preview(s, d, default):
+def kind(key):
+    return "app_target" if key.startswith("app-") else "local_target"
+
+
+def selected(s, default, key, directory):
+    require(type(key) is str, "请选择模型")
+    if not s.last(kind(key), key) and key not in catalog(s, default) and not key.startswith("https-"):
+        require(directory is not None, "请读取目录")
+        return directory.resolve(key), True
+    return interactive(s, default, key), False
+
+
+def save(s, view):
+    key = view["model_key"]
+    return s.put(kind(key), key, target=view["target"], paused=view.get("paused", False))
+
+
+def preview(s, d, default, directory=None):
+    if d["op"] == "model_import":
+        require(set(d) == {"op", "model_key"}, "请只选择目录中的模型")
+        target, fresh = selected(s, default, d["model_key"], directory)
+        require(fresh, "此模型已登记")
+        return dict(model_key=d["model_key"], target=target.info())
     if d["op"] == "model_pause":
         require(set(d) == {"op", "model_key", "paused"} and type(d["paused"]) is bool, "请核对模型状态")
         key = d["model_key"]
         require(isinstance(key, str), "请选择模型")
-        row = s.last("local_target", key)
+        row = s.last(kind(key), key)
         require(row and row.get("paused", False) != d["paused"], "模型状态已变化")
         view = dict(model_key=key, target=row["target"], paused=d["paused"], previous=row["id"])
         if d["paused"]:
@@ -43,6 +70,10 @@ def preview(s, d, default):
 
 
 def interactive(s, default, key):
+    if isinstance(key, str) and key.startswith("app-"):
+        target = connected(s).get(key)
+        require(target is not None, "此应用模型已停用，请重新选择")
+        return target
     if isinstance(key, str) and key.startswith("https-"):
         from .compatible import catalog as external
 

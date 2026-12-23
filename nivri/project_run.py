@@ -97,7 +97,7 @@ def roster(s, p, choices, memory):
     require(len(leads) <= 1, "只能指定一名主责")
     candidates = leads or [r for r in rows if r["role"] == "auto"]
     require(candidates, "需要主责")
-    lead = max(candidates, key=lambda r: (bool(r["prior"]), r["number"] == p["owner"], r["lens"] == 3))
+    lead = max(candidates, key=lambda r: (bool(r["prior"]), r["number"] == p["owner"]))
     for r in rows:
         r["role"] = "lead" if r is lead else "review"
     return rows

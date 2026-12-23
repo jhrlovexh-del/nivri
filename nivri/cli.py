@@ -67,7 +67,7 @@ def run(argv=None):
     context = sub.add_parser("context")
     context.add_argument("role", type=int)
     context.add_argument("--project")
-    template = sub.add_parser("public-template", help="按内置视角生成无权限的通用模板")
+    template = sub.add_parser("public-template", help="生成不带私人内容或权限的通用模板")
     template.add_argument("role", type=int)
     template.add_argument("file")
     for what in ("export", "restore"):

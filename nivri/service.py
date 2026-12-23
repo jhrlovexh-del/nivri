@@ -22,7 +22,7 @@ from . import team as t
 from .evidence import notes, revise
 from .inbox import inbox
 from .owner import OWNER_OPS
-from .roles import ROLES, STEPS
+from .roles import ROLES, STEPS, role_for
 from .store import clean, fields, integer, require
 from .workflow import STAGES, discussion, latest, project
 
@@ -302,7 +302,7 @@ def state(s):
             dict(
                 **m,
                 binding=profiles.route(s, m),
-                lens_name=ROLES[m["lens"]].title,
+                lens_name=role_for(m["lens"]).title,
                 explore=lane,
                 hint=hint,
                 due=t.due(s, n),

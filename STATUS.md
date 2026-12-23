@@ -1274,3 +1274,8 @@ The project drawer records each member's current assignment, service and prior m
 One full run coincided with resource exhaustion and three evidence-lab failures. The isolated module passed 21 checks and a separate full run passed 1,292. After extending the same-catalog check, 44 focused tests, static checks and the UI build passed. Remaining gaps include eight unresolved prior source records, independent upstream coverage, live dependency preparation, human baseline, isolation of model caches, actual cost and clean release acceptance. No speedup claim or version change.
 
 Final development-tree rerun with the sibling regression included passed 1,293 checks. This does not satisfy the separate clean release or remote validation gates.
+
+
+## P0 · B4/C1/C5 本地开发 · continuity-lab
+
+从 35bd64e 隔离集成两份开发草稿，未改日常安装。添加成员 → 导入模板 → Orca，核对 bot.json 名称与获准的 SOUL.md 职责。Cursor 与 Grok Build 分列，订阅无免费额度证据时仅预览与手动回填。原版缺 Cursor、拒绝 Orca 分离输入。test_connections.py 合成用例验证重启、临时切换、换绑后拒绝旧许可及保留回执。Chrome 导入与本机交接 1440/390/320 通过。未连私人账号，未验证真实额度、新模型能力或平台迁移。下一步验证独立账户指纹和离线重考。回退可用原工作树，不向旧安装写入试验库。

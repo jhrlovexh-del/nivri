@@ -2,12 +2,19 @@ import type { Row } from "./types";
 import { useEffect, useRef, useState } from "react";
 import { ownerRequest, type Review } from "./Owner";
 import { ConversationCheck, fingerprintLabel } from "./ConversationCheck";
+import {
+  ModelSources,
+  targetsOf,
+  origin,
+  matchesModel,
+  scopeHint,
+} from "./ModelSources";
 import "./profiles.css";
 
 const labels: Record<string, string> = {
   name: "名称",
-  lens: "专业视角",
-  mission: "使命",
+  lens: "起始模板",
+  mission: "职责",
   question: "判断问题",
   boundary: "工作边界",
   test: "验收标准",
@@ -88,9 +95,8 @@ const example = JSON.stringify(
 function describe(route: Row) {
   const target = route.target;
   return [
-    target?.host ? "外部模型" : modes[route.mode],
-    target?.model &&
-      target.model + " · " + (target.host ?? "127.0.0.1:" + target.port),
+    target?.provider ? "应用" : target?.host ? "外部模型" : modes[route.mode],
+    target?.model && target.model + " · " + origin(target),
     target?.recipient &&
       (route.mode === "grok_hook"
         ? "入口指纹 " +
@@ -176,12 +182,7 @@ export function Identity({
     .filter((j: Row) => current(j) && !j.temporary && j.receipt)
     .at(-1);
   const configured =
-    b.mode === "model" &&
-    [...s.local_models, ...(s.external_models ?? [])].some((m: Row) =>
-      ["model", "port", "tokens", "timeout", "host", "path", "auth"].every(
-        (k) => b.target[k] === m[k],
-      ),
-    );
+    b.mode === "model" && targetsOf(s).some((m) => matchesModel(m, b.target));
   return (
     <section className="profileSummary">
       <small>
@@ -193,20 +194,22 @@ export function Identity({
         <WorkHistory number={x.number} session={session} />
       )}
       {x.source_format && (
-        <p>导入副本 · name / instructions · 本机执行方式单独指定</p>
+        <p>导入副本 · {x.source_format==="orca_home" ? "Orca" : "name / instructions"} · 本机执行方式单独指定</p>
       )}
       {b.outdated && <p>档案或项目已变化，请重新绑定。</p>}
       {x.boundary && <p>{x.boundary}</p>}
       {!!x.skills?.length && <p>仅引用 · {x.skills.join("、")}</p>}
       {b.mode === "model" && (
         <p>
-          {!configured
-            ? "模型已暂停或配置已变化，请在模型中心核对。"
-            : run?.status === "succeeded"
-              ? "已收到模型答复 · 回执 #" + run.receipt
-              : run
-                ? "上次未完成 · 回执 #" + run.receipt
-                : "已配置，尚无成功回执。"}
+          {b.target?.provider === "freebuff" && configured
+            ? "仅提供终端交接，未自动核实登录或结果。"
+            : !configured
+              ? "模型已暂停或配置已变化，请在模型中心核对。"
+              : run?.status === "succeeded"
+                ? "已收到模型答复 · 回执 #" + run.receipt
+                : run
+                  ? "上次未完成 · 回执 #" + run.receipt
+                  : "已配置，尚无成功回执。"}
         </p>
       )}
       {b.mode === "orca" && (
@@ -261,15 +264,25 @@ export function Profiles({ person: x, state: s, session, close, send }: Props) {
   const [form, change] = useState<Row>(
     x.center ? { model: "", port: 8080, tokens: 256, timeout: 75 } : {},
   );
-  const targets = [...s.local_models, ...(s.external_models ?? [])];
-  const [modelKey, pickModel] = useState(targets[0]?.model_key ?? "");
-  const [externalFields, useFields] = useState(false);
-  const [lens, setLens] = useState(3);
+  const targets = targetsOf(s);
+  const [directory, list] = useState<Row[]>([]);
+  const [modelKey, pickModel] = useState<string>(
+    x.chosen ??
+      (x.id
+        ? (targets.find((m) => matchesModel(m, x.binding?.target))?.model_key ??
+          targets[0]?.model_key)
+        : "") ??
+      "",
+  );
+  const [reading, readingNow] = useState(false);
+  const [format, setFormat] = useState("v1");
+  const [soul,setSoul] = useState("");
+  const externalFields = format !== "v1";
   const [template, write] = useState("");
   const [portable, setPortable] = useState("");
   const [skills, include] = useState(false);
   const [mode, select] = useState("adapter");
-  const [project, choose] = useState("");
+  const [project, choose] = useState(x.id ? "" : "chat");
   const [recipient, address] = useState("");
   const external = ["orca", "muse", "grok", "grok_chat", "grok_hook"].includes(
     mode,
@@ -300,19 +313,54 @@ export function Profiles({ person: x, state: s, session, close, send }: Props) {
   const binding = tab === "binding";
   const importing = tab === "import";
   const projectRow = s.projects.find((p: Row) => String(p.id) === project);
-  const title = x.toggle
-    ? x.toggle.paused
-      ? "恢复"
-      : "暂停"
-    : x.center
-      ? "登记"
-      : undo
-        ? "撤销建档"
-        : binding
-          ? mode === "off"
-            ? "解绑"
-            : "绑定"
-          : "档案";
+  const directoryUI = (
+    <ModelSources
+      state={s}
+      session={session}
+      value={modelKey}
+      select={pickModel}
+      options={directory}
+      update={list}
+      optional={!binding && !x.directory}
+      adding={!!x.directory}
+      reading={readingNow}
+    />
+  );
+  const scope =
+    project === "chat"
+      ? { new_chat: true }
+      : { key: projectRow?.key, project_id: projectRow?.id };
+  const scopeUI = (
+    <label>
+      适用项目
+      <select required value={project} onChange={(e) => choose(e.target.value)}>
+        {binding && <option value="">选择一个项目版本</option>}
+        {s.projects.map((p: Row) => (
+          <option key={p.id} value={p.id}>
+            {p.title} · {p.version} · {p.key}
+          </option>
+        ))}
+        {(!binding || mode === "model") && (
+          <option value="chat">创建专属对话</option>
+        )}
+      </select>
+    </label>
+  );
+  const title = x.directory
+    ? "添加"
+    : x.toggle
+      ? x.toggle.paused
+        ? "恢复"
+        : "暂停"
+      : x.center
+        ? "登记"
+        : undo
+          ? "撤销建档"
+          : binding
+            ? mode === "off"
+              ? "解绑"
+              : "绑定"
+            : "档案";
   const scroll = useRef<HTMLFormElement>(null);
   function reset(next: string) {
     cancel();
@@ -344,6 +392,7 @@ export function Profiles({ person: x, state: s, session, close, send }: Props) {
         model_key: x.toggle.model_key,
         paused: !x.toggle.paused,
       };
+    if (x.directory) return { op: "model_import", model_key: modelKey };
     if (x.center) return { op: "model_add", ...form };
     if (undo) return { op: "profile_undo", role: x.number, expected: x.id };
     if (binding)
@@ -352,18 +401,20 @@ export function Profiles({ person: x, state: s, session, close, send }: Props) {
         role: x.number,
         expected: x.id,
         mode,
-        ...(mode === "off"
-          ? {}
-          : { key: projectRow?.key, project_id: projectRow?.id }),
+        ...(mode === "off" ? {} : scope),
         ...(mode === "model" ? { model_key: modelKey } : {}),
         ...(external ? { recipient } : {}),
       };
+    const use = modelKey
+      ? { use_model: { model_key: modelKey, ...scope } }
+      : {};
     if (importing && externalFields)
-      return { op: "agent_copy", template, lens };
+      return { op: "agent_copy", template, ...(format==="orca" ? {soul} : {}), ...use };
     if (importing)
-      return { op: "profile_import", template, include_skills: skills };
+      return { op: "profile_import", template, include_skills: skills, ...use };
     return {
       op: "profile_create",
+      ...use,
       ...Object.fromEntries(
         Object.entries(form).filter(([, value]) => value !== ""),
       ),
@@ -371,7 +422,7 @@ export function Profiles({ person: x, state: s, session, close, send }: Props) {
   }
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (busy) return;
+    if (busy || reading) return;
     lock(true);
     warn("");
     try {
@@ -412,7 +463,7 @@ export function Profiles({ person: x, state: s, session, close, send }: Props) {
         {x.toggle ? (
           <div className="profileSummary">
             <strong>
-              {x.toggle.model} · 127.0.0.1:{x.toggle.port}
+              {x.toggle.model} · {origin(x.toggle)}
             </strong>
             <p>
               {x.toggle.paused
@@ -422,6 +473,18 @@ export function Profiles({ person: x, state: s, session, close, send }: Props) {
             <Affected records={v?.affected} pause />
             <p>保留项目、成员绑定和回执。此操作仅影响当前工作区。</p>
           </div>
+        ) : x.directory ? (
+          v ? (
+            <div className="profileSummary">
+              <strong>
+                {v.target.model} · {origin(v.target)}
+              </strong>
+              <p>仅保存连接。添加后可用于新建成员，或给已有成员换模型。</p>
+              <p>{scopeHint(v.target)}</p>
+            </div>
+          ) : (
+            directoryUI
+          )
         ) : x.center ? (
           v ? (
             <div className="profileSummary">
@@ -481,14 +544,30 @@ export function Profiles({ person: x, state: s, session, close, send }: Props) {
             <div className="profileSummary">
               {candidate ? (
                 <>
-                  <small>本机副本 · 未绑定</small>
+                  <small>
+                    {v.target
+                      ? "智能体 · " + (v.new_chat ? "创建专属对话" : v.title)
+                      : "本机副本 · 未绑定"}
+                  </small>
                   <strong>
-                    {candidate.name} · {s.lenses[candidate.lens - 1]}
+                    {candidate.name}
+                    {candidate.lens ? " · " + s.lenses[candidate.lens - 1] : ""}
                   </strong>
+                  {v.target && (
+                    <>
+                      <strong>
+                        {v.target.model} · {origin(v.target)}
+                      </strong>
+                      <small>
+                        {v.register ? "同时添加到模型中心。" : ""}
+                        {scopeHint(v.target)}
+                      </small>
+                    </>
+                  )}
                   {candidate.source_format && (
                     <p>
-                      name → 名称，instructions →
-                      使命。判断问题和验收取自所选视角，边界使用本地默认值。未导入模型、记忆、工具或权限。
+                      name → 名称，{candidate.source_format==="orca_home" ? "SOUL.md" : "instructions"} →
+                      职责。其他字段使用本地默认值。原平台的账号、记忆与权限不会转入。
                     </p>
                   )}
                   {v.conflict && (
@@ -538,17 +617,13 @@ export function Profiles({ person: x, state: s, session, close, send }: Props) {
                           」当前项目版本。每次任务须单独预览，默认不共享记忆。
                         </p>
                       )}
-                      {v.mode === "model" && (
+                      {v.mode === "model" && !v.target.provider && (
                         <p>
                           最多 {v.target.tokens} 个输出 token，
                           {v.target.timeout} 秒超时。
                         </p>
                       )}
-                      <p>
-                        {v.target?.host
-                          ? "外部接口仅接受逐次确认的公开问题。"
-                          : guidance[v.mode]}
-                      </p>
+                      <p>{scopeHint(v.target) || guidance[v.mode]}</p>
                       {v.before.mode === "legacy" && (
                         <p>
                           首次绑定后，这个成员的命令行接口仅保留逐次派工，不能再直接调取历史。解绑后仍保持此限制。
@@ -565,7 +640,9 @@ export function Profiles({ person: x, state: s, session, close, send }: Props) {
             </div>
             <p>
               {candidate
-                ? "仅保存上述档案。不会启动模型、安装技能、转移记忆或授权执行。"
+                ? v.target
+                  ? "保存档案和模型选择，不发送问题。"
+                  : "仅保存上述档案。不会启动模型、安装技能、转移记忆或授权执行。"
                 : "此操作不发消息，不改变外部账号或权限。"}
               请在 5 分钟内确认。
             </p>
@@ -592,30 +669,15 @@ export function Profiles({ person: x, state: s, session, close, send }: Props) {
                         warn("");
                       }}
                     >
-                      {k === "model" && s.external_models?.length
+                      {k === "model" &&
+                      (s.app_models?.length || s.external_models?.length)
                         ? "模型中心"
                         : modes[k]}
                     </button>
                   ))}
                 </div>
-                {mode !== "off" && (
-                  <label>
-                    适用项目
-                    <select
-                      required
-                      value={project}
-                      onChange={(e) => choose(e.target.value)}
-                    >
-                      <option value="">选择一个项目版本</option>
-                      {s.projects.map((p: Row) => (
-                        <option key={p.id} value={p.id}>
-                          {p.title} · {p.version} · {p.key}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                )}
-                {!s.projects.length && mode !== "off" && (
+                {mode !== "off" && scopeUI}
+                {!s.projects.length && mode !== "off" && mode !== "model" && (
                   <p>请先创建项目。档案可继续保留。</p>
                 )}
                 {external && (
@@ -684,32 +746,7 @@ export function Profiles({ person: x, state: s, session, close, send }: Props) {
                     )}
                   </>
                 )}
-                {mode === "model" &&
-                  (targets.length ? (
-                    <label>
-                      项目使用的模型
-                      <select
-                        required
-                        value={modelKey}
-                        onChange={(e) => pickModel(e.target.value)}
-                      >
-                        {targets.map((m: Row) => (
-                          <option key={m.model_key} value={m.model_key}>
-                            {m.model} · {m.host ?? "127.0.0.1:" + m.port} ·{" "}
-                            {m.tokens} token · {m.timeout} 秒
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  ) : (
-                    <p>请先到「团队设置」的模型中心登记本机服务。</p>
-                  ))}
-                <p>
-                  {mode === "model" &&
-                  targets.find((m) => m.model_key === modelKey)?.host
-                    ? "外部接口仅接受逐次确认的公开问题。"
-                    : guidance[mode]}
-                </p>
+                {mode === "model" ? directoryUI : <p>{guidance[mode]}</p>}
                 {x.binding.mode !== "off" &&
                   x.binding.mode !== "legacy" &&
                   mode !== "off" && (
@@ -735,9 +772,7 @@ export function Profiles({ person: x, state: s, session, close, send }: Props) {
                         spellCheck={false}
                       />
                     </label>
-                    <p>
-                      仅使用内置视角和对应技能名。自填内容、记忆和绑定都留在本机。请核对后再分享。
-                    </p>
+                    <p>只含公开默认内容。你的职责、记忆与连接留在本机。</p>
                     <a
                       download="nivri-template.json"
                       href={
@@ -802,33 +837,26 @@ export function Profiles({ person: x, state: s, session, close, send }: Props) {
                 <label>
                   来源格式
                   <select
-                    value={externalFields ? "agent" : "v1"}
-                    onChange={(e) => useFields(e.target.value === "agent")}
+                    value={format}
+                    onChange={(e) => { setFormat(e.target.value); write(""); setSoul(""); }}
                   >
                     <option value="v1">Nivri 通用档案 v1</option>
+                    <option value="orca">Orca · bot.json 与 SOUL.md</option>
                     <option value="agent">
                       外部 Agent · name 和 instructions
                     </option>
                   </select>
                 </label>
-                {externalFields ? (
+                {format==="orca" ? (
+                  <label>SOUL.md 中允许迁移的职责
+                    <textarea required rows={4} value={soul} onChange={e=>setSoul(e.target.value)} />
+                    <small>仅粘贴获准使用的文字。下方只需 bot.json 中的 id、name、agent，不读取记忆或关联项目。</small>
+                  </label>
+                ) : externalFields ? (
                   <>
                     <p>
                       仅粘贴公开名称和单行职责，两项均为字符串。不会连接原平台。
                     </p>
-                    <label>
-                      补充视角
-                      <select
-                        value={lens}
-                        onChange={(e) => setLens(Number(e.target.value))}
-                      >
-                        {s.lenses.map((l: string, i: number) => (
-                          <option key={l} value={i + 1}>
-                            {l}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
                   </>
                 ) : (
                   <>
@@ -870,9 +898,6 @@ export function Profiles({ person: x, state: s, session, close, send }: Props) {
               </>
             ) : (
               <>
-                <p>
-                  先建立未绑定档案。以后可在成员详情选择本机模型、领取方式或已有助手。
-                </p>
                 <label>
                   名称
                   <input
@@ -883,25 +908,36 @@ export function Profiles({ person: x, state: s, session, close, send }: Props) {
                   />
                 </label>
                 <label>
-                  专业视角
-                  <select
-                    required
-                    value={form.lens ?? ""}
+                  职责（可选）
+                  <textarea
+                    placeholder="例如，读论文时帮我找出实验假设，写代码时帮我检查边界条件。"
+                    maxLength={1000}
+                    rows={2}
+                    value={form.mission ?? ""}
                     onChange={(e) =>
-                      change({ ...form, lens: Number(e.target.value) })
+                      change({ ...form, mission: e.target.value })
                     }
-                  >
-                    <option value="">选择起始视角</option>
-                    {s.lenses.map((l: string, i: number) => (
-                      <option key={l} value={i + 1}>
-                        {l}
-                      </option>
-                    ))}
-                  </select>
+                  />
                 </label>
                 <details>
-                  <summary>自定义使命、判断问题、边界与验收</summary>
-                  {["mission", "question", "boundary", "test"].map((k) => (
+                  <summary>模板与工作约定（可选）</summary>
+                  <label>
+                    起始模板
+                    <select
+                      value={form.lens ?? 0}
+                      onChange={(e) =>
+                        change({ ...form, lens: Number(e.target.value) })
+                      }
+                    >
+                      <option value="0">自定义</option>
+                      {s.lenses.map((l: string, i: number) => (
+                        <option key={l} value={i + 1}>
+                          {l}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {["question", "boundary", "test"].map((k) => (
                     <label key={k}>
                       {labels[k]}
                       <textarea
@@ -917,6 +953,11 @@ export function Profiles({ person: x, state: s, session, close, send }: Props) {
                   ))}
                 </details>
               </>
+            )}
+            {directoryUI}
+            {modelKey && scopeUI}
+            {!modelKey && !importing && (
+              <small>可以只填名称，之后随时接入或更换模型。</small>
             )}
           </>
         )}
@@ -946,6 +987,8 @@ export function Profiles({ person: x, state: s, session, close, send }: Props) {
           className="primary"
           disabled={
             busy ||
+            reading ||
+            (x.directory && !modelKey) ||
             !!v?.conflict ||
             (binding && external && (!recipient || recipient.length > 100)) ||
             (binding &&

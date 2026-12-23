@@ -18,6 +18,11 @@ def make(lens, index=None):
     offset, gap = divmod(randbelow(VARIANTS) if index is None else index, 20)
     a = offset + 10
     b = a + 1 + gap
+    if lens == 0:
+        return (
+            f"有 {b} 项任务，只有 {a} 项收到可核对的交付记录。还缺几份记录？能认定所有任务已完成吗？",
+            [str(b - a), "不能"],
+        )
     if lens == 1:
         return (
             f"新规要求至少 {b} 名成员。去年允许单人。现有 {a} 人。还差几人？能按去年的规则直接报吗？",

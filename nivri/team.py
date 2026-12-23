@@ -12,7 +12,7 @@ from .inbox import (
     legacy_reflection,
 )
 from .learning import current, due, due_practices, practice_view, text, visible
-from .roles import MODES, POLICY, ROLES, brief, template_id, tier, wheel
+from .roles import MODES, POLICY, ROLES, brief, role_for, template_id, tier, wheel
 from .store import digest, fields, integer, require
 
 
@@ -44,14 +44,14 @@ def configure(s, d, *, origin=None, preset=False):
     else:
         extra = {} if preset else dict(managed=True)
         if origin:
-            if d.get("source_format") == "name_instructions":
+            if d.get("source_format") in ("name_instructions", "orca_home"):
                 extra["source_format"] = d["source_format"]
             extra.update(origin=origin, skills=d["skills"], boundary=d["boundary"])
     if n in previous:
         fields(d, "authority why")
         require(d.get("expected") == previous[n]["id"], "角色版本已变化，请重新检查")
-    lens = template_id(d["lens"])
-    r = ROLES[lens]
+    lens = template_id(d.get("lens", previous.get(n, {}).get("lens", 0)))
+    r = role_for(lens)
     data = text(
         {"mission": r.mission, "question": r.question, "test": r.test, **d},
         "name mission question test",
@@ -91,7 +91,7 @@ def plan(s, d, *, workload=None):
     if project:
         excluded.update([project["owner"], *project["contributors"]])
     available = [m for n, m in members(s).items() if n not in excluded and eligible(s, m, project)]
-    prefs = ROLES[agent["lens"]].peers
+    prefs = role_for(agent["lens"]).peers
     available.sort(
         key=lambda m: (
             prefs.index(m["lens"]) if m["lens"] in prefs else len(prefs),
@@ -104,7 +104,7 @@ def plan(s, d, *, workload=None):
     result = {
         **{k: per * len(chosen) for k, per in estimates.items()},
         "tier": level,
-        "guidance": brief(agent["lens"], level, mode),
+        "guidance": brief(agent["lens"], level, mode, profile=agent),
         "candidates": [a["number"] for a in chosen],
         "missing": count - len(chosen),
         "mode": MODES[mode],
@@ -133,12 +133,15 @@ def plan(s, d, *, workload=None):
 def exploration(s, n):
     m = member(s, n)
     w = s.last("weights", "team")
-    return wheel(m["lens"], s.now.astimezone().date(), w["values"] if w else (60, 25, 15), n)
+    lane, hint = wheel(m["lens"], s.now.astimezone().date(), w["values"] if w else (60, 25, 15), n)
+    if lane == "core" and not m["lens"]:
+        hint = m["mission"] + " " + m["question"]
+    return lane, hint
 
 
 def soul(s, n):
     m = member(s, n)
-    r = ROLES[m["lens"]]
+    r = role_for(m["lens"])
     return f"""# {m["name"]} · {r.title}
 
 {m["mission"]}

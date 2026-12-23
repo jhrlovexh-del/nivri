@@ -66,6 +66,7 @@ import { ProjectWork } from "./ProjectWork";
 import { BudgetHistory, OwnerReview, ownerRequest, type Review } from "./Owner";
 import "./folds.css";
 import { Identity, Profiles } from "./Profiles";
+import { targetsOf, origin } from "./ModelSources";
 
 import { Growth, useOptions, useLabels, useNames } from "./Growth";
 import { QuantityLab } from "./QuantityLab";
@@ -145,7 +146,7 @@ const levels = [
 const labels: Row = {
   role: "成员",
   name: "成员名称",
-  lens: "专业视角",
+  lens: "起始模板",
   title: "项目名称",
   goal: "目标",
   mode: "协作方式",
@@ -304,8 +305,18 @@ const status = (x: string) =>
       revert: "已退回",
     }) as Row
   )[x] || x;
+function memberTitle(x: Row) {
+  return (
+    x.name +
+    (x.binding?.target?.model
+      ? " · " + x.binding.target.model
+      : x.lens
+        ? " · " + x.lens_name
+        : "")
+  );
+}
 function tone(lens: number) {
-  return { "--t": colors[lens - 1] } as React.CSSProperties;
+  return { "--t": colors[lens - 1] ?? "var(--green)" } as React.CSSProperties;
 }
 function Avatar({ m, size = 32 }: { m: Row; size?: number }) {
   const Icon = icons[m.lens - 1] || CircleDot;
@@ -456,9 +467,10 @@ function Modal({
             )
           : agents,
     target: agents,
-    lens: Object.fromEntries(
-      s.lenses.map((a: string, i: number) => [i + 1, a]),
-    ),
+    lens: {
+      0: "自定义",
+      ...Object.fromEntries(s.lenses.map((a: string, i: number) => [i + 1, a])),
+    },
     mode: modes,
     confidence: { low: "低", medium: "中", high: "高" },
     result: { unknown: "证据不足", fail: "未通过", pass: "通过" },
@@ -1376,9 +1388,7 @@ function Thread({
               placeholder={
                 kind === "request"
                   ? "添加到成员的本地待办…"
-                  : kind === "note" &&
-                      s.local_models.length + (s.external_models?.length ?? 0) >
-                        0
+                  : kind === "note" && targetsOf(s).length > 0
                     ? "写下问题或笔记…"
                     : kind === "evidence"
                       ? "记录来源和观察，或粘贴带表头的数值表（首次 22 行起）…"
@@ -1465,16 +1475,12 @@ function Thread({
                   className="askLocal"
                   disabled={busy || generating}
                   title={
-                    s.external_models?.length
+                    s.external_models?.length || s.app_models?.length
                       ? "预览后交给所选模型"
                       : "预览后交给本机模型"
                   }
                   onClick={() => {
-                    if (
-                      !draft.trim() &&
-                      s.local_models.length + (s.external_models?.length ?? 0) >
-                        0
-                    ) {
+                    if (!draft.trim() && targetsOf(s).length > 0) {
                       say("先写下想问的问题");
                       input.current?.focus();
                       return;
@@ -1499,8 +1505,7 @@ function Thread({
           </div>
           <div className="localnote">
             <HardDrive size={12} />
-            {kind === "note" &&
-            s.local_models.length + (s.external_models?.length ?? 0) > 0
+            {kind === "note" && targetsOf(s).length > 0
               ? "笔记仅存本地 · 提问前可预览"
               : "仅存本地，不发送给模型"}{" "}
             {draft.length > 0 && " · 已暂存草稿"}
@@ -1539,7 +1544,7 @@ function Thread({
           anchor={runs.find((r) => r.id === previous?.anchor)}
           users={ms}
           model={s.local_model}
-          models={[...s.local_models, ...(s.external_models ?? [])]}
+          models={targetsOf(s)}
           answers={runs}
           sources={evidence
             .map((e: Row, i: number) => ({ ...e, index: i + 1 }))
@@ -2064,6 +2069,8 @@ function App() {
     const result = await load(o);
     close();
     if (o.op === "project") openTab(o.key);
+    if (o.op === "owner_confirm" && result?.project && o.change?.use_model)
+      openTab(result.project);
     if (result?.study_notice) say(result.study_notice);
     else if (o.op === "exam" && o.holdout) say("已封存。开题前不会显示题目。");
     else if (o.op === "exam" || o.op === "exam_open")
@@ -2117,6 +2124,8 @@ function App() {
     intro?: string,
   ) => modal({ title, fields, base: { op, ...base }, intro });
   const newMember = () => modal({ title: "添加智能体", profile: {} });
+  const fromModel = (chosen: string) =>
+    modal({ title: "添加智能体", profile: { chosen } });
   const retireMemory = (row: Row) =>
     form("保留历史并停用", "retire", ["why"], {
       role: row.role,
@@ -2217,7 +2226,7 @@ function App() {
     });
   const openMember = (x: Row) =>
     modal({
-      title: x.name + " · " + x.lens_name,
+      title: memberTitle(x),
       intro: x.mission,
       body: (
         <>
@@ -2227,6 +2236,17 @@ function App() {
             state={s}
             edit={() => modal({ title: "选择执行方式", profile: x })}
           />
+          {x.binding.mode === "model" && x.binding.project && (
+            <button
+              className="small"
+              onClick={() => {
+                close();
+                openTab(x.binding.project);
+              }}
+            >
+              进入对话或项目
+            </button>
+          )}
           <FieldBook
             data={{
               question: x.question,
@@ -3489,9 +3509,54 @@ function App() {
               </section>
               <section className="panel card">
                 <h2>模型中心</h2>
-                <p>
-                  登记后在成员详情绑定模型。发送前需确认，普通笔记仅存本地。
-                </p>
+                <p>同一模型可供多个成员使用。更换模型会保留成员的项目记录。</p>
+                {space === "personal" && (
+                  <button
+                    className="small"
+                    onClick={() =>
+                      modal({
+                        title: "接入已有应用",
+                        profile: { directory: true },
+                      })
+                    }
+                  >
+                    接入已有应用
+                  </button>
+                )}
+                {[
+                  ...(s.app_models ?? []),
+                  ...(s.paused_apps ?? []).map((m: Row) => ({
+                    ...m,
+                    paused: true,
+                  })),
+                ].map((m: Row) => (
+                  <div className="connectedModel" key={m.model_key}>
+                    <strong>{m.model}</strong>
+                    <small>{origin(m)}</small>
+                    <div>
+                      {!m.paused && (
+                        <button
+                          className="small"
+                          onClick={() => fromModel(m.model_key)}
+                        >
+                          用它创建成员
+                        </button>
+                      )}
+                      <button
+                        className="small"
+                        onClick={() =>
+                          modal({
+                            title: m.paused ? "恢复模型" : "暂停模型",
+                            profile: { center: true, toggle: m },
+                          })
+                        }
+                      >
+                        {m.paused ? "已暂停 · 恢复" : "暂停"}
+                      </button>
+                    </div>
+                  </div>
+                ))}
+
                 {[
                   ...s.local_models,
                   ...s.paused_models.map((m: Row) => ({ ...m, paused: true })),
@@ -3499,6 +3564,14 @@ function App() {
                   <p key={m.model_key}>
                     {m.model} · 127.0.0.1:{m.port} · {m.tokens} token ·{" "}
                     {m.timeout} 秒{" "}
+                    {!m.paused && (
+                      <button
+                        className="small"
+                        onClick={() => fromModel(m.model_key)}
+                      >
+                        用它创建成员
+                      </button>
+                    )}
                     {m.registered || m.paused ? (
                       <button
                         className="small"
@@ -3718,7 +3791,7 @@ function App() {
   };
   const results = [
     ...ms.map((x) => ({
-      t: x.name + " · " + x.lens_name,
+      t: memberTitle(x),
       f: () => openMember(x),
     })),
     ...ps.map((x) => ({ t: x.title, f: () => openTab(x.key) })),
@@ -3826,8 +3899,8 @@ function App() {
             {ms.map((x) => (
               <button
                 className="member"
-                aria-label={x.name + " · " + x.lens_name}
-                title={x.name + " · " + x.lens_name}
+                aria-label={memberTitle(x)}
+                title={memberTitle(x)}
                 onClick={() => {
                   toggle(false);
                   openMember(x);

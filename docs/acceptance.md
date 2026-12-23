@@ -786,3 +786,8 @@ Enable NIVRI_PUBLIC_POOL only for an isolated personal workspace pointing to a d
 In an isolated personal workspace test explicit HTTPS selection both as default and as a one-off override. Use a synthetic transport. Verify removing configuration, switching a recipient, missing external acknowledgment, demo mode, unsolicited evidence, a redirect, a missing credential and a non-public task all fail closed. Restore must revoke bindings. Only local services may participate in automatic work.
 
 Include every staged archive in the function comparison even if its dependencies prevent assignment. Run the comparison before enrollment and display overlap on previous records. A missing or changed audit must prevent new starts. Inspect the per-member history after switching both models and check that contributions and methods stay with their owners. Missing dependencies, failed or absent upstream tests and conflicting evidence must remain visible.
+
+
+## P0 · B4/C1/C5 本地开发 · continuity-lab
+
+从 35bd64e 隔离集成两份开发草稿，未改日常安装。添加成员 → 导入模板 → Orca，核对 bot.json 名称与获准的 SOUL.md 职责。Cursor 与 Grok Build 分列，订阅无免费额度证据时仅预览与手动回填。原版缺 Cursor、拒绝 Orca 分离输入。test_connections.py 合成用例验证重启、临时切换、换绑后拒绝旧许可及保留回执。Chrome 导入与本机交接 1440/390/320 通过。未连私人账号，未验证真实额度、新模型能力或平台迁移。下一步验证独立账户指纹和离线重考。回退可用原工作树，不向旧安装写入试验库。

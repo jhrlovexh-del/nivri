@@ -28,6 +28,7 @@ class LocalModel:
             and re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._:/+-]{0,95}", self.model),
             "请配置有效的模型标识",
         )
+        require("skydive" not in re.sub("[^a-z0-9]", "", self.model.lower()), "该渠道不可用")
         clean(self.model)
         integer(self.port, 1024, 65535)
         integer(self.tokens, 32, 1024)
