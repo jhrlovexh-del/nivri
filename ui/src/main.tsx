@@ -1543,6 +1543,7 @@ function Thread({
           savedExercise={reviewing?.exercise}
           anchor={runs.find((r) => r.id === previous?.anchor)}
           users={ms}
+          practices={s.practice}
           model={s.local_model}
           models={targetsOf(s)}
           answers={runs}

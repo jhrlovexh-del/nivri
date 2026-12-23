@@ -225,3 +225,36 @@ def routes(s):
             historical=historical,
         )
     return records
+
+
+def coaching(s, role, project, number):
+    """Return a teaching strategy only. Never interpolate practice content."""
+    from .learning import profile
+
+    item = s.by_id("practice", integer(number, 1))
+    require(
+        item
+        and item.get("project") == project["key"]
+        and item["role"] == role
+        and profile(s, role, project=project["key"]).get(item["key"], {}).get("id") == number,
+        "请重新选择本项目当前的练习",
+    )
+    if not independent(item):
+        style = "示范一个相邻小例子，解释关键一步，再留一步请本人完成。"
+    elif s.now >= deadline(item):
+        style = "先给一道不同情境的短题，不给提示，等本人独立作答后再解释。"
+    else:
+        retained = any(
+            r["next_id"] == number
+            and r["current"]
+            and r["retention"] == "reported"
+            and r["retest"] == number
+            for r in review(s)
+        )
+        if retained and item["level"] >= 4:
+            style = "给一个会使原方法失效的新约束，先让本人设计反例和修复。"
+        elif retained:
+            style = "换一个应用情境，请本人先独立实现，再讨论边界。"
+        else:
+            style = "先请本人说明推导依据和可能的错误，只在请求时逐步给提示。"
+    return style + "本人明确要求完整交付时直接完成。练习记录为自述，不推断掌握程度。"

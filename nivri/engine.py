@@ -90,6 +90,7 @@ def _prepare(s, d, config):
         "message",
         "memory_ids",
         "share_mission",
+        "practice_id",
         "once",
         "critique",
         "evidence",
@@ -301,6 +302,16 @@ def _prepare(s, d, config):
         )
         system = "回答这个公开问题。只输出文本，没有任何工具权限。"
         user = message
+    if "practice_id" in d:
+        from .growth import coaching
+
+        require(
+            isinstance(config, LocalModel)
+            and not {"once", "critique", "inquiry", "revisit"} & d.keys(),
+            "练习引导只供当前本机模型新提问",
+        )
+        system += "\n" + coaching(s, m["number"], p, d["practice_id"])
+        history.update(practice_id=d["practice_id"])
     body = dict(
         model=config.model,
         messages=[dict(role="system", content=system), dict(role="user", content=user)],

@@ -62,6 +62,7 @@ type PreviewProps = {
   savedExercise?: Exercise;
   anchor?: Row;
   users: Row[];
+  practices: Row[];
   model?: Row;
   models: Row[];
   answers: Row[];
@@ -80,6 +81,7 @@ export function ModelPreview({
   savedExercise,
   anchor,
   users,
+  practices,
   model: fallback,
   models,
   answers,
@@ -169,7 +171,13 @@ export function ModelPreview({
       : selected;
   const app = model?.provider;
   const manual = !!app;
+  const [practice,pickPractice]=useState(0);
+  const topics = !previous && !once && !outside(model) && !critique && !mode
+    ? [...new Map(practices.filter(r=>r.role===role && r.project===project.key && r.project_version===project.version).map(r=>[r.key,r])).values()]
+    : [];
+  const guiding = topics.some(r=>r.id===practice);
   const input = {
+    ...(guiding ? {practice_id:practice} : {}),
     ...(app && share ? { share_mission: true } : {}),
     ...(once ? { once } : {}),
     ...(critique ? { critique } : {}),
@@ -683,6 +691,13 @@ export function ModelPreview({
                 busy={busy}
               />
             )}
+            {topics.length>0 && <label>本次练习引导
+              <select value={guiding ? practice : 0} onChange={e=>pickPractice(Number(e.target.value))}>
+                <option value={0}>按原问题回答</option>
+                {topics.map(r=><option key={r.id} value={r.id}>{r.key} · L{r.level}（自述）</option>)}
+              </select>
+              <small>仅添加讲解策略，不附练习原文。</small>
+            </label>}
             {judging && ready && preview?.rule && (
               <RuleResult rule={preview.rule} preview />
             )}
