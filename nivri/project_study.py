@@ -71,7 +71,7 @@ class Ledger:
     def live(self):
         return [x for x in self.latest.values() if x["valid"]]
 
-    def previous(self, key, schema):
+    def previous(self, key, schema, names):
         local = self.latest.get((key, schema))
         if local and local["status"] == "practice":
             local = next(
@@ -84,34 +84,69 @@ class Ledger:
             )
         if local and local["valid"]:
             return local
+        if any(
+            x["key"] == key and x["schema"] != schema and set(x["names"]) == set(names)
+            for x in self.live()
+        ):
+            return None
         # Never choose arbitrarily between conflicting source projects.
         options = [
             x
             for x in self.live()
             if x["key"] != key
-            and x["schema"] == schema
+            and set(x["names"]) == set(names)
             and x["shared"]
             and not x["stopped"]
             and x["status"] in USABLE
         ]
         return options[0] if len(options) == 1 else None
 
-    def overlaps(self, key, schema, rows, prior):
-        seen = {tuple(x) for x in rows}
+    def overlaps(self, key, names, rows, prior):
+        # Canonicalize by header before testing any ancestor, including a different permutation.
+        def canonical(labels, values):
+            order = sorted(range(len(labels)), key=labels.__getitem__)
+            return {tuple(row[i] for i in order) for row in values}
+
+        seen = canonical(names, rows)
         for past in self.history.values():
             if (
                 past["key"] == key
-                and past["schema"] == schema
                 and past["valid"]
                 and past["status"] != "practice"
-                and seen.intersection(map(tuple, past["rows"]))
+                and set(past["names"]) == set(names)
+                and seen & canonical(past["names"], past["rows"])
             ):
                 return True
         while prior:
-            if seen.intersection(map(tuple, prior["rows"])):
+            if seen & canonical(prior["names"], prior["rows"]):
                 return True
             prior = self.history.get(prior.get("parent"))
         return False
+
+
+def adapt(formula, order):
+    """Exact label bijection, including lag and indicator expressions."""
+    checks.validate(formula, len(order))
+    refs = {}
+    for i, j in enumerate(order):
+        for pattern in ("p[{}]", "r[{}]", "(r[{}]==0)"):
+            refs[pattern.format(i)] = pattern.format(j)
+    return dict(
+        column=order[formula["column"]],
+        offset=formula["offset"],
+        terms=[[refs[ref], w] for ref, w in formula["terms"]],
+    )
+
+
+def shadow(formula, rows, split):
+    """Compare the frozen method with a fit from scratch on exactly the same withheld rows."""
+    fresh = checks.propose(rows[:split], formula["column"])
+    old = checks.compare(formula, rows, split)
+    return dict(
+        size=old["checked"],
+        prior=old["misses"],
+        fresh=checks.compare(fresh, rows, split)["misses"] if fresh else None,
+    )
 
 
 def observe(s, key, receipt, *, requested=False):
@@ -124,14 +159,14 @@ def observe(s, key, receipt, *, requested=False):
     p = s.last("project", key)
     schema = checks.schema(names)
     ledger = Ledger(s)
-    prior = ledger.previous(key, schema)
+    prior = ledger.previous(key, schema, names)
     if prior and prior["stopped"]:
         return receipt
     data = dict(note=note["id"], schema=schema, release=_current_release(s, key)[1], role=note["role"])
     if p["mode"] == "core" and not requested:
         s.put("study", key, **data, status="practice")
         return receipt
-    if ledger.overlaps(key, schema, rows, prior):
+    if ledger.overlaps(key, names, rows, prior):
         return dict(receipt, study_notice="部分记录已用过，未计作新验证。")
     usable = prior and prior["status"] in USABLE
     if len(rows) < 22 and not usable:
@@ -139,6 +174,12 @@ def observe(s, key, receipt, *, requested=False):
     split = len(rows) - max(6, len(rows) // 4)
     if usable:
         formula = prior["formula"]
+        if prior["names"] != names:
+            order = [names.index(name) for name in prior["names"]]
+            data["permutation"] = order
+            formula = adapt(formula, order)
+        if len(rows) >= 22:
+            data["shadow"] = shadow(formula, rows, split)
         old = checks.compare(formula, rows, 0)
         data.update(
             parent=prior["id"],

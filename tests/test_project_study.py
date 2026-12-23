@@ -201,3 +201,28 @@ def test_untrusted_saved_expression_is_never_emitted():
 
     with pytest.raises(ValueError):
         program(dict(column=1, offset=0.0, terms=[["r[0] or run()", 2.0]]), ["a", "b"])
+
+
+def test_permutation_preserves_lineage_and_paired_holdout(tmp_path):
+    def reorder(data):
+        return "\n".join(
+            ",".join((c, b, a)) for a, b, c in (line.split(",") for line in data.splitlines())
+        )
+
+    db, _ = fixture(tmp_path)
+    with database(db) as s:
+        data = batch(9281)
+        add(s, data)
+        command(s, latest(s), "share")
+        new_project(s, "other")
+        add(s, reorder(batch(9282, count=8)), "other")
+        x = latest(s, "other")
+        assert x["status"] == "reused" and x["permutation"] == [2, 1, 0]
+        assert x["explanation"].startswith("total")
+        add(s, reorder(data), "other")
+        assert latest(s, "other")["id"] == x["id"]
+        add(s, reorder(batch(9283)), "other")
+        pair = latest(s, "other")["shadow"]
+        assert pair["size"] == 6 and pair["prior"] == pair["fresh"] == 0
+        command(s, latest(s), "unshare")
+        assert len(state(s)["studies"]) == 1

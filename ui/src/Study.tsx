@@ -123,6 +123,9 @@ export function Study({
         <small>本机试算</small>
       </div>
       {x.explanation && <div className="studyFormula">{x.explanation}</div>}
+      {x.permutation && <p>已按同名列调整顺序，请核对单位和记录条件。</p>}
+      {x.shadow && <p>同一批 {x.shadow.size} 行留出数据，旧方法错 {x.shadow.prior} 行，
+        {x.shadow.fresh == null ? "从头推导未找到可比关系" : "从头推导错 " + x.shadow.fresh + " 行"}。</p>}
       {x.checked && (
         <div className="studyStats">
           {x.holdout ? "留出检验" : "新观测"} {x.checked} 行 · 偏差 {x.misses}{" "}
