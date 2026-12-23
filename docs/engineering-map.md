@@ -7,7 +7,7 @@
 |目标|已有行为与代码|上游线索|自研缺口与状态设计|下次工作|验收观察|
 |---|---|---|---|---|---|
 |A1 理解你|确认后改个人事实，练习可改变本机提示。[growth](../nivri/growth.py) · [owner](../nivri/owner.py)|[Hermes](#hermes) · [LangGraph](#langgraph)|意图与有效期分离，按原话生成待确认差异，撤回按版本失效|下次排期只读有效决定|假设句造成的错误写入数、撤回后误用数|
-|A2 从错误中学习|重放已知错误，同字段复用检查。[regression](../nivri/regression.py) · [bench](../nivri/bench.py)|[Inspect](#inspect) · [Hermes](#hermes)|失败原件关联原因假设、辨别试验和修复版本|派工前查同范围错误，失败停用|陌生同类任务返工率及新增错项|
+|A2 从错误中学习|重放已知错误，同字段复用检查。[工具历史](../nivri/forge_history.py)在升级前回放旧补丁，单独测量移除每条规则的影响。[regression](../nivri/regression.py) · [bench](../nivri/bench.py)|[Inspect](#inspect) · [Hermes](#hermes)|失败原件关联原因假设、辨别试验和修复版本|派工前查同范围错误，失败停用|陌生同类任务返工率及新增错项|
 |A3 更新专业知识|公开发行双索引按授权前台巡查，可随时撤销。[frontier](../nivri/frontier.py) · [upstream](../nivri/upstream.py)|[Huginn](#huginn) · [GPTResearcher](#gptresearcher)|结论与一手来源建反向依赖，变更只冻结受影响项|下次引用前核对勘误|已撤回结论漏拦率与误冻结率|
 |A4 把方法沉淀成技能|从数值表推导可下载程序，范围有限。[study_formula](../nivri/study_formula.py) · [tool_library](../nivri/tool_library.py)|[Hermes](#hermes) · [OpenHands](#openhands)|工具产物绑定源码、测试、依赖、能力清单与旧版|隔离重放后按输入契约调用|隐藏样本正确率、回退后复现|
 |A5 成员相互学习|本地同项目可跨成员复用专项检查。[bench](../nivri/bench.py) · [handoff](../nivri/handoff.py)|[OpenHands](#openhands) · [Hermes](#hermes)|接收者单独试用，记录采用、执行、评审三类事件|新成员按契约核对，不继承原成绩|区分检索与执行，比较接收者新任务返工|
@@ -18,13 +18,13 @@
 |B3 主动探索|双索引一致才可留提醒，探索有方向。[frontier](../nivri/frontier.py) · [allocation](../nivri/allocation.py)|[Huginn](#huginn) · [Mastodon](#mastodon)|订阅按平台、只读范围、游标和撤销代数分区|新线索先匹配项目依赖和行动价值|人工盲评有效提醒、漏报与重复项|
 |B4 独立思考方式|空白成员、模板可选，支持多种导入。[roles](../nivri/roles.py) · [profiles](../nivri/profiles.py)|[Orca](#orca)|把可迁移身份与工作范围、表达风格分开版本化|新任务按成员职责和冲突条件选人|不选模板、超六人、同模板不同策略实作|
 |B5 独立判断和交叉质疑|先封存后揭示，复核排除实施人。[workflow](../nivri/workflow.py) · [cooperation](../nivri/cooperation.py)|[LangGraph](#langgraph) · [OpenHands](#openhands)|记录共用来源、模型及揭示前可见资料|识别依赖后再挑独立反证人|同源一致意见不得增加事实置信|
-|B6 技能 S0–S4|声明与本机 S3 分离，未授予实证 S4。[bench](../nivri/bench.py) · [learning](../nivri/learning.py)|[GEPA](#gepa) · [Inspect](#inspect)|同成员、方法和执行环境需两条独立项目血缘与可恢复旧版|每次使用前检查反例、撤销和过期|同源改名、复用回执、失败后仍升阶均否决|
+|B6 技能 S0–S4|声明与本机 S3 分离，未授予实证 S4。[bench](../nivri/bench.py) · [learning](../nivri/learning.py)|[GEPA](#gepa) · [Inspect](#inspect)|本机程序的跨包修复不计入成员成绩。同成员、方法和执行环境需两条独立项目血缘与可恢复旧版|每次使用前检查反例、撤销和过期|同源改名、复用回执、失败后仍升阶均否决|
 |B7 资源 T0–T4|五档策略和预算上限。[roles](../nivri/roles.py) · [team](../nivri/team.py)|[PydanticAI](#pydanticai) · [Inspect](#inspect)|预留成本与实际计量分账，未知额度停止|先算最小足够档，再确定可行人数|超支率和可降档却升级的比例|
 |B8 机会成本|可登记替代、时机与放弃成本。[workflow](../nivri/workflow.py) · [coordinator](../nivri/coordinator.py)|[Inspect](#inspect)|记录被挤占任务、预测区间与真实耗时|下次同类排期按预测偏差校准|预测误差、失败后剩余价值|
 |B9 本人能力 L0–L5|按本人自述和延迟变式改变引导。[growth](../nivri/growth.py) · [learning](../nivri/learning.py)|[FSRS](#fsrs) · [Inspect](#inspect)|分主题估计独立成功和依赖，缺样本保留未知|按间隔和帮助程度选下一题|无提示陌生题成功率，排除跟做|
 |B10 保护你的独立能力|点选练习后只传策略，允许直接交付。[engine](../nivri/engine.py) · [growth](../nivri/growth.py)|[LangGraph](#langgraph) · [FSRS](#fsrs)|逐步提示与代做分别记账，独立测验隔离模型答案|先独立尝试，再按本人请求增加帮助|独立解题和指出助手错误的比例|
 |B11 成员能力考试|封存变式，换绑及连接修订隔离成绩。[exams](../nivri/exams.py) · [profiles](../nivri/profiles.py)|[Inspect](#inspect)|题族、版本、工具环境与盲评分离，开放任务需真实产物|只用当前执行配置实测结果选人|遗漏、事实错误、失败分母与时间|
-|B12 团队内部研发|能生成特定发行兼容候选，通用研发未证实。[release_cycle](../nivri/release_cycle.py) · [autonomous](../nivri/autonomous.py)|[Symphony](#symphony) · [OpenHands](#openhands)|任务图固定目标，候选补丁、原始失败及隔离复核各绑定内容摘要|新问题先复现，再由成员自主提出改法|未预设修法的新项目能否通过原版失败和完整复核|
+|B12 团队内部研发|[forge](../nivri/forge.py) 对指定公开 Python 包搜索字符编辑、编写工具并在后续项目先运行旧版。[动态检查](../nivri/forge_probe.py) 对封存的单文件另查运行时错误。通用研发未证实。[release_cycle](../nivri/release_cycle.py) · [autonomous](../nivri/autonomous.py)|[Symphony](#symphony) · [OpenHands](#openhands)|任务图固定目标，候选补丁、原始失败及隔离复核各绑定内容摘要|新问题先复现，再由成员自主提出改法|未预设修法的新项目能否通过原版失败和完整复核|
 |C1 长期身份和自由选模型|成员编号、项目绑定、连接修订分离，应用以手动转交为限。[profiles](../nivri/profiles.py) · [model_center](../nivri/model_center.py) · [engine](../nivri/engine.py)|[Orca](#orca) · [PydanticAI](#pydanticai)|发行方、账号指纹、模型版本和额度快照逐次核对|重启后沿用历史，变更触发重考，迟到回复失效|断连、换号、临时切换均不能越权或丢历史|
 |C2 五娃的两年路线|记录成果用途与规划复核。[growth](../nivri/growth.py) · [workflow](../nivri/workflow.py)|[LangGraph](#langgraph)|个人规划主责映射到稳定成员编号，学期目标和机会成本关联|用已确认路线筛选下一项目|本人确认的课程、竞赛、科研实际复用|
 |C3 工作流从发现到交付|决定生成唯一待办，验收结果回到原会。[meeting_task](../nivri/meeting_task.py) · [handoff](../nivri/handoff.py)|[Symphony](#symphony) · [LangGraph](#langgraph)|任务、评审和返修依赖同一交付版本，保留待确认项|当前最早未完成步骤决定动作|项目改变后旧审批不能交付|

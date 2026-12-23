@@ -123,6 +123,22 @@ Windows 再次使用可双击 `Nivri.cmd`。macOS 或 Linux 把 npm.cmd 换成 n
 - 中文转写为可选本地组件。在独立环境安装 `sherpa-onnx==2.0.4` 和 `numpy==2.5.5`。将 [Zipformer 中文模型](https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-zh-14M-2023-02-23/tree/204ad334e2e683fd295359930cc16fc0432a23ac) 的三个 int8 ONNX 文件及 tokens.txt 放在同一目录，启动前把 `NIVRI_ASR_DIR` 指向该目录。首次转写校验文件，不下载模型。个人区发起圆桌、登记意见或质疑时，可选两分钟内单声道 WAV 或手动开启麦克风。转写文本只进入可编辑草稿。朗读仅用浏览器标识为本地的中文语音。
 - 使用 `python scripts/e2e_continuity.py` 测试练习和圆桌。装好可选组件并指定该模型的 `--sample test_wavs/0.wav` 可验证文件转写，测试不打开麦克风。
 
+## 在公开 Python 包上生成本地工具
+
+先在本机建立项目。以下命令使用项目键 `PROJECT` 和当前项目记录编号 `ID`。需要开发环境的 Ruff，以及本机 Docker Desktop 已缓存的两个固定 Python 镜像，见 [workshop](nivri/workshop.py)。不会自动拉取镜像。
+
+```text
+python nivri.py forge PROJECT --expected ID --public PACKAGE --release VERSION --library
+python nivri.py forge PROJECT --expected ID --library --recheck
+python nivri.py forge PROJECT --expected ID --library --probe RUN
+```
+
+第一条仅向 PyPI 请求指定公开包，省略版本时读取最新发布。不要填写内部包名。先在隔离环境调用旧工具，剩余编译告警才进入字符编辑搜索。候选需通过两个 Python 版本的编译对照、Ruff 和历史回放。加 `--library` 允许同主责项目读取和更新此工具库，省略时仅供该项目版本使用。新项目须再次显式选择同一范围。已有公开项目和重复源码会被拦截。
+
+第二条离线重放，不累计新成绩。第三条另行执行已封存的公开单文件模块，用第一条返回的 `run` 替换 `RUN`。仅在允许执行该公开模块时使用。可能调用公开函数、构造对象和运行模块入口。容器无网且无主机目录挂载。模块自身可影响进程内观测，结果只供复核。
+
+研究目录位于当前数据目录的 `forge/RUN/`。先读 `outcome.json` 或 `stopped.json`。查看 `changes.diff`、新生成的 `candidate.py` 或复用的 `prior.py`。如有运行时候选，`runtime.diff` 是相对原始源码的完整差异，不能再叠加前一份补丁。未自动修改上游、授予成员技能或通过项目验收。
+
 ## 验证与继续开发
 
 使用包含历史开发分支的完整副本。先按[迁移说明](docs/integration.md)核对历史，再运行以下检查。发布前运行 `python scripts/review_identities.py --base origin/main --approved 已核准公开署名的提交号`，另行审查提交正文和所有上传文件。
