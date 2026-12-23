@@ -214,6 +214,18 @@ def run(db, args):
                     message=message,
                 ),
             )
+            from .incident import diagnose
+
+            if result["unsupported"] or result["after"] or result.get("rejected"):
+                diagnose(
+                    s,
+                    p["key"],
+                    s.last("forge_result", token)["id"],
+                    {"coverage": result["after"] + result["unsupported"]}
+                    if not result.get("rejected")
+                    else {"transfer": result["rejected"]},
+                    context=dict(run=token, patch=result["patch"]),
+                )
             if result["changed"] and p["stage"] <= 4:
                 from .research_flow import submit
 
@@ -230,7 +242,16 @@ def run(db, args):
             ),
         )
         with database(db) as s:
-            s.put("forge_result", token, sha=failure, project=p["id"], status="stopped")
+            failed = s.put("forge_result", token, sha=failure, project=p["id"], status="stopped")
+            if s.last("project", p["key"])["id"] == p["id"]:
+                from .incident import diagnose
+
+                cause = (
+                    "tool" if isinstance(exc, (OSError, workshop.RuntimeInterrupted)) else "uncertain"
+                )
+                diagnose(
+                    s, p["key"], failed["id"], {cause: type(exc).__name__}, context=dict(run=token)
+                )
         if isinstance(exc, (BadZipFile, workshop.RuntimeInterrupted)):
             raise ValueError("隔离运行或源码读取中止") from exc
         raise

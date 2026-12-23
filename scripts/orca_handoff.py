@@ -79,7 +79,10 @@ def verify(messages, target, request, body, call):
         None,
     )
     comparison = "unavailable" if not last else "same" if last == answer["body"] else "different"
-    return answer["body"], digest(sender), comparison
+    # Only explicit runtime metadata is evidence. Older clients may omit it.
+    identity = [history.get(k) for k in ("agent", "accountId", "model", "agentVersion")]
+    environment = digest(identity) if all(isinstance(x, str) and x.strip() for x in identity) else None
+    return answer["body"], digest(sender), comparison, environment
 
 
 def _target(bot, call):
@@ -101,7 +104,7 @@ def _receipt(row, *, duplicate=False):
     return result
 
 
-def _transport(s, job, receipt, session, sent, text, comparison):
+def _transport(s, job, receipt, session, sent, text, comparison, environment=None):
     require(
         not any(
             t["request"] == sent["request"] or t["session"] == session
@@ -120,6 +123,7 @@ def _transport(s, job, receipt, session, sent, text, comparison):
         answer=digest(reply["text"]),
         envelope=digest(text),
         assistant_match=comparison,
+        environment=environment,
     )
     return _receipt(live(s, job))
 
@@ -218,7 +222,7 @@ def relay(path, role, job, bot, confirm_send=None, *, call=orca, attempts=60):
         )
         if not result:
             continue
-        text, session, comparison = result
+        text, session, comparison, environment = result
         with database(path) as s:
             saved = agent(
                 s,
@@ -229,7 +233,7 @@ def relay(path, role, job, bot, confirm_send=None, *, call=orca, attempts=60):
                 current = live(s, job)
                 require(current["matched"], "已有其他回执")
                 return _receipt(current, duplicate=True)
-            return _transport(s, job, saved["id"], session, binding, text, comparison)
+            return _transport(s, job, saved["id"], session, binding, text, comparison, environment)
     with database(path) as s:
         if receipt := recovered(s):
             return receipt
@@ -315,7 +319,9 @@ def resume(path, role, job, bot, terminal, *, call=orca):
         "原成员或提供方已变化",
     )
     mailbox = call("orchestration", "inbox", "--terminal", terminal, "--limit", "20", "--full")
-    text, session, comparison = _inbox_reply(mailbox["messages"], terminal, sent, target, body, call)
+    text, session, comparison, environment = _inbox_reply(
+        mailbox["messages"], terminal, sent, target, body, call
+    )
     with database(path) as s:
         current, prompt, existing = _binding(s, role, job, bot, terminal)
         require(current == sent, "发送记录已变更")
@@ -325,7 +331,7 @@ def resume(path, role, job, bot, terminal, *, call=orca):
         saved = s.put(
             "handoff_reply", str(job), result="done", text=handoff.reply_text(live(s, job), text)
         )
-        return _transport(s, job, saved["id"], session, sent, text, comparison)
+        return _transport(s, job, saved["id"], session, sent, text, comparison, environment)
 
 
 def main():

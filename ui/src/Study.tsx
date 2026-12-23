@@ -122,7 +122,27 @@ export function Study({
         <strong>{x.stopped ? "已暂停检查" : titles[x.status]}</strong>
         <small>本机试算</small>
       </div>
+      {x.blocked_by && <p>旧反例 #{x.blocked_by} 仍不通过，未重新启用。</p>}
       {x.explanation && <div className="studyFormula">{x.explanation}</div>}
+      {x.chain && (
+        <details className="localFindings">
+          <summary>查看方法沿革与独立检查</summary>
+          {x.chain.map((r: Row) => (
+            <p key={r.id}>
+              证据 #{r.note} · {titles[r.status]}。
+              {r.previous && "原方法偏差在" + discrepancy(r.previous) + "。"}
+              {r.audit && (
+                <>
+                  隔离算式复核 {r.audit.checked} 行，偏差{" "}
+                  {r.audit.errors.length} 行。工具 {r.audit.tool.slice(0, 12)} ·
+                  核验器 {r.audit.checker.slice(0, 12)}。
+                </>
+              )}
+            </p>
+          ))}
+          <p>程序只核对数值关系，未获成员签署或本人验收。</p>
+        </details>
+      )}
       {x.permutation && <p>已按同名列调整顺序，请核对单位和记录条件。</p>}
       {x.shadow && (
         <p>

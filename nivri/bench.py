@@ -68,8 +68,10 @@ def samples(job, seed):
     ]
 
 
-def source(s, role, number):
-    item = handoff.live(s, integer(number, 1))
+def source(s, role, number, *, past=False):
+    item = (
+        handoff.historical(s, integer(number, 1), {}) if past else handoff.live(s, integer(number, 1))
+    )
     require(
         item["role"] == role
         and not item["parent"]
@@ -119,7 +121,7 @@ def resolve(s, role, key, plan):
         and datetime.fromisoformat(plan["at"]) <= s.now < datetime.fromisoformat(plan["until"]),
         "工具、范围或有效期已变，请重新固定试验",
     )
-    item = source(s, role, plan["source"])
+    item = source(s, role, plan["source"], past=True)
     cases = samples(item, plan["seed"])
     require(
         item["reply"]["id"] == plan["receipt"] and digest(cases) == plan["sample_sha256"],
@@ -283,12 +285,19 @@ def snapshot(s, jobs):
 
 def _reuse(s, plan, run_id):
     """Owner acceptance is distinct from both local replay and field certification."""
-    src = source(s, plan["role"], plan["source"])
-    jobs = handoff.rows(s)
+    src = source(s, plan["role"], plan["source"], past=True)
+    cache = {"past_receipts": True}
+    jobs = [handoff._state(s, j, cache) for j in s.get("handoff")]
     accepted = {j["parent"] for j in jobs if j["parent"] and j["status"] == "accepted"}
     rejected = {j["parent"] for j in jobs if j["parent"] and j["status"] == "fail"}
     result = dict(accepted=[], stopped=None, field=[])
     seen = set()
+    original = s.last("handoff_transport", str(src["id"]))
+    verified_env = (
+        original.get("environment")
+        if original and src["matched"] and src["assistant_match"] == "same"
+        else None
+    )
     environment = None
     reviews = {j["parent"]: j for j in jobs if j["parent"] and j["status"] == "accepted"}
     for j in jobs:
@@ -328,11 +337,21 @@ def _reuse(s, plan, run_id):
                 or not rev["reply"].get("counterexample", "").strip()
             ):
                 continue
+            transport = s.last("handoff_transport", str(j["id"]))
+            environment_id = transport.get("environment") if transport else None
+            if (
+                not isinstance(environment_id, str)
+                or len(environment_id) != 64
+                or environment_id != verified_env
+                or original["recipient"] != delivery["recipient"]
+                or s.last("handoff_sent", str(src["id"]))["provider"] != delivery["provider"]
+            ):
+                continue
             stamp = (
                 delivery["recipient"],
                 delivery["provider"],
-                delivery["terminal"],
-                j.get("binding_id"),
+                environment_id,
+                j["member_id"],
                 plan["tool_sha256"],
             )
             keys = {
@@ -367,7 +386,7 @@ def match(s, item, job):
             continue
         run = s.by_id("skill_run", row["run"])
         plan = s.by_id("skill_plan", run["plan"])
-        src = source(s, row["role"], plan["source"])
+        src = source(s, row["role"], plan["source"], past=True)
         if (
             (
                 src["project_id"] != item["project_id"]

@@ -1231,3 +1231,9 @@ dd {
 .researchAction pre {overflow:auto; max-height:45vh; padding:1rem; background:#f3f5f4; color:#1c302c; font:13px/1.6 monospace}
 .researchAction .profileForm {max-width:32rem; margin:1rem 0}
 .researchAction input[type=checkbox] {width:auto}
+
+.localFindings {margin:.65rem 0; padding:.55rem .85rem; border-left:3px solid #ae8041; font-size:14px; line-height:1.55; overflow-wrap:anywhere; min-width:0; text-align:left}
+.localFindings summary {cursor:pointer}
+.localFindings article {padding:.75rem 0; max-width:39rem}
+.localFindings article+article {border-top:1px solid #d7ddd9}
+.localFindings form {margin-top:.7rem}

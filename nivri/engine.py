@@ -312,6 +312,15 @@ def _prepare(s, d, config):
         )
         system += "\n" + coaching(s, m["number"], p, d["practice_id"])
         history.update(practice_id=d["practice_id"])
+    if isinstance(config, LocalModel) and not (
+        {"practice_id", "critique", "inquiry", "revisit"} & d.keys()
+    ):
+        from .incident import preflight
+
+        contract = preflight(s, p, m, message, binding)
+        history.update(contract)
+        if contract.get("check_source"):
+            system += "\n按本次明确列出的必需条目逐项检查覆盖情况。缺少依据时请明说，不补造。"
     body = dict(
         model=config.model,
         messages=[dict(role="system", content=system), dict(role="user", content=user)],
@@ -338,7 +347,10 @@ def _prepare(s, d, config):
 def _finish(s, job, status, **extra):
     key = str(job)
     if not s.last("run_end", key):
-        s.put("run_end", key, run=job, status=status, **extra)
+        receipt = s.put("run_end", key, run=job, status=status, **extra)
+        from .incident import model
+
+        model(s, job, receipt["id"], status, extra)
 
 
 class Runtime:
@@ -384,6 +396,16 @@ class Runtime:
                     d["op"] == "model_preview" or manual == (d["op"] in ("model_open", "model_return")),
                     "此入口仅供交互式助手使用",
                 )
+                if remote and d["op"] == "model_run":
+                    from .scrutiny import findings, scope
+
+                    unresolved = any(
+                        x.get("sensitive")
+                        and not x["expired"]
+                        and (not x["resolution"] or x["resolution"]["outcome"] == "defer")
+                        for x in findings(s, scope(s, basis["project"]))
+                    )
+                    require(not unresolved, "请先核对本项目的预算冲突，本机工作不受影响")
                 if remote:
                     require(space == "personal", "演示区不提供外部服务")
                     if d["op"] != "model_preview":

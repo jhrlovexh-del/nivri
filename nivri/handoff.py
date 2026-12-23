@@ -72,6 +72,12 @@ def _body(s, item, job):
 
 def _current(s, job, cache):
     project = s.last("project", job["project"])
+    if (
+        cache.get("past_receipts")
+        and not job.get("local_review")
+        and s.last("handoff_reply", str(job["id"]))
+    ):
+        return profiles.history_compatible(s, job) and references.selected(s, job, cache) is not None
     return (
         project
         and project["id"] == job["project_id"]
@@ -204,6 +210,13 @@ def rows(s, *, project=None):
     ]
 
 
+def historical(s, number, cache):
+    row = _by_id(s, number)
+    require(s.last("handoff", row["key"])["id"] == number, "已有更新的派工")
+    cache["past_receipts"] = True
+    return _state(s, row, cache)
+
+
 def live(s, job):
     row = _by_id(s, job)
     require(s.last("handoff", row["key"])["id"] == job, "已有更新的派工")
@@ -301,7 +314,12 @@ def prepare(s, d, issued):
 
 
 def apply(s, view):
-    return s.put("handoff", str(view["job"]["note"]), **view["job"])
+    job = view["job"]
+    if not job.get("parent"):
+        from .incident import allocation
+
+        allocation(s, job)
+    return s.put("handoff", str(job["note"]), **job)
 
 
 def owner_action(s, cmd):
@@ -383,6 +401,9 @@ def agent_action(s, role, cmd, *, relay_bot=None):
         return dict(id=row["reply"]["id"], duplicate=True)
     require(row["status"] == "claimed", "任务已撤回、超时或依据已失效")
     saved = s.put("handoff_reply", key, **receipt)
+    from .incident import handoff_result
+
+    handoff_result(s, row, saved["id"], receipt)
     if method := row.get("method"):
         check = output.inspect_reply(row, receipt)
         s.put(

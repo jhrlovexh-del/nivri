@@ -98,26 +98,44 @@ def test_project_to_delivery_has_no_learner_credit(tmp_path, monkeypatch):
         assert profiles.route(s, team.member(s, 2))["mode"] == "off"
 
 
-def test_synthetic_field_chain_and_dispute(tmp_path):
+@pytest.mark.parametrize("different_account",[False,True])
+def test_synthetic_field_chain_and_dispute(tmp_path,different_account):
     """Fabricated transport for predicate testing only. No provider is contacted."""
-    from test_bench import setup
+    from test_bench import declare
     from test_dispatch import draft
     from test_handoff import confirm
     from test_model import fixture
     from test_pairs import review
 
-    from nivri.connect import agent
+    from nivri.handoff import agent_action
     from nivri.store import digest
 
     db, d = fixture(tmp_path)
     with database(db) as s:
-        plan = execute(s, setup(s, d))
-        execute(s, dict(op="skill_trial", key="fields", role=1, plan=plan["id"]))
         for i, (project, question) in enumerate(
-            [("radio", "Count the channels"), ("storage", "Count the volumes")]
+            [
+                ("origin", "Count the inputs"),
+                ("radio", "Count the channels"),
+                ("storage", "Count the volumes"),
+            ]
         ):
             p = execute(
                 s, dict(op="project", role=1, key=project, title=project, goal=question, version="v1")
+            )
+            identity = team.member(s, 1)
+            profiles.apply(
+                s,
+                "binding",
+                dict(
+                    before=profiles.route(s, identity),
+                    member_id=identity["id"],
+                    role=1,
+                    project=project,
+                    project_id=p["id"],
+                    version="v1",
+                    mode="orca",
+                    target={"recipient": "recipient"},
+                ),
             )
             cmd = dict(
                 draft(d),
@@ -130,8 +148,9 @@ def test_synthetic_field_chain_and_dispute(tmp_path):
             )
             job = confirm(s, cmd)["id"]
             row = s.by_id("handoff", job)
-            assert row["method"]["skill"] and "case A" not in str(row["method"])
-            claim = agent(s, 1, dict(op="handoff_claim", job=job))
+            if i:
+                assert row["method"]["skill"] and "Count the inputs" not in str(row["method"])
+            claim = agent_action(s, 1, dict(op="handoff_claim", job=job), relay_bot="recipient")
             req = digest(question)
             s.put(
                 "handoff_sent",
@@ -145,7 +164,9 @@ def test_synthetic_field_chain_and_dispute(tmp_path):
                 name=digest("name"),
             )
             answer = '{"total":%d}' % (i + 2)
-            receipt = agent(
+            if not i:
+                answer = '{"total":"wrong"}'
+            receipt = agent_action(
                 s,
                 1,
                 dict(op="handoff_reply", job=job, claim=claim["claim"], text=answer, result="done"),
@@ -160,9 +181,17 @@ def test_synthetic_field_chain_and_dispute(tmp_path):
                 envelope=digest(answer),
                 answer=digest(answer),
                 assistant_match="same",
+                environment=digest(["synthetic", "switched" if different_account and i==2 else "account", "model", "version"]),
             )
+            if not i:
+                tool = declare(s, "nivri.output.inspect_reply")
+                plan = execute(
+                    s, dict(op="skill_freeze", key="fields", role=1, expected=tool, source=job)
+                )
+                execute(s, dict(op="skill_trial", key="fields", role=1, plan=plan["id"]))
+                continue
             review(s, job)
-            assert state(s)["skills"][-1]["verified_stage"] == 3 + i
+            assert state(s)["skills"][-1]["verified_stage"] == (3 if different_account else 2+i)
         s.put(
             "handoff_transport", str(job), receipt=receipt["id"], request=req, session=digest(project)
         )

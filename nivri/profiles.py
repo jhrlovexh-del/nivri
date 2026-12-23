@@ -446,6 +446,39 @@ def current(s, job):
     )
 
 
+def history_compatible(s, job):
+    """Compare completed receipts only. Never use this path to claim or deliver."""
+    person = team.member(s, job["role"])
+    if person["id"] != job["member_id"]:
+        return False
+    p = s.last("project", job["project"])
+    if not same_scope(s, p, job["project_id"]):
+        return False
+    route_now = route(s, person)
+    if not job.get("binding_id"):
+        return route_now["mode"] == "legacy"
+    if route_now["mode"] not in ("adapter", "orca"):
+        return False
+    cursor = route_now
+    while cursor:
+        if any(
+            cursor.get(k) != route_now.get(k)
+            for k in ("member_id", "mode", "target", "model_revision", "key")
+        ):
+            return False
+        if cursor["id"] == job["binding_id"]:
+            original = s.by_id("binding", cursor["id"])
+            return (
+                original["project"] == job["project"]
+                and original["id"] < job["id"]
+                and same_scope(s, s.by_id("project", job["project_id"]), original["project_id"])
+            )
+        if not 0 < cursor.get("previous", 0) < cursor["id"]:
+            return False
+        cursor = s.by_id("binding", cursor["previous"])
+    return False
+
+
 def exam_stamp(s, role):
     m = team.member(s, role)
     binding = route(s, m)

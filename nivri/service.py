@@ -45,6 +45,10 @@ def execute(s, d):
         "请在工作台核对本人授权",
     )
     k = d.get("key", "")
+    from . import scrutiny
+
+    if op == "finding_resolve":
+        return scrutiny.resolve(s, d)
     if op == "next_step":
         # Owner-only. Never expose prior reviews or candidate code to a blind reviewer.
         from .coordinator import next_step
@@ -177,7 +181,15 @@ def execute(s, d):
             t.notify(s, n, k, d["version"], data["impact"], True)
         return result
     if op == "revise_evidence":
-        return project_study.observe(s, k, revise(s, n, k, d))
+        row = revise(s, n, k, d)
+        scrutiny.note(s, row)
+        from .incident import diagnose
+
+        for run in s.get("run"):
+            if run["project"] == k and d["replaces"] in run.get("evidence", []):
+                diagnose(s, k, row["id"], {"scope": d["replaces"]}, context=dict(task=run["id"]))
+                break
+        return project_study.observe(s, k, row)
     if op == "note":
         require("memory_ids" not in d, "记录不发送记忆，请先保存待办，再单独预览派工")
         require(
@@ -200,6 +212,7 @@ def execute(s, d):
             version=current["version"],
             **body,
         )
+        scrutiny.note(s, row)
         if d["kind"] == "evidence":
             return project_study.observe(s, k, row)
         if d["kind"] == "request":
@@ -315,8 +328,13 @@ def state(s):
                 ),
             )
         )
+    from . import scrutiny
+
     projects = latest(s, "project")
     for p in projects:
+        alerts = scrutiny.findings(s, scrutiny.scope(s, p["key"]))
+        if alerts:
+            p["findings"] = alerts
         if p["stage"] == 7:
             row = practice.get(p.get("ability"))
             verified = (

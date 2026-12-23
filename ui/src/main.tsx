@@ -1,5 +1,6 @@
 import type { Row } from "./types";
 import { Dictation, Speak } from "./Voice";
+import { Findings } from "./Findings";
 import { Research } from "./Research";
 import { MeetingTask } from "./MeetingTask";
 import React, { useEffect, useRef, useState } from "react";
@@ -1096,6 +1097,7 @@ function Thread({
                 </button>
               </div>
               <h1>{p.title}</h1>
+              <Findings rows={p.findings} send={send} />
               {space === "personal" && (
                 <Research key={p.id} p={p} token={token} send={send} />
               )}
@@ -2931,6 +2933,7 @@ function App() {
           {x.opinions && (
             <>
               <div>
+                <Findings rows={x.findings} send={send} />
                 {x.opinions.map((o: Row) => (
                   <p key={o.id}>
                     {m(o.role).name} · {o.position} {read("审阅依据", o)}

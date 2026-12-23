@@ -24,7 +24,7 @@ def project(s, role, key, op, d, *, research=None):
         for n in contributors:
             member(s, n)
         data = text(d, "title version goal")
-        return s.put(
+        created = s.put(
             "project",
             key,
             owner=role,
@@ -34,6 +34,10 @@ def project(s, role, key, op, d, *, research=None):
             route=plan(s, {**d, "kind": "project", "role": role}),
             **data,
         )
+        from .scrutiny import observe
+
+        observe(s, key, "project", created["id"], data["goal"], instruction=data["goal"])
+        return created
     require(old and old["id"] == d.get("expected"), "项目版本已变化，请重新查看")
     i = old["stage"]
     if op == "review":
@@ -54,6 +58,10 @@ def project(s, role, key, op, d, *, research=None):
             d["result"] == "fail",
             origin="review_result",
         )
+        if d["result"] == "fail":
+            from .incident import diagnose
+
+            diagnose(s, key, receipt["id"], {"review": receipt["id"]}, context=dict(task=old["id"]))
         if d["result"] == "fail" and old.get("research"):
             link = old["research"]
             s.put("forge_reject", str(link["tool"]), review=receipt["id"], run=link["run"])
@@ -194,13 +202,23 @@ def discussion(s, n, k, op, d):
         require(d.get("chair") is True and answered == set(panel), "由本人在所有人提交后揭示")
         if not revealed:
             revealed = s.put("reveal", k, count=len(panel))
+            from . import scrutiny
+
+            scrutiny.reveal(s, meeting, answers, revealed)
     if op in ("challenge", "decide"):
         require(revealed and not s.last("decide", k), "尚未公开或已收束")
         if op == "challenge":
             require(n in panel and d["target"] in panel and n != d["target"], "请核对发言席位")
             return s.put("challenge", k, role=n, target=d["target"], **text(d, "reason evidence"))
         require(d.get("chair") is True, "仅本人决定")
-        return s.put("decide", k, **text(d, "decision dissent reopen"))
+        from . import scrutiny
+
+        area = scrutiny.scope(s, k, True)
+        ids = [f["id"] for f in scrutiny.findings(s, area) if not f["expired"]]
+        decision = s.put("decide", k, **text(d, "decision dissent reopen"))
+        if ids:
+            s.put("finding_decision", area, decision=decision["id"], findings=ids)
+        return decision
     result = dict(
         meeting=meeting, submitted=sorted(answered), commitments=[v["commitment"] for v in answers]
     )
@@ -213,6 +231,11 @@ def discussion(s, n, k, op, d):
                 == v["commitment"],
                 "提交摘要不符",
             )
+        from . import scrutiny
+
+        alerts = scrutiny.findings(s, scrutiny.scope(s, k, True))
+        if alerts:
+            result["findings"] = alerts
         result.update(
             opinions=[{k: v for k, v in r.items() if k != "configuration"} for r in answers],
             challenges=list(s.get("challenge", k)),

@@ -1,5 +1,6 @@
 """Attach bounded, reversible local investigations to live project evidence."""
 
+from . import incident
 from . import study_formula as checks
 from .evidence import notes
 from .learning import _current_release, releases
@@ -188,13 +189,26 @@ def observe(s, key, receipt, *, requested=False):
             parent_note=prior["note"],
         )
         if not old["misses"]:
-            s.put("study", key, **data, status="reused", formula=formula, **old)
+            incident.study(s, key, data, "reused", formula, names, rows, 0, old)
             return receipt
         # If the contradiction first appeared in the holdout, never fit against it.
         data.update(previous=old["first"])
         if len(rows) < 22 or old["first"]["row"] >= split + 2:
-            s.put("study", key, **data, status="refuted", formula=formula, **old)
+            incident.study(s, key, data, "refuted", formula, names, rows, 0, old)
             return receipt
+    if usable:
+        data["alternatives"] = incident.explain_drift(formula, rows, split)
+    # Counterexamples are never training rows. A fresh fit cannot revive a
+    # refuted relation in this scope merely by seeing a clean later batch.
+    blockers = [
+        x
+        for x in ledger.history.values()
+        if x["key"] == key
+        and x["valid"]
+        and x["schema"] == schema
+        and x["status"] == "refuted"
+        and x.get("first")
+    ]
     candidate = checks.propose(rows[:split], formula["column"] if usable else None)
     if candidate:
         result = checks.compare(candidate, rows, split)
@@ -203,9 +217,18 @@ def observe(s, key, receipt, *, requested=False):
             data["prior_misses"] = checks.compare(formula, rows, split)["misses"]
         if result["misses"] or not result["baseline"] or data.get("prior_misses") == 0:
             status = "refuted" if result["misses"] else "inconclusive"
-        s.put("study", key, **data, status=status, formula=candidate, holdout=True, **result)
+        if status in USABLE:
+            for old_case in blockers:
+                if old_case["formula"]["column"] != candidate["column"]:
+                    continue
+                i = old_case["first"]["row"] - 2
+                if checks.compare(candidate, old_case["rows"][: i + 1], i)["misses"]:
+                    status = "inconclusive"
+                    data["blocked_by"] = old_case["id"]
+                    break
+        incident.study(s, key, dict(data, holdout=True), status, candidate, names, rows, split, result)
     elif usable:
-        s.put("study", key, **data, status="refuted", formula=formula, **old)
+        incident.study(s, key, data, "refuted", formula, names, rows, 0, old)
     else:
         return dict(receipt, study_notice="未找到稳定的一至两项线性关系。证据已保留。")
     return receipt
@@ -213,13 +236,36 @@ def observe(s, key, receipt, *, requested=False):
 
 def views(s):
     items = []
-    for x in Ledger(s).live():
+    ledger = Ledger(s)
+    for x in ledger.live():
         item = {
             k: v for k, v in x.items() if k not in {"formula", "rows", "names", "valid", "permission"}
         }
         item.update(size=len(x["rows"]), usable=x["status"] in USABLE and not x["stopped"])
         if "formula" in x:
             item["explanation"] = checks.explain(x["formula"], x["names"])
+        chain = []
+        step = x
+        while step and step["key"] == x["key"] and step["valid"] and len(chain) < 12:
+            chain.append(
+                {
+                    k: step[k]
+                    for k in (
+                        "id",
+                        "status",
+                        "note",
+                        "previous",
+                        "first",
+                        "audit",
+                        "prior_misses",
+                        "verification_ns",
+                    )
+                    if k in step
+                }
+            )
+            step = ledger.history.get(step.get("parent"))
+        if x.get("audit") or len(chain) > 1:
+            item["chain"] = chain[::-1]
         items.append(item)
     return items
 

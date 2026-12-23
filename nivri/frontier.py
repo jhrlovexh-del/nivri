@@ -78,6 +78,22 @@ def compare(s, args, atom, rss):
     registry, b = index(rss, f"https://pypi.org/project/{args.package}/", False)
     latest = max(git)
     if latest != max(registry):
+        if args.keep:
+            from .scrutiny import record
+            from .scrutiny import scope as area
+
+            record(
+                s,
+                area(s, args.project),
+                "source_gap",
+                [project["id"]],
+                f"{args.package} 的两个发布索引未对齐。",
+                "不能直接以最新标签建议升级。",
+                "先核对同一发行渠道和上传时间。",
+                "暂留现版。",
+                identity=[args.repo, args.package, latest, max(registry)],
+                snapshots=[a, b],
+            )
         return dict(state="disputed", github=git[latest], pypi=registry[max(registry)])
     if latest <= base or latest[:2] == base[:2]:
         return dict(state="quiet")
