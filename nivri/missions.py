@@ -8,6 +8,7 @@ from . import (
     action_intent,
     blind_session,
     bpsk,
+    check_trial,
     connections,
     document_trace,
     engine,
@@ -30,6 +31,7 @@ from .store import clean, database, digest, fields, integer, require
 
 OPS = (
     *blind_session.OPS,
+    *check_trial.OPS,
     *study_cards.OPS,
     source_revisions.DEFER,
     *source_revisions.READ,
@@ -520,6 +522,8 @@ class Missions:
                 self.active.stop()
                 return dict(stopping=True)
             with self.runtime.slot:
+                if op in check_trial.OPS:
+                    return check_trial.command(path, self, cmd, base)
                 out = self._command(path, cmd, op, base)
         if op == "mission_preview":
             models, fingerprint = out

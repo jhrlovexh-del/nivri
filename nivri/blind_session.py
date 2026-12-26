@@ -4,7 +4,7 @@ import threading
 import time
 
 from . import blind_cases as bc
-from . import blind_followup, provider
+from . import blind_followup, check_trial, provider
 from . import blind_report as report
 from .store import clean, database, digest, integer, require
 
@@ -162,6 +162,11 @@ class Trial:
                             self.reason or reason,
                             round(time.monotonic() - self.started, 3),
                         )
+                if not self.halt.is_set() and reason == "finished":
+                    try:
+                        check_trial.after_seal(self.path, self.board, self.p, self.number)
+                    except check_trial.ERRORS as error:
+                        check_trial.note_interruption(self.path, self.p, self.number, error)
             finally:
                 self.board.finish(self)
 
@@ -182,6 +187,7 @@ def action(s, path, p, cmd, base, board):
         return dict(
             current=result,
             diagnosis=blind_followup.diagnose(s, all_runs, chosen, result),
+            check=check_trial.state(s, p, board) if chosen == latest else None,
             busy=bool(active or board.runtime.active),
             history=[dict(run=r["id"], at=r["at"]) for r in reversed(all_runs)],
         )
