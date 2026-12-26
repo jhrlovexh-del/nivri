@@ -96,11 +96,10 @@ def sources(s, p, goal=None):
     return choices
 
 
-def initial(s, p, seats, lead, reviewer, goal, limit, table, ref):
+def resolve(s, p, goal, table, ref):
     intent = action_intent.inspect(goal)
     require(intent.kind == "specified", intent.reason)
     intent_memory.guard(s, p, goal)
-    require(limit == BUDGET, "请核对本轮上限，最多八次本机调用。")
     require(isinstance(table, str), "请核对资料。")
     table = table.strip()
     citation = None
@@ -117,6 +116,12 @@ def initial(s, p, seats, lead, reviewer, goal, limit, table, ref):
         require(ref is None, "不能将临时数据冒充为项目证据。")
     task = data.prepare(goal, table)
     data.certified(task)
+    return task, table, citation
+
+
+def initial(s, p, seats, lead, reviewer, goal, limit, table, ref):
+    require(limit == BUDGET, "请核对本轮上限，最多八次本机调用。")
+    task, table, citation = resolve(s, p, goal, table, ref)
     graph = plan(task, lead, reviewer)
     pair = [next(m for m in seats if m["role"] == r) for r in (lead, reviewer)]
     require(

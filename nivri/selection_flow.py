@@ -2,11 +2,13 @@
 
 from . import lab_flow
 from . import selection_data as data
+from . import selection_direct as direct
 from . import selection_panel as panel
 from . import selection_plan as plans
 from .store import digest, require
 
 LABELS = {
+    "calculation": "按约束排序和逐对复算一致。只做了本机核算，没有请成员表态。",
     "aligned": "主答和独立复核均有可核对的依据。",
     "different": "成员仍有分歧，不能视为共同批准。",
     "pending": "仍有问题没有得到足够的回应，保留分歧。",
@@ -101,6 +103,8 @@ def execute(ctx):
 
 
 def verified(s, run, end):
+    if run["flow"] == direct.VERSION:
+        return direct.verified(s, run, end, report)
     events = list(s.get("mission_event", str(run["id"])))
     require(
         end["status"] == "delivered"

@@ -20,6 +20,7 @@ from . import (
     profiles,
     provider,
     selection_data,
+    selection_direct,
     selection_flow,
     selection_owner,
     selection_panel,
@@ -638,6 +639,7 @@ class Missions:
                         if item["phase"] == "due"
                     ],
                     enabled=bool(chosen),
+                    can_compute=not subscribed and p["mode"] != "core",
                     busy=bool(active),
                     current=_view(s, selected, active, p) if selected else None,
                     seats=[{k: v for k, v in a.items() if k != "account"} for a in seats],
@@ -697,6 +699,21 @@ class Missions:
                 return dict(stopped=True)
             table = cmd.get("delivery") == "table"
             selection = cmd.get("delivery") == "selection"
+            if op == "mission_start" and selection and "strategy" in cmd:
+                require(
+                    not subscribed
+                    and p["mode"] != "core"
+                    and set(cmd)
+                    == base | {"stamp", "goal", "delivery", "table", "option_ref", "strategy", "limit"}
+                    and cmd["strategy"] == "calculation"
+                    and stamp == cmd["stamp"],
+                    "只能按当前项目和原始资料进行本机核算，请刷新。",
+                )
+                require(
+                    not self.active and not self.runtime.active and not self.runtime.mission_busy,
+                    "已有本机任务运行中",
+                )
+                return selection_direct.start(s, p, cmd, selection_flow.report)
             lab = cmd.get("delivery") == "bpsk" or table or selection
             if op == "mission_resume":
                 require(
