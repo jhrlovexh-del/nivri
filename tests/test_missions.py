@@ -174,6 +174,23 @@ def wait(board, command):
     return command()["current"]
 
 
+def test_read_receipt_for_a_specific_job_without_replay(tmp_path):
+    calls = []
+    board, cmd = board_for(tmp_path, scripted(calls))
+    first = start(cmd)
+    delivered = wait(board, cmd)
+    second = start(cmd)
+    latest = wait(board, cmd)
+    assert first != second and latest["id"] == second["run"]
+    count = len(calls)
+    earlier = cmd(**first)["current"]
+    assert earlier["id"] == first["run"] and earlier == delivered
+    assert earlier["closed"] is latest["closed"] is True
+    with pytest.raises(ValueError):
+        cmd(run=latest["id"] + 1000)
+    assert cmd(**second)["current"] == latest and len(calls) == count
+
+
 def result(body, text, finish="stop"):
     return dict(text=text, finish=finish, reported_model=body["model"])
 
@@ -256,6 +273,8 @@ def test_inflight_cancel_or_provider_pause_discards_late_text(tmp_path, stop):
     board, cmd = board_for(tmp_path, infer)
     job = start(cmd)
     assert arrived.wait(3)
+    active = cmd(**job)["current"]
+    assert active["status"] == "running" and active["closed"] is False
     with pytest.raises(ValueError):
         start(cmd)
     if stop:
@@ -267,6 +286,7 @@ def test_inflight_cancel_or_provider_pause_discards_late_text(tmp_path, stop):
     release.set()
     r = wait(board, cmd)
     assert r["code"] == ("cancelled" if stop else "stale")
+    assert r["closed"] is True
     assert [e["kind"] for e in r["events"]] == ["request"] and not r["artifact"]
 
 

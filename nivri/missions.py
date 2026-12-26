@@ -261,6 +261,7 @@ def _view(s, run, active, p):
     return dict(
         id=run["id"],
         goal=run["goal"],
+        closed=end is not None,
         status=status,
         reason=REASONS.get(code, engine.ERRORS.get(code, "")),
         code=code,

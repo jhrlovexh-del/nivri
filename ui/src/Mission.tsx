@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, Download, Square, UsersRound } from "lucide-react";
-import { ownerRequest } from "./Owner";
+import { ownerRequest, OwnerRejection } from "./Owner";
 import { IntentReview } from "./IntentReview";
 import { ProjectPractice } from "./ProjectPractice";
 import { BlindExam } from "./BlindExam";
@@ -645,6 +645,8 @@ export function Mission({
   const [busy, setBusy] = useState(false);
   const [warning, warn] = useState("");
   const [selected, select] = useState(0);
+  const [missing, setMissing] = useState(false);
+  const [readError, setReadError] = useState("");
   const [refresh, load] = useState(0);
   const [composing, compose] = useState(false);
   const [useChat, setUseChat] = useState(false);
@@ -696,6 +698,7 @@ export function Mission({
   const signed = JSON.stringify([info?.stamp, goal.trim(), limit, subscribed]);
   const reviewed = !!grant && grant.signed === signed;
   useEffect(() => {
+    if (missing) return;
     let timer: number | undefined;
     const generation = ++serial.current;
     async function update() {
@@ -710,6 +713,12 @@ export function Mission({
           },
         );
         if (serial.current !== generation) return;
+        if (
+          selected &&
+          (value?.current?.id !== selected ||
+            !value?.history?.some((r: Row) => r.id === selected))
+        )
+          throw new OwnerRejection("任务编号不符。");
         setInfo(value);
         setRefreshing(false);
         const initial = initialSource.current;
@@ -723,7 +732,13 @@ export function Mission({
       } catch (err) {
         if (serial.current === generation) {
           setRefreshing(false);
-          warn((err as Error).message);
+          setInfo(undefined);
+          setReadError(
+            "进度读取失败。" +
+              (err instanceof OwnerRejection
+                ? err.message
+                : "请检查本机连接后再试。"),
+          );
         }
       }
     }
@@ -737,6 +752,7 @@ export function Mission({
     token,
     project.id,
     selected,
+    missing,
     refresh,
     useChat,
     models.map((m) => m.model_key).join(","),
@@ -744,11 +760,29 @@ export function Mission({
   const sourceLocked =
     busy || refreshing || !!info?.busy || subscribed || useChat;
   function navigate(id: number) {
-    select(info?.history[0]?.id === id ? 0 : id);
+    serial.current++;
+    setInfo(undefined);
+    select(id);
     compose(false);
     approve(undefined);
     warn("");
     load((n) => n + 1);
+  }
+  function follow(result: Row, resume = false) {
+    const id = result?.run;
+    if (
+      !Number.isSafeInteger(id) ||
+      id < 1 ||
+      (resume
+        ? id !== current?.id
+        : info?.history.some((r: Row) => r.id === id))
+    )
+      throw Error("没有收到预期的任务编号。");
+    navigate(id);
+  }
+  function unknownReceipt() {
+    navigate(0);
+    setMissing(true);
   }
   async function sourceAction(op: string, data: Row = {}) {
     if (sourceLocked) return;
@@ -766,7 +800,8 @@ export function Mission({
         { space, token },
         { ...ref, op: "mission_" + op, ...data },
       );
-      if (writes) navigate(op === "defer_source" ? selected : 0);
+      if (writes && op !== "defer_source") follow(result);
+      if (op === "defer_source") navigate(current?.id ?? selected);
       if (op.startsWith("study_") || op === "selection_decide" || writes) {
         load((n) => n + 1);
         void refreshOwner().catch(() =>
@@ -775,6 +810,8 @@ export function Mission({
       }
       return result;
     } catch (err) {
+      if (writes && op !== "defer_source" && !(err instanceof OwnerRejection))
+        unknownReceipt();
       warn((err as Error).message + " 请核对当前版本，未自动重发。");
       if (writes || op === "selection_decide") load((n) => n + 1);
     } finally {
@@ -807,8 +844,9 @@ export function Mission({
     setBusy(true);
     warn("");
     serial.current++;
+    const previewOnly = !stop && !resume && subscribed && !reviewed;
     try {
-      if (!stop && !resume && subscribed && !reviewed) {
+      if (previewOnly) {
         const data = await ownerRequest(
           { space, token },
           {
@@ -823,7 +861,7 @@ export function Mission({
         approve({ ...data, signed });
         return;
       }
-      await ownerRequest(
+      const result = await ownerRequest(
         { space, token },
         {
           ...ref,
@@ -872,23 +910,59 @@ export function Mission({
         },
       );
       if (!stop) {
-        approve(undefined);
+        follow(result, resume);
         drafts.current = {};
         setPair(false);
         setGoal("");
         setCsv("");
         cite(undefined);
         setShare(false);
-        compose(false);
-        select(0);
       }
     } catch (err) {
       approve(undefined);
+      if (!stop && !previewOnly && !(err instanceof OwnerRejection))
+        unknownReceipt();
       warn((err as Error).message + " 请先核对进度，未自动重发。");
     } finally {
       setBusy(false);
       load((n) => n + 1);
     }
+  }
+  if (missing || readError || (!info && (selected || refreshing))) {
+    const pending = selected ? "任务 #" + selected : "最近一次协作";
+    return (
+      <section
+        aria-label="自主协作"
+        className="mission"
+        data-pending-run={selected || undefined}
+        aria-busy={!missing && !readError}
+      >
+        <strong>自主协作</strong>
+        {missing || readError ? (
+          <>
+            <p role="alert">
+              {missing
+                ? "未取得可靠的任务编号，执行结果未知。最近一次记录可能属于其他任务。"
+                : pending + " · " + readError}
+              未重新派工。
+            </p>
+            <button
+              onClick={() => {
+                setMissing(false);
+                setReadError("");
+                setRefreshing(true);
+                if (missing) warn("上次提交结果未知，请核对目标和任务编号。");
+                load((n) => n + 1);
+              }}
+            >
+              {missing ? "查看最近一次记录" : "只核对进度"}
+            </button>
+          </>
+        ) : (
+          <p role="status">{pending} · 正在核对回执…</p>
+        )}
+      </section>
+    );
   }
   if (!info && !warning) return null;
   const measure = (
@@ -938,7 +1012,13 @@ export function Mission({
       </section>
     );
   return (
-    <section aria-label="自主协作" className="mission">
+    <section
+      aria-label="自主协作"
+      className="mission"
+      data-run-id={composing ? undefined : current?.id}
+      data-run-status={composing ? undefined : current?.status}
+      data-run-closed={composing ? undefined : current?.closed}
+    >
       <div className="missionBar">
         <strong>
           <UsersRound size={16} />
@@ -948,11 +1028,10 @@ export function Mission({
           <select
             aria-label="过往目标"
             disabled={busy || running}
-            value={selected}
-            onChange={(e) => {
-              select(Number(e.target.value));
-              compose(false);
-            }}
+            value={selected === info.history[0]?.id ? 0 : selected}
+            onChange={(e) =>
+              navigate(Number(e.target.value) || info.history[0].id)
+            }
           >
             <option value={0}>最近一次</option>
             {info.history.slice(1).map((r: Row) => (

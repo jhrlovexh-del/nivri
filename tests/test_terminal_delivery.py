@@ -98,6 +98,7 @@ def test_process_terminates_at_last_review_transaction(tmp_path, when, exitcode)
     assert result.returncode == exitcode, result.stderr.decode("utf8", "replace")[-600:]
     state = call()
     view = state["current"]
+    assert view["closed"] is (when != "before")
     assert view["calls"] == 3 and not view["resumable"] and not calls
     if when == "before":
         assert view["status"] == "interrupted" and view["code"] == "unresolved"

@@ -9,6 +9,7 @@ from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from browser_receipt import accepted, ended, is_command
 from e2e_model import ROOT, workbench
 from playwright.sync_api import expect, sync_playwright
 
@@ -285,8 +286,15 @@ def transfer():
             expect(fixed).to_be_checked()
             expect(launch).to_be_enabled()
             assert not log
-            launch.click()
+            past = []
+            page.on(
+                "response",
+                lambda r: past.append(r) if is_command(r.request, "mission_status") else None,
+            )
+            first = accepted(page, launch)
             expect(panel.get_by_text("未交付", exact=True)).to_be_visible(timeout=20000)
+            previous = past[-1].json()
+            assert previous["result"]["current"]["id"] == first
             assert len(log) == 4
             panel.get_by_role("button", name="写下新目标").click()
             field.fill("请为社区纸艺小组写一篇迎新主持稿。必须包含：入场、实践")
@@ -295,7 +303,46 @@ def transfer():
             expect(fixed).not_to_be_checked()
             snapshot(notice, "preview")
             assert len(log) == 4
-            launch.click()
+            held, lookups, writes = [], [], []
+
+            def hold(route):
+                if is_command(route.request, "mission_start"):
+                    writes.append(route.request)
+                if is_command(route.request, "mission_status"):
+                    lookups.append(route.request.post_data_json.get("run"))
+                    if not held:
+                        held.append(route)
+                        return
+                    if len(lookups) == 2:
+                        route.abort()
+                        return
+                route.continue_()
+
+            page.route("**/api/personal", hold)
+            with page.expect_request(lambda r: is_command(r, "mission_status")):
+                second = accepted(page, launch)
+            assert first != second
+            again = panel.get_by_role("button", name="写下新目标")
+            expect(again).to_have_count(0)
+            expect(panel.get_by_text("未交付", exact=True)).to_have_count(0)
+            expect(panel).to_have_attribute("data-pending-run", str(second))
+            expect(launch).to_have_count(0)
+            expect(field).to_have_count(0)
+            assert lookups == [second]
+            snapshot(panel.get_by_role("status"), "reading")
+            held[0].fulfill(json=previous)
+            retry = panel.get_by_role("button", name="只核对进度")
+            expect(panel.get_by_role("alert")).to_contain_text("任务编号")
+            expect(again).to_have_count(0)
+            expect(panel).to_have_attribute("data-pending-run", str(second))
+            retry.click()
+            expect(panel.get_by_role("alert")).to_contain_text("进度读取失败")
+            expect(launch).to_have_count(0)
+            snapshot(retry, "retry")
+            retry.click()
+            ended(page, second, "delivered")
+            assert len(lookups) >= 3 and set(lookups) == {second} and len(writes) == 1
+            page.unroute("**/api/personal", hold)
             expect(panel.get_by_text("已交付文稿", exact=True)).to_be_visible(timeout=20000)
             assert log[-3:] == [
                 ("执行", "peer-local"),
@@ -312,6 +359,41 @@ def transfer():
             assert reply.value.path().read_bytes() == expected.encode("utf-8")
             page.reload()
             expect(panel.get_by_text("已交付文稿", exact=True)).to_be_visible()
+            history = panel.get_by_label("过往目标")
+            history.select_option(str(first))
+            ended(page, first, "blocked")
+            expect(panel.get_by_role("button", name="下载 Markdown")).to_have_count(0)
+            history.select_option("0")
+            ended(page, second, "delivered")
+
+            # An unverifiable start acknowledgement must never be interpreted as a delivery.
+            for unknown in ("lost", "reused"):
+                attempted = []
+
+                def missing(route, kind=unknown):
+                    if not is_command(route.request, "mission_start"):
+                        route.continue_()
+                        return
+                    attempted.append(route.request)
+                    if kind == "lost":
+                        route.abort()
+                    else:
+                        route.fulfill(json={"result": {"run": second}})
+
+                page.route("**/api/personal", missing)
+                again.click()
+                field.fill("请为折纸工作坊写一篇开场主持稿。必须包含：入场、实践")
+                expect(launch).to_be_enabled()
+                launch.click()
+                expect(panel.get_by_role("alert")).to_contain_text("执行结果未知")
+                expect(again).to_have_count(0)
+                expect(panel.get_by_role("button", name="下载 Markdown")).to_have_count(0)
+                expect(panel).not_to_have_attribute("data-run-id", str(second))
+                panel.get_by_role("button", name="查看最近一次记录").click()
+                expect(panel.get_by_role("alert")).to_contain_text("上次提交结果未知")
+                ended(page, second, "delivered")
+                assert len(attempted) == 1
+                page.unroute("**/api/personal", missing)
             assert not errors and len(log) == 7
             browser.close()
     print("Writer transfer: explicit hold, receipts, attribution, download and 1440/390/320 OK")
