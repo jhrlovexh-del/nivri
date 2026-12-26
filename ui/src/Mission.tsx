@@ -4,6 +4,7 @@ import { ownerRequest } from "./Owner";
 import { IntentReview } from "./IntentReview";
 import { ProjectPractice } from "./ProjectPractice";
 import { BlindExam } from "./BlindExam";
+import { Measurement } from "./Measurement";
 import { SourcePicker, SourceReview, SourceNotices } from "./SourceReview";
 import type { Row } from "./types";
 import "./mission.css";
@@ -719,6 +720,14 @@ export function Mission({
     }
   }
   if (!info && !warning) return null;
+  const measure = (
+    <Measurement
+      project={project}
+      space={space}
+      token={token}
+      locked={busy || refreshing || !!info?.busy}
+    />
+  );
   if (
     !info?.enabled &&
     !current &&
@@ -726,7 +735,11 @@ export function Mission({
     !info?.has_chatgpt &&
     models.length < 2
   )
-    return null;
+    return (
+      <section className="mission measureOnly" aria-label="本机核对">
+        {measure}
+      </section>
+    );
   return (
     <section aria-label="自主协作" className="mission">
       <div className="missionBar">
@@ -781,6 +794,13 @@ export function Mission({
             refresh={() => load((n) => n + 1)}
           />
         )}
+      {info &&
+        !running &&
+        !useChat &&
+        !subscribed &&
+        !info.examining &&
+        !composing &&
+        measure}
       {!!info?.corrections?.length &&
         !subscribed &&
         !useChat &&
@@ -846,7 +866,7 @@ export function Mission({
         <p>
           {project.mode === "core"
             ? "核心练习保留本人推导，不自动代做。"
-            : "请为当前来源绑定两位使用不同模型的成员，其中一位需未参与实施。本机模型还需要不同端口。"}
+            : "如需模型团队协作，请绑定两位使用不同模型的成员，其中一位须未参与实施。本机模型还需要不同端口。"}
         </p>
       )}
       {info && !info.enabled && !running && (

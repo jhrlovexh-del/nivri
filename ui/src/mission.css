@@ -522,3 +522,67 @@
   border-left: 2px solid currentColor;
   overflow-wrap: anywhere;
 }
+.mission.measureOnly {
+  padding-block: 8px;
+}
+.measureBlock {
+  font-size: 13px;
+  min-width: 0;
+}
+.measureBlock > summary {
+  padding-block: 6px;
+  font-weight: 500;
+}
+.measureBlock label {
+  display: grid;
+  gap: 6px;
+  margin-block: 10px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.measureBlock label textarea {
+  margin-top: 0;
+}
+.measureBlock input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  border: 1px solid var(--edge);
+  color: inherit;
+  background: var(--rail);
+  border-radius: 9px;
+  font: inherit;
+  padding: 10px 12px;
+}
+.measureBlock pre {
+  padding: 8px;
+  background: var(--rail);
+  white-space: pre-wrap;
+  color: inherit;
+  overflow-wrap: anywhere;
+  border-radius: 8px;
+  font-size: 13px;
+}
+.measurePlan,
+.measureResult,
+.measureLend {
+  border-top: 1px solid var(--edge);
+  margin-top: 14px;
+  padding-top: 12px;
+}
+.measureResult > small {
+  display: block;
+  margin-top: 6px;
+}
+.measureRow {
+  margin-block: 8px;
+  padding: 9px 12px;
+  background: var(--rail);
+  font-variant-numeric: tabular-nums;
+  border-radius: 9px;
+}
+@media (max-width: 560px) {
+  .measureBlock input,
+  .measureBlock label textarea {
+    font-size: 16px;
+  }
+}

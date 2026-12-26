@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ownerRequest } from "./Owner";
+import { LearnedCheck } from "./LearnedCheck";
 import type { Row } from "./types";
 
 type Props = {
@@ -231,7 +232,7 @@ export function BlindExam({
         );
         if (generation.current !== id) return;
         show(reply);
-        if (reply.current?.status === "running")
+        if (reply.current?.status === "running" || reply.busy)
           timer = window.setTimeout(read, 800);
       } catch (err) {
         if (id === generation.current) alert((err as Error).message);
@@ -258,6 +259,10 @@ export function BlindExam({
           limit: preview.calls,
         });
       if (type === "stop") await request("mission_stop", { run: result.id });
+      if (type === "build")
+        await request("mission_check_build", { run: info?.check.run });
+      if (type === "allow" || type === "pause")
+        await request("mission_check_" + type);
       if (type === "close")
         await request("mission_bench_close", { run: result.id });
       confirm(undefined);
@@ -283,6 +288,13 @@ export function BlindExam({
       <summary>{running ? "本机成员正在独答" : "本机成员独答与对照"}</summary>
       <div className="examBody">
         {warn && <p role="alert">{warn}</p>}
+        {info?.check && !active && !running && (
+          <LearnedCheck
+            check={info.check}
+            act={(type) => void action(type)}
+            locked={pending || busy || locked}
+          />
+        )}
         {info?.history?.length > 0 && (
           <label>
             过往轮次
