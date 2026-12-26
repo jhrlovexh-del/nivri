@@ -119,7 +119,16 @@ def run(argv=None):
     check.add_argument("--expect", required=True, help="另存的交接核对值")
     check.add_argument("--open", action="store_true", help="核对成功后打开该本机工作区")
     check.add_argument("--port", type=int, default=7316)
+    audit_close = sub.add_parser("audit-closure", help="只读核对末次复核与交付，禁止重发")
+    audit_close.add_argument("database", type=Path)
+    audit_close.add_argument("runs", type=int, nargs="+")
+    audit_close.add_argument("--downloads", type=Path, nargs="+", help="按编号顺序提供各份落盘原件")
+    audit_close.add_argument("--save", type=Path, help="另存一份重建文件，仅支持单份有效交付，禁止覆盖")
     args = p.parse_args(argv)
+    if args.cmd == "audit-closure":
+        from .terminal_audit import audit
+
+        return audit(args.database, args.runs, args.downloads, save=args.save)
     if args.cmd in ("compare-releases", "check-releases"):
         from . import release_handover
 

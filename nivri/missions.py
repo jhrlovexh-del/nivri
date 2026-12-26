@@ -39,6 +39,7 @@ from . import (
     table_methods,
     table_plan,
     team,
+    terminal_delivery,
 )
 from .mission_flow import MAX_CALLS, MAX_SECONDS, Halt
 from .roles import role_for
@@ -333,6 +334,7 @@ class Run:
         self.prefix = None
         self.cursor = 0
         self.displaced = False
+        self.committed = False
 
     def stop(self):
         self.cancel.set()
@@ -407,7 +409,12 @@ class Run:
             self.displaced = True
             raise Halt("stale")
 
+    def checked_elapsed(self):
+        self.reserve(0)
+        return round(time.monotonic() - self.started, 2)
+
     def event(self, kind, **payload):
+        closed = False
         with self.lock, database(self.path) as s:
             self.check(s)
             prior = s.last("mission_event", str(self.number))
@@ -416,8 +423,16 @@ class Run:
             if kind == "lesson_rejected":
                 require(self.lab and self.lab["lesson"]["origin"] == payload["origin"], "反例来源不符")
                 s.put("lab_stop", str(payload["origin"]), reason="failed", trial=self.number)
-            self.cursor = s.put("mission_event", str(self.number), action=kind, **payload)["id"]
-            return self.cursor
+            number = s.put("mission_event", str(self.number), action=kind, **payload)["id"]
+            self.cursor = number
+            if kind == "response" and payload.get("stage") in terminal_delivery.STAGES.values():
+                closed = terminal_delivery.attempt(
+                    s, s.by_id("mission", self.number), self.cursor, choose, self.checked_elapsed
+                )
+        # Publish the flag only after the outer transaction completed.
+        if closed:
+            self.committed = True
+        return number
 
     def call(
         self,
@@ -516,7 +531,10 @@ class Run:
             if limited:
                 # An acknowledged local request is spent. Never persist a prefix as a draft.
                 receipt.update(text="", finish="length")
-            return dict(receipt, id=self.event("response", **receipt))
+            number = self.event("response", **receipt)
+            if self.committed:
+                raise terminal_delivery.Committed
+            return dict(receipt, id=number)
         except provider.ProviderError as exc:
             raise Halt(str(exc) if str(exc) in engine.ERRORS else "unavailable") from None
         finally:
@@ -554,6 +572,9 @@ class Run:
                 artifact = document_trace.play(current, events, assigned, self)
             else:
                 artifact = mission_flow.run(self)
+        except terminal_delivery.Committed:
+            self.board.finish(self)
+            return
         except Halt as exc:
             code = str(exc)
         except (ValueError, KeyError, TypeError, IndexError, ArithmeticError):
