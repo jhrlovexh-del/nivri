@@ -147,7 +147,8 @@ def test_model_team_still_plans_executes_reviews_and_revises_its_own_document(tm
     lab, _ = propose(call, "请运行 BPSK 误码率仿真实验")
     assert lab["kind"] == "bpsk" and "Docker" in lab["message"]
     assert not log and not call()["history"]
-    summary, start = propose(call, DOC)
+    # This one must require genuine open planning. Named sections use the separately tested compiler.
+    summary, start = propose(call, DOC.partition("。")[0])
     assert summary["kind"] == "text"
     call("start", **start)
     current = wait(board, call)
@@ -155,6 +156,7 @@ def test_model_team_still_plans_executes_reviews_and_revises_its_own_document(tm
         current["delivery"] == "text" and current["status"] == "delivered" and current["reworks"] == 1
     )
     assert current["calls"] == len(log)
+    assert any(e["kind"] == "response" and e["stage"] == "拆解" for e in current["events"])
 
 
 @pytest.mark.parametrize(

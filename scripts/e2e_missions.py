@@ -90,6 +90,31 @@ def local(name, log, *, selection_reply=None):
                     ),
                     ensure_ascii=False,
                 )
+            elif stage in ("执行", "局部返工") and body.get("response_format"):
+                keys = body["response_format"]["schema"]["required"]
+                if keys == ["开场"]:
+                    assert "「讨论」" not in prompt
+                    item = FINAL.splitlines()[0]
+                else:
+                    assert keys == ["讨论"] and "「开场」" not in prompt
+                    item = (FINAL if stage == "局部返工" else DRAFT).splitlines()[1]
+                out = json.dumps(dict([item.split("：", 1)]), ensure_ascii=False)
+            elif stage == "复核" and "逐栏意见" in body["response_format"]["schema"]["required"]:
+                assert "任务" not in prompt and "原稿" not in prompt
+                passed = "哪一章" in prompt
+                out = json.dumps(
+                    dict(
+                        重点栏目="讨论",
+                        结论="通过" if passed else "返工",
+                        逐栏意见={
+                            "开场": "交流阅读感受点明了参加者要分享的内容。",
+                            "讨论": "读出一句原文让讨论有可核对的依据。"
+                            if passed
+                            else "最近读过的书范围太广，请追问原书的一个细节。",
+                        },
+                    ),
+                    ensure_ascii=False,
+                )
             elif stage == "复核":
                 assert "请围绕原书" not in prompt and "局部回件" not in prompt
                 passed = "哪一章" in prompt

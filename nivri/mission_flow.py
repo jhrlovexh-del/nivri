@@ -217,16 +217,22 @@ def _check_shape(goal, text):
             return "每个指定的标题必须独占一个段落，不能遗漏或重复。"
         i = indices[0]
         value = text[hits[i].end() : hits[i + 1].start() if i + 1 < len(hits) else None].strip()
-        value = re.sub(r"(?m)^\s*\d+[.、)]\s*", "", value)
-        sentences = [s.strip() for s in re.split(r"(?<=[。！？!?])|\.(?=\s|$)|\n", value) if s.strip()]
-        if n:
-            questions = {
-                re.sub(r"[\W_\d]+", "", s).casefold() for s in sentences if s.endswith(("？", "?"))
-            }
-            if len(sentences) != n or len(questions) != n or "" in questions:
-                return f"“{name}”要写{n}个不同的问题，每个只写一句并以问号结束，不要附回答。"
-        elif len(sentences) != 1:
-            return f"“{name}”应恰好写一句话，当前有{len(sentences)}句。请合并为一句。"
+        if defect := check_paragraph(name, value, n):
+            return defect
+    return ""
+
+
+def check_paragraph(name, value, n):
+    value = re.sub(r"(?m)^\s*\d+[.、)]\s*", "", value)
+    sentences = [s.strip() for s in re.split(r"(?<=[。！？!?])|\.(?=\s|$)|\n", value) if s.strip()]
+    if n:
+        questions = {
+            re.sub(r"[\W_\d]+", "", s).casefold() for s in sentences if s.endswith(("？", "?"))
+        }
+        if len(sentences) != n or len(questions) != n or "" in questions:
+            return f"“{name}”要写{n}个不同的问题，每个只写一句并以问号结束，不要附回答。"
+    elif len(sentences) != 1:
+        return f"“{name}”应恰好写一句话，当前有{len(sentences)}句。请合并为一句。"
     return ""
 
 
@@ -282,6 +288,11 @@ def join_sections(goal, old, addition):
 
 
 def run(job):
+    if getattr(job, "planning", None) == section_planning.EDITING:
+        from . import section_editing
+
+        return section_editing.run(job, section_planning.sections(job.goal))
+
     lead, reviewer, crew = job.lead, job.reviewer, job.crew
     goal = job.goal
     plan_instruction = (

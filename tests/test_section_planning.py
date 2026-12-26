@@ -30,13 +30,22 @@ def deliver(log):
             assert "新生" in message and "读书会" in message
             if "「开场」" in message:
                 assert "「讨论」" not in message
-                return result(body, FINAL.splitlines()[0])
+                return result(body, encode({"开场": FINAL.splitlines()[0].split("：")[1]}))
             assert "「讨论」" in message and "「开场」" not in message
-            return result(body, FINAL.splitlines()[1])
+            return result(body, encode({"讨论": FINAL.splitlines()[1].split("：")[1]}))
         assert stage == "复核" and "共同目标" not in message and "前置成果" not in message
         return result(
             body,
-            encode(dict(verdict="通过", line=2, reason="引用原文能让新同学有依据地交流阅读感受。")),
+            encode(
+                dict(
+                    重点栏目="讨论",
+                    结论="通过",
+                    逐栏意见={
+                        "开场": "从最近的一本书入手降低参与门槛。",
+                        "讨论": "引用原文能让新同学有依据地交流阅读感受。",
+                    },
+                )
+            ),
         )
 
     return infer

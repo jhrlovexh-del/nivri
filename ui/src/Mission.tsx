@@ -500,6 +500,26 @@ function Trace({ run, people }: { run: Row; people: Row[] }) {
                 <pre>{e.text}</pre>
               </details>
             );
+          if (e.kind === "decision" && e.check.findings)
+            return (
+              <div key={e.id}>
+                <p>
+                  复核 #{e.review} 对文稿 #{e.draft} 判为
+                  {verdict[e.check.verdict]}
+                </p>
+                {e.check.findings.map(
+                  (f: { label: string; line: number; reason: string }) => (
+                    <p key={f.line}>
+                      <strong>
+                        {f.label} · 第 {f.line} 行
+                      </strong>
+                      <br />
+                      {f.reason}
+                    </p>
+                  ),
+                )}
+              </div>
+            );
           if (e.kind === "decision")
             return (
               <p key={e.id}>
@@ -511,14 +531,14 @@ function Trace({ run, people }: { run: Row; people: Row[] }) {
           if (e.kind === "return")
             return (
               <p key={e.id}>
-                退回
+                {e.review === null ? "本机检查退回" : "退回"}
                 {e.part
                   ? "任务 " +
                     e.part +
                     "，重做受影响的任务 " +
                     e.affected.join("、")
                   : "主笔修改整稿"}
-                {e.reason && "。" + e.reason}。
+                。{e.reason}
               </p>
             );
           if (e.kind === "invalid")

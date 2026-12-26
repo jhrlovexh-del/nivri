@@ -103,7 +103,11 @@ class Replay:
         self.planning = run.get("planning")
         if "planning" in run:
             require(
-                self.planning == section_planning.VERSION
+                self.planning in (section_planning.VERSION, section_planning.EDITING)
+                and (
+                    self.planning != section_planning.EDITING
+                    or bool(section_planning.sections(run["goal"]))
+                )
                 and run.get("flow") == VERSION
                 and run.get("subscription") is False,
                 MISMATCH,

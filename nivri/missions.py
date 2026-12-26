@@ -84,6 +84,8 @@ REASONS = {
     "budget": "剩余次数不足以完成本轮并复核，已停止。",
     "bad_plan": "模型未能生成可执行的分工或依赖关系。",
     "bad_review": "复核没有提供可核对的判断和行号。",
+    "section_failed": "栏目正文未通过本机检查。已保留回件和退回原因，没有交付残稿。",
+    "section_review": "复核人未逐栏提供可核对的独立意见，已停止交付。",
     "uncertain": "复核人无法判断，保留原稿供查看。",
     "rejected": "返工后仍有未解决的问题，已保留各版原稿。",
     "stalled": "返工重复了旧稿，已停止。",
@@ -826,7 +828,11 @@ class Missions:
             elif not lab:
                 metadata = dict(delivery="text", flow=document_trace.VERSION)
                 if automatic:
-                    metadata["planning"] = run.planning = section_planning.VERSION
+                    metadata["planning"] = run.planning = (
+                        section_planning.EDITING
+                        if section_planning.sections(run.goal)
+                        else section_planning.VERSION
+                    )
             if lab:
                 local = lab_flow.roster(run.crew, run.reviewer)
                 if selection and op == "mission_resume":
