@@ -17,6 +17,7 @@ from . import (
     profiles,
     provider,
     source_revisions,
+    study_cards,
     table_flow,
     table_methods,
     table_plan,
@@ -27,6 +28,7 @@ from .roles import role_for
 from .store import clean, database, digest, fields, integer, require
 
 OPS = (
+    *study_cards.OPS,
     source_revisions.DEFER,
     *source_revisions.READ,
     *source_revisions.WRITE,
@@ -532,6 +534,8 @@ class Missions:
             require(p and p["id"] == integer(cmd["expected"], 1), "项目已更新，请刷新")
             if op in source_revisions.READ:
                 return source_revisions.read(s, p, cmd, base)
+            if op in study_cards.OPS:
+                return study_cards.action(s, p, cmd, base)
             if op == source_revisions.DEFER:
                 return source_revisions.defer(s, p, cmd, base)
             if op in intent_memory.OPS:
@@ -575,6 +579,11 @@ class Missions:
                 return dict(
                     stamp=stamp,
                     corrections=source_revisions.alerts(s, p, history),
+                    study_due=[
+                        dict(run=item["run"], stage=item["stage"], kind=item["kind"])
+                        for item in study_cards.summaries(s, p)
+                        if item["phase"] == "due"
+                    ],
                     enabled=bool(chosen),
                     busy=bool(active),
                     current=_view(s, selected, active, p) if selected else None,

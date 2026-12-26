@@ -17,6 +17,7 @@ from . import (
     provenance,
     quantity_lab,
     source_revisions,
+    study_cards,
 )
 from . import learning as l
 from . import team as t
@@ -379,6 +380,7 @@ def state(s):
             tracking=opportunities.tracking(s, jobs),
         ),
         studies=project_study.views(s),
+        project_studies=study_cards.summaries(s),
         proof_lab=evidence_lab.snapshot(s),
         quantity_lab=quantity_lab.snapshot(s),
         **skills,
