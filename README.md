@@ -4,7 +4,7 @@
 
 一个能让你创建、导入和管理 AI 成员的本地工作台。成员、模型和项目各自独立，换模型保留成员的身份、分工和历史。支持个人工作区和隔离演示。
 
-**0.111.0 · 本地开发候选版**　[愿景](VISION.md) · [25 项目标与 6 项增强](docs/acceptance.md) · [开发进度](STATUS.md) · [旧版迁移](docs/integration.md)
+**0.111.0 · 本地开发候选版**　[定位、完成情况和 Alma 对照](docs/product-review.md) · [愿景](VISION.md) · [25 项目标与 6 项增强](docs/acceptance.md) · [开发进度](STATUS.md) · [旧版迁移](docs/integration.md)
 
 本机已构建的研究候选可双击 [Nivri-Research.cmd](Nivri-Research.cmd)，在 18743 打开单独的空白工作区。旧工作区继续使用原入口。仅当本人选择试迁移时，才用 `.venv\Scripts\python.exe scripts/research_preview.py --backup <导出的文件路径>` 在 18744 暂存，保留导出原件副本，不恢复旧授权。
 
