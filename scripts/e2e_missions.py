@@ -194,6 +194,7 @@ def main():
             expect(panel).to_contain_text("留存或稍后处理")
             expect(panel.locator(".missionLaunch")).to_be_disabled()
             assert not log
+            kind.select_option("text")
             field.fill("给新生写一份读书会主持提纲。必须包含：开场、讨论")
             snap("goal")
             assert not log

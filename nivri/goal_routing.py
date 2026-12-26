@@ -7,6 +7,7 @@ from . import (
     action_intent,
     bpsk,
     intent_memory,
+    section_planning,
     selection_data,
     selection_plan,
     source_revisions,
@@ -15,7 +16,7 @@ from . import (
 )
 from .store import digest, integer, require
 
-VERSION = "local-goal/1"
+VERSION = "local-goal/2"
 STALE = "目标、来源、项目版本或执行条件已变化。请重新查看本机分工。"
 UNSUPPORTED = "没有找到能核对这项交付的处理方式。请明确要写的文稿、选型限制、表格指标或 BPSK 实验条件。"
 MANY = "当前项目有多份资料符合目标。请指定其中一份，或在目标下一行直接附上本次表格。"
@@ -177,6 +178,14 @@ def compile_route(s, p, stamp, cmd, chosen, maximum):
         "text": "本机团队负责拆解、分工、成稿、复核和必要的返工。",
         "bpsk": "本机团队设计、运行、复核实验并打包。将在隔离的 Docker 中执行生成的算法。",
     }[kind]
+    if kind == "text" and (brief := section_planning.sections(goal)):
+        message = (
+            "按原目标编排"
+            + str(len(brief["groups"]))
+            + "组。"
+            + ("依次撰写" if brief["serial"] else "分开撰写")
+            + "，保留独立复核与返工。"
+        )
     request = dict(
         op="mission_start",
         key=p["key"],

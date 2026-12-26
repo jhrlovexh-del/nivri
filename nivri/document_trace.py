@@ -3,7 +3,7 @@
 from collections import deque
 from math import isfinite
 
-from . import connections, mission_flow
+from . import connections, mission_flow, section_planning
 from .roles import role_for
 from .store import clean, digest, integer, require
 
@@ -100,6 +100,14 @@ def archived_seats(s, run):
 class Replay:
     def __init__(self, run, events, assigned, live=None):
         self.run = run
+        self.planning = run.get("planning")
+        if "planning" in run:
+            require(
+                self.planning == section_planning.VERSION
+                and run.get("flow") == VERSION
+                and run.get("subscription") is False,
+                MISMATCH,
+            )
         self.goal = run["goal"]
         self.lead, self.reviewer, self.crew = assigned
         require(self.lead["role"] == run["lead"] and self.reviewer["role"] == run["reviewer"], MISMATCH)

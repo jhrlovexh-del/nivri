@@ -20,6 +20,7 @@ from . import (
     mission_flow,
     profiles,
     provider,
+    section_planning,
     selection_data,
     selection_direct,
     selection_flow,
@@ -620,7 +621,8 @@ class Missions:
                 chosen = None
             prior = s.last("mission", p["key"])
             stamp = digest([p["id"], seats, prior and prior["id"], subscribed])
-            if op == "mission_route" or (op == "mission_start" and cmd.get("delivery") == "auto"):
+            automatic = op == "mission_start" and cmd.get("delivery") == "auto"
+            if op == "mission_route" or automatic:
                 require(not subscribed, "自动分工只使用本机，不能沿用订阅。")
                 cmd = goal_routing.authorize(s, p, stamp, cmd, base, chosen, MAX_CALLS)
                 if op == "mission_route":
@@ -823,6 +825,8 @@ class Missions:
                 run.reserve(0)
             elif not lab:
                 metadata = dict(delivery="text", flow=document_trace.VERSION)
+                if automatic:
+                    metadata["planning"] = run.planning = section_planning.VERSION
             if lab:
                 local = lab_flow.roster(run.crew, run.reviewer)
                 if selection and op == "mission_resume":

@@ -123,11 +123,23 @@ def main():
             launch.click()
             expect(panel.get_by_role("region", name="选型结果")).to_contain_text("建议选择 乙")
             assert not log and not errors, errors
+            panel.get_by_role("button", name="写下新目标").click()
+            goal.fill("请给新生写一份读书会提纲。必须包含：开场、讨论")
+            expect(panel.locator(".missionScope")).to_contain_text("按原目标编排2组")
+            expect(launch).to_be_enabled()
+            launch.click()
+            expect(panel).to_contain_text("已交付文稿", timeout=20000)
+            expect(panel).to_contain_text("程序按指定栏目编排")
+            panel.get_by_text("核对各组内容在成稿中的去向", exact=True).click()
+            expect(panel).to_contain_text("未找到可单独归属的原文")
+            assert [n for n, _ in log] == ["执行", "执行", "整合", "复核", "返工", "复核"]
+            screenshot(panel.locator(".missionTasks"), "sections")
+            assert not errors, errors
             browser.close()
         with database(path) as s:
             runs = list(s.get("mission", "local-team"))
-            assert len(runs) == 2 and all(r["limit"] == 0 for r in runs)
-            assert [r["delivery"] for r in runs] == ["calculation", "selection"]
+            assert len(runs) == 3 and all(r["limit"] == 0 for r in runs[:2])
+            assert [r["delivery"] for r in runs] == ["calculation", "selection", "text"]
     print(
         "Auto route: late preview, changed evidence, disambiguation, table archive and selection at 1440/390/320 OK"
     )

@@ -9,7 +9,7 @@ import json
 import re
 from concurrent.futures import ThreadPoolExecutor
 
-from . import incident, output
+from . import incident, output, section_planning
 from .store import digest, encode
 
 MAX_TASKS = 3
@@ -290,23 +290,42 @@ def run(job):
         "只输出JSON，tasks数组中每项含task（中文任务描述）和after（无需依赖为0，需要前一项成果则填该项从1开始的序号）。"
         "第一个任务的after必须是0。"
     )
-    for trial in range(2):
-        response = job.call(
-            lead,
-            "拆解",
-            plan_instruction + ("上次格式无效，请检查依赖和重复任务。" if trial else ""),
-            "",
-            schema=PLAN,
-            tokens=300,
-        )
-        try:
-            tasks = allocate(parse_plan(response["text"]), crew)
-            break
-        except ValueError:
-            job.event("invalid", stage="拆解", source=response["id"])
+    modern = getattr(job, "planning", None) == section_planning.VERSION
+    brief = section_planning.sections(goal) if modern else None
+    if brief:
+        items = section_planning.descriptors(brief)
+        tasks = allocate(parse_plan(encode(dict(tasks=items))), crew)
+        origin = job.event("brief", version=section_planning.VERSION, brief=brief, parents=[])
     else:
-        raise Halt("bad_plan")
-    job.event("plan", source=response["id"], tasks=tasks)
+        correction = ""
+        for trial in range(2):
+            response = job.call(
+                lead,
+                "拆解",
+                plan_instruction + correction,
+                "",
+                schema=PLAN,
+                tokens=300,
+            )
+            try:
+                tasks = allocate(parse_plan(response["text"]), crew)
+                origin = response["id"]
+                break
+            except ValueError as error:
+                correction = (
+                    section_planning.feedback(error)
+                    if modern
+                    else "上次格式无效，请检查依赖和重复任务。"
+                )
+                job.event(
+                    "invalid",
+                    stage="拆解",
+                    source=response["id"],
+                    **({"issue": correction} if modern else {}),
+                )
+        else:
+            raise Halt("bad_plan")
+    job.event("plan", source=origin, tasks=tasks)
     agents = {a["role"]: a for a in crew}
     done = {}
 
@@ -314,7 +333,7 @@ def run(job):
         part = t["index"]
         dependency = done.get(t["after"])
         materials = {}
-        parents = [response["id"]]
+        parents = [origin]
         if dependency:
             materials["前置成果"] = dependency["text"]
             parents.append(dependency["id"])
@@ -326,7 +345,8 @@ def run(job):
             "局部返工" if prior else "执行",
             "你负责整篇中的一个片段。总目标仅供了解背景。只输出你被分配的那一段，禁止复述已完成的部分。"
             "若有修改要求，请按要求修订本段。",
-            (encode(materials) + "\n" if materials else "")
+            (section_planning.focus(brief, part) if brief else "")
+            + (encode(materials) + "\n" if materials else "")
             + "你唯一需要撰写的片段如下，请直接给出这部分的正文。\n"
             + t["task"],
             tokens=384,
@@ -383,16 +403,22 @@ def run(job):
         else:
             content = {"各部分材料": [a["text"] for a in parts]}
         previous = draft
-        draft = job.call(
-            lead,
-            "返工" if cycle else "整合",
-            "直接交付一份结构清晰、可独立使用的完整成品。根据目标核对材料，纠正错误、去掉重复。"
-            "逐项明确写出用户指定的标题、原词和内容。若有退回要求，逐条修复并保留有效部分。"
-            "仅输出最终正文，不介绍过程，不虚构外部执行。",
-            encode(content) + "\n" + _shape_instruction(goal),
-            tokens=840,
-            parents=parents,
-        )
+        joined = section_planning.assemble(brief, parts) if brief and not cycle else None
+        if joined and not _deliverable(goal, joined):
+            draft = dict(
+                id=job.event("assembly", text=joined, parents=parents, automatic=True), text=joined
+            )
+        else:
+            draft = job.call(
+                lead,
+                "返工" if cycle else "整合",
+                "直接交付一份结构清晰、可独立使用的完整成品。根据目标核对材料，纠正错误、去掉重复。"
+                "逐项明确写出用户指定的标题、原词和内容。若有退回要求，逐条修复并保留有效部分。"
+                "仅输出最终正文，不介绍过程，不虚构外部执行。",
+                encode(content) + "\n" + _shape_instruction(goal),
+                tokens=840,
+                parents=parents,
+            )
         text = draft["text"]
         if previous and check["verdict"] == "pass" and defect:
             joined = join_sections(goal, previous["text"], text)
@@ -464,6 +490,12 @@ def run(job):
         if check["verdict"] == "unknown":
             raise Halt("uncertain")
         if not defect and check["verdict"] == "pass":
+            if modern:
+                job.event(
+                    "contributions",
+                    parents=[draft["id"], feedback["id"]],
+                    rows=section_planning.kept(goal, parts, tasks, text),
+                )
             return dict(draft=draft["id"], review=feedback["id"], sha256=artifact_hash(text))
         if cycle >= MAX_REWORK:
             raise Halt("rejected")

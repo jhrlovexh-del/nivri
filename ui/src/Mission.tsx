@@ -149,6 +149,10 @@ function Trace({ run, people }: { run: Row; people: Row[] }) {
   const project = lab || data;
   const last = events.filter((e) => e.kind === "request").at(-1);
   const tasks: Row[] = events.find((e) => e.kind === "plan")?.tasks ?? [];
+  const brief = events.find((e) => e.kind === "brief")?.brief;
+  const traces: Row[] = run.artifact
+    ? (events.find((e) => e.kind === "contributions")?.rows ?? [])
+    : [];
   const name = (n: number) =>
     events.find((e) => e.role === n)?.name ??
     people.find((m) => m.role === n)?.name ??
@@ -314,6 +318,30 @@ function Trace({ run, people }: { run: Row; people: Row[] }) {
             。仍需本人判断，未代签项目验收。
           </small>
         </section>
+      )}
+      {brief && (
+        <p>
+          程序按指定栏目编排 · {brief.serial ? "依次撰写" : "各组独立撰写"} ·{" "}
+          {brief.labels.join("、")}
+        </p>
+      )}
+      {!!traces.length && (
+        <details>
+          <summary>核对各组内容在成稿中的去向</summary>
+          <p>
+            仅列出在该组最后一份回件和成稿中都能找到、在目标和其他组回件中未找到的连续原文。改写内容的贡献仍未知。
+          </p>
+          {traces.map((x) => (
+            <div className="selectionEvidence" key={x.part}>
+              {name(x.role)} · 任务 {x.part} · 回件 #{x.receipt}
+              <p>
+                {x.quote
+                  ? "可核原文「" + x.quote + "」"
+                  : "未找到可单独归属的原文"}
+              </p>
+            </div>
+          ))}
+        </details>
       )}
       {!!tasks.length && (
         <ol className="missionTasks" aria-label="自动分工">
@@ -496,7 +524,7 @@ function Trace({ run, people }: { run: Row; people: Row[] }) {
           if (e.kind === "invalid")
             return (
               <p key={e.id}>
-                回件 #{e.source} 不符合{e.stage}要求，未采纳。
+                回件 #{e.source} 不符合{e.stage}要求，未采纳。{e.issue}
               </p>
             );
           return null;
