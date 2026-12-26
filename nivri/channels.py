@@ -234,5 +234,9 @@ def action(s, space, cmd):
         "channel_event", key, phase=phase, mode=job["mode"], proof=proof, fingerprint=fingerprint
     )
     if final:
-        s.put("handoff_reply", key, result=phase, text=cmd["text"])
+        from .incident import handoff_result
+
+        receipt = dict(result=phase, text=cmd["text"])
+        reply = s.put("handoff_reply", key, **receipt)
+        handoff_result(s, job, reply["id"], receipt)
     return result

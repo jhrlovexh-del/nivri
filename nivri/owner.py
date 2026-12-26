@@ -4,6 +4,7 @@ import secrets
 import time
 
 from . import channels, dispatch, handoff, meeting_task, model_center, profiles, provenance
+from .budget_review import daily_intent
 from .connections import Directory
 from .learning import apply_memory, current, prepare_memory
 from .store import clean, digest, fields, integer, require
@@ -18,6 +19,7 @@ OWNER_OPS = (
     "owner_template",
     "owner_claim",
     "budget_view",
+    "budget_suggest",
     "lesson_switch",
     "lesson_drill",
     "lesson_answer",
@@ -74,6 +76,7 @@ def _daily_change(s, d, issued):
         )
     return dict(
         **change,
+        **({} if stop else {"suggestion": daily_intent(d["source"])}),
         role=role,
         key=DAILY,
         project=p["key"],
@@ -166,6 +169,14 @@ class OwnerChanges:
         if op == "budget_view":
             _, history, old = _budget(s, cmd)
             return dict(history=history, current=old)
+        if op == "budget_suggest":
+            require(
+                set(cmd) == {"op", "key", "expected", "previous", "source"}, "请只提供原句和项目版本"
+            )
+            fields(cmd, "source")
+            _, _, old = _budget(s, cmd)
+            require(integer(cmd["previous"]) == (old["id"] if old else 0), "时间记录已更新，请重新查看")
+            return daily_intent(cmd["source"])
         if op == "owner_template":
             require(set(cmd) == {"op", "role"}, "通用模板只包含公开内容")
             return profiles.public_template(s, cmd["role"])
@@ -236,4 +247,6 @@ class OwnerChanges:
             return dispatch.commit(s, cmd["change"], issued, view)
         if cmd["change"]["op"] in handoff.CHANGES:
             return handoff.apply(s, view)
+        if cmd["change"]["op"] == "budget":
+            require(view["suggestion"]["kind"] != "discussion", "原句没有明确授权，请重新说明每日时间")
         return apply_memory(s, view["role"], view["key"], view)

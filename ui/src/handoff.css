@@ -502,6 +502,10 @@
 .resumeTask svg {
   flex-shrink: 0;
 }
+.resumeTask small {
+  white-space: nowrap;
+  color: var(--sub);
+}
 .resumeTask span {
   white-space: nowrap;
   text-overflow: ellipsis;

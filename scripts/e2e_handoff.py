@@ -12,7 +12,7 @@ from nivri.connect import agent
 from nivri.store import database
 
 
-def reply(db, role, review=False, with_budget=False, *, example=False):
+def reply(db, role, review=False, with_budget=False, *, example=False, answer=None):
     with database(db) as s:
         [job] = agent(s, role, {"op": "handoff_list"})
         assert job["review"] == review
@@ -22,7 +22,7 @@ def reply(db, role, review=False, with_budget=False, *, example=False):
             op="handoff_reply",
             job=job["job"],
             claim=packet["claim"],
-            text="已核对原题" if review else "计划用 17 分钟，先检查实验条件",
+            text="已核对原题" if review else answer or "计划用 17 分钟，先检查实验条件",
             result="pass" if review else "done",
         )
         if review:
@@ -158,6 +158,39 @@ def exercise(page, url, db):
     reply(db, n, True, True)
     click("刷新进度")
     expect(box).to_contain_text("复核人标注的数值符合预算")
+    # A later unclaimed task must not displace the decision already waiting on the owner.
+    with database(db) as s:
+        from nivri.owner import OwnerChanges
+
+        owner_gate = OwnerChanges()
+        project = s.last("project", s.last("handoff", None)["project"])
+        change = dict(
+            op="handoff_draft",
+            key=project["key"],
+            expected=project["id"],
+            role=owner,
+            message="后来的例行测量",
+            memory_ids=[],
+        )
+        preview = owner_gate.action(s, "demo", dict(op="owner_preview", change=change))
+        later = owner_gate.action(
+            s, "demo", dict(op="owner_confirm", change=change, permit=preview["permit"])
+        )
+    page.reload()
+    resume = page.locator(".resumeTask")
+    expect(resume).to_contain_text("按本项目最新时间安排一轮验证")
+    expect(resume).to_contain_text("等你验收")
+    resume.click()
+    expect(page.get_by_role("button", name="本人验收并完成待办")).to_be_in_viewport()
+    click("展开侧栏")
+    page.locator(".rail").get_by_text("收件箱", exact=False).first.click()
+    page.locator(".todo").filter(has_text="等你验收").first.click()
+    click("前往原派工 · 等你验收")
+    expect(page.get_by_role("button", name="本人验收并完成待办")).to_be_in_viewport()
+    with database(db) as s:
+        owner_gate.action(s, "demo", dict(op="handoff_stop", job=later["id"]))
+    page.reload()
+    box = page.locator(".handoff").first
     click("本人验收并完成待办")
     expect(box).to_contain_text("本人已验收")
     page.reload()
@@ -210,6 +243,33 @@ def exercise(page, url, db):
         notice.scroll_into_view_if_needed()
         expect(notice).to_be_visible()
         snap(f"literal-{width}")
+
+    size(1440)
+    page.get_by_label("类型", exact=True).select_option("request")
+    page.get_by_label("关联成员", exact=True).select_option(str(owner))
+    draft.fill("安排实地验证。必须包含：计划、地点")
+    click("保存到项目")
+    click("准备派工")
+    click("预览派工")
+    click("确认开放领取")
+    reply(db, owner, example=True, answer="计划先检查实验条件。")
+    click("刷新进度")
+    gap = page.locator(".handoff").filter(has_text="未找到「地点」的完整答复")
+    expect(gap).to_contain_text("地点")
+    gap.get_by_role("button", name="选择复核人").click()
+    reviewer.select_option(str(n))
+    click("预览派工")
+    expect(dialog.locator(".jobText")).to_contain_text("条目名「答复中的连续原文」")
+    click("确认开放领取")
+    reply(db, n, review=True, example=True)
+    click("刷新进度")
+    expect(gap).to_contain_text("暂不能验收或复用")
+    expect(gap.get_by_role("button", name="本人验收并完成待办")).to_have_count(0)
+    for width in (1440, 390, 320):
+        size(width)
+        gap.scroll_into_view_if_needed()
+        expect(gap.get_by_role("button", name="补充复核")).to_be_visible()
+        snap(f"unresolved-{width}")
 
 
 def main():

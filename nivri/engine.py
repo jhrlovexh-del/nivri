@@ -320,7 +320,11 @@ def _prepare(s, d, config):
         contract = preflight(s, p, m, message, binding)
         history.update(contract)
         if contract.get("check_source"):
-            system += "\n按本次明确列出的必需条目逐项检查覆盖情况。缺少依据时请明说，不补造。"
+            system += (
+                "\n按本次明确列出的必需条目逐项检查覆盖情况。特别核对"
+                + "、".join(contract["focus_items"])
+                + "。缺少依据时请明说，不补造。"
+            )
     body = dict(
         model=config.model,
         messages=[dict(role="system", content=system), dict(role="user", content=user)],

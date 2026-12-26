@@ -22,19 +22,23 @@ def git(*args):
 
 def verify(dest, handover_python=None, jobs=1):
     sys.path.insert(0, str(work))
-    from scripts.migration_plan import ARCHIVE_TIP, discover
+    from scripts.migration_plan import ARCHIVE_TIP, TEAM_BASE, WORKFLOW_BASE, discover
 
     report = discover()
     if report["missing"]:
         raise ValueError(f"Review untested releases before execution: {report['missing']}")
     history = report["cases"]
-    assert len(history) == len(set(history)) == 111
+    assert len(history) == len(set(history)) == 113
     handover_tip = "2be14fae3a31f0e04eda74bb77b1f9f6e5bf7708"
     assert handover_tip in history
-    assert history[-1] == ARCHIVE_TIP
+    assert history[-3:] == [ARCHIVE_TIP, TEAM_BASE, WORKFLOW_BASE]
     # The archive and the single-commit release both descend from the same pinned main.
     assert git("merge-base", ARCHIVE_TIP, "HEAD") in (history[0], ARCHIVE_TIP)
     for older, newer in zip(history, history[1:]):
+        if (older, newer) == (ARCHIVE_TIP, TEAM_BASE):
+            assert git("merge-base", older, newer) == history[0]
+            assert git("rev-parse", TEAM_BASE + "^") == history[0]
+            continue
         assert git("merge-base", older, newer) == older, (
             "Use a full clone containing the integration chain"
         )

@@ -84,6 +84,55 @@ function Uses({ rows }: { rows: Row[] }) {
   );
 }
 
+export function BudgetSuggestion({
+  session,
+  target,
+  source,
+  apply,
+}: {
+  session: Session;
+  target: Row;
+  source: string;
+  apply: (minutes: number) => void;
+}) {
+  const [result, setResult] = useState<Row>();
+  const [busy, setBusy] = useState(false);
+  async function read() {
+    setBusy(true);
+    try {
+      setResult(
+        await ownerRequest(session, {
+          op: "budget_suggest",
+          key: target.key,
+          expected: target.expected,
+          previous: target.previous,
+          source,
+        }),
+      );
+    } catch (e) {
+      setResult({ message: (e as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="budgetSuggest" role="status">
+      {result?.minutes ? (
+        <button type="button" onClick={() => apply(result.minutes)}>
+          填入每天 {result.minutes} 分钟
+        </button>
+      ) : result?.message ? (
+        <span>{result.message}</span>
+      ) : (
+        <button type="button" onClick={read} disabled={busy || !source.trim()}>
+          从原句提取时长
+        </button>
+      )}
+      {!result?.message && <span>仅在本机核对，填入后仍需确认。</span>}
+    </div>
+  );
+}
+
 export function BudgetHistory({
   snapshot,
   project,
@@ -177,6 +226,10 @@ export function OwnerReview({
   const [checked, check] = useState(false);
   const { permit, change, view, seconds } = review;
   const { before, after } = view;
+  const blocked = view.suggestion?.kind === "discussion";
+  const mismatch =
+    view.suggestion?.kind === "candidate" &&
+    view.suggestion.minutes !== after.minutes;
   const withdrawing = change.op === "withdraw_evidence";
   const heading = withdrawing ? "核对撤回影响" : "核对个人记忆";
   const { space, token } = session;
@@ -216,7 +269,7 @@ export function OwnerReview({
     }
   }
   async function confirm() {
-    if (!checked || busy || expired || error) return;
+    if (!checked || busy || expired || error || blocked) return;
     setBusy(true);
     try {
       await send({ op: "owner_confirm", permit, change });
@@ -344,14 +397,27 @@ export function OwnerReview({
             </p>
           </>
         )}
+        {blocked && (
+          <p role="alert" className="error">
+            {view.suggestion.message}
+          </p>
+        )}
+        {mismatch && (
+          <p role="alert" className="error">
+            原句读作每天 {view.suggestion.minutes} 分钟，手填为 {after.minutes}{" "}
+            分钟。请核对差异。
+          </p>
+        )}
         <label className="ownerConsent">
           <input
             type="checkbox"
             checked={checked}
-            disabled={busy || expired}
+            disabled={busy || expired || blocked}
             onChange={(e) => check(e.target.checked)}
           />
-          这是我的决定，已核对内容和范围
+          {mismatch
+            ? "已核对差异，按手填的分钟数保存"
+            : "这是我的决定，已核对内容和范围"}
         </label>
         {(error || expired) && (
           <p className="error" role="alert">
@@ -368,7 +434,7 @@ export function OwnerReview({
         </button>
         <button
           className="primary"
-          disabled={!checked || busy || expired || !!error}
+          disabled={!checked || busy || expired || !!error || blocked}
           onClick={confirm}
         >
           {withdrawing ? "确认撤回" : after ? "确认保存" : "确认停用"}

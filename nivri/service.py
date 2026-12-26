@@ -296,6 +296,7 @@ def execute(s, d):
 
 def state(s):
     """Owner dashboard. Sealed opinions, exam keys and role-private facts stay out."""
+    from .coordinator import attention
     from .meeting_task import feedback
 
     practice = {row["id"]: row for row in s.get("practice")}
@@ -393,6 +394,7 @@ def state(s):
         reviews=list(s.get("review")),
         notes=provenance.annotate(notes(s), owned),
         handoffs=jobs,
+        attention=attention(jobs, projects, active),
         lessons=[*lessons, *drills.retests(s)],
         cross_checks=cooperation.checks(s, jobs, lessons),
         coverage_gaps=cooperation.gaps(s, projects, by_id),

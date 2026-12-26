@@ -8,6 +8,46 @@ from .workflow import STAGES
 
 _CAPS = {"max_reviewers", "max_minutes", "review_minutes", "max_cost_milli", "review_cost_milli"}
 _WAITING = {"claimed", "ready"}
+_OWNER_ACTIONS = {
+    "pass": "等你验收",
+    "submitted": "选择复核人",
+    "fail": "查看退回原因",
+    "format_error": "核对答复格式",
+    "disputed": "核对回执来源",
+    "unknown": "需要补证",
+    "failed": "核对失败原因",
+    "expired": "核对是否送达",
+}
+_PRIORITY = (*_OWNER_ACTIONS, "claimed", "ready")
+
+
+def _priority(job):
+    return _PRIORITY.index(job["status"]), job["id"]
+
+
+def attention(jobs, projects, pending):
+    """Rebuild owner actions from current tickets. No new notifications or grants."""
+    current = {p["key"]: p["id"] for p in projects}
+    tickets = {r["id"]: (r["subject"], r["revision"]) for r in pending}
+    latest = {}
+    for job in jobs:
+        if current.get(job["project"]) != job["project_id"]:
+            continue
+        if tickets.get(job["ticket"]) != (job["project"], str(job["note"])):
+            continue
+        if job["id"] > latest.get(job["ticket"], {}).get("id", 0):
+            latest[job["ticket"]] = job
+    visible = (job for job in latest.values() if job["status"] in _OWNER_ACTIONS)
+    return [
+        dict(
+            project_id=j["project_id"],
+            ticket=j["ticket"],
+            note=j["note"],
+            job=j["id"],
+            label=_OWNER_ACTIONS[j["status"]],
+        )
+        for j in sorted(visible, key=_priority)
+    ]
 
 
 def _examples(s, latest, by_id, target):
@@ -233,22 +273,11 @@ def next_step(s, d):
         require(row["id"] == original["id"] or row["parent"] == original["id"], "已有更新的派工")
     else:
         # A decision awaiting its owner takes precedence over another dispatch.
-        priorities = (
-            "pass",
-            "submitted",
-            "fail",
-            "format_error",
-            "disputed",
-            "unknown",
-            "failed",
-            "expired",
-            "claimed",
-            "ready",
-        )
-        current = [j for j in latest.values() if j["status"] in priorities]
+        closed = {r["ticket"] for r in s.get("resolved")}
+        current = [j for j in latest.values() if j["status"] in _PRIORITY and j["ticket"] not in closed]
         if not current:
             return _project_action(s, p, latest.values(), d, base)
-        row = min(current, key=lambda j: (priorities.index(j["status"]), j["id"]))
+        row = min(current, key=_priority)
     status = row["status"]
     base.update(job=row["id"], status=status)
     if status != "submitted":

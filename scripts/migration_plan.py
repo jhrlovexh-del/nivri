@@ -41,6 +41,8 @@ def versions(ids):
 
 
 ARCHIVE_TIP = "66f0b6de833f23c2c5056deff37afb7e666ad420"
+TEAM_BASE = "08af1231b74ebbe6ede4de0d98ae1b7decd113ff"
+WORKFLOW_BASE = "03fd74b835dbd3ea2b06d123071d70ba5ac45b8e"
 
 EXTRA = (
     "d904306c9534686b86d1f2189bb79e840f461156",
@@ -64,6 +66,8 @@ EXTRA = (
     "3949bb643bb3feda5efe5b401f00573ede5a59e8",
     "832d63ff4ce3518246d5445dfd652512e7618209",
     ARCHIVE_TIP,
+    TEAM_BASE,
+    WORKFLOW_BASE,
 )
 
 

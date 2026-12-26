@@ -33,9 +33,14 @@ def _message(s, item, job):
     return channels.wrap(s, job, _body(s, item, job))
 
 
-def prepare_method(s, item, job):
+def prepare_checks(s, project, person, item, job):
+    """Build exactly the checks the owner will see, including for a draft without a note."""
     from .bench import match
+    from .incident import preflight
 
+    if not job.get("parent") and not job.get("json_object"):
+        route = ["handoff", job.get("mode", "legacy"), job.get("binding_id", 0)]
+        job.update(preflight(s, project, person, item["message"], route, pinned="wire_sha256" in job))
     if method := match(s, item, job):
         job["method"] = method
 
@@ -43,7 +48,17 @@ def prepare_method(s, item, job):
 def _body(s, item, job):
     hint = "\n\n本次核对提示\n" + job["lesson"]["text"] if job.get("lesson") else ""
     if job.get("check_source"):
-        hint += "\n\n交付前按本次要求逐项自查，缺少依据时请明说，不补造。"
+        if job.get("focus_items"):
+            separator = " " if job.get("mode") == "grok" else "\n\n"
+            hint += (
+                separator
+                + "交付前逐项自查，特别核对"
+                + "、".join(job["focus_items"])
+                + "。缺少依据时请明说，不补造。"
+            )
+        else:
+            # Preserve the exact body of grants made before focused reminders.
+            hint += "\n\n交付前按本次要求逐项自查，缺少依据时请明说，不补造。"
     if job.get("json_object"):
         hint += "\n\n答复格式\n" + output.instruction(job)
         if method := job.get("method"):
@@ -52,6 +67,12 @@ def _body(s, item, job):
         reply = s.last("handoff_reply", str(job["parent"]))
         spec = _by_id(s, job["parent"]).get("json_fields")
         contract = f"原任务约定字段\n{spec}\n" if spec else ""
+        if job.get("locate_items"):
+            contract += (
+                "本机未定位到完整答复的条目：" + "、".join(job["locate_items"]) + "。\n"
+                "请独立核对。若采用了其他说法，判通过前请逐行写 条目名「答复中的连续原文」，"
+                "每项单独引用。确实漏答请退回，无法判断请暂缓。\n"
+            )
         evidence = ""
         if job.get("review_budget"):
             budget = _budget(s, _by_id(s, job["parent"]), {})
@@ -122,6 +143,14 @@ def _state(s, job, cache):
     budget = _budget(s, source, cache)
     format_check = output.inspect_reply(source, original if job["parent"] else reply)
     error = format_check and format_check["error"]
+    coverage = None
+    answer = original if job["parent"] else reply
+    if source.get("required_items") and answer and answer["result"] == "done":
+        from .incident import coverage_report
+
+        coverage = coverage_report(
+            source["required_items"], answer["text"], reply["text"] if job["parent"] and reply else ""
+        )
     report = _review(s, job, source, original, reply, budget)
     check = report and report["check"]
     origin = receipts.source(s, job, cache)
@@ -150,6 +179,9 @@ def _state(s, job, cache):
         status = "format_error"
     elif check and check != "consistent":
         status = "fail" if check in ("wrong_limit", "over_budget") else "unknown"
+    elif coverage and coverage["unresolved"] and job["parent"] and reply and reply["result"] == "pass":
+        # Keep the signed verdict, but do not promote a bare pass into a reusable result.
+        status = "unknown"
     elif accepted:
         bound = (
             reply
@@ -194,6 +226,7 @@ def _state(s, job, cache):
         awaiting_mail=status == "claimed" and origin == "pending",
         assistant_match=transport.get("assistant_match") if matched else None,
         **({"source_match": match} if match else {}),
+        **({"coverage": coverage} if coverage else {}),
         format_check=format_check,
         format_error=error,
         budget_check=check,
@@ -309,12 +342,9 @@ def prepare(s, d, issued):
             job.get("review_budget"),
             job,
         )
-    if not parent and not job.get("json_object"):
-        from .incident import preflight
-
-        route = ["handoff", job.get("mode", "legacy"), job.get("binding_id", 0)]
-        job.update(preflight(s, p, m, item["message"], route))
-    prepare_method(s, item, job)
+    if parent and previous.get("coverage", {}).get("missing"):
+        job["locate_items"] = previous["coverage"]["missing"]
+    prepare_checks(s, p, m, item, job)
     message = _message(s, item, job)
     job["request_hash"] = digest(message)
     return dict(job=job, name=m["name"], message=message)

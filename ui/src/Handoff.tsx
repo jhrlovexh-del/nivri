@@ -426,6 +426,23 @@ export function Handoff(props: Props) {
           {job.format_error} 原回信已保留。可重新派工，没有自动重发。
         </div>
       )}
+      {showReply && job.coverage?.missing.length > 0 && (
+        <div className="parseIssue" role="status">
+          {job.coverage.unresolved.length ? (
+            <>
+              未找到「{job.coverage.unresolved.join("、")}」的完整答复。
+              {job.parent && job.reply.result === "pass"
+                ? "复核人判为通过，但缺少对应原文，暂不能验收或复用。"
+                : "可能是漏答、空标题或不同说法，请按原文复核。"}
+            </>
+          ) : (
+            <>
+              复核人已标出{job.coverage.missing.join("、")}
+              的原文。仍需核对内容是否正确。
+            </>
+          )}
+        </div>
+      )}
       {showReply && author?.source_match && (
         <div className="metaLine">
           整条答复已出现在原任务第 {author.source_match.line} 行。

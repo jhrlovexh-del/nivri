@@ -67,7 +67,13 @@ import type { Exercise } from "./Judgment";
 import { counterpart } from "./Verification";
 import { ClockSheet } from "./ClockSheet";
 import { ProjectWork } from "./ProjectWork";
-import { BudgetHistory, OwnerReview, ownerRequest, type Review } from "./Owner";
+import {
+  BudgetHistory,
+  BudgetSuggestion,
+  OwnerReview,
+  ownerRequest,
+  type Review,
+} from "./Owner";
 import "./folds.css";
 import { Identity, Profiles } from "./Profiles";
 import { targetsOf, origin } from "./ModelSources";
@@ -397,6 +403,7 @@ function Modal({
   const [wait, busy] = useState(false);
   const [err, error] = useState("");
   const [review, setReview] = useState<Review>();
+  const suggestedMinutes = useRef(false);
   const mounted = useRef(true);
   useEffect(
     () => () => {
@@ -444,7 +451,12 @@ function Modal({
         edit={() => setReview(undefined)}
       />
     );
-  const change = (k: string, y: any) => formSet({ ...form, [k]: y });
+  const change = (k: string, y: any) => {
+    const clear = daily && k === "source" && suggestedMinutes.current;
+    if (daily && (k === "source" || k === "minutes"))
+      suggestedMinutes.current = false;
+    formSet({ ...form, [k]: y, ...(clear ? { minutes: "" } : {}) });
+  };
   const agents = Object.fromEntries(
     s.members.map((m: Row) => [m.number, m.number + " · " + m.name]),
   );
@@ -643,7 +655,7 @@ function Modal({
                 )}
               {shown.map((k, i) => {
                 const val = form[k] ?? v.base?.[k] ?? "";
-                return (
+                const field = (
                   <label key={k}>
                     {fieldName(k)}
                     {opts[k] ? (
@@ -702,6 +714,23 @@ function Modal({
                       />
                     )}
                   </label>
+                );
+                return daily && k === "source" ? (
+                  <React.Fragment key={k}>
+                    {field}
+                    <BudgetSuggestion
+                      key={val}
+                      session={session}
+                      target={v.base!}
+                      source={val}
+                      apply={(minutes) => {
+                        suggestedMinutes.current = true;
+                        formSet({ ...form, minutes });
+                      }}
+                    />
+                  </React.Fragment>
+                ) : (
+                  field
                 );
               })}
               {checking &&
@@ -804,24 +833,19 @@ function Thread({
       .map((x) => x.parent_note)
       .filter(Boolean),
   );
-  const activeJob = [
-    ...new Map<number, Row>(
-      s.handoffs
-        .filter((j: Row) => j.project_id === p.id)
-        .map((j: Row) => [j.note, j]),
-    ).values(),
-  ]
-    .filter(
-      (j) =>
-        !j.accepted &&
-        !["closed", "cancelled", "stale"].includes(j.status) &&
-        s.pending.some(
-          (t: Row) =>
-            t.role === notes.find((n: Row) => n.id === j.note)?.role &&
-            t.revision === String(j.note),
-        ),
-    )
-    .sort((a, b) => b.id - a.id)[0];
+  const decisions: Row[] = s.attention.filter(
+    (item: Row) => item.project_id === p.id,
+  );
+  const activeJob =
+    decisions[0] ??
+    [...s.handoffs]
+      .reverse()
+      .find(
+        (job: Row) =>
+          job.project_id === p.id &&
+          ["ready", "claimed"].includes(job.status) &&
+          s.pending.some((item: Row) => item.id === job.ticket),
+      );
   const runs: Row[] = s.runs.filter((x: Row) => x.key === p.key);
   const recent = [...runs].reverse().find((r) => r.status === "succeeded");
   const compared = new Set(
@@ -1112,9 +1136,12 @@ function Thread({
                 >
                   <ArrowDown size={14} />
                   <span>
-                    继续任务 ·{" "}
+                    {activeJob.label ?? "查看派工进度"} ·{" "}
                     {notes.find((n: Row) => n.id === activeJob.note)?.message}
                   </span>
+                  {decisions.length > 1 && (
+                    <small>另有 {decisions.length - 1} 项</small>
+                  )}
                 </button>
               )}
             </header>
@@ -2048,8 +2075,17 @@ function App() {
   const s = data.state,
     ms: Row[] = s.members,
     ps: Row[] = s.projects,
+    decisions = new Map<number, Row>(
+      s.attention.map((item: Row, rank: number) => [
+        item.ticket,
+        { ...item, rank },
+      ]),
+    ),
     tasks: Row[] = [...s.pending].sort(
-      (a, b) => Number(b.urgent) - Number(a.urgent),
+      (a, b) =>
+        Number(b.urgent) - Number(a.urgent) ||
+        (decisions.get(a.id)?.rank ?? decisions.size) -
+          (decisions.get(b.id)?.rank ?? decisions.size),
     );
   const m = (n: number) => ms.find((x) => x.number === n)!;
   const openBudget = async (p: Row) => {
@@ -2452,11 +2488,28 @@ function App() {
       return;
     }
     const p = ps.find((y) => x.subject === y.key);
+    const decision = decisions.get(x.id);
     modal({
       title: taskMessage(x),
       intro: m(x.role).name + " · " + x.subject + " · " + x.revision,
       body: (
         <>
+          {p && decision && (
+            <button
+              type="button"
+              className="small"
+              onClick={() => {
+                openTab(p.key);
+                requestAnimationFrame(() =>
+                  document
+                    .getElementById("note-" + decision.note)
+                    ?.scrollIntoView({ block: "start" }),
+                );
+              }}
+            >
+              前往原派工 · {decision.label} <ChevronRight />
+            </button>
+          )}
           {p && (
             <button className="small" onClick={() => openProject(p)}>
               查看项目进度 <ChevronRight />
@@ -2665,7 +2718,7 @@ function App() {
                       : "blue")
               }
             >
-              {label}
+              {decisions.get(x.id)?.label || label}
             </span>
             <span>
               {m(x.role).name}

@@ -82,23 +82,77 @@ def allocation(s, job):
             break
 
 
+_LIST = re.compile(r"(?:必须包含|必含小节|必填项)\s*[：:]([^。；;\n]*)")
+_PLACEHOLDER = re.compile(
+    r"(?:[为是]?)(?:待补(?:充)?|待定|待填|略|省略|暂无|未填|未提供|见上|同上|todo|tbd|na|none|null)?",
+    re.I,
+)
+
+
 def requirements(message):
-    match = re.search(r"(?:^|[。；\n])\s*(?:必须包含|必含小节|必填项)[：:]([^。；\n]{1,180})", message)
-    if not match:
+    groups = [
+        m[1]
+        for m in _LIST.finditer(message)
+        if not message[: m.start()].rstrip(" \t")
+        or message[: m.start()].rstrip(" \t").endswith(("。", "；", ";", "\n"))
+    ]
+    if not groups or any(len(group) > 180 for group in groups):
         return []
-    parts = [part.strip() for part in re.split("[、,，]", match[1])]
-    if not 2 <= len(parts) <= 10 or not all(re.fullmatch(r"[\w -]{1,24}", p) for p in parts):
+    parts = [part.strip() for group in groups for part in re.split("[、,，]", group)]
+    if not 2 <= len(set(parts)) <= 10 or not all(
+        re.fullmatch(r"[\w -]{1,24}", p) and re.search(r"\w", p) for p in parts
+    ):
         return []
     return sorted(set(parts))
+
+
+def coverage_report(parts, reply, review=""):
+    """Find textual support, never score correctness or infer the meaning of a synonym."""
+    body = _LIST.sub("\n", reply)
+    labels = re.compile("|".join(re.escape(p) for p in sorted(parts, key=len, reverse=True)))
+
+    def substance(fragment):
+        value = re.sub(r"[\W_]+", "", labels.sub("", fragment))
+        return bool(value and not _PLACEHOLDER.fullmatch(value))
+
+    seen = set()
+    heading = None
+    for sentence in re.split(r"[。；;\n]", body):
+        hits = list(labels.finditer(sentence))
+        if heading and not hits and sentence.strip() and substance(sentence):
+            seen.add(heading)
+        if sentence.strip():
+            heading = None
+        if len(hits) == 1 and not re.sub(r"[\W_]+", "", labels.sub("", sentence)):
+            heading = hits[0][0]
+        for i, hit in enumerate(hits):
+            end = hits[i + 1].start() if i + 1 < len(hits) else len(sentence)
+            if substance(sentence[hit.end() : end]):
+                seen.add(hit[0])
+    missing = [p for p in parts if p not in seen]
+    located = {}
+    used = []
+    for line in review.splitlines():
+        match = re.fullmatch(r"(.{1,24}?)\s*「([^「」]{2,300})」[。.]?", line.strip())
+        if not match:
+            continue
+        name, quote = match[1].strip(), match[2].strip()
+        if name not in missing or name in located or len(quote) < 2 or not substance(quote):
+            continue
+        start = body.find(quote)
+        end = start + len(quote)
+        if start < 0 or any(start < right and end > left for left, right in used):
+            continue
+        used.append((start, end))
+        located[name] = quote
+    return dict(missing=missing, located=located, unresolved=[p for p in missing if p not in located])
 
 
 def coverage(s, task, reply, event):
     parts = task.get("required_items", [])
     if not parts:
         return
-    # A quoted checklist is not evidence that any of its entries was answered.
-    body = re.sub(r"(?:必须包含|必含小节|必填项)[：:][^。；\n]*", "", reply)
-    missing = [p for p in parts if p not in body]
+    missing = coverage_report(parts, reply)["missing"]
     suspended = bool(missing and (task.get("check_source") or task.get("suspended")))
     receipt = s.put(
         "requirement_check",
@@ -116,17 +170,35 @@ def coverage(s, task, reply, event):
             scrutiny.scope(s, task["project"]),
             "omission",
             [task["id"], event],
-            "清单外未找到要求的条目：" + "、".join(missing),
-            "可能漏答，也可能改用了同义表述。",
+            "未定位到完整答复：" + "、".join(missing),
+            "可能漏答、只写了标题或改用了同义表述。",
             "先对照原文定位对应段落。",
             "自查提示未能防止遗漏，已停用，需人工核对。"
             if suspended
+            else "原文已锁定，只保留本机核对结果。"
+            if task.get("wire_sha256")
             else "下次同类要求在发送前提醒逐项自查。",
             context=dict(task=task["id"], check=receipt["id"]),
         )
 
 
-def preflight(s, p, person, message, binding):
+def _located_and_accepted(s, check):
+    """A valid, independently located answer overrides a literal miss for the next draft."""
+    from .handoff import live
+
+    author = s.by_id("handoff", check["task"])
+    if not author:
+        return False
+    latest = s.last("handoff", author["key"])
+    if latest.get("parent") != author["id"]:
+        return False
+    review = live(s, latest["id"])
+    return review["status"] == "accepted" and set(check["missing"]) <= set(
+        review.get("coverage", {}).get("located", {})
+    )
+
+
+def preflight(s, p, person, message, binding, *, pinned=False):
     parts = requirements(message)
     if not parts:
         return {}
@@ -136,8 +208,14 @@ def preflight(s, p, person, message, binding):
     plan = dict(required_items=parts, contract=key, original_request=original)
     if any(row.get("suspended") for row in history):
         plan.update(suspended=True)
-    elif history and history[-1]["missing"] and not any(row["original"] == original for row in history):
-        plan.update(check_source=history[-1]["id"])
+    elif (
+        not pinned
+        and history
+        and history[-1]["missing"]
+        and not any(row["original"] == original for row in history)
+        and not _located_and_accepted(s, history[-1])
+    ):
+        plan.update(check_source=history[-1]["id"], focus_items=history[-1]["missing"])
     return plan
 
 

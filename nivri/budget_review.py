@@ -147,6 +147,57 @@ def _amounts(clause):
     return parts
 
 
+_DAILY = re.compile(
+    r"(?:(?:这个项目|本项目|我|确认|现在|从今天起)[，,]?){0,3}(?:每天|每日)"
+    r"(?:我)?(?:最多|只能|只有|可以|可|能|有|计划|打算)?"
+    r"(?:投入|用|留出|留|安排|花|提供|分配|上限为|可用时间为|改为|改成)?"
+    r"(?P<duration>.+?)(?:给这个项目|用于本项目|做这个项目)?[。.!！]?"
+)
+_NON_DECISION = re.compile(
+    r"[?？]|(?:吗|么|呢)[。！!]*$|假如|如果|要是|倘若|仅供参考|讨论|能否|是否|可不可以|可否|"
+    r"(?:不要|不许|不想|不必|不用|别|先不|暂不|无需|不能)(?:再|自动|把这句)?"
+    r"(?:记录|记|存|保留|保存|写入|设为|修改|更改|采用|生效|算作)|"
+    r"\b(?:if|suppose|hypothetically|do not (?:save|remember))\b",
+    re.I,
+)
+
+
+def daily_intent(source):
+    """A bounded suggestion for an owner-initiated form. Never an authorization."""
+    raw = source.strip()
+    compact = re.sub(r"\s+", "", raw)
+    if (
+        _EXAMPLE.search(raw)
+        or _EXAMPLE.search(compact)
+        or _NON_DECISION.search(raw)
+        or _NON_DECISION.search(compact)
+    ):
+        return dict(
+            kind="discussion", message="原句含举例、假设、询问或暂不保存的意思。请换成自己的明确决定。"
+        )
+    manual = dict(kind="manual", message="无法确定唯一的每日时长，请手动填写并核对。")
+    match = _DAILY.fullmatch(compact)
+    if not match or re.search(r"\d\s+\d", raw):
+        return manual
+    duration = match["duration"]
+    # Restrict the reviewer's broader unit vocabulary (scores, electrical symbols, seconds).
+    number = (
+        r"(?:[0-9０-９]{1,4}|[一二两三四五六七八九]?十[一二三四五六七八九]?|[一二两三四五六七八九])"
+    )
+    if not re.fullmatch(
+        rf"(?:半小时|{number}(?:个?半小时|个?小时半)|{number}个?小时(?:{number}分钟)?|{number}分钟)",
+        duration,
+    ):
+        return manual
+    spans = _amounts(duration)
+    if len(spans) != 1 or spans[0][:2] != (0, len(duration)):
+        return manual
+    minutes = spans[0][2]
+    if minutes is None or not 1 <= minutes <= 1440 or minutes != int(minutes):
+        return manual
+    return dict(kind="candidate", minutes=int(minutes))
+
+
 def _clauses(text):
     pos = 0
     for end in _BREAK.finditer(text):

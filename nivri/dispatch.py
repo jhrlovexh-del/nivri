@@ -44,7 +44,7 @@ def preview(s, d, issued):
         from .evolution import attach_lesson
 
         job["lesson"] = attach_lesson(s, item, d["lesson"], False, ids, None, job)
-    handoff.prepare_method(s, item, job)
+    handoff.prepare_checks(s, project, person, item, job)
     message = handoff._message(s, item, job)
     return dict(name=person["name"], message=message, job=job, previous=previous)
 
