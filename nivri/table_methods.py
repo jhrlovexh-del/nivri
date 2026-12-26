@@ -1,6 +1,7 @@
 """Opt-in algorithm reuse. Only a verified numerical tool may replace a failed selection."""
 
 from . import project_policy as policy
+from . import source_revisions
 from . import table_plan as plan
 from . import table_replay as tools
 from .mission_flow import Halt
@@ -42,6 +43,7 @@ def available(s, old):
         and project
         and project["id"] == old["project_id"]
         and not stopped(s, old["id"])
+        and source_revisions.live(s, old)
     )
 
 

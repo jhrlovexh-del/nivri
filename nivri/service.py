@@ -16,6 +16,7 @@ from . import (
     project_study,
     provenance,
     quantity_lab,
+    source_revisions,
 )
 from . import learning as l
 from . import team as t
@@ -392,7 +393,7 @@ def state(s):
         **exams.ledger(s, grades),
         inspection=s.last("inspection", "team"),
         reviews=list(s.get("review")),
-        notes=provenance.annotate(notes(s), owned),
+        notes=provenance.annotate(source_revisions.attributed(s, notes(s)), owned),
         handoffs=jobs,
         attention=attention(jobs, projects, active),
         lessons=[*lessons, *drills.retests(s)],

@@ -198,6 +198,9 @@ def preview(s, d):
     # Retirement blocks new use, but it cannot retract an earlier disclosure.
     affected = [dict(id=i, role=role) for i, role in linked.items() if i not in retired]
     uses = _uses(s, row, set(linked))
+    from .source_revisions import related
+
+    goals = related(s, row["key"], row["id"])
     for use in uses:
         archived = [i for i in use["claims"] if i in retired]
         if archived:
@@ -211,6 +214,7 @@ def preview(s, d):
         message=row["message"],
         why=d["why"].strip(),
         affected=affected,
+        **(dict(linked_goals=goals) if goals else {}),
         uses=uses,
     )
 

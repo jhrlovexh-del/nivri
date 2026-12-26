@@ -4,7 +4,7 @@ import json
 from dataclasses import replace
 from pathlib import Path
 
-from . import bpsk, lab_flow, mission_flow
+from . import bpsk, lab_flow, mission_flow, source_revisions
 from . import project_policy as policy
 from . import table_methods as memory
 from . import table_plan as plan
@@ -142,6 +142,20 @@ def inspect(ctx, source, question, report, stamp, parents, reserve):
 def package(run, report, results, source):
     ordered = [results[q] for q in source.questions]
     return {
+        **(
+            {
+                "origin.json": encode(
+                    dict(
+                        run["citation"],
+                        input_hash=digest(run["table"]),
+                        previous_run=run.get("previous_run"),
+                        previous_stamp=run.get("previous_stamp"),
+                    )
+                )
+            }
+            if run.get("citation")
+            else {}
+        ),
         "input.csv": run["table"],
         "report.md": report,
         "evidence.json": encode(dict(goal=run["goal"], results=ordered)),
@@ -203,6 +217,8 @@ def execute(ctx):
         ]
         + [planning_id]
     )
+    if run.get("citation"):
+        scope = digest([scope, run["citation"], run.get("previous_run"), run.get("previous_stamp")])
     evidence = {}
     for step in graph.steps:
         if step.key not in bindings:
@@ -338,10 +354,17 @@ def execute(ctx):
         returns += 1
 
 
-def verified(s, run, end):
-    events = list(s.get("mission_event", str(run["id"])))
+def replay(run, events, end):
     artifact, files = execute(lab_flow.Session(run, events))
     require(artifact == end["artifact"], "表格项目依据或成果已改变。")
+    return artifact, files
+
+
+def verified(s, run, end):
+    if run.get("citation"):
+        source_revisions.match(s, run)
+    events = list(s.get("mission_event", str(run["id"])))
+    artifact, files = replay(run, events, end)
     results = json.loads(files["evidence.json"])["results"]
     findings = [
         dict(formula=r["formula"], operation=r["operation"], result=plan.show(r), method=r["method"])

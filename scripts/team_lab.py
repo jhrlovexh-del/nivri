@@ -74,10 +74,12 @@ def initialize(path, models, *, directory=None):
         s.put("team_lab", "local", models=digest(models))
 
 
-def run_goal(path, goal, *, experiment=False, table=None, share=False):
+def run_goal(
+    path, goal, *, experiment=False, table=None, share=False, label=None, revise=None, reason=None
+):
     from nivri.engine import Runtime
     from nivri.missions import Missions
-    from nivri.store import database
+    from nivri.store import database, require
 
     board = Missions(Runtime(None))
     with database(path) as s:
@@ -85,18 +87,25 @@ def run_goal(path, goal, *, experiment=False, table=None, share=False):
         ref = dict(key=p["key"], expected=p["id"])
     try:
         preview = board.command(path, dict(op="mission_status", **ref))
-        run = board.command(
-            path,
-            dict(
+        if revise is not None:
+            previous = board.command(path, dict(op="mission_status", run=revise, **ref))["current"]
+            require(previous["goal"] == goal.strip(), "目标与要订正的交付不符。")
+            update = dict(**ref, run=revise, table=table, locator=label, reason=reason)
+            scan = board.command(path, dict(op="mission_source_preview", **update))
+            print("受影响的交付", scan["affected"], flush=True)
+            for change in scan["changes"]:
+                print(change["formula"], change["before"], "→", change["after"], flush=True)
+            cmd = dict(op="mission_correct", **update, proof=scan["proof"])
+        else:
+            cmd = dict(
                 op="mission_start",
                 goal=goal,
-                stamp=preview["stamp"],
-                limit=preview["limit"],
                 **ref,
                 **({"delivery": "bpsk"} if experiment else {}),
                 **({"delivery": "table", "table": table, "share": share} if table is not None else {}),
-            ),
-        )
+                **({"citation": {"label": label}} if label else {}),
+            )
+        run = board.command(path, dict(cmd, stamp=preview["stamp"], limit=preview["limit"]))
         seen = 0
         while True:
             report = board.command(path, dict(op="mission_status", **run, **ref))["current"]
@@ -152,7 +161,22 @@ def main():
         action="store_true",
         help="仅本次表格项目，在本机工作区内允许共享和借用已复核的计算方法。",
     )
+    parser.add_argument(
+        "--source-label", help="仅本机表格。将本次 CSV 登记为项目证据，填写简短的出处。"
+    )
+    parser.add_argument("--revise", type=int, help="从相同目标和新 CSV 更正指定的已交付编号并复核。")
+    parser.add_argument("--reason", help="更正的依据。与 --revise 和 --source-label 一起使用。")
     args = parser.parse_args()
+    require(not args.source_label or (args.table and args.run), "仅在本机表格任务登记数据来源。")
+    if args.revise is not None or args.reason is not None:
+        require(
+            args.revise
+            and args.revise > 0
+            and args.source_label
+            and args.reason
+            and not args.share_methods,
+            "请同时指定编号、出处和更正依据。修订版不沿用共享授权。",
+        )
     require(not (args.experiment and args.table), "仅选择一个项目类型。")
     require(not args.share_methods or (args.table and args.run), "仅表格命令行任务可用方法借用选项。")
     data = None
@@ -195,7 +219,14 @@ def main():
         initialize(path, models)
         if args.run:
             report = run_goal(
-                path, goal, experiment=args.experiment, table=data, share=args.share_methods
+                path,
+                goal,
+                experiment=args.experiment,
+                table=data,
+                share=args.share_methods,
+                label=args.source_label,
+                revise=args.revise,
+                reason=args.reason,
             )
             if report["status"] != "delivered":
                 raise SystemExit(1)

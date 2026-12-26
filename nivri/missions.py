@@ -16,6 +16,7 @@ from . import (
     mission_flow,
     profiles,
     provider,
+    source_revisions,
     table_flow,
     table_methods,
     table_plan,
@@ -26,6 +27,9 @@ from .roles import role_for
 from .store import clean, database, digest, fields, integer, require
 
 OPS = (
+    source_revisions.DEFER,
+    *source_revisions.READ,
+    *source_revisions.WRITE,
     *intent_memory.OPS,
     "mission_start",
     "mission_stop",
@@ -36,6 +40,9 @@ OPS = (
     "mission_forget_lesson",
 )
 REASONS = {
+    "superseded": "来源已更正。旧结论暂停使用，修订需重新复核。",
+    "withdrawn": "证据已撤回，原结论已停止使用。",
+    "incompatible": "新证据与原问题不兼容，已暂停旧结论。",
     "document_mismatch": document_trace.MISMATCH,
     "owner_hold": "本项目的意图判断要求暂缓，请先核对目标和相关例子。",
     "table_review": "复核人没有独立核对数据，已停止交付。",
@@ -135,6 +142,7 @@ def _view(s, run, active, p):
     code = end.get("reason") if end else (None if status == "running" else "interrupted")
     resume_text = False
     artifact = None
+    citation = None
     table = run.get("delivery") == "table"
     lab = run.get("delivery") in ("bpsk", "table")
     if status == "interrupted":
@@ -154,7 +162,13 @@ def _view(s, run, active, p):
     if lab and status == "delivered":
         try:
             artifact = (table_flow if table else lab_flow).verified(s, run, end)
+            if table and run.get("citation"):
+                citation = source_revisions.resolution(s, run)
+                if citation["state"] != "current":
+                    artifact = None
+                    status, code = "superseded", citation["state"]
         except (ValueError, KeyError, TypeError, IndexError, ArithmeticError, Halt):
+            artifact = None
             status, code = "blocked", "table_mismatch" if table else "lab_mismatch"
     elif status == "delivered":
         try:
@@ -170,6 +184,7 @@ def _view(s, run, active, p):
         at=run["at"],
         events=events,
         artifact=artifact,
+        citation=citation,
         limit=run["limit"],
         old=run["project_id"] != p["id"],
         lead=run["lead"],
@@ -192,7 +207,7 @@ def _view(s, run, active, p):
             and status == "interrupted"
             and code != "unresolved"
             and not active
-            and (not table or not table_methods.stopped(s, run["id"]))
+            and (not table or not table_methods.stopped(s, run["id"]) and source_revisions.live(s, run))
             and (not run.get("lesson") or not s.last("lab_stop", str(run["lesson"]["origin"])))
             and run["project_id"] == p["id"]
             and (not events or events[-1]["kind"] != "request")
@@ -245,6 +260,22 @@ class Run:
             or p["id"] != self.p["id"]
             or not latest
             or latest["id"] != self.number
+            or (
+                self.lab
+                and self.lab.get("methods")
+                and (
+                    self.lab["methods"] != latest.get("methods")
+                    or not table_methods.still_current(s, latest, table_flow.verified)
+                )
+            )
+            or (
+                self.lab
+                and self.lab.get("citation")
+                and (
+                    not source_revisions.live(s, self.lab)
+                    or latest.get("citation") != self.lab["citation"]
+                )
+            )
             or (
                 latest.get("lesson")
                 and (stop := s.last("lab_stop", str(latest["lesson"]["origin"])))
@@ -499,6 +530,10 @@ class Missions:
         with database(path) as s:
             p = s.last("project", cmd["key"])
             require(p and p["id"] == integer(cmd["expected"], 1), "项目已更新，请刷新")
+            if op in source_revisions.READ:
+                return source_revisions.read(s, p, cmd, base)
+            if op == source_revisions.DEFER:
+                return source_revisions.defer(s, p, cmd, base)
             if op in intent_memory.OPS:
                 result = self.intents.action(s, path, p, cmd, base)
                 if op in ("mission_label", "mission_disable"):
@@ -517,6 +552,18 @@ class Missions:
                 chosen = None
             prior = s.last("mission", p["key"])
             stamp = digest([p["id"], seats, prior and prior["id"], subscribed])
+            transition = {}
+            if op in source_revisions.WRITE:
+                require(
+                    not subscribed
+                    and not self.active
+                    and not self.runtime.mission_busy
+                    and chosen
+                    and cmd.get("stamp") == stamp,
+                    "请在本机空闲时核对成员绑定和项目版本。",
+                )
+                cmd, transition = source_revisions.relaunch(s, p, cmd, base)
+                op = cmd["op"]
             if op == "mission_status":
                 require(set(cmd) in (base, base | {"run"}), "请核对记录")
                 history = list(s.get("mission", p["key"]))
@@ -527,6 +574,7 @@ class Missions:
                 active = self.active and self.active.number
                 return dict(
                     stamp=stamp,
+                    corrections=source_revisions.alerts(s, p, history),
                     enabled=bool(chosen),
                     busy=bool(active),
                     current=_view(s, selected, active, p) if selected else None,
@@ -610,6 +658,8 @@ class Missions:
                 base = base | {"delivery"}
                 if table:
                     base |= {"table", "share"}
+                    if "citation" in cmd:
+                        base |= {"citation"}
                 elif "without_lesson" in cmd:
                     require(cmd["without_lesson"] is True, "请确认是否跳过实验记忆。")
                     base |= {"without_lesson"}
@@ -668,6 +718,7 @@ class Missions:
             if lab:
                 local = lab_flow.roster(run.crew, run.reviewer)
                 if table and op == "mission_resume":
+                    require(source_revisions.live(s, prior), "引用的证据已更正或撤回。")
                     require(
                         prior.get("flow") == table_plan.VERSION
                         and table_methods.still_current(s, prior, table_flow.verified),
@@ -675,9 +726,17 @@ class Missions:
                     )
                     metadata = dict(flow=table_plan.VERSION, delivery="table", local_seats=local)
                 elif table:
+                    if "citation" in cmd:
+                        fields(cmd, "table")
+                        cmd = dict(cmd, table=cmd["table"].strip())
                     metadata = table_flow.start(
                         s, p, local, run.goal, cmd["table"], cmd["share"], limit
                     )
+                    if "citation" in cmd:
+                        metadata.update(
+                            citation=source_revisions.attach(s, p, cmd["citation"], cmd["table"]),
+                            **transition,
+                        )
                 else:
                     metadata = dict(
                         delivery="bpsk",

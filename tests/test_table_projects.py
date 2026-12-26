@@ -14,7 +14,9 @@ CSV = "站点,发包数,丢包数,时延\n北,100,5,20\n东,40,4,32\n南,30,3,17
 GOAL = "找出丢包数/发包数最高的站点，求时延的平均值和中位数"
 
 
-def launch(path, goal=GOAL, table=CSV, *, limit=12, share=False, override=None, ref=None):
+def launch(
+    path, goal=GOAL, table=CSV, *, limit=12, share=False, override=None, ref=None, citation=None
+):
     ref = workspace(path) if ref is None else ref
     history = []
     runtime = Runtime(None)
@@ -62,6 +64,8 @@ def launch(path, goal=GOAL, table=CSV, *, limit=12, share=False, override=None, 
         stamp=status["stamp"],
         **ref,
     )
+    if citation is not None:
+        cmd["citation"] = citation
     resp = board.command(path, cmd)
     board.thread.join(15)
     assert not board.thread.is_alive()
