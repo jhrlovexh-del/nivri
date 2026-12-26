@@ -504,7 +504,7 @@ class Run:
                 not remote
                 and (
                     (
-                        getattr(self, "planning", None) == section_planning.BOUNDED
+                        getattr(self, "planning", None) in section_planning.LIMITED
                         and stage in ("执行", "局部返工", "复核")
                     )
                     or (self.lab and self.lab["delivery"] == "brief")
@@ -723,6 +723,7 @@ class Missions:
             prior = s.last("mission", p["key"])
             stamp = digest([p["id"], seats, prior and prior["id"], subscribed])
             automatic = op == "mission_start" and cmd.get("delivery") == "auto"
+            assignment = None
             if op in calculation_changes.WRITE:
                 require(
                     not subscribed
@@ -739,6 +740,7 @@ class Missions:
                 cmd = goal_routing.authorize(s, p, stamp, cmd, base, chosen, MAX_CALLS)
                 if op == "mission_route":
                     return cmd
+                assignment = cmd.pop("writer_policy", None)
                 if cmd.get("delivery") == "calculation" or (
                     cmd.get("delivery") == "brief" and cmd["limit"] == 0
                 ):
@@ -939,6 +941,7 @@ class Missions:
                 require(seats == document_trace.archived_seats(s, prior)[1], "成员或模型绑定已变化。")
                 events, _ = document_trace.resumable(s, prior, choose)
                 run.planning = prior.get("planning")
+                run.writer_hint = prior.get("writer_hint")
                 run.number = prior["id"]
                 run.prefix = digest([prior, events])
                 run.cursor = events[-1]["id"] if events else 0
@@ -948,11 +951,16 @@ class Missions:
             elif not lab:
                 metadata = dict(delivery="text", flow=document_trace.VERSION)
                 if automatic:
-                    metadata["planning"] = run.planning = (
+                    protocol = (
                         section_planning.BOUNDED
                         if section_planning.sections(run.goal)
                         else section_planning.VERSION
                     )
+                    if assignment and assignment["enabled"]:
+                        protocol = section_planning.TRANSFER
+                        if assignment["hint"]:
+                            metadata["writer_hint"] = run.writer_hint = assignment["hint"]
+                    metadata["planning"] = run.planning = protocol
             if lab:
                 local = lab_flow.roster(run.crew, run.reviewer)
                 if brief:

@@ -15,10 +15,11 @@ from . import (
     source_revisions,
     table_plan,
     table_replay,
+    writer_transfer,
 )
 from .store import digest, integer, require
 
-VERSION = "local-goal/6"
+VERSION = "local-goal/7"
 STALE = "目标、来源、项目版本或执行条件已变化。请重新查看本机分工。"
 UNSUPPORTED = "没有找到能核对这项交付的处理方式。请明确要写的文稿、选型限制、表格指标或 BPSK 实验条件。"
 MANY = "当前项目有多份资料符合目标。请指定其中一份，或在目标下一行直接附上本次表格。"
@@ -163,6 +164,16 @@ def compile_route(s, p, stamp, cmd, chosen, maximum):
     require(ref is None or type(ref) is str and re.fullmatch("[0-9a-f]{64}", ref), STALE)
     goal, csv = inputs(cmd["goal"])
     kind = identify(s, p, goal, csv)
+    allow_changes = (
+        kind == "text"
+        and chosen
+        and section_planning.sections(goal)
+        and (
+            writer_transfer.possible(chosen[2]) or writer_transfer.host(section_planning.sections(goal))
+        )
+    )
+    if "keep_writers" in cmd:
+        require(allow_changes and cmd["keep_writers"] is True, STALE)
     if kind == "brief":
         require(ref is None and not csv, STALE)
         material = brief_material.collect(s, p, goal)
@@ -242,6 +253,17 @@ def compile_route(s, p, stamp, cmd, chosen, maximum):
     )
     if kind == "text" and (finding := failure_review.prior(s, p, goal, chosen)):
         public["history"] = finding
+    if allow_changes:
+        enabled = not cmd.get("keep_writers")
+        hint = writer_transfer.advice(s, p, goal, chosen) if enabled else None
+        request["writer_policy"] = dict(enabled=enabled, hint=hint)
+        public["writers"] = dict(
+            enabled=enabled,
+            hint=hint,
+            reviewer=chosen[1]["role"],
+            alternate=writer_transfer.possible(chosen[2]),
+            host=writer_transfer.host(brief),
+        )
     public["proof"] = digest([VERSION, cmd["goal"], ref, cap, request, public])
     return public, request
 
@@ -252,6 +274,7 @@ def authorize(s, p, stamp, cmd, base, chosen, maximum):
         set(cmd)
         == base
         | {"goal", "source_ref", "limit", "stamp"}
+        | ({"keep_writers"} if "keep_writers" in cmd else set())
         | (set() if preview else {"delivery", "proof"}),
         INSTRUCTION,
     )

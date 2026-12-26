@@ -26,11 +26,13 @@ export function useGoalPreview({
 }: Context) {
   const [selected, select] = useState<{ at: string; hash: string }>();
   const [preview, setPreview] = useState<Row>();
+  const [fixedAt, setFixedAt] = useState<string>();
   const { id, key } = project;
   const text = goal.trim();
   const at = JSON.stringify([space, key, id, stamp, goal, limit]);
   const source = selected?.at === at ? selected.hash : null;
-  const identity = JSON.stringify([at, source, revision]);
+  const fixed = fixedAt === at;
+  const identity = JSON.stringify([at, source, revision, fixed]);
   useEffect(() => {
     if (!active || !stamp || !text) {
       setPreview(undefined);
@@ -49,6 +51,7 @@ export function useGoalPreview({
             stamp,
             limit,
             source_ref: source,
+            ...(fixed ? { keep_writers: true } : {}),
           },
         );
         if (live) setPreview({ ...answer, identity });
@@ -65,7 +68,19 @@ export function useGoalPreview({
       live = false;
       window.clearTimeout(timer);
     };
-  }, [active, text, id, key, space, token, limit, stamp, source, identity]);
+  }, [
+    active,
+    text,
+    id,
+    key,
+    space,
+    token,
+    limit,
+    stamp,
+    source,
+    identity,
+    fixed,
+  ]);
   const plan =
     active && stamp && text && preview?.identity === identity
       ? preview
@@ -73,17 +88,27 @@ export function useGoalPreview({
   function choose(hash?: string) {
     select(hash ? { at, hash } : undefined);
   }
-  return { plan, choose, source };
+  return {
+    plan,
+    choose,
+    source,
+    fixed,
+    fix: (on: boolean) => setFixedAt(on ? at : undefined),
+  };
 }
 
 export function GoalPreview({
   plan,
+  fixed,
+  fix,
   source,
   choose,
   locked,
   hasGoal,
 }: {
   plan?: Row;
+  fixed?: boolean;
+  fix?: (on: boolean) => void;
   source: string | null;
   choose: (value?: string) => void;
   locked: boolean;
@@ -115,8 +140,46 @@ export function GoalPreview({
                 相同分工下有 {plan.history.count} 份回件未通过。
                 {plan.history.action}
               </p>
-              <p>旧稿和意见不会发给本次成员，当前分工未变。</p>
+              <p>
+                旧稿和意见不会发给本次成员。
+                {!plan.writers?.hint && "当前分工未变。"}
+              </p>
             </details>
+          )}
+          {plan.writers && (
+            <div className="writerPolicy">
+              {plan.writers.hint && (
+                <p>
+                  根据任务 #{plan.writers.hint.previous} 的两份回件， 本次「
+                  {plan.writers.hint.label}」
+                  {plan.writers.hint.to_role === plan.writers.hint.from_role
+                    ? "由原执笔人同时提交台词和邀请原文。"
+                    : "从席位 " +
+                      plan.writers.hint.from_role +
+                      " 改由席位 " +
+                      plan.writers.hint.to_role +
+                      " 执笔。"}
+                </p>
+              )}
+              {!plan.writers.hint && !fixed && (
+                <p>
+                  同一栏目连续两次不合格，
+                  {plan.writers.alternate
+                    ? "可由另一位本机执笔人接手。"
+                    : "主持词可改用台词与邀请原文逐字核对。"}
+                  保留独立复核和本次上限。
+                </p>
+              )}
+              <label>
+                <input
+                  disabled={locked}
+                  type="checkbox"
+                  checked={!!fixed}
+                  onChange={(e) => fix?.(e.currentTarget.checked)}
+                />
+                本轮固定原分工和写法
+              </label>
+            </div>
           )}
           {plan.origin && (
             <div>

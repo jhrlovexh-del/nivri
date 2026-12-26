@@ -5,6 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from . import mission_flow as flow
 from . import section_planning as plan
+from . import writer_transfer
 from .store import clean, digest, encode
 
 PLACEHOLDER = re.compile(
@@ -123,21 +124,18 @@ class Draft:
         if not brief:
             raise flow.Halt("bad_plan")
         self.job, self.brief = job, brief
-        self.bounded = job.planning == plan.BOUNDED
+        self.bounded = job.planning in plan.LIMITED
         self.crew = {a["role"]: a for a in job.crew}
         self.rules = flow._shape(job.goal)
         self.done, self.fixes = {}, {}
         self.repairs = 0
         self.seen = set()
-        entries = []
-        for group in brief["groups"]:
-            names = "、".join(f"「{name}」" for name in group["labels"])
-            entries.append(
-                dict(task=f"撰写{names}的正文，每栏一段。程序保留原标题。", after=group["after"])
-            )
-        self.tasks = flow.allocate(flow.parse_plan(encode(dict(tasks=entries))), job.crew)
+        self.tasks = writer_transfer.assignments(brief, job.crew)
         self.origin = job.event("brief", version=job.planning, brief=brief, parents=[])
         job.event("plan", source=self.origin, tasks=self.tasks)
+        self.changes = writer_transfer.Changes(self) if job.planning == plan.TRANSFER else None
+        if self.changes and (hint := getattr(job, "writer_hint", None)):
+            self.changes.apply(hint)
 
     def writer_limit(self, task):
         # Bytes, characters and tokens differ. This is headroom, not a completion guarantee.
@@ -158,6 +156,8 @@ class Draft:
         i = t["index"]
         group = self.brief["groups"][i - 1]
         parents, data = [self.origin], {}
+        if self.changes and i in self.changes.references:
+            parents.append(self.changes.references[i])
         if t["after"]:
             prior = self.done[t["after"]]
             parents.append(prior["id"])
@@ -172,7 +172,14 @@ class Draft:
             "你是执笔人。将正文写成可直接使用的原文，只输出 JSON 对象。"
             "用分配给你的栏目名作键，值为一段简短的中文正文。标题由程序补上，值中不写标题。"
         )
-        if HOST.search(self.brief["topic"]):
+        direct = self.changes and i in self.changes.direct
+        if direct:
+            instruction = (
+                "你是现场主持人。每一栏独立写能直接说给听众的完整台词，邀请听众现在做具体的事。"
+                "只输出 JSON，以栏目为键。每栏的台词字段给出完整原文。邀请原文字段只抄台词中"
+                "连续的 5 至 48 个字符，包含请听众做什么。不要写活动简介、标题、括号或舞台指示。"
+            )
+        elif HOST.search(self.brief["topic"]):
             instruction += "请扮演现场主持人，直接对听众说话。用口语请听众做一件与本栏主题有关的具体事情。不要介绍活动目的或写舞台指示。"
         for label in group["labels"]:
             if label in self.rules:
@@ -185,12 +192,15 @@ class Draft:
         tokens, cap = self.writer_limit(t)
         if cap:
             instruction += f"每栏控制在{max(12, cap // 2)}字左右，最多{cap}个字符。请用完整句结束。"
+        schema = _schema(group["labels"], cap)
+        if direct:
+            schema = writer_transfer.speech_schema(group["labels"], cap)
         return self.job.call(
             self.crew[t["role"]],
             "局部返工" if patch else "执行",
             instruction,
             plan.focus(self.brief, i) + (encode(data) if data else ""),
-            schema=_schema(group["labels"], cap),
+            schema=schema,
             tokens=tokens,
             parents=parents,
             part=i,
@@ -263,9 +273,14 @@ class Draft:
                 if self.bounded and answer.get("finish") == "length":
                     issues.append((i, answer, CUT))
                     continue
-                data, issue = screen(
-                    answer["text"], self.brief, self.brief["groups"][i - 1], self.rules
-                )
+                group = self.brief["groups"][i - 1]
+                raw = answer["text"]
+                if self.changes and i in self.changes.direct:
+                    raw = writer_transfer.speech(raw, group["labels"])
+                    if raw is None:
+                        issues.append((i, answer, writer_transfer.ASK))
+                        continue
+                data, issue = screen(raw, self.brief, group, self.rules)
                 if cap and any(len(v) > cap for v in data.values()):
                     issue = f"请缩短正文，每栏不超过{cap}个字符。"
                 if (
@@ -279,8 +294,16 @@ class Draft:
                     issues.append((i, answer, issue))
                 else:
                     self.done[i] = dict(id=answer["id"], data=data, text=render(data))
+            if self.changes:
+                # Screen all simultaneous answers before considering anyone as a replacement.
+                self.changes.rejected.update(self.tasks[i - 1]["role"] for i, _, _ in issues)
+                for task in batch:
+                    if task["index"] in self.done:
+                        self.changes.recent.pop(task["index"], None)
             for failure in issues:
                 self.send_back(*failure)
+                if self.changes:
+                    self.changes.observe(*failure)
 
     def assemble(self):
         seen = set()

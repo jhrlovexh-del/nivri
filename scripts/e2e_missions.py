@@ -20,7 +20,7 @@ FINAL = "开场：欢迎大家，今天一起交流阅读感受。\n讨论：哪
 
 
 @contextmanager
-def local(name, log, *, selection_reply=None):
+def local(name, log, *, selection_reply=None, writing=None):
     class Endpoint(BaseHTTPRequestHandler):
         def log_message(self, *args):
             pass
@@ -37,7 +37,9 @@ def local(name, log, *, selection_reply=None):
                 assert (stage in ("复核", "实验复核", "核对数据", "盲核分子")) == (
                     name == "review-local"
                 )
-            if brief_stage:
+            if writing:
+                out = json.dumps(writing(name, stage, body), ensure_ascii=False)
+            elif brief_stage:
                 assert not body["cache_prompt"] and "不发给成员" not in prompt
                 if stage == "交接复核":
                     assert name == "review-local"
@@ -179,7 +181,144 @@ def local(name, log, *, selection_reply=None):
             thread.join()
 
 
+def transfer():
+    """Three fixture endpoints. Verify owner opt-out, new plan and actual contribution."""
+    from nivri.service import execute
+    from nivri.store import digest
+    from nivri.team import setup
+    from scripts.team_lab import bind
+
+    log = []
+    wrong = iter(
+        [
+            "这是一次纸艺研讨活动的内容介绍。",
+            "活动旨在学习如何制作美观的纸艺。",
+            "活动旨在学习如何制作美观的纸艺。",
+        ]
+    )
+    good = {
+        "入场": "请把橙色名牌贴在左肩，和邻座交换姓名。",
+        "实践": "请把方纸沿对角线折叠，展示成品。",
+    }
+
+    def answer(name, stage, body):
+        if stage == "复核":
+            return dict(
+                重点栏目="实践",
+                结论="通过",
+                逐栏意见={
+                    "入场": "橙色名牌便于初次见面的人互相辨认。",
+                    "实践": "对角线明确了操作方向，便于跟随演示。",
+                },
+            )
+        (label,) = body["response_format"]["schema"]["required"]
+        if label == "入场" and name == "initial-local":
+            return {label: next(wrong)}
+        assert "一次纸艺研讨活动" not in json.dumps(body, ensure_ascii=False)
+        return {label: good[label]}
+
+    with (
+        tempfile.TemporaryDirectory() as tmp,
+        local("initial-local", log, writing=answer) as initial,
+        local("peer-local", log, writing=answer) as peer,
+        local("review-local", log, writing=answer) as reviewer,
+    ):
+        path = Path(tmp) / "personal.sqlite3"
+        with database(path) as s:
+            setup(s, ["主笔", "协作人", "审稿人"])
+            project = execute(
+                s,
+                dict(
+                    op="project",
+                    key="writing",
+                    version="v1",
+                    goal="撰写活动材料",
+                    title="主持词",
+                    role=1,
+                ),
+            )
+            for role, cfg in enumerate([initial, peer, reviewer], 1):
+                bind(s, dict(op="model_add", **cfg))
+                member = s.last("member", str(role))
+                bind(
+                    s,
+                    dict(
+                        op="binding",
+                        mode="model",
+                        role=role,
+                        expected=member["id"],
+                        model_key=digest(cfg),
+                        key="writing",
+                        project_id=project["id"],
+                    ),
+                )
+        with (
+            workbench(
+                Namespace(dist=ROOT / "ui/dist", server=None),
+                initial["port"],
+                initial["model"],
+                home=tmp,
+            ) as url,
+            sync_playwright() as pw,
+        ):
+            browser = pw.chromium.launch(channel="chrome", headless=True)
+            page = browser.new_page(reduced_motion="reduce")
+            errors = []
+            page.on("pageerror", lambda err: errors.append(str(err)))
+            page.goto(url + "?space=personal")
+            panel = page.get_by_role("region", name="自主协作", exact=True)
+            field = panel.get_by_label("协作目标")
+            fixed = panel.get_by_role("checkbox", name="本轮固定原分工和写法")
+            launch = panel.locator(".missionLaunch")
+
+            def snapshot(node, mode):
+                for width in (1440, 390, 320):
+                    page.set_viewport_size(dict(width=width, height=868))
+                    node.evaluate("e=>e.scrollIntoView({block:'center',behavior:'instant'})")
+                    assert panel.evaluate("e=>e.scrollWidth<=e.clientWidth+1")
+                    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+                    if out := os.environ.get("NIVRI_SCREENSHOTS"):
+                        page.screenshot(path=str(Path(out) / f"writers-{mode}-{width}.png"))
+
+            field.fill("请为手工社团写一篇迎新主持稿。必须包含：入场、实践")
+            fixed.check()
+            expect(fixed).to_be_checked()
+            expect(launch).to_be_enabled()
+            assert not log
+            launch.click()
+            expect(panel.get_by_text("未交付", exact=True)).to_be_visible(timeout=20000)
+            assert len(log) == 4
+            panel.get_by_role("button", name="写下新目标").click()
+            field.fill("请为社区纸艺小组写一篇迎新主持稿。必须包含：入场、实践")
+            notice = panel.get_by_text("改由席位 2 执笔。", exact=False)
+            expect(notice).to_be_visible()
+            expect(fixed).not_to_be_checked()
+            snapshot(notice, "preview")
+            assert len(log) == 4
+            launch.click()
+            expect(panel.get_by_text("已交付文稿", exact=True)).to_be_visible(timeout=20000)
+            assert log[-3:] == [
+                ("执行", "peer-local"),
+                ("执行", "peer-local"),
+                ("复核", "review-local"),
+            ]
+            panel.get_by_text("查看分工依据、回件与复核").click()
+            owner = panel.get_by_role("list", name="自动分工")
+            expect(owner).to_contain_text("主笔 → 协作人 接手")
+            snapshot(owner, "result")
+            with page.expect_download() as reply:
+                panel.get_by_role("button", name="下载 Markdown").click()
+            expected = "\n".join(k + "：" + v for k, v in good.items())
+            assert reply.value.path().read_bytes() == expected.encode("utf-8")
+            page.reload()
+            expect(panel.get_by_text("已交付文稿", exact=True)).to_be_visible()
+            assert not errors and len(log) == 7
+            browser.close()
+    print("Writer transfer: explicit hold, receipts, attribution, download and 1440/390/320 OK")
+
+
 def main():
+    transfer()
     log = []
     args = Namespace(dist=ROOT / "ui/dist", server=None)
     with (

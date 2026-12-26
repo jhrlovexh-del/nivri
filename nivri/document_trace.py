@@ -101,6 +101,7 @@ class Replay:
     def __init__(self, run, events, assigned, live=None):
         self.run = run
         self.planning = run.get("planning")
+        self.writer_hint = run.get("writer_hint")
         if "planning" in run:
             require(
                 self.planning in (section_planning.VERSION, *section_planning.EDITOR_VERSIONS)
@@ -194,7 +195,7 @@ class Replay:
         text = result["text"]
         if "finish" in result:
             require(
-                self.planning == section_planning.BOUNDED
+                self.planning in section_planning.LIMITED
                 and not remote
                 and result["finish"] == "length"
                 and text == ""
@@ -252,6 +253,11 @@ def history(s, run, choose):
     require(run.get("flow") in (VERSION, None) and run.get("delivery", "text") == "text", MISMATCH)
     p, seats = archived_seats(s, run)
     assigned = choose(p, seats)
+    if "writer_hint" in run:
+        from .writer_transfer import validate
+
+        require(assigned, MISMATCH)
+        validate(s, run, p, assigned)
     events = list(s.get("mission_event", str(run["id"])))
     check_links(run, events)
     require(assigned and all(e["id"] > run["id"] for e in events) and not unresolved(events), MISMATCH)

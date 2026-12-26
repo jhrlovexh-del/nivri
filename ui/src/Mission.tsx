@@ -368,6 +368,11 @@ function Trace({ run, people }: { run: Row; people: Row[] }) {
       {!!tasks.length && (
         <ol className="missionTasks" aria-label="自动分工">
           {tasks.map((t) => {
+            const change = events.find(
+              (e) =>
+                ["writer_change", "method_change"].includes(e.kind) &&
+                e.part === t.index,
+            );
             const repaired = events.some(
               (e) => e.kind === "method_repair" && e.part === t.index,
             );
@@ -391,10 +396,26 @@ function Trace({ run, people }: { run: Row; people: Row[] }) {
                   {repaired
                     ? "本机程序补救"
                     : t.role
-                      ? name(t.role)
+                      ? name(change?.to_role ?? t.role)
                       : "本机程序"}
                 </b>{" "}
                 {t.task}
+                {change && (
+                  <small>
+                    {change.kind === "writer_change"
+                      ? name(change.from_role) +
+                        " → " +
+                        name(change.to_role) +
+                        " 接手"
+                      : "调整写法 · 核对邀请原文"}
+                    {"　"}
+                    {change.previous
+                      ? "依据任务 #" + change.previous
+                      : "本轮返工"}
+                    {"　回件 #"}
+                    {change.receipts.join("、#")}
+                  </small>
+                )}
                 <small>
                   {project
                     ? t.after.length
@@ -816,6 +837,7 @@ export function Mission({
                     ? {
                         delivery: "auto",
                         source_ref: preview.source,
+                        ...(preview.fixed ? { keep_writers: true } : {}),
                         proof: preview.plan?.proof,
                       }
                     : {}),
