@@ -19,6 +19,11 @@ from . import (
     mission_flow,
     profiles,
     provider,
+    selection_data,
+    selection_flow,
+    selection_owner,
+    selection_panel,
+    selection_plan,
     source_revisions,
     study_cards,
     table_flow,
@@ -34,6 +39,7 @@ OPS = (
     *blind_session.OPS,
     *check_trial.OPS,
     *check_application.OPS,
+    *selection_owner.OPS,
     *study_cards.OPS,
     source_revisions.DEFER,
     *source_revisions.READ,
@@ -48,6 +54,8 @@ OPS = (
     "mission_forget_lesson",
 )
 REASONS = {
+    "selection_mismatch": selection_flow.BAD,
+    "selection_stale": selection_plan.STALE,
     "superseded": "来源已更正。旧结论暂停使用，修订需重新复核。",
     "withdrawn": "证据已撤回，原结论已停止使用。",
     "incompatible": "新证据与原问题不兼容，已暂停旧结论。",
@@ -152,7 +160,12 @@ def _view(s, run, active, p):
     artifact = None
     citation = None
     table = run.get("delivery") == "table"
-    lab = run.get("delivery") in ("bpsk", "table")
+    selection = run.get("delivery") == "selection"
+    lab = run.get("delivery") in ("bpsk", "table", "selection")
+    selection_live = not selection or selection_plan.live(s, run)
+    decisions = []
+    if selection:
+        events = selection_panel.visible(events)
     if status == "interrupted":
         if document_trace.unresolved(events):
             code = "unresolved"
@@ -167,7 +180,15 @@ def _view(s, run, active, p):
                     resume_text = True
                 except ValueError:
                     code = "owner_hold"
-    if lab and status == "delivered":
+    if selection and not selection_live:
+        status, code = "superseded", "selection_stale"
+    elif selection and status == "delivered":
+        try:
+            artifact = selection_flow.verified(s, run, end)
+            decisions = selection_owner.log(s, run, artifact["seal"])
+        except (ValueError, KeyError, TypeError, IndexError, ArithmeticError, Halt):
+            status, code, artifact = "blocked", "selection_mismatch", None
+    elif lab and status == "delivered":
         try:
             artifact = (table_flow if table else lab_flow).verified(s, run, end)
             if table and run.get("citation"):
@@ -193,12 +214,13 @@ def _view(s, run, active, p):
         events=events,
         artifact=artifact,
         citation=citation,
+        decisions=decisions,
         limit=run["limit"],
         old=run["project_id"] != p["id"],
         lead=run["lead"],
         reviewer=run["reviewer"],
         calls=sum(e["kind"] == "request" for e in events),
-        reworks=sum(e["kind"] == "return" for e in events),
+        reworks=sum(e["kind"] in ("return", "selection_return") for e in events),
         seconds=end.get("seconds") if end else None,
         subscription=run.get("subscription", False),
         delivery=run.get("delivery", "text"),
@@ -211,7 +233,12 @@ def _view(s, run, active, p):
         ),
         learned_from=run.get("lesson", {}).get("origin"),
         resumable=bool(
-            (resume_text or lab and run.get("flow") in (lab_flow.VERSION, table_plan.VERSION))
+            (
+                resume_text
+                or lab
+                and run.get("flow") in (lab_flow.VERSION, table_plan.VERSION, selection_data.VERSION)
+            )
+            and selection_live
             and status == "interrupted"
             and code != "unresolved"
             and not active
@@ -263,6 +290,8 @@ class Run:
         self.check_position(s)
         p = s.last("project", self.p["key"])
         latest = s.last("mission", self.p["key"])
+        if latest and latest.get("delivery") == "selection" and not selection_plan.live(s, latest):
+            raise Halt("selection_stale")
         if (
             not p
             or p["id"] != self.p["id"]
@@ -425,7 +454,9 @@ class Run:
                     self.check(s)
                     events = list(s.get("mission_event", str(self.number)))
                 self.calls = sum(e["action"] == "request" for e in events)
-                flow = table_flow if self.lab["delivery"] == "table" else lab_flow
+                flow = {"table": table_flow, "selection": selection_flow, "bpsk": lab_flow}[
+                    self.lab["delivery"]
+                ]
                 artifact, _ = flow.execute(lab_flow.Session(self.lab, events, self))
             elif self.prefix is not None:
                 with database(self.path) as s:
@@ -441,7 +472,11 @@ class Run:
             code = str(exc)
         except (ValueError, KeyError, TypeError, IndexError, ArithmeticError):
             code = (
-                ("table_mismatch" if self.lab.get("delivery") == "table" else "lab_mismatch")
+                (
+                    {"table": "table_mismatch", "selection": "selection_mismatch"}.get(
+                        self.lab.get("delivery"), "lab_mismatch"
+                    )
+                )
                 if self.lab
                 else "internal"
             )
@@ -548,6 +583,8 @@ class Missions:
                 return blind_session.action(s, path, p, cmd, base, self)
             if op in check_application.OPS:
                 return check_application.action(s, p, self, cmd, base)
+            if op in selection_owner.OPS:
+                return selection_owner.action(s, p, self, cmd, base)
             if op == source_revisions.DEFER:
                 return source_revisions.defer(s, p, cmd, base)
             if op in intent_memory.OPS:
@@ -657,14 +694,15 @@ class Missions:
                 s.put("method_stop", str(old["id"]), project_id=p["id"])
                 return dict(stopped=True)
             table = cmd.get("delivery") == "table"
-            lab = cmd.get("delivery") == "bpsk" or table
+            selection = cmd.get("delivery") == "selection"
+            lab = cmd.get("delivery") == "bpsk" or table or selection
             if op == "mission_resume":
                 require(
                     not subscribed
                     and set(cmd) == base | {"stamp", "run"}
                     and prior
                     and (
-                        prior.get("delivery") in ("bpsk", "table")
+                        prior.get("delivery") in ("bpsk", "table", "selection")
                         or prior.get("flow") == document_trace.VERSION
                     )
                     and prior.get("subscription") is False
@@ -673,14 +711,17 @@ class Missions:
                     and not s.last("mission_end", str(prior["id"])),
                     "只能接续本项目最近中断的本机任务",
                 )
-                lab = prior.get("delivery") in ("bpsk", "table")
+                lab = prior.get("delivery") in ("bpsk", "table", "selection")
                 table = prior.get("delivery") == "table"
+                selection = prior.get("delivery") == "selection"
             elif lab:
                 require(
                     not subscribed and op == "mission_start", "实验仅支持本机模型，不能沿用订阅授权"
                 )
                 base = base | {"delivery"}
-                if table:
+                if selection:
+                    base |= {"table", "option_ref"}
+                elif table:
                     base |= {"table", "share"}
                     if "citation" in cmd:
                         base |= {"citation"}
@@ -741,7 +782,26 @@ class Missions:
                 metadata = dict(delivery="text", flow=document_trace.VERSION)
             if lab:
                 local = lab_flow.roster(run.crew, run.reviewer)
-                if table and op == "mission_resume":
+                if selection and op == "mission_resume":
+                    require(selection_plan.live(s, prior), selection_plan.STALE)
+                    intent_memory.guard(s, p, run.goal)
+                    selection_plan.verify(prior)
+                    metadata = dict(
+                        flow=selection_data.VERSION, delivery="selection", local_seats=local
+                    )
+                elif selection:
+                    metadata = selection_plan.initial(
+                        s,
+                        p,
+                        local,
+                        run.lead["role"],
+                        run.reviewer["role"],
+                        run.goal,
+                        limit,
+                        cmd["table"],
+                        cmd["option_ref"],
+                    )
+                elif table and op == "mission_resume":
                     require(source_revisions.live(s, prior), "引用的证据已更正或撤回。")
                     require(
                         prior.get("flow") == table_plan.VERSION
@@ -769,7 +829,7 @@ class Missions:
                         flow=lab_flow.VERSION,
                     )
                 if op == "mission_resume":
-                    if not table:
+                    if not table and not selection:
                         lab_lessons.validate(s, prior, lab_flow.verified, history=False)
                     require(
                         all(prior.get(k) == v for k, v in metadata.items())
@@ -782,7 +842,10 @@ class Missions:
                     run.number = prior["id"]
                     run.lab = prior
                     run.cursor = events[-1]["id"] if events else 0
-                elif not table:
+                    if selection:
+                        run.started -= sum(e["seconds"] for e in events if e["action"] == "response")
+                        run.reserve(0)
+                elif not table and not selection:
                     skip = cmd.get("without_lesson", False)
                     metadata["experience"] = {} if skip else lab_flow.prior(s, p, local)
                     if skip:

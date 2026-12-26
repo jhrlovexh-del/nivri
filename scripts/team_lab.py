@@ -75,7 +75,16 @@ def initialize(path, models, *, directory=None):
 
 
 def run_goal(
-    path, goal, *, experiment=False, table=None, share=False, label=None, revise=None, reason=None
+    path,
+    goal,
+    *,
+    experiment=False,
+    table=None,
+    share=False,
+    label=None,
+    revise=None,
+    reason=None,
+    selection=False,
 ):
     from nivri.engine import Runtime
     from nivri.missions import Missions
@@ -102,10 +111,18 @@ def run_goal(
                 goal=goal,
                 **ref,
                 **({"delivery": "bpsk"} if experiment else {}),
-                **({"delivery": "table", "table": table, "share": share} if table is not None else {}),
+                **(
+                    {"delivery": "selection", "table": table or "", "option_ref": None}
+                    if selection
+                    else {"delivery": "table", "table": table, "share": share}
+                    if table is not None
+                    else {}
+                ),
                 **({"citation": {"label": label}} if label else {}),
             )
-        run = board.command(path, dict(cmd, stamp=preview["stamp"], limit=preview["limit"]))
+        run = board.command(
+            path, dict(cmd, stamp=preview["stamp"], limit=8 if selection else preview["limit"])
+        )
         seen = 0
         while True:
             report = board.command(path, dict(op="mission_status", **run, **ref))["current"]
@@ -119,7 +136,12 @@ def run_goal(
                 )
                 if report["artifact"]:
                     print(report["artifact"]["text"], flush=True)
-                if (experiment or table is not None) and report["artifact"]:
+                if selection and report["artifact"]:
+                    output = path.parent / f"selection-{report['id']}.md"
+                    with output.open("x", encoding="utf8") as stream:
+                        stream.write(report["artifact"]["text"])
+                    print(output, flush=True)
+                elif (experiment or table is not None) and report["artifact"]:
                     import base64
 
                     prefix = "experiment" if experiment else "table"
@@ -196,6 +218,11 @@ def main():
     parser.add_argument("--port", type=int, default=18753)
     parser.add_argument("--headless", action="store_true")
     parser.add_argument(
+        "--selection",
+        action="store_true",
+        help="本机选型工作区。与 --run 合用时，第一行写目标，其后按需附 CSV。上限八次，不调用订阅。",
+    )
+    parser.add_argument(
         "--member-exam",
         action="store_true",
         help="独立考试工作区。加 --run 明确在本机启动六题双人盲测，至多 12 次。",
@@ -246,14 +273,23 @@ def main():
             and not args.share_methods,
             "请同时指定编号、出处和更正依据。修订版不沿用共享授权。",
         )
-    require(not (args.experiment and args.table), "仅选择一个项目类型。")
+    require(
+        sum(map(bool, (args.experiment, args.table, args.selection, args.member_exam))) <= 1,
+        "仅选择一个项目类型。",
+    )
     require(not args.share_methods or (args.table and args.run), "仅表格命令行任务可用方法借用选项。")
     data = None
     if args.run and not args.member_exam:
         text = sys.stdin.read(16001)
         require(len(text) <= 16000, "任务过长。")
         goal = text.strip()
-        if args.table:
+        if args.selection:
+            from nivri.selection_data import prepare
+
+            goal, _, data = goal.partition("\n")
+            if data.strip():
+                prepare(goal.strip(), data)
+        elif args.table:
             from nivri.table_plan import prepare
 
             goal, _, data = goal.partition("\n")
@@ -274,6 +310,8 @@ def main():
         folder = ROOT / "local" / "table-team"
     if args.member_exam:
         folder = ROOT / "local" / "member-exam"
+    if args.selection:
+        folder = ROOT / "local" / "selection-team"
     path = folder / "personal.sqlite3"
     models = []
     for i, weights in enumerate((args.writer, args.reviewer)):
@@ -296,6 +334,7 @@ def main():
                 path,
                 goal,
                 experiment=args.experiment,
+                selection=args.selection,
                 table=data,
                 share=args.share_methods,
                 label=args.source_label,
