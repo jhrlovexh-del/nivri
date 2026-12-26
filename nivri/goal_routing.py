@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from . import (
     action_intent,
     bpsk,
+    brief_material,
     failure_review,
     intent_memory,
     section_planning,
@@ -17,7 +18,7 @@ from . import (
 )
 from .store import digest, integer, require
 
-VERSION = "local-goal/5"
+VERSION = "local-goal/6"
 STALE = "目标、来源、项目版本或执行条件已变化。请重新查看本机分工。"
 UNSUPPORTED = "没有找到能核对这项交付的处理方式。请明确要写的文稿、选型限制、表格指标或 BPSK 实验条件。"
 MANY = "当前项目有多份资料符合目标。请指定其中一份，或在目标下一行直接附上本次表格。"
@@ -76,6 +77,10 @@ def identify(s, p, goal, csv):
     )
     require(not NONCOMMAND.search(plain), "可能是提问、暂缓或条件尚未确定，未派工。")
     document = (DOCUMENT.search(plain) or ACTION.search(plain)) and GENRE.search(plain)
+    if brief_material.required(goal):
+        require(not csv, brief_material.UNBOUND)
+        brief_material.instruction(goal)
+        return "brief"
     if document:
         require(
             not csv
@@ -158,6 +163,27 @@ def compile_route(s, p, stamp, cmd, chosen, maximum):
     require(ref is None or type(ref) is str and re.fullmatch("[0-9a-f]{64}", ref), STALE)
     goal, csv = inputs(cmd["goal"])
     kind = identify(s, p, goal, csv)
+    if kind == "brief":
+        require(ref is None and not csv, STALE)
+        material = brief_material.collect(s, p, goal)
+        team = material["collaborative"]
+        require(not team or chosen, "团队核对需要不同的本机成员和模型。仅做逐行对照可去掉「团队」。")
+        limit = brief_material.BUDGET if team else 0
+        request = dict(
+            op="mission_start",
+            key=p["key"],
+            expected=p["id"],
+            delivery="brief",
+            goal=goal,
+            material=material,
+            stamp=stamp,
+            limit=limit,
+        )
+        public = dict(
+            brief_material.public(material), ready=True, kind="brief", limit=limit, source=None
+        )
+        public["proof"] = digest([VERSION, cmd["goal"], ref, cap, request, public])
+        return public, request
     numbered = kind in ("calculation", "selection")
     source = None
     if numbered:

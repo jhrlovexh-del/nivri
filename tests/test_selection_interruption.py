@@ -20,7 +20,7 @@ msg=json.loads(sys.stdin.buffer.read())
 board=Missions(Runtime(None))
 def fixture(body,control):
     return dict(finish="stop",reported_model=body["model"],
-         text=encode(dict(pick="乙",cell="R2C3",value="95")))
+                text=sys.argv[4] if len(sys.argv)>4 else encode(dict(pick="乙",cell="R2C3",value="95")))
 board.runtime.infer=fixture
 old=Run.event
 def break_after_commit(run,kind,**payload):

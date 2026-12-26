@@ -165,8 +165,11 @@ def linked(s, key, note):
     """Limit the scan to references in this project, never match on similar data."""
     rows = s.conn.execute(
         "select id from entries where kind='mission' and ref=? and (json_extract(payload,'$.citation.id')=? "
-        "or json_extract(payload,'$.option_source.id')=?) order by id",
-        (key, note, note),
+        "or json_extract(payload,'$.option_source.id')=? "
+        "or (json_extract(payload,'$.delivery')='brief' and exists "
+        "(select 1 from json_each(entries.payload,'$.material.sources') src "
+        "where json_extract(src.value,'$.id')=?))) order by id",
+        (key, note, note, note),
     )
     return [s.by_id("mission", n) for (n,) in rows]
 

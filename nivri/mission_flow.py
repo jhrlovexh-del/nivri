@@ -560,6 +560,16 @@ def prompt(
         body["messages"][1]["content"] = "本次任务\n" + assignment + "\n\n" + materials
     if schema:
         body["response_format"] = dict(type="json_object", schema=schema)
-    if not remote and stage in ("选型独答", "选型追问", "选型答复", "选型返工", "选型复核"):
+    if not remote and stage in (
+        "选型独答",
+        "选型追问",
+        "选型答复",
+        "选型返工",
+        "选型复核",
+        "原件独答",
+        "引用返工",
+        "交接复核",
+        "按意见返工",
+    ):
         body["cache_prompt"] = False
     return body

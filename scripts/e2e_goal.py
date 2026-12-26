@@ -203,12 +203,48 @@ def main():
             expect(note).to_have_count(0)
             expect(launch).to_be_enabled()
             assert len(log) == 8
+            left = attach(path, "工期：五天\n风险：待核实\n备注：不发给成员", "初稿")["id"]
+            right = attach(path, "工期：八天\n备注：不发给成员", "复查")["id"]
+            goal.fill("请根据项目证据写一份交接简报")
+            expect(panel).to_contain_text("两份有效证据")
+            expect(launch).to_be_disabled()
+            subject = f"根据证据 #{left} 和 #{right} 写一份交接简报。必须包含：工期、风险"
+            goal.fill("请" + subject)
+            expect(launch).to_have_text("按原件对照")
+            scope = panel.locator(".briefExtracts")
+            scope.locator("summary").click()
+            expect(scope).to_contain_text("工期：八天")
+            expect(scope).not_to_contain_text("不发给成员")
+            screenshot(scope, "brief-source")
+            launch.click()
+            comparison = panel.get_by_role("region", name="交接简报结果")
+            expect(comparison).to_contain_text("本机逐行对照")
+            expect(comparison).to_contain_text("风险 · 缺项")
+            assert len(log) == 8
+            panel.get_by_role("button", name="写下新目标").click()
+            goal.fill("请团队" + subject)
+            expect(launch).to_have_text("团队核对 · 最多 5 次")
+            launch.click()
+            expect(comparison).to_contain_text("保留不同意见", timeout=20000)
+            expect(comparison).to_contain_text("4 / 5 次调用")
+            expect(comparison).to_contain_text("1 次返工")
+            screenshot(comparison, "brief")
+            comparison.locator("summary").click()
+            expect(comparison).to_contain_text("引文不属于所选事项")
+            screenshot(comparison.locator("summary"), "brief-record")
+            with page.expect_download() as event:
+                comparison.get_by_role("button", name="保存交接简报").click()
+            assert event.value.suggested_filename.endswith("-brief.txt")
+            text = event.value.path().read_text(encoding="utf8")
+            assert "不发给成员" not in text and "八天" in text and "五天" in text
+            assert [v for v, _ in log[8:]] == ["原件独答", "原件独答", "引用返工", "交接复核"]
             assert not errors, errors
             browser.close()
         with database(path) as s:
             runs = list(s.get("mission", "local-team"))
-            assert len(runs) == 6 and all(r["limit"] == 0 for r in runs[:4])
-            assert [r["delivery"] for r in runs] == [
+            assert len(runs) == 8 and all(r["limit"] == 0 for r in runs[:4])
+            assert [r["delivery"] for r in runs[6:]] == ["brief", "brief"]
+            assert [r["delivery"] for r in runs[:6]] == [
                 "calculation",
                 "calculation",
                 "selection",

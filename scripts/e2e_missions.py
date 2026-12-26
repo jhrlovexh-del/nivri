@@ -32,11 +32,26 @@ def local(name, log, *, selection_reply=None):
             prompt = body["messages"][-1]["content"]
             log.append((stage, name))
             finish = "stop"
-            if stage != "独立作答" and not stage.startswith("选型"):
+            brief_stage = stage in ("原件独答", "交接复核", "引用返工", "按意见返工")
+            if not brief_stage and stage != "独立作答" and not stage.startswith("选型"):
                 assert (stage in ("复核", "实验复核", "核对数据", "盲核分子")) == (
                     name == "review-local"
                 )
-            if stage.startswith("选型"):
+            if brief_stage:
+                assert not body["cache_prompt"] and "不发给成员" not in prompt
+                if stage == "交接复核":
+                    assert name == "review-local"
+                    out = json.dumps(
+                        dict(item="K1", cite="B1", verdict="保留不同优先项"), ensure_ascii=False
+                    )
+                elif name == "review-local":
+                    out = json.dumps(dict(item="K2", cite="A2", action="补录缺项"), ensure_ascii=False)
+                else:
+                    out = json.dumps(
+                        dict(item="K1", cite="A2" if stage == "原件独答" else "A1", action="核对口径"),
+                        ensure_ascii=False,
+                    )
+            elif stage.startswith("选型"):
                 assert selection_reply is not None and not body["cache_prompt"]
                 out = json.dumps(selection_reply(name, stage, body), ensure_ascii=False)
             elif stage == "独立作答":

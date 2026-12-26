@@ -95,7 +95,7 @@ export function GoalPreview({
         <p>
           {hasGoal
             ? "正在本机核对目标与资料…"
-            : "文稿、表格、方案选型或 BPSK 仿真。自动匹配当前项目的原件，也可在目标下一行粘贴 CSV。输入时只做本机预览。"}
+            : "可交付文稿、表格、方案选型或 BPSK 仿真。对照两份记录可写「请根据项目证据写一份交接简报」。输入时只在本机预览。"}
         </p>
       ) : (
         <>
@@ -123,6 +123,19 @@ export function GoalPreview({
               依据　{plan.source ? "#" + plan.source.id + " " : ""}
               {plan.origin}
             </div>
+          )}
+          {plan.extracts && (
+            <details className="briefExtracts">
+              <summary>核对本次原文 · {plan.extracts.length} 项</summary>
+              {plan.extracts.map((entry: Row) => (
+                <div key={entry.field} className="briefLine">
+                  <strong>{entry.field}</strong>
+                  {entry.lines.map((text: string, i: number) => (
+                    <p key={i}>{text}</p>
+                  ))}
+                </div>
+              ))}
+            </details>
           )}
           {plan.choices && (
             <div className="optionFiles">

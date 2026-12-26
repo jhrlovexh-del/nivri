@@ -13,14 +13,22 @@ from collections import Counter
 from contextlib import closing, contextmanager
 from pathlib import Path
 
-from . import __version__, experiment_numbers, missions, selection_flow, table_direct, table_flow
+from . import (
+    __version__,
+    brief_flow,
+    experiment_numbers,
+    missions,
+    selection_flow,
+    table_direct,
+    table_flow,
+)
 from .mission_flow import Halt
 from .store import Store, database, digest, export_file, require, restore_file, utc
 
 CONTRACT = "nivri/delivery-check/1"
 MISMATCH = "此备份的任务、依据、复核或文件与原机核对值不一致。未启用任何成员。"
 OFFLINE = "恢复副本仍有原安装的可用绑定或交接授权，不能采用。"
-TYPES = ("text", "table", "calculation", "bpsk", "selection")
+TYPES = ("text", "table", "calculation", "bpsk", "selection", "brief")
 
 
 @contextmanager
@@ -38,6 +46,8 @@ def snapshot(path):
 def contents(kind, artifact):
     """Inflate only an archive produced here by the existing local verifier."""
     report = hashlib.sha256(artifact["text"].encode("utf8")).hexdigest()
+    if kind == "brief":
+        return {"brief.txt": report}
     if kind in ("text", "selection"):
         require(kind != "text" or report == artifact["sha256"], MISMATCH)
         return {"document.md": report}
@@ -77,8 +87,13 @@ def _item(s, run, events, end):
     artifact = view.get("artifact")
     if state == "superseded":
         # The public view must withhold a stale conclusion. Still check the historical edition.
-        require(not artifact and kind in ("table", "calculation", "selection"), MISMATCH)
-        verifier = {"table": table_flow, "calculation": table_direct, "selection": selection_flow}[kind]
+        require(not artifact and kind in ("table", "calculation", "selection", "brief"), MISMATCH)
+        verifier = {
+            "table": table_flow,
+            "calculation": table_direct,
+            "selection": selection_flow,
+            "brief": brief_flow,
+        }[kind]
         artifact = verifier.verified(s, run, end)
     else:
         require(state == "delivered" and artifact, MISMATCH)

@@ -7,6 +7,7 @@ import { BlindExam } from "./BlindExam";
 import { Measurement } from "./Measurement";
 import { SelectionInput, SelectionReport } from "./Selection";
 import { useGoalPreview, GoalPreview, CalculationReport } from "./GoalPreview";
+import { BriefReport } from "./BriefReport";
 import { SourcePicker, SourceReview, SourceNotices } from "./SourceReview";
 import type { Row } from "./types";
 import "./mission.css";
@@ -49,7 +50,12 @@ function download(run: Row, archive = false) {
           [Uint8Array.from(atob(run.artifact.archive), (c) => c.charCodeAt(0))],
           { type: "application/zip" },
         )
-      : new Blob([run.artifact.text], { type: "text/markdown;charset=utf-8" }),
+      : new Blob([run.artifact.text], {
+          type:
+            run.delivery === "brief"
+              ? "text/plain;charset=utf-8"
+              : "text/markdown;charset=utf-8",
+        }),
   );
   const a = document.createElement("a");
   a.href = url;
@@ -60,7 +66,9 @@ function download(run: Row, archive = false) {
       ? ["table", "calculation"].includes(run.delivery)
         ? "-table.zip"
         : "-BPSK.zip"
-      : ".md");
+      : run.delivery === "brief"
+        ? "-brief.txt"
+        : ".md");
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
@@ -1322,13 +1330,17 @@ export function Mission({
                         ? "确认外发 · 最多 " + limit + " 次"
                         : "检查 ChatGPT 额度"
                     : automatic
-                      ? zero
-                        ? "按原件核算"
-                        : preview.plan?.kind === "bpsk"
-                          ? "运行本机实验 · 最多 " + limit + " 次"
-                          : preview.plan?.kind === "text"
-                            ? "交给团队 · 最多 " + limit + " 次"
-                            : "等待明确目标"
+                      ? preview.plan?.kind === "brief"
+                        ? zero
+                          ? "按原件对照"
+                          : "团队核对 · 最多 " + preview.plan.limit + " 次"
+                        : zero
+                          ? "按原件核算"
+                          : preview.plan?.kind === "bpsk"
+                            ? "运行本机实验 · 最多 " + limit + " 次"
+                            : preview.plan?.kind === "text"
+                              ? "交给团队 · 最多 " + limit + " 次"
+                              : "等待明确目标"
                       : selection
                         ? calculate
                           ? "核算方案 · 不调用模型"
@@ -1345,7 +1357,9 @@ export function Mission({
         )}
       {current && (!composing || running) && (
         <>
-          {current.delivery === "calculation" ? (
+          {current.delivery === "brief" ? (
+            <BriefReport run={current} save={() => download(current)} />
+          ) : current.delivery === "calculation" ? (
             <CalculationReport
               run={current}
               save={(archive) => download(current, archive)}
@@ -1424,11 +1438,13 @@ export function Mission({
                 >
                   {current.delivery === "text"
                     ? "核对回执并接续本机文稿"
-                    : current.delivery === "selection"
-                      ? "核对回执并接续本机选型"
-                      : current.delivery === "table"
-                        ? "核对回执并接续本机表格"
-                        : "核对回执并接续本机实验"}
+                    : current.delivery === "brief"
+                      ? "核对回执并接续交接简报"
+                      : current.delivery === "selection"
+                        ? "核对回执并接续本机选型"
+                        : current.delivery === "table"
+                          ? "核对回执并接续本机表格"
+                          : "核对回执并接续本机实验"}
                 </button>
               )}
             {running ? (

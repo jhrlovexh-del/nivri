@@ -1,3 +1,18 @@
+.briefReport,
+.briefExtracts {
+  overflow-wrap: anywhere;
+}
+.briefLine {
+  padding: 6px 0;
+  border-top: 1px solid var(--edge);
+}
+.briefLine small {
+  color: var(--muted);
+}
+.briefLine p {
+  white-space: pre-wrap;
+  margin: 3px 0;
+}
 .selectionInput,
 .selectionResult,
 .selectionResult li {
