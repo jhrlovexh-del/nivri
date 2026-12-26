@@ -74,6 +74,63 @@ export function Growth({
   );
   return (
     <>
+      {s.project_studies?.length > 0 && (
+        <>
+          <h2 className="sub">交付后的独立练习</h2>
+          <p>
+            题目由本机生成并核对。是否独立完成由本人申报。可在原项目的过往目标中查看或暂停练习。
+          </p>
+          {s.project_studies.map((record: Row) => {
+            const project = s.projects.find(
+              (p: Row) => p.id === record.project_id,
+            );
+            return (
+              <section className="panel examReserve" key={record.run}>
+                <strong>
+                  #{record.run} ·{" "}
+                  {record.kind === "bpsk" ? "通信实验" : "表格分析"} ·{" "}
+                  {project?.title ?? project?.key}
+                </strong>
+                {!record.records.length && <p>还没有交卷，个人表现未知。</p>}
+                {record.records.map((r: Row) => (
+                  <p key={r.ticket}>
+                    {new Date(r.at).toLocaleDateString("zh-CN")} ·{" "}
+                    {r.stage ? "第 " + r.stage + " 天复测" : "首次练习"} ·
+                    {r.skipped
+                      ? " 放弃"
+                      : (r.assisted ? " 有帮助" : " 自报独答") +
+                        " · " +
+                        (r.correct ? "正确" : "有误")}
+                    {r.attempted_rule &&
+                      (r.implementation
+                        ? " · 规则与反例通过，推导待复核"
+                        : " · 规则或反例有误")}
+                    {r.reused_explanation && " · 与旧推导重复"}
+                  </p>
+                ))}
+                <p>
+                  {record.phase === "paused"
+                    ? "已暂停提醒"
+                    : record.phase === "open"
+                      ? "有一道题还未交卷"
+                      : record.phase === "due"
+                        ? "已到下次独答日期"
+                        : record.phase === "complete"
+                          ? "已完成两次延迟复测。"
+                          : record.next
+                            ? "下次开放于 " +
+                              new Date(record.next).toLocaleString("zh-CN")
+                            : ""}
+                  {record.independent < 2
+                    ? " 尚无通过延迟独答的记录。"
+                    : " 已有此题型的延迟独答记录。"}{" "}
+                  不自动调整学习等级。
+                </p>
+              </section>
+            );
+          })}
+        </>
+      )}
       {s.older_retests.length > 0 && (
         <>
           <h2 className="sub">已到期的早期练习</h2>
@@ -100,7 +157,11 @@ export function Growth({
           })}
         </>
       )}
-      <h2 className="sub">近 180 天的独立练习</h2>
+      <h2 className="sub">
+        {s.project_studies?.length
+          ? "手动记录的独立练习 · 近 180 天"
+          : "近 180 天的独立练习"}
+      </h2>
       {!s.learning_review.length && <p>还没有可对照的本人记录。</p>}
       {s.learning_review.map((r: Row) => {
         const latest = byId.get(r.next_id)!;
@@ -221,7 +282,9 @@ export function Growth({
           </section>
         );
       })}
-      <h2 className="sub">全部练习</h2>
+      <h2 className="sub">
+        {s.project_studies?.length ? "手动记录的全部练习" : "全部练习"}
+      </h2>
     </>
   );
 }

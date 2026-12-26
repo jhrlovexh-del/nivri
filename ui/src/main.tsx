@@ -1154,6 +1154,7 @@ function Thread({
               <React.Suspense fallback={null}>
                 <Mission
                   key={p.id}
+                  refreshOwner={refresh}
                   space={space}
                   token={token}
                   project={p}

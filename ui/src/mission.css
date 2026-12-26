@@ -5,6 +5,85 @@
   margin: 12px 0;
   overflow-wrap: anywhere;
 }
+.mission .projectPractice label.practiceOpt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.mission .projectPractice input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--text);
+}
+.mission .practiceProof {
+  border-left: 2px solid var(--edge);
+  padding: 0 0 8px 12px;
+}
+.mission .practiceProof textarea {
+  font: inherit;
+  resize: vertical;
+  width: 100%;
+  margin-top: 4px;
+}
+.mission .projectPractice {
+  margin: 14px 0;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  font-size: 13px;
+}
+.projectPractice summary {
+  cursor: pointer;
+  padding: 10px 13px;
+  font-weight: 600;
+}
+.projectPractice summary span {
+  font-weight: 400;
+  display: inline-block;
+  margin-left: 6px;
+}
+.practiceContent {
+  padding: 0 13px 12px;
+}
+.practiceSamples,
+.practiceHint,
+.practiceFeedback {
+  background: var(--rail);
+  padding: 10px 12px;
+  margin: 8px 0;
+  border-radius: 8px;
+  max-width: 100%;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-variant-numeric: tabular-nums;
+}
+.mission .practiceSamples summary {
+  padding: 2px 0;
+}
+.mission .projectPractice label {
+  display: block;
+  margin: 10px 0;
+}
+.mission .projectPractice input,
+.mission .projectPractice select {
+  display: block;
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  margin-top: 4px;
+  padding: 8px 10px;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  font: inherit;
+  color: var(--text);
+  background: var(--paper);
+  box-sizing: border-box;
+}
+.mission .projectPractice small {
+  display: block;
+  margin: 8px 0;
+}
 .mission .sourcePicker,
 .mission .sourceReview,
 .sourceNotices {

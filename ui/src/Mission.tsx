@@ -2,11 +2,18 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowRight, Download, Square, UsersRound } from "lucide-react";
 import { ownerRequest } from "./Owner";
 import { IntentReview } from "./IntentReview";
+import { ProjectPractice } from "./ProjectPractice";
 import { SourcePicker, SourceReview, SourceNotices } from "./SourceReview";
 import type { Row } from "./types";
 import "./mission.css";
 
-type Props = { space: string; token: string; project: Row; models: Row[] };
+type Props = {
+  space: string;
+  token: string;
+  project: Row;
+  models: Row[];
+  refreshOwner: () => Promise<Row | undefined>;
+};
 const verdict: Record<string, string> = {
   pass: "通过",
   revise: "退回",
@@ -491,7 +498,13 @@ function Trace({ run, people }: { run: Row; people: Row[] }) {
   );
 }
 
-export function Mission({ space, token, project, models }: Props) {
+export function Mission({
+  space,
+  token,
+  project,
+  models,
+  refreshOwner,
+}: Props) {
   const [info, setInfo] = useState<Row>();
   const [goal, setGoal] = useState("");
   const drafts = useRef<Record<string, string>>({});
@@ -598,6 +611,12 @@ export function Mission({ space, token, project, models }: Props) {
         { ...ref, op: "mission_" + op, ...data },
       );
       if (writes) navigate(op === "defer_source" ? selected : 0);
+      if (op.startsWith("study_") || writes) {
+        load((n) => n + 1);
+        void refreshOwner().catch(() =>
+          warn("更改已经保存在本机，刷新工作区后可核对。"),
+        );
+      }
       return result;
     } catch (err) {
       warn((err as Error).message + " 请核对当前版本，未自动重发。");
@@ -757,6 +776,32 @@ export function Mission({ space, token, project, models }: Props) {
             locked={sourceLocked}
             request={sourceAction}
           />
+        )}
+      {!!info?.study_due?.length &&
+        !running &&
+        !subscribed &&
+        !useChat &&
+        !composing && (
+          <div className="sourceNotices">
+            {info.study_due.map((row: Row) => (
+              <div className="sourceNotice" key={row.run}>
+                <span>
+                  #{row.run} · {row.kind === "bpsk" ? "通信实验" : "表格分析"}　
+                  {row.stage ? "第 " + row.stage + " 天可复测" : "可以再练"}
+                </span>
+                {row.run === current?.id ? (
+                  <span>见交付下方的独答入口</span>
+                ) : (
+                  <button
+                    disabled={sourceLocked}
+                    onClick={() => navigate(row.run)}
+                  >
+                    查看对应交付
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
         )}
       {info?.has_chatgpt && !running && (!current || composing) && (
         <div className="missionSource">
@@ -1052,6 +1097,18 @@ export function Mission({ space, token, project, models }: Props) {
               }
             />
           )}
+          {!!current.artifact &&
+            !current.old &&
+            !subscribed &&
+            !useChat &&
+            ["table", "bpsk"].includes(current.delivery) && (
+              <ProjectPractice
+                key={"study-" + current.id}
+                run={current.id}
+                locked={sourceLocked}
+                request={sourceAction}
+              />
+            )}
           {current.teaches && !subscribed && !current.old && (
             <div className="missionActions">
               <span>本项目可在新实验检验这次反例。</span>
