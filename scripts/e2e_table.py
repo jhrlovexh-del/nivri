@@ -196,6 +196,29 @@ def main():
             study.get_by_text("本人作答记录", exact=False).click()
             study.get_by_role("button", name="查看题卡").click()
             expect(study).to_contain_text(explanation)
+            assert len(log) == 12 and not issues
+            exam = panel.locator(".blindExam")
+            exam.locator("summary").first.click()
+            exam.get_by_role("button", name="核对本机成员和预算").click()
+            expect(exam).to_contain_text("本机端口")
+            expect(exam).not_to_contain_text("判断“")
+            assert len(log) == 12
+            snap("bench-budget", exam)
+            exam.get_by_role("button", name="开始本机独答").click()
+            expect(exam).to_contain_text("已封存", timeout=30000)
+            expect(exam).to_contain_text("6 道题意见不同")
+            expect(exam).to_contain_text("漏 12")
+            assert len(log) == 24
+            snap("bench", exam)
+            exam.get_by_text("核对题面和原始回件", exact=True).click()
+            expect(exam.locator(".examItem")).to_have_count(6)
+            exam.get_by_text("查看原件", exact=True).first.click()
+            expect(exam.locator(".examItem pre").first).to_contain_text("amount")
+            snap("bench-item", exam.locator(".examItem").first)
+            page.reload()
+            expect(exam).to_be_visible(timeout=15000)
+            exam.locator("summary").first.click()
+            expect(exam).to_contain_text("6 道题意见不同")
             page.set_viewport_size(dict(width=1440, height=900))
             page.locator(".rail").get_by_text("个人成长", exact=True).click()
             expect(page.get_by_text("交付后的独立练习", exact=True)).to_be_visible()
@@ -210,7 +233,7 @@ def main():
                 assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
                 if out := os.getenv("NIVRI_SCREENSHOTS"):
                     page.screenshot(path=str(Path(out) / f"study-growth-{w}.png"))
-            assert len(log) == 12 and not issues
+            assert len(log) == 24 and not issues
             browser.close()
     print(
         "Table: consent, intent, conditions, tied rank, review, download, revoke and reload at 1440/390/320 OK"

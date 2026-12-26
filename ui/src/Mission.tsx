@@ -3,6 +3,7 @@ import { ArrowRight, Download, Square, UsersRound } from "lucide-react";
 import { ownerRequest } from "./Owner";
 import { IntentReview } from "./IntentReview";
 import { ProjectPractice } from "./ProjectPractice";
+import { BlindExam } from "./BlindExam";
 import { SourcePicker, SourceReview, SourceNotices } from "./SourceReview";
 import type { Row } from "./types";
 import "./mission.css";
@@ -765,6 +766,21 @@ export function Mission({
           </button>
         </p>
       )}
+      {info &&
+        !running &&
+        !useChat &&
+        !subscribed &&
+        (info.enabled || info.examining) && (
+          <BlindExam
+            space={space}
+            token={token}
+            project={project}
+            busy={info.busy}
+            running={!!info.examining}
+            locked={busy || refreshing}
+            refresh={() => load((n) => n + 1)}
+          />
+        )}
       {!!info?.corrections?.length &&
         !subscribed &&
         !useChat &&
@@ -809,7 +825,7 @@ export function Mission({
             本次来源{" "}
             <select
               aria-label="本次来源"
-              disabled={busy || refreshing}
+              disabled={busy || refreshing || !!info.examining}
               value={useChat ? "codex" : "local"}
               onChange={(e) => {
                 setRefreshing(true);

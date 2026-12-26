@@ -5,6 +5,60 @@
   margin: 12px 0;
   overflow-wrap: anywhere;
 }
+.mission .blindExam {
+  font-size: 13px;
+  margin: 8px 0 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.mission .blindExam summary {
+  cursor: pointer;
+  padding: 6px 0;
+}
+.mission .blindExam > summary {
+  font-weight: 500;
+  width: fit-content;
+}
+.mission .examBody {
+  border: 1px solid var(--edge);
+  padding: 10px 13px;
+  border-radius: 12px;
+}
+.mission .examScore {
+  display: flex;
+  align-items: baseline;
+  gap: 4px 12px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--edge);
+  padding: 8px 0;
+  font-variant-numeric: tabular-nums;
+}
+.mission .examScore strong {
+  flex: 1 1 128px;
+}
+.mission .examScore small {
+  width: 100%;
+}
+.mission .examItem {
+  padding: 10px 12px;
+  background: var(--rail);
+  border-radius: 10px;
+  margin: 6px 0;
+}
+.mission .examItem pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+}
+.mission .examItem > div {
+  display: flex;
+  gap: 2px 9px;
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+.mission .examItem > div details {
+  max-width: 100%;
+}
 .mission .projectPractice label.practiceOpt {
   display: flex;
   align-items: center;
