@@ -8,6 +8,7 @@ from . import (
     action_intent,
     blind_session,
     bpsk,
+    check_application,
     check_trial,
     connections,
     document_trace,
@@ -32,6 +33,7 @@ from .store import clean, database, digest, fields, integer, require
 OPS = (
     *blind_session.OPS,
     *check_trial.OPS,
+    *check_application.OPS,
     *study_cards.OPS,
     source_revisions.DEFER,
     *source_revisions.READ,
@@ -544,6 +546,8 @@ class Missions:
                 return study_cards.action(s, p, cmd, base)
             if op in blind_session.OPS:
                 return blind_session.action(s, path, p, cmd, base, self)
+            if op in check_application.OPS:
+                return check_application.action(s, p, self, cmd, base)
             if op == source_revisions.DEFER:
                 return source_revisions.defer(s, p, cmd, base)
             if op in intent_memory.OPS:

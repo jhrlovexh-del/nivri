@@ -35,6 +35,9 @@ def paused(s, p):
 
 
 def on_restore(s):
+    for grant in s.get("check_grant"):
+        if not s.last("check_revoked", str(grant["id"])):
+            s.put("check_revoked", str(grant["id"]), reason="backup")
     for key in {r["key"] for r in s.get("blind_plan")}:
         s.put("check_restore", key, reason="backup")
         s.put("check_mode", key, paused=True)
@@ -172,6 +175,9 @@ def state(s, p, board):
         view.update(total=score["total"], passed=score["total"] - len(score["failed"]))
         if not score["passed"]:
             return dict(view, state="rejected")
+        retired = s.last("check_retire", locked["seal"])
+        if retired:
+            return dict(view, state="retired", reason=retired["reason"])
         view.update(program=code["program"], examples=code["examples"])
         return dict(view, state="ready")
     except ERRORS:
