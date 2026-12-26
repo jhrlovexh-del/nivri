@@ -4,8 +4,8 @@ import threading
 import time
 
 from . import blind_cases as bc
+from . import blind_followup, provider
 from . import blind_report as report
-from . import provider
 from .store import clean, database, digest, integer, require
 
 OPS = ("mission_bench_preview", "mission_bench_start", "mission_bench_status", "mission_bench_close")
@@ -178,8 +178,10 @@ def action(s, path, p, cmd, base, board):
             number = integer(cmd["run"], 1)
             chosen = next((r for r in all_runs if r["id"] == number), None)
             require(chosen, "没有本项目当前版本的考试。")
+        result = report.view(s, chosen, active)
         return dict(
-            current=report.view(s, chosen, active),
+            current=result,
+            diagnosis=blind_followup.diagnose(s, all_runs, chosen, result),
             busy=bool(active or board.runtime.active),
             history=[dict(run=r["id"], at=r["at"]) for r in reversed(all_runs)],
         )

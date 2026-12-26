@@ -56,7 +56,59 @@ function Score({ label, item }: { label: string; item: Row }) {
   );
 }
 
-function Outcome({ result }: { result: Row }) {
+function Findings({ data, members }: { data?: Row; members: Row[] }) {
+  if (!data) return null;
+  if (data.status === "delivery")
+    return (
+      <p>
+        有 {data.faults}{" "}
+        份答复不完整。先核对服务和回件格式，本轮不判断能力差距。
+      </p>
+    );
+  const repeated = data.repeated as string[];
+  return (
+    <div className="examFindings">
+      <strong>{repeated.length ? "连续两轮出现同类错误" : "独答复核"}</strong>
+      <p>
+        同一对成员连续 {data.rounds.length} 轮，共 {data.questions}{" "}
+        题。答复完全相同的题中，整题正确 {data.agree_correct} 道，整题有误{" "}
+        {data.agree_wrong} 道。
+      </p>
+      {data.both_assumed > 0 && (
+        <p>
+          有 {data.unknown} 道题缺少门槛，两人仍同时给出肯定或否定判断的有{" "}
+          {data.both_assumed} 道。
+          {repeated.includes("unknown") ? "最近两轮都出现了这种情况。" : ""}
+          先保留能算出的数，取得门槛后再判断。
+        </p>
+      )}
+      {data.agree_wrong > 0 && (
+        <p>
+          这 {data.agree_wrong} 道同答错题换一人主答也会保留。
+          {repeated.includes("consensus") ? "两轮都出现了同答错误。" : ""}
+          可以先按下方算式逐题复核，无需再调用模型。
+        </p>
+      )}
+      <details>
+        <summary>分开看数值和判断</summary>
+        {data.members.map((r: Row, i: number) => (
+          <p key={i}>
+            {members[i].seat.name} · 数值正确 {r.amount}/{data.questions}
+            ，判断正确 {r.decision}/{data.questions}，缺少条件仍下结论{" "}
+            {r.assumed}/{data.unknown}。
+            {r.constant ? "每次都选了「" + r.constant + "」。" : ""}
+          </p>
+        ))}
+        <p>
+          核对轮次 {data.rounds.map((n: number) => "#" + n).join("、")}
+          。只比较相同绑定和版本的连续完整记录，至多八轮。错误原因仍需另行验证，未改分工。
+        </p>
+      </details>
+    </div>
+  );
+}
+
+function Outcome({ result, diagnosis }: { result: Row; diagnosis?: Row }) {
   const { cost, items, members } = result;
   return (
     <>
@@ -77,6 +129,7 @@ function Outcome({ result }: { result: Row }) {
         {result.change.absent} 项，少收下 {-result.change.incorrect}{" "}
         项错误，也少保留 {-result.change.hits} 项正确答案。没有更改分工。
       </p>
+      <Findings data={diagnosis} members={members} />
       <details>
         <summary>查看模型版本和成本</summary>
         {members.map((member: Row) => (
@@ -130,6 +183,11 @@ function Outcome({ result }: { result: Row }) {
             <p>
               两种算法核对　{item.truth.amount} · {item.truth.decision}
             </p>
+            {diagnosis?.steps && (
+              <p className="examStep">
+                推导过程　{diagnosis.steps[item.number - 1]}
+              </p>
+            )}
           </div>
         ))}
       </details>
@@ -277,7 +335,9 @@ export function BlindExam({
                 </button>
               </>
             )}
-            {result.items && <Outcome result={result} />}
+            {result.items && (
+              <Outcome result={result} diagnosis={info?.diagnosis} />
+            )}
           </>
         )}
         {!active && !running && result?.status !== "unclosed" && (

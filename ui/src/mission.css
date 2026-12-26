@@ -511,3 +511,14 @@
     min-height: 38px;
   }
 }
+.blindExam .examFindings {
+  padding: 12px 0;
+  border-block: 1px solid currentColor;
+  border-color: color-mix(in srgb, currentColor 16%, transparent);
+  margin-block: 12px;
+}
+.blindExam .examStep {
+  padding-inline-start: 10px;
+  border-left: 2px solid currentColor;
+  overflow-wrap: anywhere;
+}
