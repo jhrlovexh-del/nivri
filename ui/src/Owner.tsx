@@ -327,6 +327,12 @@ export function OwnerReview({
                 </dd>
               </div>
             </dl>
+            {view.linked_goals?.length > 0 && (
+              <p>
+                以下表格交付将转为历史版本，停止借用其方法。目标 #
+                {view.linked_goals.join("、#")}。
+              </p>
+            )}
             <Uses rows={view.uses} />
             <p className="ownerHelp">
               原文和使用记录会保留。关联结论和回答需重新核实，依赖它们的派工将停用。已送出的内容无法收回。

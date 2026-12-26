@@ -5,6 +5,82 @@
   margin: 12px 0;
   overflow-wrap: anywhere;
 }
+.mission .sourcePicker,
+.mission .sourceReview,
+.sourceNotices {
+  min-width: 0;
+  margin: 8px 0 14px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.sourceReview,
+.sourceNotices {
+  background: var(--rail);
+  padding: 12px 14px;
+  border-radius: 12px;
+}
+.sourceReview summary,
+.sourceNotices summary {
+  cursor: pointer;
+  padding: 6px 0;
+}
+.sourceByline,
+.sourceNotice,
+.sourcePicker label,
+.sourceChange {
+  display: flex;
+  align-items: center;
+  gap: 6px 10px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.sourceNotice > div {
+  flex: 1 1 210px;
+}
+.sourceNotice + .sourceNotice,
+.sourceChange {
+  margin-top: 8px;
+  padding: 8px 0 0;
+  border-top: 1px solid var(--edge);
+}
+.sourceChange > div {
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+.sourcePicker select,
+.sourcePicker input,
+.sourceReview input,
+.sourceReview textarea {
+  max-width: 100%;
+  min-width: 0;
+  font: inherit;
+  color: var(--text);
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: var(--paper);
+  box-sizing: border-box;
+  padding: 7px 9px;
+}
+.sourcePicker input,
+.sourceReview input,
+.sourceReview textarea,
+.sourcePicker > select {
+  display: block;
+  width: 100%;
+  margin: 4px 0 9px;
+}
+.sourceReview textarea {
+  resize: vertical;
+  line-height: 1.6;
+}
+.sourceReview label,
+.sourceReview small {
+  display: block;
+  margin: 7px 0;
+}
+.mission .tableSource textarea:read-only {
+  background: var(--rail);
+}
 .tableShare small {
   display: block;
 }
@@ -37,7 +113,7 @@
   margin-top: 8px;
   padding: 10px 0 6px;
   justify-content: space-between;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--edge);
 }
 .intentItem small {
   display: block;
@@ -45,7 +121,7 @@
 }
 .mission {
   color: var(--text);
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: 15px;
   margin: 16px 0 22px;
   padding: 16px 18px;
@@ -99,7 +175,7 @@
   border-radius: 10px;
   padding: 12px;
   color: inherit;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   margin-top: 10px;
   font: inherit;
   resize: vertical;
@@ -196,7 +272,7 @@
 .experimentTable td {
   text-align: right;
   padding: 6px 2px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--edge);
 }
 .experimentTable th:first-child {
   text-align: left;
@@ -214,13 +290,13 @@
   width: 100%;
   max-width: 690px;
   margin: 12px auto;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: 10px;
   box-sizing: border-box;
 }
 .missionTrace {
   padding-top: 10px;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--edge);
 }
 .missionTrace details {
   padding-inline-start: 12px;
@@ -235,7 +311,7 @@
   justify-content: space-between;
   gap: 4px 16px;
   padding-block: 12px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--edge);
   overflow-wrap: anywhere;
 }
 .tableResults dt {

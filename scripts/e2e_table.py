@@ -31,10 +31,10 @@ def main():
             page.goto(url + "?space=personal")
             panel = page.get_by_role("region", name="自主协作", exact=True)
 
-            def snap(label):
+            def snap(label, focus=None):
                 for w in (1440, 390, 320):
                     page.set_viewport_size(dict(width=w, height=900 if w == 1440 else 800))
-                    panel.evaluate("e=>e.scrollIntoView({block:'start',behavior:'instant'})")
+                    (focus or panel).evaluate("e=>e.scrollIntoView({block:'start',behavior:'instant'})")
                     assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
                     assert panel.evaluate("e=>e.scrollWidth<=e.clientWidth+1")
                     if out := os.getenv("NIVRI_SCREENSHOTS"):
@@ -64,6 +64,10 @@ def main():
             opt = panel.get_by_role("checkbox", name="允许本次借用")
             expect(opt).not_to_be_checked()
             opt.check()
+            choice = panel.get_by_label("数据来源", exact=True)
+            choice.select_option("record")
+            expect(send).to_be_disabled()
+            panel.get_by_label("表格出处").fill("站点采集记录")
             expect(panel).not_to_contain_text("分母为零")
             snap("goal")
             send.click()
@@ -76,15 +80,69 @@ def main():
             with page.expect_download() as download:
                 panel.get_by_role("button", name="下载复算包").click()
             with zipfile.ZipFile(download.value.path()) as z:
-                assert set(z.namelist()) == {"report.md", "input.csv", "evidence.json", "reproduce.py"}
+                assert set(z.namelist()) == {
+                    "report.md",
+                    "input.csv",
+                    "evidence.json",
+                    "reproduce.py",
+                    "origin.json",
+                }
                 assert "东、南 并列" in z.read("report.md").decode()
             stop = panel.get_by_role("button", name="停止分享方法")
             stop.click()
             expect(stop).to_have_count(0)
             page.reload()
             expect(panel).to_contain_text("东、南 并列", timeout=15000)
+            expect(page.locator(".entry.evidence").filter(has_text="本人提供")).to_have_count(1)
             expect(stop).to_have_count(0)
             assert len(log) == 6 and not issues
+            panel.get_by_text("更正数据并检查影响", exact=True).click()
+            revised = panel.get_by_label("更正后的 CSV")
+            new = revised.input_value().replace("南,30,3", "南,30,1")
+            revised.fill(new)
+            panel.get_by_label("新出处").fill("值班记录第二页")
+            panel.get_by_label("更正原因").fill("已确认南站重复计数。")
+            preview = panel.get_by_role("button", name="预览更正影响")
+            preview.click()
+            impact = panel.locator(".sourceImpact")
+            expect(impact).to_contain_text("结论改变")
+            expect(impact).to_contain_text("东、南 并列")
+            impact.get_by_text("原始数据变更", exact=False).click()
+            expect(impact).to_contain_text("3 → 1")
+            confirm = panel.get_by_role("button", name="确认更正并重审")
+            panel.get_by_label("更正原因").fill("按原始值班记录更正。")
+            expect(confirm).to_have_count(0)
+            preview.click()
+            expect(confirm).to_be_enabled()
+            assert len(log) == 6
+            snap("preview", panel.locator(".sourceReview"))
+            confirm.click()
+            prior = panel.get_by_role("button", name="查看上版")
+            expect(prior).to_be_visible(timeout=30000)
+            assert len(log) == 12
+            expect(panel.locator(".tableResults")).not_to_contain_text("并列")
+            prior.click()
+            expect(panel).to_contain_text("历史交付 · 原依据已失效")
+            expect(panel.get_by_role("button", name="下载复算包")).to_have_count(0)
+            snap("old", panel.locator(".sourceReview"))
+            with page.expect_download() as saved:
+                panel.get_by_role("button", name="下载历史复算包").click()
+            assert saved.value.suggested_filename.startswith("Nivri-history-")
+            assert saved.value.path().read_bytes() == download.value.path().read_bytes()
+            panel.get_by_role("button", name="查看后续复核").click()
+            expect(prior).to_be_visible()
+            panel.get_by_role("button", name="写下新目标").click()
+            kind.select_option("table")
+            choice.select_option("select")
+            existing = panel.get_by_label("选择项目证据")
+            expect(existing.locator("option")).to_have_count(2)
+            existing.select_option(index=1)
+            expect(table).to_have_value(new)
+            expect(table).not_to_be_editable()
+            page.reload()
+            expect(prior).to_be_visible(timeout=15000)
+            expect(page.locator(".entry.evidence").filter(has_text="本人提供")).to_have_count(2)
+            assert len(log) == 12 and not issues
             browser.close()
     print(
         "Table: consent, intent, conditions, tied rank, review, download, revoke and reload at 1440/390/320 OK"

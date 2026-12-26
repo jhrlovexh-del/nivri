@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowRight, Download, Square, UsersRound } from "lucide-react";
 import { ownerRequest } from "./Owner";
 import { IntentReview } from "./IntentReview";
+import { SourcePicker, SourceReview, SourceNotices } from "./SourceReview";
 import type { Row } from "./types";
 import "./mission.css";
 
@@ -42,7 +43,7 @@ function download(run: Row, archive = false) {
   const a = document.createElement("a");
   a.href = url;
   a.download =
-    "Nivri-" +
+    (run.historical ? "Nivri-history-" : "Nivri-") +
     run.id +
     (archive ? (run.delivery === "table" ? "-table.zip" : "-BPSK.zip") : ".md");
   a.click();
@@ -157,7 +158,9 @@ function Trace({ run, people }: { run: Row; people: Row[] }) {
                   : data
                     ? "已交付数据分析"
                     : "已交付文稿"
-              : "未交付"}
+              : run.status === "superseded"
+                ? "历史交付 · 原依据已失效"
+                : "未交付"}
         </strong>
         <span>
           {run.calls} / {run.limit} 次调用 · 返工 {run.reworks} 轮
@@ -500,6 +503,7 @@ export function Mission({ space, token, project, models }: Props) {
   const [useChat, setUseChat] = useState(false);
   const [delivery, setDelivery] = useState("text");
   const [csv, setCsv] = useState("");
+  const [citation, cite] = useState<Row>();
   const [share, setShare] = useState(false);
   const [fresh, setFresh] = useState(false);
   const experiment = delivery === "bpsk";
@@ -561,6 +565,34 @@ export function Mission({ space, token, project, models }: Props) {
     useChat,
     models.map((m) => m.model_key).join(","),
   ]);
+  const sourceLocked =
+    busy || refreshing || !!info?.busy || subscribed || useChat;
+  function navigate(id: number) {
+    select(info?.history[0]?.id === id ? 0 : id);
+    compose(false);
+    approve(undefined);
+    warn("");
+    load((n) => n + 1);
+  }
+  async function sourceAction(op: string, data: Row = {}) {
+    if (sourceLocked) return;
+    const writes = ["correct", "recheck", "defer_source"].includes(op);
+    warn("");
+    setBusy(true);
+    try {
+      const result = await ownerRequest(
+        { space, token },
+        { ...ref, op: "mission_" + op, ...data },
+      );
+      if (writes) navigate(op === "defer_source" ? selected : 0);
+      return result;
+    } catch (err) {
+      warn((err as Error).message + " 请核对当前版本，未自动重发。");
+      if (writes) load((n) => n + 1);
+    } finally {
+      setBusy(false);
+    }
+  }
   async function retract() {
     if (busy || !info || !(current?.sharing || current?.teaches)) return;
     setBusy(true);
@@ -620,7 +652,12 @@ export function Mission({ space, token, project, models }: Props) {
                       }
                     : {}),
                   ...(dataProject && !subscribed
-                    ? { delivery: "table", table: csv, share }
+                    ? {
+                        delivery: "table",
+                        table: csv,
+                        share,
+                        ...(citation ? { citation } : {}),
+                      }
                     : {}),
                   ...source,
                   ...(subscribed ? { subscription_permit: grant!.permit } : {}),
@@ -634,6 +671,7 @@ export function Mission({ space, token, project, models }: Props) {
         approve(undefined);
         setGoal("");
         setCsv("");
+        cite(undefined);
         setShare(false);
         compose(false);
         select(0);
@@ -694,6 +732,18 @@ export function Mission({ space, token, project, models }: Props) {
           </button>
         </p>
       )}
+      {!!info?.corrections?.length &&
+        !subscribed &&
+        !useChat &&
+        !running &&
+        !composing && (
+          <SourceNotices
+            items={info.corrections}
+            go={navigate}
+            locked={sourceLocked}
+            request={sourceAction}
+          />
+        )}
       {info?.has_chatgpt && !running && (!current || composing) && (
         <div className="missionSource">
           <label>
@@ -707,6 +757,9 @@ export function Mission({ space, token, project, models }: Props) {
                 warn("");
                 setRefreshing(true);
                 setDelivery("text");
+                cite(undefined);
+                setCsv("");
+                setGoal("");
                 setShare(false);
                 setUseChat(e.target.value === "codex");
               }}
@@ -749,6 +802,8 @@ export function Mission({ space, token, project, models }: Props) {
                   disabled={busy}
                   onChange={(e) => {
                     setDelivery(e.target.value);
+                    cite(undefined);
+                    setCsv("");
                     setShare(false);
                     warn("");
                   }}
@@ -815,15 +870,23 @@ export function Mission({ space, token, project, models }: Props) {
           )}
           {dataProject && !subscribed ? (
             <div className="tableSource">
+              <SourcePicker
+                locked={sourceLocked}
+                request={sourceAction}
+                choice={citation}
+                choose={cite}
+                fill={setCsv}
+              />
               <label htmlFor="goal-table">
                 原始数据 <small>CSV · 仅在本机处理</small>
               </label>
               <textarea
                 id="goal-table"
                 aria-label="原始 CSV 表格"
+                readOnly={!!citation && "id" in citation}
                 value={csv}
                 disabled={busy}
-                maxLength={6000}
+                maxLength={citation ? 1000 : 6000}
                 rows={5}
                 placeholder={"站点,发包数,丢包数,时延\n北,100,5,20\n东,40,4,32"}
                 onChange={(e) => {
@@ -927,7 +990,13 @@ export function Mission({ space, token, project, models }: Props) {
               className="missionLaunch"
               disabled={
                 !goal.trim() ||
-                (dataProject && !csv.trim()) ||
+                (dataProject &&
+                  (!csv.trim() ||
+                    (citation &&
+                      (csv.trim().length > 1000 ||
+                        ("label" in citation
+                          ? !citation.label.trim()
+                          : !citation.id))))) ||
                 busy ||
                 info.busy ||
                 refreshing ||
@@ -956,6 +1025,29 @@ export function Mission({ space, token, project, models }: Props) {
       {current && (!composing || running) && (
         <>
           <Trace run={current} people={info.seats} key={current.id} />
+          {current.citation && !current.old && !subscribed && !useChat && (
+            <SourceReview
+              key={
+                current.id +
+                "-" +
+                current.citation.target +
+                "-" +
+                current.citation.state
+              }
+              go={navigate}
+              locked={sourceLocked}
+              request={sourceAction}
+              run={current}
+              enabled={info.enabled}
+              stamp={info.stamp}
+              save={(archive) =>
+                download(
+                  { ...current, historical: true, artifact: { archive } },
+                  true,
+                )
+              }
+            />
+          )}
           {current.teaches && !subscribed && !current.old && (
             <div className="missionActions">
               <span>本项目可在新实验检验这次反例。</span>

@@ -1273,11 +1273,20 @@ function Thread({
                   }
                 >
                   <header>
-                    <button onClick={() => openMember(m(n.role))}>
-                      <Avatar m={m(n.role)} size={26} />
-                      {m(n.role).name}
-                    </button>
-                    <span>{m(n.role).lens_name}</span>
+                    {n.owner_source ? (
+                      <>
+                        <strong>本人提供</strong>
+                        <span>{n.owner_source}</span>
+                      </>
+                    ) : (
+                      <>
+                        <button onClick={() => openMember(m(n.role))}>
+                          <Avatar m={m(n.role)} size={26} />
+                          {m(n.role).name}
+                        </button>
+                        <span>{m(n.role).lens_name}</span>
+                      </>
+                    )}
                     {n.note_type === "request" ? (
                       <small>{label[n.note_type]}</small>
                     ) : (
@@ -1775,7 +1784,10 @@ function Thread({
                   >
                     <label>
                       {label[x.note_type]} {String(i + 1).padStart(2, "0")} ·{" "}
-                      {m(x.role).name} · {x.version}
+                      {x.owner_source
+                        ? "本人提供 · " + x.owner_source
+                        : m(x.role).name}{" "}
+                      · {x.version}
                     </label>
                     {x.note_type === "evidence" && (
                       <span className="sourceKey">

@@ -38,8 +38,10 @@ def local(name, log):
                 op = next(op for op in ("最大值", "平均值", "中位数") if f"目标运算为{op}" in prompt)
                 out = json.dumps(dict(operation=op, method="逐项"), ensure_ascii=False)
             elif stage == "盲核分子":
-                assert "A = 10，B = 20。" in prompt and "丢包" not in prompt
-                out = json.dumps(dict(larger="20"))
+                # 5/100 versus 3/30, then 5/100 versus the corrected 1/30.
+                pair, answer = [("10", "20"), ("30", "30")][sum(s == "盲核分子" for s, _ in log) - 1]
+                assert f"A = {pair}，B = 20。" in prompt and "丢包" not in prompt
+                out = json.dumps(dict(larger=answer))
             elif stage == "核对数据":
                 out = json.dumps(dict(verdict="通过", target="q1"), ensure_ascii=False)
             elif stage == "项目拆解":
