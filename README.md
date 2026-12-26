@@ -4,7 +4,7 @@
 
 一个能让你创建、导入和管理 AI 成员的本地工作台。成员、模型和项目各自独立，换模型保留成员的身份、分工和历史。支持个人工作区和隔离演示。
 
-**0.116.0 · 本地开发候选版**　[分析本机表格](docs/goal-contract.md) · [交付仿真实验](docs/local-experiment.md) · [接入已有订阅](docs/subscriptions.md) · [一个目标交给团队](docs/autonomous-team.md) · [Alma 源码与团队学习](docs/team-learning.md) · [产品定位和 31 项逐项差距](docs/product-review.md) · [愿景](VISION.md) · [验收](docs/acceptance.md) · [开发进度](STATUS.md) · [旧版迁移](docs/integration.md)
+**0.117.0 · 本地开发候选版**　[试判与意图纠正](docs/intent-learning.md) · [分析本机表格](docs/goal-contract.md) · [交付仿真实验](docs/local-experiment.md) · [接入已有订阅](docs/subscriptions.md) · [一个目标交给团队](docs/autonomous-team.md) · [Alma 源码与团队学习](docs/team-learning.md) · [产品定位和 31 项逐项差距](docs/product-review.md) · [愿景](VISION.md) · [验收](docs/acceptance.md) · [开发进度](STATUS.md) · [旧版迁移](docs/integration.md)
 
 使用两种本机模型和本机已缓存的隔离镜像，可在「自主协作 → 交付类型 → BPSK 仿真实验」给一个目标，下载 [Python 代码、原始记录、计数、曲线和报告](docs/local-experiment.md)。实验区不使用订阅。
 
@@ -165,7 +165,7 @@ python nivri.py forge PROJECT --expected ID --library --probe RUN
 .venv\Scripts\python.exe -I -B -X utf8 scripts/check_recording.py
 .venv\Scripts\ruff.exe check nivri.py nivri scripts tests
 .venv\Scripts\ruff.exe format --check nivri.py nivri scripts tests
-ui\node_modules\.bin\prettier.cmd --check ui/src/main.tsx ui/src/ModelSources.tsx ui/src/FileWitness.tsx ui/src/QuantityLab.tsx ui/src/quantity.css ui/src/Handoff.tsx ui/src/ReviewTrace.tsx ui/src/Profiles.tsx ui/src/profiles.css ui/src/Owner.tsx ui/src/owner.css ui/src/activityLabels.ts ui/src/Model.tsx ui/src/model.css ui/src/handoff.css ui/src/SkillCheck.tsx ui/src/Growth.tsx ui/src/EvidenceLab.tsx ui/src/Discovery.tsx ui/src/evidence-lab.css ui/src/types.ts ui/src/ProjectWork.tsx ui/src/projectWork.css ui/src/Diagnostics.tsx ui/src/Judgment.tsx ui/src/References.tsx ui/src/Verification.tsx ui/src/Mission.tsx ui/src/mission.css
+ui\node_modules\.bin\prettier.cmd --check ui/src/main.tsx ui/src/ModelSources.tsx ui/src/FileWitness.tsx ui/src/QuantityLab.tsx ui/src/quantity.css ui/src/Handoff.tsx ui/src/ReviewTrace.tsx ui/src/Profiles.tsx ui/src/profiles.css ui/src/Owner.tsx ui/src/owner.css ui/src/activityLabels.ts ui/src/Model.tsx ui/src/model.css ui/src/handoff.css ui/src/SkillCheck.tsx ui/src/Growth.tsx ui/src/EvidenceLab.tsx ui/src/Discovery.tsx ui/src/evidence-lab.css ui/src/types.ts ui/src/ProjectWork.tsx ui/src/projectWork.css ui/src/Diagnostics.tsx ui/src/Judgment.tsx ui/src/References.tsx ui/src/Verification.tsx ui/src/Mission.tsx ui/src/IntentReview.tsx ui/src/mission.css
 python -X utf8 scripts/e2e.py
 python -X utf8 scripts/e2e_model.py
 python -X utf8 scripts/e2e_owner.py

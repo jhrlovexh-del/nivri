@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, Download, Square, UsersRound } from "lucide-react";
 import { ownerRequest } from "./Owner";
+import { IntentReview } from "./IntentReview";
 import type { Row } from "./types";
 import "./mission.css";
 
@@ -659,6 +660,16 @@ export function Mission({ space, token, project, models }: Props) {
             : "请为当前来源绑定两位使用不同模型的成员，其中一位需未参与实施。本机模型还需要不同端口。"}
         </p>
       )}
+      {info && !info.enabled && !running && (
+        <IntentReview
+          key={project.id}
+          space={space}
+          token={token}
+          project={project}
+          locked={busy || refreshing}
+          changed={() => approve(undefined)}
+        />
+      )}
       {info?.enabled && (!current || composing) && !running && (
         <>
           {!subscribed && !useChat && (
@@ -708,6 +719,17 @@ export function Mission({ space, token, project, models }: Props) {
                   : "只写一个目标，例如为大学读书会写一份主持提纲"
             }
           />
+          {delivery === "text" && (
+            <IntentReview
+              key={project.id}
+              space={space}
+              token={token}
+              project={project}
+              goal={goal}
+              locked={busy || refreshing}
+              changed={() => approve(undefined)}
+            />
+          )}
           {dataProject && !subscribed ? (
             <div className="tableSource">
               <label htmlFor="goal-table">

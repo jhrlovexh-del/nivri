@@ -1,3 +1,38 @@
+.intentReview {
+  margin: 8px 0 14px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.intentReview > summary {
+  cursor: pointer;
+  padding: 6px 0;
+  width: fit-content;
+}
+.intentButtons,
+.intentButtons label,
+.intentItem {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+.intentAnswer,
+.intentHistory {
+  margin-top: 10px;
+  background: var(--rail);
+  border-radius: 12px;
+  padding: 12px;
+}
+.intentItem {
+  margin-top: 8px;
+  padding: 10px 0 6px;
+  justify-content: space-between;
+  border-top: 1px solid var(--line);
+}
+.intentItem small {
+  display: block;
+  margin-top: 4px;
+}
 .mission {
   color: var(--text);
   border: 1px solid var(--line);

@@ -37,10 +37,14 @@ class Intent:
     reason: str = ""
 
 
+def mask_quotes(goal):
+    return _QUOTES.sub("〈引用〉", goal)
+
+
 def inspect(goal):
     require(type(goal) is str and 0 < len(goal.strip()) <= 1000, "请写下具体目标。")
     # Quoted titles and examples in a requested document are not executable directives.
-    text = _QUOTES.sub("〈引用〉", goal.strip())
+    text = mask_quotes(goal.strip())
     if _HOLD.search(text):
         return Intent("hold", "你提到了暂停或尚待确认，未开始协作。")
     if _EXAMPLE.search(text) or _CONSULT.search(text) or text == "〈引用〉":

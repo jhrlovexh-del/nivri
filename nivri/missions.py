@@ -9,6 +9,7 @@ from . import (
     bpsk,
     connections,
     engine,
+    intent_memory,
     lab_flow,
     mission_flow,
     profiles,
@@ -23,6 +24,7 @@ from .roles import role_for
 from .store import clean, database, digest, fields, integer, require
 
 OPS = (
+    *intent_memory.OPS,
     "mission_start",
     "mission_stop",
     "mission_status",
@@ -400,6 +402,7 @@ class Missions:
         self.active = None
         self.thread = None
         self.grant = None
+        self.intents = intent_memory.Guide()
 
     def finish(self, run):
         with self.lock, self.runtime.slot:
@@ -450,6 +453,13 @@ class Missions:
         with database(path) as s:
             p = s.last("project", cmd["key"])
             require(p and p["id"] == integer(cmd["expected"], 1), "项目已更新，请刷新")
+            if op in intent_memory.OPS:
+                result = self.intents.action(s, path, p, cmd, base)
+                if op in ("mission_label", "mission_disable"):
+                    self.grant = None
+                return result
+            if op in ("mission_start", "mission_preview") and "delivery" not in cmd:
+                intent_memory.guard(s, p, cmd["goal"])
             subscribed = "with_chatgpt" in cmd
             if subscribed:
                 require(cmd["with_chatgpt"] is True, "请选择来源")
