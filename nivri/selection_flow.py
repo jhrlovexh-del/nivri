@@ -21,8 +21,8 @@ def source_line(task, option):
     return "、".join(panel.quote(task, k) for k, _ in rows)
 
 
-def report(run, task, truth, team):
-    lines = ["# 选型意见", task.goal, "## 依据原表独立核算"]
+def basis(task, truth):
+    lines = []
     choice = truth["decision"]
     if choice == "待补证":
         lines.append("暂缓推荐。以下缺值或冲突可能改变首选或并列。")
@@ -52,6 +52,11 @@ def report(run, task, truth, team):
     for name in task.options:
         if name in truth["uncertain"] and name not in truth["issues"]:
             lines.append(f"- {name} 有缺项或冲突，但已知排序值不足以改变本轮首选。")
+    return lines
+
+
+def report(run, task, truth, team):
+    lines = ["# 选型意见", task.goal, "## 依据原表独立核算", *basis(task, truth)]
     lines.extend(["## 成员记录", LABELS[team["reason"]]])
     records = team["first"] + team["responses"] + [r for r in (team["revision"], team["review"]) if r]
     for record in sorted([*records, *team["questions"]], key=lambda r: r["id"]):
@@ -108,3 +113,14 @@ def verified(s, run, end):
     artifact, body = execute(lab_flow.Session(run, events))
     require(end["artifact"] == artifact, BAD)
     return dict(artifact, **body)
+
+
+def explain(run, artifact):
+    """Display only after verifying the sealed artifact. No parsing of rendered Markdown."""
+    task = data.prepare(run["goal"], run["table"])
+    return dict(
+        evidence=run["option_source"],
+        original=task.material,
+        basis=basis(task, artifact["computed"]),
+        message=LABELS[artifact["team"]["reason"]],
+    )

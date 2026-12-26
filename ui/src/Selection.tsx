@@ -1,0 +1,381 @@
+import { useState } from "react";
+import { Download } from "lucide-react";
+import type { Row } from "./types";
+import "./selection.css";
+
+type Action = {
+  locked: boolean;
+  request: (op: string, data?: Row) => Promise<Row | undefined>;
+};
+
+export function SelectionInput({
+  locked,
+  request,
+  csv,
+  setCsv,
+  choice,
+  choose,
+}: Action & {
+  csv: string;
+  setCsv: (value: string) => void;
+  choice?: Row;
+  choose: (value?: Row) => void;
+}) {
+  const [sources, setSources] = useState<Row[]>();
+  async function inspect() {
+    const answer = await request("selection_sources");
+    if (answer) {
+      setSources(answer.sources);
+      if (choice && !answer.sources.some((x: Row) => x.hash === choice.hash))
+        choose(undefined);
+    }
+  }
+  return (
+    <div className="selectionInput">
+      <p>
+        默认从本项目中匹配唯一有效的方案表。写清限制条件，最后写一项排序标准。初选可留空。
+      </p>
+      <div className="missionActions">
+        <button
+          type="button"
+          disabled={locked || !!csv.trim()}
+          onClick={inspect}
+        >
+          查看项目方案表
+        </button>
+        {choice && (
+          <button disabled={locked} onClick={() => choose()}>
+            恢复自动匹配
+          </button>
+        )}
+      </div>
+      {choice && (
+        <p>
+          使用 #{choice.id} {choice.label} · {choice.columns.join("、")}
+        </p>
+      )}
+      {sources && !csv.trim() && (
+        <div className="optionFiles">
+          {!sources.length && <p>项目暂无可用方案表。可在下方粘贴本次数据。</p>}
+          {sources.map((x) => (
+            <button
+              key={x.hash}
+              disabled={locked}
+              aria-pressed={choice?.hash === x.hash}
+              onClick={() => choose(x)}
+            >
+              #{x.id} {x.label} · {x.rows} 个方案 · {x.columns.join("、")}
+            </button>
+          ))}
+        </div>
+      )}
+      {!choice && (
+        <details>
+          <summary>
+            本次提供方案表{csv.trim() ? " · 已填，优先使用" : ""}
+          </summary>
+          <textarea
+            rows={5}
+            disabled={locked}
+            value={csv}
+            spellCheck={false}
+            maxLength={3200}
+            aria-label="本次方案表"
+            onChange={(e) => setCsv(e.target.value)}
+            placeholder={
+              "方案,来源,费用(元),覆盖率(%)\n甲,记录A,301,98\n乙,记录B,300,95"
+            }
+          />
+          <p>
+            CSV 首两列写方案、来源，后接指标和单位。可填 2 至 8 个方案，最多 16
+            行记录。缺值写 ?，冲突保留两条原始记录。
+          </p>
+        </details>
+      )}
+      <p>
+        只用本机。程序核算后，两名成员各自作答再互看，按分歧追问，最多返工一次。全部不合格时直接说明原因，不调用模型。
+      </p>
+    </div>
+  );
+}
+
+function Decision({ run, locked, request }: Action & { run: Row }) {
+  const records: Row[] = run.decisions;
+  const last = records.at(-1);
+  const closed = last && last.choice !== "重开";
+  const [pick, decide] = useState("");
+  const [reason, explain] = useState("");
+  const [condition, when] = useState("");
+  async function save() {
+    const result = await request("selection_decide", {
+      run: run.id,
+      prior: last?.id ?? null,
+      seal: run.artifact.seal,
+      choice: pick,
+      reason,
+      reopen: condition,
+    });
+    if (result) {
+      decide("");
+      explain("");
+      when("");
+    }
+  }
+  return (
+    <details className="selectionDecision" open={!!last}>
+      <summary>本人取舍 · {last?.choice ?? "未决定"}</summary>
+      {records.map((d) => (
+        <div key={d.id} className="ownChoice">
+          <small>
+            #{d.id} · {d.at.replace("T", " ").slice(0, 16)} UTC
+          </small>
+          <div>
+            <strong>{d.choice}</strong>　{d.reason}
+          </div>
+          <p>下次复看条件　{d.reopen}</p>
+        </div>
+      ))}
+      {!run.old && (
+        <>
+          <p>决定单独保存在本项目。重开保留旧决定，不触发模型或对外操作。</p>
+          <label>
+            我对程序建议的决定
+            <select
+              aria-label="本人的决定"
+              value={pick}
+              disabled={locked}
+              onChange={(e) => decide(e.target.value)}
+            >
+              <option value="">请选择</option>
+              {(closed ? ["重开"] : ["采纳", "暂缓", "不采纳"]).map((x) => (
+                <option value={x} key={x}>
+                  {x}
+                </option>
+              ))}
+            </select>
+          </label>
+          {pick && (
+            <>
+              <textarea
+                rows={2}
+                value={reason}
+                maxLength={1000}
+                aria-label="本人理由"
+                placeholder="哪些事实影响了你的决定？"
+                disabled={locked}
+                onChange={(e) => explain(e.target.value)}
+              />
+              <textarea
+                rows={2}
+                value={condition}
+                maxLength={1000}
+                aria-label="复看条件"
+                placeholder="出现什么变化时，再回来核对？"
+                disabled={locked}
+                onChange={(e) => when(e.target.value)}
+              />
+              <div className="missionActions">
+                <button
+                  disabled={locked || !reason.trim() || !condition.trim()}
+                  onClick={save}
+                >
+                  记录{pick}
+                </button>
+              </div>
+            </>
+          )}
+        </>
+      )}
+    </details>
+  );
+}
+
+function Statement({ row, who }: { row: Row; who: string }) {
+  const a = row.answer;
+  const query = "target" in row;
+  return (
+    <li>
+      <small>
+        #{row.id} · {who} · {query ? "选型追问" : row.stage}
+      </small>
+      {query ? (
+        <div>
+          询问 #{row.about}　{row.text || "提问缺少可核对的原值"}
+        </div>
+      ) : (
+        <>
+          {a?.pick && (
+            <div>
+              <strong>{a.pick}</strong>　
+              {a.verdict && "复核意见为" + a.verdict + "。"}引用 {a.cell}，填写{" "}
+              {a.value}。
+            </div>
+          )}
+          {row.reference && <p>原件　{row.reference}</p>}
+          {a?.pick && (
+            <div>
+              {row.accurate ? "原值相符" : "原值不符"} ·{" "}
+              {row.position ? "结论相符" : "结论不符"}
+            </div>
+          )}
+          {row.challenge && (
+            <p>
+              回应 #{row.challenge}　
+              {row.addressed ? "所问原值已核对" : "未准确回答所问原值"}
+            </p>
+          )}
+          {row.early && <strong>首轮主动提出了有原始依据的异议。</strong>}
+          {row.problem && <p className="selectionIssue">{row.problem}</p>}
+        </>
+      )}
+    </li>
+  );
+}
+
+export function SelectionReport({
+  run,
+  locked,
+  request,
+  save,
+}: Action & { run: Row; save: () => void }) {
+  const { artifact: a, selection: s } = run;
+  const events: Row[] = run.events;
+  const issued = events.filter((x) => x.kind === "request");
+  const answered = events.filter((x) => x.kind === "response");
+  const phase = issued.at(-1)?.stage;
+  const team = a?.team;
+  const who = (id: number) =>
+    issued.find((x) => x.role === id)?.name ?? "席位 " + id;
+  const measured =
+    !!answered.length &&
+    answered.length === run.calls &&
+    answered.every(
+      (e) => e.prompt_tokens != null && e.completion_tokens != null,
+    );
+  const rest: Row[] = team
+    ? [...team.questions, ...team.responses, team.revision, team.review]
+        .filter(Boolean)
+        .sort((x, y) => x.id - y.id)
+    : [];
+  const state =
+    run.status === "running"
+      ? phase || "正在核对原件与分工"
+      : run.status === "superseded"
+        ? "原件已变更"
+        : run.old
+          ? "历史建议"
+          : !a
+            ? "选型未完成"
+            : team.approved
+              ? "程序核算与成员复核一致"
+              : team.reason === "infeasible"
+                ? "程序核算 · 无合格方案"
+                : "仅程序建议 · 成员未通过";
+  return (
+    <section className="selectionResult" aria-label="选型结果">
+      <div className="missionMeta" role="status">
+        <strong>{state}</strong>
+        <span>
+          {run.calls} / {run.limit} 次本机调用 · 返工 {run.reworks} 轮
+          {run.seconds != null && " · " + run.seconds + " 秒"}
+        </span>
+      </div>
+      <p>
+        #{run.id}　{run.goal}
+      </p>
+      {!a && (
+        <p>
+          {run.reason ||
+            (run.status === "running"
+              ? "成对作答期间，各自的答复保持隔离。"
+              : "请先核对本机记录。")}
+        </p>
+      )}
+      {a && s && (
+        <>
+          <div className="selectionSummary">
+            <strong>{s.basis[0]}</strong>
+            <div>{s.message}</div>
+            <p>
+              {s.evidence
+                ? "依据项目原件 #" + s.evidence.id + "　" + s.evidence.label
+                : "依据本次提供的原表"}
+            </p>
+          </div>
+          <details open>
+            <summary>逐项核算与排除依据</summary>
+            {s.basis.slice(1).map((line: string, i: number) =>
+              line.startsWith("- ") ? (
+                <div className="selectionEvidence" key={i}>
+                  {line.slice(2)}
+                </div>
+              ) : (
+                <p key={i}>{line}</p>
+              ),
+            )}
+          </details>
+          <details>
+            <summary>原始资料与分工</summary>
+            <p>
+              C 从第一个数值指标开始编号。来源标签共 {a.computed.sources}{" "}
+              个，不能据此判断来源彼此独立。
+            </p>
+            <pre>{s.original}</pre>
+            {a.graph.map((item: Row) => (
+              <p key={item.key}>
+                {item.task} · {item.roles.map(who).join("、") || "本机程序"}
+              </p>
+            ))}
+            {measured && (
+              <p>
+                实际用量　输入{" "}
+                {answered.reduce((n, x) => n + x.prompt_tokens, 0)} · 输出{" "}
+                {answered.reduce((n, x) => n + x.completion_tokens, 0)} 个词元
+              </p>
+            )}
+          </details>
+          {!!team.first.length && (
+            <>
+              <details open={!team.approved}>
+                <summary>
+                  成员首答 ·{" "}
+                  {team.early.length
+                    ? team.early.length + " 条有依据的异议"
+                    : "未核实到主动异议"}
+                </summary>
+                <ol className="selectionFirst">
+                  {team.first.map((x: Row) => (
+                    <Statement key={x.id} row={x} who={who(x.role)} />
+                  ))}
+                </ol>
+              </details>
+              <details>
+                <summary>
+                  {team.questions.length ? "交叉质疑与复核" : "独立复核"}
+                  {team.unanswered > 0 && " · " + team.unanswered + " 项待回应"}
+                </summary>
+                <ol>
+                  {rest.map((x) => (
+                    <Statement key={x.id} row={x} who={who(x.role)} />
+                  ))}
+                </ol>
+              </details>
+            </>
+          )}
+          <div className="missionActions">
+            <button onClick={save}>
+              <Download size={14} />
+              下载当时的建议与原表
+            </button>
+          </div>
+          <Decision
+            key={run.decisions.at(-1)?.id ?? "empty"}
+            run={run}
+            locked={locked}
+            request={request}
+          />
+        </>
+      )}
+    </section>
+  );
+}

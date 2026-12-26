@@ -215,6 +215,7 @@ def _view(s, run, active, p):
         artifact=artifact,
         citation=citation,
         decisions=decisions,
+        selection=selection_flow.explain(run, artifact) if selection and artifact else None,
         limit=run["limit"],
         old=run["project_id"] != p["id"],
         lead=run["lead"],
@@ -646,6 +647,7 @@ class Missions:
                     else any(
                         a.get("provider") for a in roster(s, p, self.runtime.config, subscribed=True)
                     ),
+                    lead=chosen[0]["role"] if chosen else None,
                     reviewer=chosen[1]["role"] if chosen else None,
                     limit=MAX_CALLS,
                     seconds=MAX_SECONDS,

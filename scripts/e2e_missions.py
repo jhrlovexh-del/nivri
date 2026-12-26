@@ -20,7 +20,7 @@ FINAL = "开场：欢迎大家，今天一起交流阅读感受。\n讨论：哪
 
 
 @contextmanager
-def local(name, log):
+def local(name, log, *, selection_reply=None):
     class Endpoint(BaseHTTPRequestHandler):
         def log_message(self, *args):
             pass
@@ -31,11 +31,14 @@ def local(name, log):
             stage = body["messages"][0]["content"].split("】")[0][1:]
             prompt = body["messages"][-1]["content"]
             log.append((stage, name))
-            if stage != "独立作答":
+            if stage != "独立作答" and not stage.startswith("选型"):
                 assert (stage in ("复核", "实验复核", "核对数据", "盲核分子")) == (
                     name == "review-local"
                 )
-            if stage == "独立作答":
+            if stage.startswith("选型"):
+                assert selection_reply is not None and not body["cache_prompt"]
+                out = json.dumps(selection_reply(name, stage, body), ensure_ascii=False)
+            elif stage == "独立作答":
                 assert len(body["messages"]) == 2 and not body["cache_prompt"]
                 assert "丢包" not in prompt and "值班记录" not in prompt
                 options = body["response_format"]["schema"]["properties"]["amount"]["enum"]

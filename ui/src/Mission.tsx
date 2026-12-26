@@ -5,6 +5,7 @@ import { IntentReview } from "./IntentReview";
 import { ProjectPractice } from "./ProjectPractice";
 import { BlindExam } from "./BlindExam";
 import { Measurement } from "./Measurement";
+import { SelectionInput, SelectionReport } from "./Selection";
 import { SourcePicker, SourceReview, SourceNotices } from "./SourceReview";
 import type { Row } from "./types";
 import "./mission.css";
@@ -524,6 +525,7 @@ export function Mission({
   const [fresh, setFresh] = useState(false);
   const experiment = delivery === "bpsk";
   const dataProject = delivery === "table";
+  const selection = delivery === "selection";
   const initialSource = useRef(true);
   const [grant, approve] = useState<Row>();
   const [refreshing, setRefreshing] = useState(false);
@@ -613,7 +615,7 @@ export function Mission({
         { ...ref, op: "mission_" + op, ...data },
       );
       if (writes) navigate(op === "defer_source" ? selected : 0);
-      if (op.startsWith("study_") || writes) {
+      if (op.startsWith("study_") || op === "selection_decide" || writes) {
         load((n) => n + 1);
         void refreshOwner().catch(() =>
           warn("更改已经保存在本机，刷新工作区后可核对。"),
@@ -622,7 +624,7 @@ export function Mission({
       return result;
     } catch (err) {
       warn((err as Error).message + " 请核对当前版本，未自动重发。");
-      if (writes) load((n) => n + 1);
+      if (writes || op === "selection_decide") load((n) => n + 1);
     } finally {
       setBusy(false);
     }
@@ -679,6 +681,13 @@ export function Mission({
               ? { op: "mission_resume", run: current?.id, stamp: info.stamp }
               : {
                   op: "mission_start",
+                  ...(selection && !subscribed
+                    ? {
+                        delivery: "selection",
+                        table: csv,
+                        option_ref: citation?.hash ?? null,
+                      }
+                    : {}),
                   ...(experiment && !subscribed
                     ? {
                         delivery: "bpsk",
@@ -697,7 +706,7 @@ export function Mission({
                   ...(subscribed ? { subscription_permit: grant!.permit } : {}),
                   goal: goal.trim(),
                   stamp: info.stamp,
-                  limit,
+                  limit: selection && !subscribed ? 8 : limit,
                 }),
         },
       );
@@ -896,6 +905,7 @@ export function Mission({
                   <option value="text">协作文稿</option>
                   <option value="bpsk">BPSK 仿真实验</option>
                   <option value="table">本机表格分析</option>
+                  <option value="selection">方案选型</option>
                 </select>
               </label>
               {experiment && (
@@ -923,7 +933,9 @@ export function Mission({
                 ? "例如，完成 BPSK 误码率仿真，交付代码、数据、曲线和结论"
                 : dataProject
                   ? "找出丢包数/发包数最高的站点，求时延的平均值"
-                  : "只写一个目标，例如为大学读书会写一份主持提纲"
+                  : selection
+                    ? "请选出费用不超过300元且覆盖率最高的方案。初选甲。"
+                    : "只写一个目标，例如为大学读书会写一份主持提纲"
             }
           />
           {delivery === "text" && (
@@ -953,7 +965,16 @@ export function Mission({
               </span>
             </label>
           )}
-          {dataProject && !subscribed ? (
+          {selection && !subscribed && !useChat ? (
+            <SelectionInput
+              locked={sourceLocked}
+              request={sourceAction}
+              csv={csv}
+              setCsv={setCsv}
+              choice={citation}
+              choose={cite}
+            />
+          ) : dataProject && !subscribed ? (
             <div className="tableSource">
               <SourcePicker
                 locked={sourceLocked}
@@ -1015,30 +1036,37 @@ export function Mission({
           )}
           <details>
             <summary>本次可用成员与调用上限</summary>
-            {info.seats.map((m: Row) => (
-              <p key={m.role}>
-                {m.name} · {m.model} ·{" "}
-                {m.provider === "codex"
-                  ? "ChatGPT 订阅"
-                  : "端口 " +
-                    m.port +
-                    " · 每次最多生成 " +
-                    m.tokens +
-                    " 个词元"}
-              </p>
-            ))}
+            {info.seats
+              .filter(
+                (m: Row) =>
+                  !selection ||
+                  m.role === info.lead ||
+                  m.role === info.reviewer,
+              )
+              .map((m: Row) => (
+                <p key={m.role}>
+                  {m.name} · {m.model} ·{" "}
+                  {m.provider === "codex"
+                    ? "ChatGPT 订阅"
+                    : "端口 " +
+                      m.port +
+                      " · 每次最多生成 " +
+                      m.tokens +
+                      " 个词元"}
+                </p>
+              ))}
             <label>
               最多调用{" "}
               <select
                 aria-label="最多调用"
-                value={limit}
-                disabled={busy}
+                value={selection ? 8 : limit}
+                disabled={busy || selection}
                 onChange={(e) => {
                   approve(undefined);
                   setLimit(Number(e.target.value));
                 }}
               >
-                {[5, 7, 9, 12].map((v) => (
+                {(selection ? [8] : [5, 7, 9, 12]).map((v) => (
                   <option key={v} value={v}>
                     {v} 次
                   </option>
@@ -1097,11 +1125,13 @@ export function Mission({
                     : reviewed
                       ? "确认外发 · 最多 " + limit + " 次"
                       : "检查 ChatGPT 额度"
-                  : dataProject
-                    ? "分析本机数据 · 最多 " + limit + " 次"
-                    : experiment
-                      ? "运行本机实验 · 最多 " + limit + " 次"
-                      : "交给团队 · 最多 " + limit + " 次"}
+                  : selection
+                    ? "核对方案 · 最多 8 次"
+                    : dataProject
+                      ? "分析本机数据 · 最多 " + limit + " 次"
+                      : experiment
+                        ? "运行本机实验 · 最多 " + limit + " 次"
+                        : "交给团队 · 最多 " + limit + " 次"}
               <ArrowRight size={14} />
             </button>
           </div>
@@ -1109,7 +1139,17 @@ export function Mission({
       )}
       {current && (!composing || running) && (
         <>
-          <Trace run={current} people={info.seats} key={current.id} />
+          {current.delivery === "selection" ? (
+            <SelectionReport
+              key={current.id}
+              run={current}
+              locked={sourceLocked}
+              request={sourceAction}
+              save={() => download(current)}
+            />
+          ) : (
+            <Trace run={current} people={info.seats} key={current.id} />
+          )}
           {current.citation && !current.old && !subscribed && !useChat && (
             <SourceReview
               key={
@@ -1173,9 +1213,11 @@ export function Mission({
                 >
                   {current.delivery === "text"
                     ? "核对回执并接续本机文稿"
-                    : current.delivery === "table"
-                      ? "核对回执并接续本机表格"
-                      : "核对回执并接续本机实验"}
+                    : current.delivery === "selection"
+                      ? "核对回执并接续本机选型"
+                      : current.delivery === "table"
+                        ? "核对回执并接续本机表格"
+                        : "核对回执并接续本机实验"}
                 </button>
               )}
             {running ? (

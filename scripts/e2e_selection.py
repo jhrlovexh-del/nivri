@@ -1,0 +1,179 @@
+"""Only loopback fixtures. No account or application is contacted."""
+
+import os
+import tempfile
+from argparse import Namespace
+from pathlib import Path
+
+from e2e_missions import ROOT, initialize, local, workbench
+from playwright.sync_api import expect, sync_playwright
+
+from nivri.connections import AppModel
+from nivri.store import database
+from scripts.team_lab import bind
+
+GOAL = "请选出工期不超过5天、费用不超过300元且覆盖率最高的方案。初选甲。"
+RAW = "方案,来源,工期(天),费用(元),覆盖率(%)\n甲,账单A,5,301,98\n乙,测量B,5,300,95\n丙,测量B,4,260,88"
+
+
+def response(name, stage, body):
+    lead = name == "author-local"
+    if stage == "选型独答":
+        assert len(body["messages"]) == 2 and all(
+            "pick" not in x["content"] for x in body["messages"][1:]
+        )
+        return (
+            dict(pick="甲", cell="R1C3", value="98")
+            if lead
+            else dict(pick="乙", cell="R1C2", value="301")
+        )
+    if stage == "选型追问":
+        return dict(cell="R1C2", angle="约束")
+    correct = dict(pick="乙", cell="R2C3", value="95")
+    if stage == "选型答复":
+        return dict(dict(pick="甲", cell="R1C3", value="98") if lead else correct, askedValue="301")
+    assert (stage, lead) in [("选型返工", True), ("选型复核", False)]
+    return correct if lead else dict(correct, verdict="通过")
+
+
+def evidence(path):
+    with database(path) as s:
+        p = s.last("project", "local-team")
+        # A nonparticipating third seat only makes the subscription selector visible.
+        model = AppModel("codex", "fixture-app", "a" * 64)
+        bind(s, dict(op="model_import", model_key=model.key), directory={model.key: model})
+        bind(
+            s,
+            dict(
+                op="binding",
+                mode="model",
+                role=2,
+                expected=s.last("member", "2")["id"],
+                model_key=model.key,
+                key=p["key"],
+                project_id=p["id"],
+            ),
+        )
+        s.put(
+            "note",
+            p["key"],
+            project_id=p["id"],
+            role=1,
+            note_type="evidence",
+            version="v1",
+            message=RAW,
+            source="候选清单",
+        )
+
+
+def main():
+    log = []
+    with (
+        tempfile.TemporaryDirectory() as tmp,
+        local("author-local", log, selection_reply=response) as writer,
+        local("review-local", log, selection_reply=response) as reviewer,
+    ):
+        path = Path(tmp) / "personal.sqlite3"
+        initialize(path, [writer, reviewer])
+        evidence(path)
+        with (
+            workbench(
+                Namespace(dist=ROOT / "ui/dist", server=None), writer["port"], writer["model"], home=tmp
+            ) as url,
+            sync_playwright() as pw,
+        ):
+            browser = pw.chromium.launch(channel="chrome", headless=True)
+            page = browser.new_page(reduced_motion="reduce")
+            errors = []
+            sent = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.on("request", lambda r: sent.append(r.post_data or ""))
+            page.goto(url + "?space=personal")
+            panel = page.get_by_role("region", name="自主协作", exact=True)
+
+            def snap(label, focus):
+                for w in (1440, 390, 320):
+                    page.set_viewport_size(dict(width=w, height=850))
+                    focus.evaluate("e=>e.scrollIntoView({block:'start',behavior:'instant'})")
+                    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+                    assert panel.evaluate("e=>e.scrollWidth<=e.clientWidth+1")
+                    if out := os.getenv("NIVRI_SCREENSHOTS"):
+                        page.screenshot(path=str(Path(out) / f"selection-{label}-{w}.png"))
+
+            kind = panel.get_by_label("交付类型")
+            scope = panel.get_by_label("本次来源")
+            goal = panel.get_by_label("协作目标")
+            expect(scope).to_have_value("local", timeout=15000)
+            kind.select_option("selection")
+            goal.fill(GOAL)
+            panel.get_by_text("本次提供方案表", exact=True).click()
+            panel.get_by_label("本次方案表").fill(RAW.replace("账单A", "PRIVATE_COLUMN"))
+            scope.select_option("codex")
+            expect(panel.get_by_role("button", name="检查 ChatGPT 额度")).to_be_visible()
+            expect(goal).to_have_value("")
+            expect(panel.get_by_label("本次方案表")).to_have_count(0)
+            assert not log and not any("PRIVATE_COLUMN" in x or GOAL in x for x in sent)
+            scope.select_option("local")
+            kind.select_option("selection")
+            expect(goal).to_have_value(GOAL)
+            expect(panel.get_by_label("本次方案表")).to_have_value("")
+            panel.get_by_role("button", name="查看项目方案表").click()
+            file = panel.get_by_role("button", name="候选清单")
+            file.click()
+            expect(file).to_have_attribute("aria-pressed", "true")
+            panel.get_by_role("button", name="恢复自动匹配").click()
+            snap("input", goal)
+            assert not log
+            panel.get_by_role("button", name="核对方案").click()
+            result = panel.get_by_role("region", name="选型结果")
+            expect(result).to_contain_text("程序核算与成员复核一致", timeout=20000)
+            expect(result).to_contain_text("建议选择 乙")
+            expect(result).to_contain_text("候选清单")
+            expect(result).to_contain_text("1 条有依据的异议")
+            assert len(log) == 8 and log[-2:] == [
+                ("选型返工", "author-local"),
+                ("选型复核", "review-local"),
+            ]
+            result.locator("summary", has_text="成员首答").click()
+            result.locator("summary", has_text="交叉质疑").click()
+            expect(result).to_contain_text("所问原值已核对")
+            expect(result).to_contain_text("原值相符 · 结论不符")
+            snap("evidence", result.locator(".selectionFirst"))
+
+            def decide(choice):
+                result.get_by_label("本人的决定").select_option(choice)
+                btn = result.get_by_role("button", name="记录" + choice)
+                expect(btn).to_be_disabled()
+                result.get_by_label("本人理由").fill("再确认工期")
+                expect(btn).to_be_disabled()
+                result.get_by_label("复看条件").fill("取得新材料时")
+                btn.click()
+                expect(result.locator(".ownChoice").last).to_contain_text(choice)
+
+            result.locator("summary", has_text="本人取舍").click()
+            decide("暂缓")
+            page.reload()
+            expect(result.locator(".ownChoice").last).to_contain_text("暂缓", timeout=15000)
+            expect(result.get_by_label("本人的决定").locator("option", has_text="采纳")).to_have_count(
+                0
+            )
+            decide("重开")
+            decide("采纳")
+            expect(result.locator(".ownChoice")).to_have_count(3)
+            snap("decision", result.locator(".selectionDecision"))
+            with page.expect_download() as event:
+                result.get_by_role("button", name="下载当时的建议与原表").click()
+            report = event.value.path().read_text("utf-8-sig")
+            assert "建议选择 乙" in report and "复核意见为通过" in report and "再确认工期" not in report
+            assert len(log) == 8 and not any(
+                "PRIVATE_COLUMN" in x or "mission_preview" in x for x in sent
+            )
+            assert not errors, errors
+            browser.close()
+    print(
+        "Selection UI: one goal, local-only automatic evidence, dispute, revision, independent review, owner decisions and unchanged report, 1440/390/320 OK"
+    )
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,85 @@
+.selectionInput,
+.selectionResult,
+.selectionResult li {
+  min-width: 0;
+}
+.selectionInput details,
+.selectionResult details {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--edge);
+}
+.selectionResult .selectionDecision {
+  border-bottom: 0;
+}
+.selectionSummary {
+  background: var(--rail);
+  padding: 14px 16px;
+  border-radius: 10px;
+  margin: 14px 0 6px;
+}
+.selectionSummary strong {
+  display: block;
+  font-size: 17px;
+  margin: 0 0 4px;
+}
+.selectionSummary p {
+  margin-bottom: 0;
+}
+.selectionResult pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  padding: 8px 0;
+}
+.selectionResult ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.selectionResult li,
+.selectionEvidence,
+.ownChoice {
+  border-inline-start: 2px solid var(--edge);
+  padding: 2px 0 2px 12px;
+  margin-block: 10px;
+}
+.selectionResult .selectionFirst {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 0 12px;
+}
+.selectionResult .selectionIssue {
+  color: var(--text);
+  font-weight: 550;
+}
+.selectionDecision label {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.optionFiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.optionFiles button {
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.optionFiles [aria-pressed="true"] {
+  box-shadow: 0 0 0 1px var(--mint);
+}
+.selectionResult summary {
+  line-height: 1.8;
+}
+@media (max-width: 480px) {
+  .selectionSummary {
+    padding: 10px 12px;
+  }
+  .selectionResult .selectionFirst {
+    grid-template-columns: 1fr;
+  }
+}

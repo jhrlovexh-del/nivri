@@ -83,6 +83,9 @@ def test_independent_evidence_challenge_repair_review_and_explicit_owner_resolut
     report = finish()
     assert report["status"] == "delivered", report.get("reason")
     a = report["artifact"]
+    detail = report["selection"]
+    assert detail["evidence"] is None
+    assert all(part in a["text"] for part in [*detail["basis"], detail["message"], detail["original"]])
     team = a["team"]
     assert a["computed"]["decision"] == "乙" and team["approved"] and team["unanswered"] == 0
     assert len(calls) == team["calls"] == 8
@@ -155,6 +158,35 @@ def test_reviewer_cannot_override_bad_quotes_and_missing_answers(tmp_path):
     assert call()["current"]["status"] == "blocked" and not call()["current"]["artifact"]
 
 
+def test_accurate_numbers_do_not_establish_a_pick_or_validate_someone_elses_revision(tmp_path):
+    def prior_failure(stage, n):
+        if stage in (panel.INITIAL, panel.ANSWER):
+            return suggestion("甲", "R1C3", "98") if n in (1, 5) else suggestion("甲", "R2C3", "95")
+        if stage == panel.REWORK:
+            return suggestion("甲", "R1C2", "98")
+
+    *_, start, finish = room(tmp_path, prior_failure)
+    start()
+    report = finish()
+    team = report["artifact"]["team"]
+    assert all(e["accurate"] and not e["position"] for e in team["first"])
+    assert not team["early"] and not team["unanswered"]
+    assert team["review"]["grounded"] and not team["revision"]["accurate"]
+    assert "拦下" in report["selection"]["message"] and not team["approved"]
+
+
+def test_quoting_a_different_value_does_not_settle_a_specific_challenge(tmp_path):
+    def ignore(stage, n):
+        if stage == panel.ANSWER and n == 6:
+            return dict(suggestion(), askedValue="98")
+
+    *_, start, finish = room(tmp_path, ignore)
+    start()
+    team = finish()["artifact"]["team"]
+    assert team["revision"]["grounded"] and team["review"]["grounded"]
+    assert team["unanswered"] == 1 and not team["approved"] and team["reason"] == "pending"
+
+
 def test_cost_follows_the_actual_dispute_instead_of_always_using_every_turn(tmp_path):
     def agree(stage, n):
         return suggestion()
@@ -208,6 +240,7 @@ def test_project_evidence_supplies_the_only_input_and_revocation_stops_adoption(
     revise(path, ref, source["id"], TABLE.replace("301", "270"))
     aged = call()["current"]
     assert aged["status"] == "superseded" and not aged["artifact"] and not aged["resumable"]
+    assert not aged["selection"] and answer["selection"]["evidence"]["id"] == source["id"]
     with pytest.raises(ValueError):
         call(
             "selection_decide",
