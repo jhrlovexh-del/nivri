@@ -6,6 +6,7 @@ import time
 
 from . import (
     action_intent,
+    blind_session,
     bpsk,
     connections,
     document_trace,
@@ -28,6 +29,7 @@ from .roles import role_for
 from .store import clean, database, digest, fields, integer, require
 
 OPS = (
+    *blind_session.OPS,
     *study_cards.OPS,
     source_revisions.DEFER,
     *source_revisions.READ,
@@ -536,6 +538,8 @@ class Missions:
                 return source_revisions.read(s, p, cmd, base)
             if op in study_cards.OPS:
                 return study_cards.action(s, p, cmd, base)
+            if op in blind_session.OPS:
+                return blind_session.action(s, path, p, cmd, base, self)
             if op == source_revisions.DEFER:
                 return source_revisions.defer(s, p, cmd, base)
             if op in intent_memory.OPS:
@@ -578,6 +582,9 @@ class Missions:
                 active = self.active and self.active.number
                 return dict(
                     stamp=stamp,
+                    examining=bool(
+                        isinstance(self.active, blind_session.Trial) and self.active.p["id"] == p["id"]
+                    ),
                     corrections=source_revisions.alerts(s, p, history),
                     study_due=[
                         dict(run=item["run"], stage=item["stage"], kind=item["kind"])

@@ -133,6 +133,58 @@ def run_goal(
         board.close()
 
 
+def run_exam(path):
+    from nivri.engine import Runtime
+    from nivri.missions import Missions
+    from nivri.store import database, encode
+
+    with database(path) as s:
+        p = s.last("project", "local-team")
+        ref = dict(key=p["key"], expected=p["id"])
+    board = Missions(Runtime(None))
+    try:
+        preview = board.command(path, dict(op="mission_bench_preview", **ref))
+        print(
+            "本机独答",
+            preview["calls"],
+            "次上限，成员",
+            *[v["model"] for v in preview["seats"]],
+            flush=True,
+        )
+        ticket = board.command(
+            path, dict(op="mission_bench_start", proof=preview["proof"], limit=preview["calls"], **ref)
+        )
+        while board.thread.is_alive():
+            board.thread.join(0.5)
+        result = board.command(path, dict(op="mission_bench_status", **ref, **ticket))["current"]
+        print("本轮", result["id"], result["status"])
+        if "items" in result:
+            for member in result["members"]:
+                print(
+                    member["seat"]["name"],
+                    member["hits"],
+                    "/",
+                    member["fields"],
+                    "项，漏答",
+                    member["absent"],
+                )
+            print(
+                "一致才采纳",
+                result["consensus"]["hits"],
+                "项，未采纳",
+                result["consensus"]["absent"],
+                "项",
+            )
+            print("工具复算", result["tool"]["hits"], "项，实际请求", result["cost"]["requests"], "次")
+            target = path.parent / f"members-{result['id']}.json"
+            with target.open("x", encoding="utf-8") as output:
+                output.write(encode(result) + "\n")
+            print(target)
+        return result
+    finally:
+        board.close()
+
+
 def main():
     from nivri.store import require
     from scripts.local_model import available, launch, stop
@@ -143,6 +195,11 @@ def main():
     parser.add_argument("--reviewer", type=Path, required=True)
     parser.add_argument("--port", type=int, default=18753)
     parser.add_argument("--headless", action="store_true")
+    parser.add_argument(
+        "--member-exam",
+        action="store_true",
+        help="独立考试工作区。加 --run 明确在本机启动六题双人盲测，至多 12 次。",
+    )
     parser.add_argument(
         "--experiment",
         action="store_true",
@@ -167,6 +224,18 @@ def main():
     parser.add_argument("--revise", type=int, help="从相同目标和新 CSV 更正指定的已交付编号并复核。")
     parser.add_argument("--reason", help="更正的依据。与 --revise 和 --source-label 一起使用。")
     args = parser.parse_args()
+    require(
+        not args.member_exam
+        or not (
+            args.table
+            or args.experiment
+            or args.revise
+            or args.reason
+            or args.source_label
+            or args.share_methods
+        ),
+        "独立考试不接受原目标、数据或分享选项。",
+    )
     require(not args.source_label or (args.table and args.run), "仅在本机表格任务登记数据来源。")
     if args.revise is not None or args.reason is not None:
         require(
@@ -180,7 +249,7 @@ def main():
     require(not (args.experiment and args.table), "仅选择一个项目类型。")
     require(not args.share_methods or (args.table and args.run), "仅表格命令行任务可用方法借用选项。")
     data = None
-    if args.run:
+    if args.run and not args.member_exam:
         text = sys.stdin.read(16001)
         require(len(text) <= 16000, "任务过长。")
         goal = text.strip()
@@ -203,6 +272,8 @@ def main():
         folder = ROOT / "local" / "experiment-team"
     if args.table:
         folder = ROOT / "local" / "table-team"
+    if args.member_exam:
+        folder = ROOT / "local" / "member-exam"
     path = folder / "personal.sqlite3"
     models = []
     for i, weights in enumerate((args.writer, args.reviewer)):
@@ -217,7 +288,10 @@ def main():
             proc = launch(args.server, weights, m["port"], m["model"], 4, low_memory=True)
             stack.callback(stop, proc)
         initialize(path, models)
-        if args.run:
+        if args.run and args.member_exam:
+            if run_exam(path)["status"] != "complete":
+                raise SystemExit(1)
+        elif args.run:
             report = run_goal(
                 path,
                 goal,
