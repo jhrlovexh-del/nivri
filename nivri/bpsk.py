@@ -11,12 +11,13 @@ from pathlib import Path
 
 from . import bpsk_replay as replay
 from . import workshop
+from .lab_contract import protocol as protocol
 from .mission_flow import Halt
 from .store import require
 
 
-def protocol(goal):
-    """A bounded goal language. Never silently replace a requested numeric setting."""
+def recorded_protocol_v1(goal):
+    """Frozen 0.115 semantics for read-only replay. Never use to start or resume work."""
     goal = goal.replace("−", "-").replace("－", "-")
     require(
         re.search(r"\bbpsk\b|bpsk|二相相移键控", goal, re.I)

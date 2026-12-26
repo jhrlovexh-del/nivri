@@ -2,7 +2,7 @@
 
 from dataclasses import replace
 
-from . import bpsk, mission_flow
+from . import bpsk, lab_contract, mission_flow
 from . import project_policy as policy
 from .mission_flow import Halt, _object
 from .store import digest, encode, require
@@ -26,7 +26,9 @@ LABELS = {
     "curve": "从计数生成曲线",
     "report": "整理实验结论",
 }
-VERSION = "local-bpsk-1"
+LEGACY = "local-bpsk-1"
+VERSION = "local-bpsk-2"
+OBSERVE = _object(analysis={"type": "string", "enum": ["下降", "持平", "上升"]})
 
 
 def decode(reply, schema):
@@ -43,20 +45,20 @@ def decode(reply, schema):
     return value
 
 
-def build(work):
+def build(work, version=VERSION):
     """A model splits the goal and chooses the branch order. The host owns types and hard checks."""
     later = work["order"] == "先统计再比较"
     rules = {
-        "spec": policy.Rule((), "conditions", None, ("bounds",), VERSION),
-        "source": policy.Rule(("conditions",), "python", "code", ("expression",), VERSION),
+        "spec": policy.Rule((), "conditions", None, ("bounds",), version),
+        "source": policy.Rule(("conditions",), "python", "code", ("expression",), version),
         "counts": policy.Rule(
-            ("conditions", "python"), "csv", None, ("bits", "rate", "bound"), VERSION
+            ("conditions", "python"), "csv", None, ("bits", "rate", "bound"), version
         ),
         "theory": policy.Rule(
-            ("conditions", "csv") if later else ("conditions",), "reference", None, ("theory",), VERSION
+            ("conditions", "csv") if later else ("conditions",), "reference", None, ("theory",), version
         ),
-        "curve": policy.Rule(("csv", "reference"), "svg", None, ("plot",), VERSION),
-        "report": policy.Rule(("csv", "reference", "svg"), "markdown", "writing", ("facts",), VERSION),
+        "curve": policy.Rule(("csv", "reference"), "svg", None, ("plot",), version),
+        "report": policy.Rule(("csv", "reference", "svg"), "markdown", "writing", ("facts",), version),
     }
     producers = {r.output: k for k, r in rules.items()}
     briefs = dict(LABELS, source=work["algorithm"], theory=work["comparison"], report=work["writing"])
@@ -94,7 +96,7 @@ def prior(s, p, seats):
     """Use local, independently approved task history only as a tie breaker."""
     found = {}
     for old in reversed(list(s.get("mission", p["key"]))):
-        if not old.get("delivery") or old["project_id"] != p["id"]:
+        if old.get("flow") != VERSION or old["project_id"] != p["id"]:
             continue
         end = s.last("mission_end", str(old["id"]))
         if not end or end.get("status") != "delivered":
@@ -323,7 +325,7 @@ def review(ctx, report, code, rows, stamp, parents):
     return reply["id"], v
 
 
-def analysis(reply):
+def recorded_analysis_v1(reply):
     note = decode(reply, WRITE)["analysis"].strip()
     require(
         8 <= len(note) <= 320
@@ -338,9 +340,12 @@ def analysis(reply):
 
 def execute(ctx):
     run = ctx.run
-    spec = bpsk.protocol(run["goal"])
+    version = run["flow"]
+    legacy = version == LEGACY and ctx.job is None and bool(ctx.history)
+    require(legacy or version == VERSION, "实验版本不可执行")
+    spec = bpsk.recorded_protocol_v1(run["goal"]) if legacy else bpsk.protocol(run["goal"])
     require(
-        spec == run["protocol"] and run["flow"] == VERSION and not run["subscription"],
+        spec == run["protocol"] and not run["subscription"],
         "实验版本或来源不符",
     )
     for trial in range(2):
@@ -356,7 +361,7 @@ def execute(ctx):
             3,
         )
         try:
-            plan = build(decode(planning, PLAN))
+            plan = build(decode(planning, PLAN), version)
             break
         except ValueError:
             ctx.emit("invalid", stage="项目拆解", source=planning["id"])
@@ -377,7 +382,7 @@ def execute(ctx):
     ]
     ctx.emit("plan", source=planning["id"], tasks=tasks)
     scope = digest(
-        [run["id"], run["project_id"], run["goal"], run["local_seats"], spec, planning["id"], VERSION]
+        [run["id"], run["project_id"], run["goal"], run["local_seats"], spec, planning["id"], version]
     )
     evidence = {}
     history = []
@@ -442,16 +447,25 @@ def execute(ctx):
                         reply = ctx.ask(
                             who[key],
                             "实验解读",
-                            "观察 CSV。analysis 只用一两句中文解释信噪比与误码率的关系和样本局限。"
-                            "不能抄数字、百分比或公式，具体结果由程序填表。输出 JSON。",
+                            (
+                                "观察 CSV。analysis 只用一两句中文解释信噪比与误码率的关系和样本局限。"
+                                "不能抄数字、百分比或公式，具体结果由程序填表。输出 JSON。"
+                            )
+                            if legacy
+                            else "按表中第一行和最后一行的实测误码率比较。末行比首行小时填下降，"
+                            "大时填上升，相同填持平。analysis 只填这三个词之一，输出 JSON。",
                             s.instruction + "\n" + files["counts.csv"] + "\n" + feedback,
-                            WRITE,
+                            WRITE if legacy else OBSERVE,
                             indices[key],
                             refs,
                             1,
                         )
                         cause = reply["id"]
-                        note = analysis(reply)
+                        note = (
+                            recorded_analysis_v1(reply)
+                            if legacy
+                            else lab_contract.observation(decode(reply, WRITE)["analysis"], rows)
+                        )
                         data = bpsk.notes(spec, rows, note)
                         files["report.md"] = data
                         receipt = reply["id"]
