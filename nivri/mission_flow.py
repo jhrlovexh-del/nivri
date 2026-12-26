@@ -356,8 +356,11 @@ def run(job):
             if len(batch) == 1:
                 done[batch[0]["index"]] = work(batch[0])
             else:
-                with ThreadPoolExecutor(max_workers=len(batch)) as pool:
-                    answers = list(pool.map(work, batch))
+                if hasattr(job, "recorded_batch"):
+                    answers = job.recorded_batch(batch, work)
+                else:
+                    with ThreadPoolExecutor(max_workers=len(batch)) as pool:
+                        answers = list(pool.map(work, batch))
                 done.update((t["index"], a) for t, a in zip(batch, answers, strict=True))
 
     fill()

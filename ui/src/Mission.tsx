@@ -982,7 +982,11 @@ export function Mission({ space, token, project, models }: Props) {
                   disabled={busy || info.busy}
                   onClick={() => action(false, true)}
                 >
-                  核对回执并接续本机实验
+                  {current.delivery === "text"
+                    ? "核对回执并接续本机文稿"
+                    : current.delivery === "table"
+                      ? "核对回执并接续本机表格"
+                      : "核对回执并接续本机实验"}
                 </button>
               )}
             {running ? (

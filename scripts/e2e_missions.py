@@ -12,6 +12,7 @@ from pathlib import Path
 from e2e_model import ROOT, workbench
 from playwright.sync_api import expect, sync_playwright
 
+from nivri.store import database
 from scripts.team_lab import initialize
 
 DRAFT = "开场：大家好，欢迎参加读书会。\n讨论：最近读过什么书？"
@@ -187,6 +188,33 @@ def main():
             page.reload()
             expect(panel.get_by_text("已交付文稿", exact=True)).to_be_visible()
             assert len(log) == 7 and not issues
+            with tempfile.TemporaryDirectory() as partial:
+                with (
+                    database(Path(tmp) / "personal.sqlite3") as s,
+                    database(Path(partial) / "personal.sqlite3") as dest,
+                ):
+                    cut = next(
+                        e["id"]
+                        for e in s.get("mission_event")
+                        if e["action"] == "response" and e["stage"] == "返工"
+                    )
+                    dest.conn.executemany(
+                        "insert into entries values(?,?,?,?,?)",
+                        s.conn.execute("select * from entries where id<=? order by id", (cut,)),
+                    )
+                with workbench(args, a["port"], a["model"], home=partial) as next_url:
+                    page.goto(next_url + "?space=personal")
+                    resume = panel.get_by_role("button", name="核对回执并接续本机文稿")
+                    expect(resume).to_be_visible()
+                    snap("resume")
+                    assert len(log) == 7
+                    resume.click()
+                    expect(panel.get_by_text("已交付文稿", exact=True)).to_be_visible(timeout=20000)
+                    expect(panel.get_by_role("region", name="最终文稿")).to_contain_text("哪一章")
+                    assert len(log) == 8 and not issues
+                    page.reload()
+                    expect(panel.get_by_text("已交付文稿", exact=True)).to_be_visible()
+                    assert len(log) == 8
             browser.close()
     print("Mission goal, handoff, independent revision, download and no replay OK at 1440 / 390 / 320")
 

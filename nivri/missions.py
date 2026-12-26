@@ -8,6 +8,7 @@ from . import (
     action_intent,
     bpsk,
     connections,
+    document_trace,
     engine,
     intent_memory,
     lab_flow,
@@ -35,6 +36,8 @@ OPS = (
     "mission_forget_lesson",
 )
 REASONS = {
+    "document_mismatch": document_trace.MISMATCH,
+    "owner_hold": "本项目的意图判断要求暂缓，请先核对目标和相关例子。",
     "table_review": "复核人没有独立核对数据，已停止交付。",
     "table_mismatch": "表格、方法、计算结果或批准与当前版本不符，不能交付。",
     "lab_review": "复核者未能独立核对首末误码数或零点判决。已停止交付。",
@@ -130,38 +133,34 @@ def _view(s, run, active, p):
     end = s.last("mission_end", key)
     status = end["status"] if end else ("running" if active == run["id"] else "interrupted")
     code = end.get("reason") if end else (None if status == "running" else "interrupted")
-    rows = {e["id"]: e for e in events}
+    resume_text = False
     artifact = None
     table = run.get("delivery") == "table"
     lab = run.get("delivery") in ("bpsk", "table")
-    if lab and status == "interrupted" and events and events[-1]["kind"] == "request":
-        code = "unresolved"
+    if status == "interrupted":
+        if document_trace.unresolved(events):
+            code = "unresolved"
+        elif not lab and run.get("flow") == document_trace.VERSION and not run.get("subscription"):
+            try:
+                document_trace.resumable(s, run, choose)
+            except document_trace.ERRORS:
+                code = "document_mismatch"
+            else:
+                try:
+                    intent_memory.guard(s, p, run["goal"])
+                    resume_text = True
+                except ValueError:
+                    code = "owner_hold"
     if lab and status == "delivered":
         try:
             artifact = (table_flow if table else lab_flow).verified(s, run, end)
         except (ValueError, KeyError, TypeError, IndexError, ArithmeticError, Halt):
             status, code = "blocked", "table_mismatch" if table else "lab_mismatch"
     elif status == "delivered":
-        a = end["artifact"]
-        draft = rows.get(a["draft"])
-        review = rows.get(a["review"])
-        decision = next((e for e in reversed(events) if e["kind"] == "decision"), None)
-        if (
-            draft
-            and review
-            and decision
-            and decision["draft"] == draft["id"]
-            and decision["review"] == review["id"]
-            and decision["check"]["verdict"] == "pass"
-            and not decision["defect"]
-            and decision["sha256"] == a["sha256"] == mission_flow.artifact_hash(draft["text"])
-            and review["role"] == run["reviewer"]
-            and draft["role"] != run["reviewer"]
-            and draft["id"] < review["id"] < decision["id"] < end["id"]
-        ):
-            artifact = dict(a, text=draft["text"])
-        else:
-            status, code = "blocked", "internal"
+        try:
+            artifact = document_trace.verified(s, run, end, choose)
+        except document_trace.ERRORS:
+            status, code = "blocked", "document_mismatch"
     return dict(
         id=run["id"],
         goal=run["goal"],
@@ -189,9 +188,9 @@ def _view(s, run, active, p):
         ),
         learned_from=run.get("lesson", {}).get("origin"),
         resumable=bool(
-            lab
-            and run.get("flow") in (lab_flow.VERSION, table_plan.VERSION)
+            (resume_text or lab and run.get("flow") in (lab_flow.VERSION, table_plan.VERSION))
             and status == "interrupted"
+            and code != "unresolved"
             and not active
             and (not table or not table_methods.stopped(s, run["id"]))
             and (not run.get("lesson") or not s.last("lab_stop", str(run["lesson"]["origin"])))
@@ -218,6 +217,9 @@ class Run:
         self.calls = 0
         self.number = 0
         self.lab = None
+        self.prefix = None
+        self.cursor = 0
+        self.displaced = False
 
     def stop(self):
         self.cancel.set()
@@ -235,6 +237,7 @@ class Run:
 
     def check(self, s):
         self.reserve(0)
+        self.check_position(s)
         p = s.last("project", self.p["key"])
         latest = s.last("mission", self.p["key"])
         if (
@@ -261,13 +264,23 @@ class Run:
         with self.lock, database(self.path) as s:
             self.check(s)
 
+    def check_position(self, s):
+        prior = s.last("mission_event", str(self.number))
+        if (prior["id"] if prior else 0) != self.cursor:
+            self.displaced = True
+            raise Halt("stale")
+
     def event(self, kind, **payload):
         with self.lock, database(self.path) as s:
             self.check(s)
+            prior = s.last("mission_event", str(self.number))
+            if not self.lab:
+                payload["link"] = document_trace.link(self.number, prior, kind, payload)
             if kind == "lesson_rejected":
                 require(self.lab and self.lab["lesson"]["origin"] == payload["origin"], "反例来源不符")
                 s.put("lab_stop", str(payload["origin"]), reason="failed", trial=self.number)
-            return s.put("mission_event", str(self.number), action=kind, **payload)["id"]
+            self.cursor = s.put("mission_event", str(self.number), action=kind, **payload)["id"]
+            return self.cursor
 
     def call(
         self,
@@ -375,6 +388,14 @@ class Run:
                 self.calls = sum(e["action"] == "request" for e in events)
                 flow = table_flow if self.lab["delivery"] == "table" else lab_flow
                 artifact, _ = flow.execute(lab_flow.Session(self.lab, events, self))
+            elif self.prefix is not None:
+                with database(self.path) as s:
+                    self.check(s)
+                    current = s.by_id("mission", self.number)
+                    events, assigned = document_trace.resumable(s, current, choose)
+                    require(digest([current, events]) == self.prefix, "中断记录已变化")
+                self.calls = sum(e["action"] == "request" for e in events)
+                artifact = document_trace.play(current, events, assigned, self)
             else:
                 artifact = mission_flow.run(self)
         except Halt as exc:
@@ -398,7 +419,14 @@ class Run:
                 seconds = time.monotonic() - self.started
                 if seconds >= MAX_SECONDS:
                     code = "deadline"
-                if not s.last("mission_end", str(self.number)):
+                if not code and not self.lab:
+                    try:
+                        artifact = document_trace.certify(
+                            s, s.by_id("mission", self.number), choose, artifact
+                        )
+                    except document_trace.ERRORS:
+                        code = "document_mismatch"
+                if not self.displaced and not s.last("mission_end", str(self.number)):
                     s.put(
                         "mission_end",
                         str(self.number),
@@ -563,14 +591,18 @@ class Missions:
                     not subscribed
                     and set(cmd) == base | {"stamp", "run"}
                     and prior
-                    and prior.get("delivery") in ("bpsk", "table")
+                    and (
+                        prior.get("delivery") in ("bpsk", "table")
+                        or prior.get("flow") == document_trace.VERSION
+                    )
+                    and prior.get("subscription") is False
                     and prior["id"] == integer(cmd["run"], 1)
                     and prior["project_id"] == p["id"]
                     and not s.last("mission_end", str(prior["id"])),
                     "只能接续本项目最近中断的本机任务",
                 )
-                lab = True
-                table = prior["delivery"] == "table"
+                lab = prior.get("delivery") in ("bpsk", "table")
+                table = prior.get("delivery") == "table"
             elif lab:
                 require(
                     not subscribed and op == "mission_start", "实验仅支持本机模型，不能沿用订阅授权"
@@ -621,6 +653,18 @@ class Missions:
                 self.grant = None
             run = Run(self, path, p, seats, chosen, cmd["goal"].strip(), limit)
             metadata = {}
+            if not lab and op == "mission_resume":
+                intent_memory.guard(s, p, run.goal)
+                require(seats == document_trace.archived_seats(s, prior)[1], "成员或模型绑定已变化。")
+                events, _ = document_trace.resumable(s, prior, choose)
+                run.number = prior["id"]
+                run.prefix = digest([prior, events])
+                run.cursor = events[-1]["id"] if events else 0
+                # Count service time conservatively even when two earlier requests overlapped.
+                run.started -= sum(e["seconds"] for e in events if e["action"] == "response")
+                run.reserve(0)
+            elif not lab:
+                metadata = dict(delivery="text", flow=document_trace.VERSION)
             if lab:
                 local = lab_flow.roster(run.crew, run.reviewer)
                 if table and op == "mission_resume":
@@ -651,9 +695,10 @@ class Missions:
                         "成员绑定或实验条件已变化",
                     )
                     events = list(s.get("mission_event", str(prior["id"])))
-                    require(not events or events[-1]["action"] != "request", "存在未核对请求，禁止重发")
+                    require(not document_trace.unresolved(events), "存在未核对请求，禁止重发")
                     run.number = prior["id"]
                     run.lab = prior
+                    run.cursor = events[-1]["id"] if events else 0
                 elif not table:
                     skip = cmd.get("without_lesson", False)
                     metadata["experience"] = {} if skip else lab_flow.prior(s, p, local)
