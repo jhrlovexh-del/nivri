@@ -19,6 +19,14 @@ def append(s, run, ledger, started):
 
 
 def verify(s, run, end, ledger, error):
+    if "prior_calculation" in run:
+        from . import calculation_lineage
+
+        calculation_lineage.verify(s, run)
+    return verify_entry(s, run, end, ledger, error)
+
+
+def verify_entry(s, run, end, ledger, error):
     key = str(run["id"])
     events = list(s.get("mission_event", key))
     require(len(events) == 1 and end["status"] == "delivered" and end["reason"] is None, error)

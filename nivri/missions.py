@@ -8,6 +8,8 @@ from . import (
     action_intent,
     blind_session,
     bpsk,
+    calculation_changes,
+    calculation_lineage,
     check_application,
     check_trial,
     connections,
@@ -44,6 +46,8 @@ OPS = (
     *blind_session.OPS,
     *check_trial.OPS,
     *check_application.OPS,
+    calculation_changes.PREVIEW,
+    *calculation_changes.WRITE,
     *selection_owner.OPS,
     *study_cards.OPS,
     source_revisions.DEFER,
@@ -222,6 +226,19 @@ def _view(s, run, active, p):
             artifact = document_trace.verified(s, run, end, choose)
         except document_trace.ERRORS:
             status, code = "blocked", "document_mismatch"
+    if (
+        calculation_lineage.reference(run)
+        and p["id"] == run["project_id"]
+        and p["mode"] != "core"
+        and status in ("delivered", "superseded")
+    ):
+        try:
+            if status == "superseded":
+                calculation_changes.verified(s, run)
+            citation = calculation_changes.resolution(s, run)
+        except source_revisions.ERRORS:
+            status, artifact, decisions = "blocked", None, []
+            code = "selection_mismatch" if selection else "calculation_mismatch"
     return dict(
         id=run["id"],
         goal=run["goal"],
@@ -608,6 +625,8 @@ class Missions:
             require(p and p["id"] == integer(cmd["expected"], 1), "项目已更新，请刷新")
             if op in source_revisions.READ:
                 return source_revisions.read(s, p, cmd, base)
+            if op == calculation_changes.PREVIEW:
+                return calculation_changes.preview(s, p, cmd, base)
             if op in study_cards.OPS:
                 return study_cards.action(s, p, cmd, base)
             if op in blind_session.OPS:
@@ -637,6 +656,17 @@ class Missions:
             prior = s.last("mission", p["key"])
             stamp = digest([p["id"], seats, prior and prior["id"], subscribed])
             automatic = op == "mission_start" and cmd.get("delivery") == "auto"
+            if op in calculation_changes.WRITE:
+                require(
+                    not subscribed
+                    and not self.active
+                    and not self.runtime.active
+                    and not self.runtime.mission_busy
+                    and cmd.get("stamp") == stamp
+                    and "limit" in cmd,
+                    "请在本机空闲时核对项目状态，仅可做零调用的本机重算。",
+                )
+                return calculation_changes.apply(s, p, cmd, base)
             if op == "mission_route" or automatic:
                 require(not subscribed, "自动分工只使用本机，不能沿用订阅。")
                 cmd = goal_routing.authorize(s, p, stamp, cmd, base, chosen, MAX_CALLS)
@@ -673,7 +703,8 @@ class Missions:
                     examining=bool(
                         isinstance(self.active, blind_session.Trial) and self.active.p["id"] == p["id"]
                     ),
-                    corrections=source_revisions.alerts(s, p, history),
+                    corrections=source_revisions.alerts(s, p, history)
+                    + calculation_changes.alerts(s, p, history),
                     study_due=[
                         dict(run=item["run"], stage=item["stage"], kind=item["kind"])
                         for item in study_cards.summaries(s, p)

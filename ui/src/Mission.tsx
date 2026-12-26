@@ -723,7 +723,13 @@ export function Mission({
   }
   async function sourceAction(op: string, data: Row = {}) {
     if (sourceLocked) return;
-    const writes = ["correct", "recheck", "defer_source"].includes(op);
+    const writes = [
+      "correct",
+      "recheck",
+      "defer_source",
+      "calculation_correct",
+      "calculation_recheck",
+    ].includes(op);
     warn("");
     setBusy(true);
     try {
@@ -1368,7 +1374,7 @@ export function Mission({
               locked={sourceLocked}
               request={sourceAction}
               run={current}
-              enabled={info.enabled}
+              enabled={current.citation.local ? info.can_compute : info.enabled}
               stamp={info.stamp}
               save={(archive) =>
                 download(

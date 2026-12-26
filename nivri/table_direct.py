@@ -33,6 +33,8 @@ def derive(run):
         )
     report = table_plan.report(source, results)
     report += "\n只做本机核算，另按原始单元格独立复算。未调用成员或授予复核记录。\n"
+    if prior := run.get("prior_calculation"):
+        report += f"\n这份结果按更正后的证据 #{run['citation']['id']} 重算，替代交付 #{prior['id']}。来源关系见 origin.json。\n"
     files = table_flow.package(run, report, results, source)
     hashes = bpsk.inventory(files)
     proof = dict(
@@ -59,7 +61,7 @@ def verified(s, run, end):
     return dict(meta, **body)
 
 
-def start(s, p, cmd):
+def start(s, p, cmd, *, prior=None):
     started = time.perf_counter()
     integer(cmd["limit"], 0, 0)
     entry = s.put(
@@ -78,6 +80,7 @@ def start(s, p, cmd):
         subscription=False,
         delivery="calculation",
         flow=VERSION,
+        **({"prior_calculation": prior} if prior else {}),
     )
     run = s.by_id("mission", entry["id"])
     require(source_revisions.live(s, run), ERROR)

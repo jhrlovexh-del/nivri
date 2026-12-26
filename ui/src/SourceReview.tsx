@@ -205,6 +205,7 @@ export function SourceReview({
   const change = { run: run.id, table, locator, reason };
   const permit = { run: run.id, limit: run.limit, stamp };
   const current = source.state === "current";
+  const local = !!source.local;
   return (
     <div className="sourceReview">
       <div className="sourceByline">
@@ -217,6 +218,16 @@ export function SourceReview({
           </button>
         )}
       </div>
+      {source.revised && (
+        <details>
+          <summary>
+            与上版比较 ·{" "}
+            {source.revised.changes.filter((r: Row) => r.changed).length}{" "}
+            项结论改变
+          </summary>
+          <Impact data={source.revised} />
+        </details>
+      )}
       {current ? (
         <details>
           <summary>更正数据并检查影响</summary>
@@ -271,7 +282,12 @@ export function SourceReview({
                 table.trim() === source.table
               }
               onClick={async () =>
-                show(await request("source_preview", change))
+                show(
+                  await request(
+                    local ? "calculation_preview" : "source_preview",
+                    change,
+                  ),
+                )
               }
             >
               预览更正影响
@@ -279,22 +295,28 @@ export function SourceReview({
           ) : (
             <>
               <Impact data={review} />
-              <p>
-                确认后原成果转为历史记录。团队按原目标在本机重新分析并独立复核，最多{" "}
-                {run.limit} 次调用。本次不借用或分享方法。
-              </p>
+              {local ? (
+                <p>
+                  保留原成果。确认后按原目标在本机重新核算并交付，不调用模型，不沿用采纳决定。
+                </p>
+              ) : (
+                <p>
+                  确认后原成果转为历史记录。团队按原目标在本机重新分析并独立复核，最多{" "}
+                  {run.limit} 次调用。本次不借用或分享方法。
+                </p>
+              )}
               <button
                 className="missionLaunch"
                 disabled={locked || !enabled}
                 onClick={() =>
-                  void request("correct", {
+                  void request(local ? "calculation_correct" : "correct", {
                     ...change,
                     ...permit,
                     proof: review.proof,
                   })
                 }
               >
-                确认更正并重审
+                {local ? "确认更正并重算" : "确认更正并重审"}
               </button>
             </>
           )}
@@ -313,7 +335,7 @@ export function SourceReview({
                 disabled={locked}
                 onClick={() => go(source.replacement)}
               >
-                查看后续复核 #{source.replacement}
+                {local ? "查看后续重算" : "查看后续复核"} #{source.replacement}
               </button>
             ) : (
               source.state === "superseded" && (
@@ -321,27 +343,39 @@ export function SourceReview({
                   className="missionLaunch"
                   disabled={locked || !enabled}
                   onClick={() =>
-                    void request("recheck", {
+                    void request(local ? "calculation_recheck" : "recheck", {
                       ...permit,
                       target: source.target,
+                      ...(local ? { proof: source.proof } : {}),
                     })
                   }
                 >
-                  按证据 #{source.target} 本机重审 · 最多 {run.limit} 次
+                  按证据 #{source.target}{" "}
+                  {local
+                    ? "本机重算 · 无模型调用"
+                    : "本机重审 · 最多 " + run.limit + " 次"}
                 </button>
               )
             )}
-            <button
-              disabled={locked}
-              onClick={async () => {
-                const result = await request("source_archive", { run: run.id });
-                if (result) save(result.archive);
-              }}
-            >
-              下载历史复算包
-            </button>
+            {!local && (
+              <button
+                disabled={locked}
+                onClick={async () => {
+                  const result = await request("source_archive", {
+                    run: run.id,
+                  });
+                  if (result) save(result.archive);
+                }}
+              >
+                下载历史复算包
+              </button>
+            )}
           </div>
-          <small>历史包保留当时的依据，不能用于确认当前结论。</small>
+          <small>
+            {local
+              ? "旧版仅供追溯，不能用于确认当前结论。"
+              : "历史包保留当时的依据，不能用于确认当前结论。"}
+          </small>
         </>
       )}
     </div>

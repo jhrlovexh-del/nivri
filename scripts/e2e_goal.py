@@ -69,6 +69,33 @@ def main():
                     if out := os.getenv("NIVRI_SCREENSHOTS"):
                         page.screenshot(path=str(Path(out) / f"automatic-{name}-{w}.png"))
 
+            def correct(raw, name, result, expected):
+                editor = panel.locator(".sourceReview")
+                editor.get_by_text("更正数据并检查影响", exact=True).click()
+                editor.get_by_label("更正后的 CSV").fill(raw)
+                editor.get_by_label("新出处").fill("第二次核查")
+                editor.get_by_label("更正原因").fill("修正录入数字")
+                editor.get_by_role("button", name="预览更正影响").click()
+                impact = editor.locator(".sourceImpact")
+                expect(impact).to_contain_text(expected, timeout=12000)
+                impact.locator("summary").click()
+                expect(impact).to_contain_text("结论改变")
+                screenshot(impact, name + "-change")
+                editor.get_by_role("button", name="确认更正并重算").click()
+                expect(editor).to_contain_text("查看上版", timeout=15000)
+                expect(editor).to_contain_text("第二次核查")
+                editor.locator("summary").filter(has_text="与上版比较").click()
+                expect(editor.locator(".sourceImpact")).to_contain_text(expected)
+                expect(panel).to_contain_text(result)
+                editor.get_by_role("button").filter(has_text="查看上版").click()
+                expect(editor).to_contain_text("依据有更正")
+                expect(editor).not_to_contain_text("下载历史复算包")
+                expect(editor).to_contain_text(expected)
+                screenshot(editor, name + "-past")
+                editor.get_by_role("button").filter(has_text="查看后续重算").click()
+                expect(editor).to_contain_text("查看上版")
+                assert not log
+
             def late(request):
                 data = request.post_data_json if request.method == "POST" else {}
                 return data.get("op") == "mission_route" and data.get("goal") == OLD
@@ -116,12 +143,21 @@ def main():
             with zipfile.ZipFile(event.value.path()) as bundle:
                 assert bundle.read("input.csv").decode() == RAW
                 assert "origin.json" in bundle.namelist()
+            corrected = RAW.replace("122", "132")
+            correct(corrected, "table", "187", "177 → 187")
+            with page.expect_download() as event:
+                report.get_by_role("button", name="下载核算包").click()
+            with zipfile.ZipFile(event.value.path()) as bundle:
+                assert bundle.read("input.csv").decode() == corrected
+                assert "替代交付" in bundle.read("report.md").decode()
+                assert "prior_calculation" in bundle.read("origin.json").decode()
             panel.get_by_role("button", name="写下新目标").click()
             goal.fill(CHOOSE)
             expect(panel.locator(".missionScope")).to_contain_text("候选依据")
             expect(launch).to_have_text("按原件核算")
             launch.click()
             expect(panel.get_by_role("region", name="选型结果")).to_contain_text("建议选择 乙")
+            correct(OPTIONS.replace("301", "300"), "choice", "建议选择 甲", "乙 → 甲")
             assert not log and not errors, errors
             panel.get_by_role("button", name="写下新目标").click()
             goal.fill("请给新生写一份读书会提纲。必须包含：开场、讨论")
@@ -171,8 +207,19 @@ def main():
             browser.close()
         with database(path) as s:
             runs = list(s.get("mission", "local-team"))
-            assert len(runs) == 4 and all(r["limit"] == 0 for r in runs[:2])
-            assert [r["delivery"] for r in runs] == ["calculation", "selection", "text", "text"]
+            assert len(runs) == 6 and all(r["limit"] == 0 for r in runs[:4])
+            assert [r["delivery"] for r in runs] == [
+                "calculation",
+                "calculation",
+                "selection",
+                "selection",
+                "text",
+                "text",
+            ]
+            assert [v["prior_calculation"]["id"] for v in runs if "prior_calculation" in v] == [
+                runs[0]["id"],
+                runs[2]["id"],
+            ]
     print(
         "Auto route: late preview, changed evidence, disambiguation, table archive and selection at 1440/390/320 OK"
     )

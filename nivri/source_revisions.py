@@ -27,8 +27,9 @@ def attributed(s, rows):
             row["owner_source"] = receipt["label"]
     # Only a correction made through the local evidence workflow creates this edge.
     changes = s.conn.execute(
-        "select ref,json_extract(payload,'$.citation.id') from entries where kind='mission' "
-        "and json_extract(payload,'$.previous_run') is not null"
+        "select ref,coalesce(json_extract(payload,'$.citation.id'),json_extract(payload,'$.option_source.id')) "
+        "from entries where kind='mission' and (json_extract(payload,'$.previous_run') is not null "
+        "or json_extract(payload,'$.prior_calculation.id') is not null)"
     )
     for key, number in changes:
         row = rows.get(number)
@@ -163,8 +164,9 @@ def attach(s, p, choice, text):
 def linked(s, key, note):
     """Limit the scan to references in this project, never match on similar data."""
     rows = s.conn.execute(
-        "select id from entries where kind='mission' and ref=? and json_extract(payload,'$.citation.id')=? order by id",
-        (key, note),
+        "select id from entries where kind='mission' and ref=? and (json_extract(payload,'$.citation.id')=? "
+        "or json_extract(payload,'$.option_source.id')=?) order by id",
+        (key, note, note),
     )
     return [s.by_id("mission", n) for (n,) in rows]
 
@@ -285,7 +287,11 @@ def resolution(s, run, rows=None):
 
 
 def alerts(s, p, runs):
-    linked_runs = [r for r in runs if r["project_id"] == p["id"] and r.get("citation")]
+    linked_runs = [
+        r
+        for r in runs
+        if r["project_id"] == p["id"] and r.get("citation") and r.get("delivery") == "table"
+    ]
     if not linked_runs:
         return []
     rows = evidence.notes(s, p["key"])
@@ -354,9 +360,16 @@ def preview(s, run, cmd):
 
 
 def defer(s, p, cmd, base):
+    from . import calculation_changes, calculation_lineage
+
     require(set(cmd) == base | {"run", "state", "target"}, "请指定这一次变更。")
-    run, _ = select(s, p, cmd)
-    info = resolution(s, run)
+    item = s.by_id("mission", integer(cmd["run"], 1))
+    if item and calculation_lineage.reference(item):
+        run, _ = calculation_changes.select(s, p, cmd)
+        info = calculation_changes.resolution(s, run)
+    else:
+        run, _ = select(s, p, cmd)
+        info = resolution(s, run)
     require(
         not info["replacement"]
         and info["state"] != "current"

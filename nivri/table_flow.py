@@ -148,8 +148,14 @@ def package(run, report, results, source):
                     dict(
                         run["citation"],
                         input_hash=digest(run["table"]),
-                        previous_run=run.get("previous_run"),
+                        previous_run=run.get("previous_run")
+                        or run.get("prior_calculation", {}).get("id"),
                         previous_stamp=run.get("previous_stamp"),
+                        **(
+                            {"prior_calculation": run["prior_calculation"]}
+                            if "prior_calculation" in run
+                            else {}
+                        ),
                     )
                 )
             }

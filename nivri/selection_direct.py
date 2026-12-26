@@ -113,6 +113,8 @@ def derive(run, render):
     counter = decision(task, truth)
     examples = turning_points(task, truth)
     text = render(run, task, truth, team)
+    if prior := run.get("prior_calculation"):
+        text += f"\n这份意见按更正后的证据 #{run['option_source']['id']} 重算，替代交付 #{prior['id']}。先前的采纳决定没有转入。\n"
     if counter:
         text += "\n## 核对初选\n\n" + counter["message"] + "\n"
     if examples:
@@ -134,7 +136,7 @@ def receipt(run, body, seal):
     )
 
 
-def start(s, p, cmd, render):
+def start(s, p, cmd, render, *, prior=None):
     fields(cmd, "goal")
     integer(cmd["limit"], 0, 0)
     started = time.perf_counter()
@@ -156,6 +158,7 @@ def start(s, p, cmd, render):
         subscription=False,
         delivery="selection",
         flow=VERSION,
+        **({"prior_calculation": prior} if prior else {}),
     )
     run = s.by_id("mission", entry["id"])
     body, seal = derive(run, render)
@@ -166,6 +169,10 @@ def start(s, p, cmd, render):
 
 
 def verified(s, run, end, render):
+    if run.get("option_source"):
+        from . import source_revisions
+
+        source_revisions.original(s, dict(run, citation=run["option_source"]))
     body, seal = derive(run, render)
     artifact = calculation_record.verify(s, run, end, receipt(run, body, seal), ERROR)
     return dict(artifact, **body)

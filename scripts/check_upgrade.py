@@ -25,6 +25,7 @@ def verify(dest, handover_python=None, jobs=1):
     from scripts.migration_plan import (
         ARCHIVE_TIP,
         BRIEF_BASE,
+        DIAGNOSIS_BASE,
         EDITOR_BASE,
         ENTRY_BASE,
         EVIDENCE_BASE,
@@ -50,10 +51,10 @@ def verify(dest, handover_python=None, jobs=1):
     if report["missing"]:
         raise ValueError(f"Review untested releases before execution: {report['missing']}")
     history = report["cases"]
-    assert len(history) == len(set(history)) == 130
+    assert len(history) == len(set(history)) == 131
     handover_tip = "2be14fae3a31f0e04eda74bb77b1f9f6e5bf7708"
     assert handover_tip in history
-    assert history[-20:] == [
+    assert history[-21:] == [
         ARCHIVE_TIP,
         TEAM_BASE,
         WORKFLOW_BASE,
@@ -74,6 +75,7 @@ def verify(dest, handover_python=None, jobs=1):
         BRIEF_BASE,
         EDITOR_BASE,
         PORTABLE_BASE,
+        DIAGNOSIS_BASE,
     ]
     # The archive and the single-commit release both descend from the same pinned main.
     assert git("merge-base", ARCHIVE_TIP, "HEAD") in (history[0], ARCHIVE_TIP)
