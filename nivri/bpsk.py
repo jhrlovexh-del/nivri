@@ -125,6 +125,13 @@ def solver(expression):
 PROBES = [-3.0, -1.0, -0.0001, 0.0, 0.0001, 1.0, 3.0]
 
 
+def comparison_space(symbols):
+    """Bound generation by the two calibration symbols, not by the requested SNR grid."""
+    left, right = sorted(symbols)
+    center = (left + right) / 2
+    return [f"x {op} {center!r}" for op in ("<", "<=", ">", ">=")]
+
+
 def infer_threshold(symbols, tie):
     """Search linear comparators on calibration symbols only, never on the experiment data."""
     import operator
@@ -140,12 +147,22 @@ def infer_threshold(symbols, tie):
     return matches[0]
 
 
+def interrupted(exc):
+    # A runtime failure cannot be attributed to the author. Keep only safe categories.
+    reason = exc.receipt.get("reason")
+    return Halt(
+        {"container timeout": "lab_timeout", "local Docker client unavailable": "lab_client"}.get(
+            reason, "lab_offline"
+        )
+    )
+
+
 def measure(spec, code):
     values = [x for *_, x in replay.samples(spec)] + PROBES
     try:
         result = workshop.execute(code, values)
     except workshop.RuntimeInterrupted as exc:
-        raise Halt("lab_offline") from exc
+        raise interrupted(exc) from exc
     answers = result.get("actual")
     require(
         type(answers) is list

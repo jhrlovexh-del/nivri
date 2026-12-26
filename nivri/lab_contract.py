@@ -1,10 +1,49 @@
 """Full-input local experiment contract. Any unconsumed condition stops a new run."""
 
+import csv
+import io
 import re
 from fractions import Fraction
 from itertools import pairwise
 
 from .store import require
+
+
+def recount(raw, summary, rows, samples):
+    """Check the serialized measurements, using a fresh sample stream and no cached errors."""
+    data = csv.reader(io.StringIO(raw), strict=True)
+    counts = csv.reader(io.StringIO(summary), strict=True)
+    require(
+        next(data, []) == ["eb_n0_db", "index", "sent", "received", "decoded", "error"],
+        "原始数据列不符",
+    )
+    require(next(counts, []) == ["eb_n0_db", "bits", "errors", "ber", "theory"], "统计列不符")
+    totals = []
+    for row in rows:
+        db, n, errors, rate, _ = row
+        require(next(counts, []) == list(map(str, row)), "交付统计与实测不符")
+        total = 0
+        for i in range(n):
+            point, index, sent, x = next(samples)
+            fields = next(data, [])
+            require(
+                (db, i) == (point, index) and fields[:4] == [str(db), str(i), str(sent), repr(x)],
+                "原始样本或顺序不符",
+            )
+            bit = min((1, 0), key=lambda b: abs(x - (2 * b - 1)))
+            error = int(bit != sent)
+            require(fields[4:] == [str(bit), str(error)], "逐位判决或计错不符")
+            total += error
+        require(total == errors and rate == total / n, "独立计数不符")
+        totals.append(total)
+    require(all(next(stream, None) is None for stream in (data, counts, samples)), "存在多余样本")
+    return totals
+
+
+def comparison_proof(totals):
+    a, b = totals[0], totals[-1]
+    return f"从原始收发比特重新计数。A = {a}，B = {b}。\n{a} - {b} = {a - b}\n{b} - {a} = {b - a}"
+
 
 # The explicit Run action supplies the verb for a bare experiment title.
 # No catch-all text slots. The order of alternatives matters (longest literal first).

@@ -1,5 +1,6 @@
 """Typed goal delivery for the local team. History validation never calls a tool or a model."""
 
+import csv
 from dataclasses import replace
 
 from . import bpsk, lab_contract, mission_flow
@@ -15,6 +16,7 @@ PLAN = _object(
     order={"type": "string", "enum": ["独立计算理论", "先统计再比较"]},
 )
 SOLVE = _object(expression=TEXT)
+COMPARISONS = _object(expression={"type": "string", "enum": bpsk.comparison_space((-1, 1))})
 WRITE = _object(analysis=TEXT)
 TARGETS = {"simulate.py": "source", "counts.csv": "counts", "curve.svg": "curve", "report.md": "report"}
 REQUIRED = {"simulate.py": "python", "counts.csv": "csv", "curve.svg": "svg", "report.md": "markdown"}
@@ -204,7 +206,7 @@ class Session:
             try:
                 bits = bpsk.workshop.execute(code, probes).get("actual")
             except bpsk.workshop.RuntimeInterrupted as exc:
-                raise Halt("lab_offline") from exc
+                raise bpsk.interrupted(exc) from exc
             event = self.emit("witness", bits=bits, **key)
         if (
             type(bits) is not list
@@ -233,7 +235,7 @@ class Session:
         return bits, self.emit("measurement", **args, bits=bits)
 
 
-def review(ctx, report, code, rows, stamp, parents):
+def review(ctx, report, code, rows, stamp, parents, proof=""):
     first, last = rows[0][2], rows[-1][2]
     expected = "减少" if last < first else "增加" if last > first else "不变"
     reviewer = ctx.run["reviewer"]
@@ -247,6 +249,8 @@ def review(ctx, report, code, rows, stamp, parents):
         **decision,
     )
     material = report + "\n判决程序\n" + code
+    if proof:
+        material += "\n" + proof
     reply = ctx.ask(
         reviewer,
         "实验复核",
@@ -262,6 +266,8 @@ def review(ctx, report, code, rows, stamp, parents):
         v = decode(reply, schema)
         if v["verdict"] == "证据不足":
             raise Halt("uncertain")
+        if proof and v["verdict"] == "返工" and (v["direction"] != expected or v["at_zero"] != "1"):
+            raise Halt("lab_review")
         require(v["direction"] == expected and v["at_zero"] == "1", "复核观察与实测不符")
     except ValueError:
         ctx.emit("invalid", source=reply["id"], stage="实验复核")
@@ -272,7 +278,7 @@ def review(ctx, report, code, rows, stamp, parents):
             reviewer,
             "独立核数",
             "比较两个十进制整数。只输出 JSON。",
-            f"A = {first}，B = {last}。",
+            proof or f"A = {first}，B = {last}。",
             compare,
             0,
             parents,
@@ -389,6 +395,9 @@ def execute(ctx):
     feedback = ""
     cause = planning["id"]
     checked = set()
+    excluded = set()
+    proof = ""
+    recount_id = None
     for cycle in range(mission_flow.MAX_REWORK + 1):
         root = None
         failure = ""
@@ -419,14 +428,35 @@ def execute(ctx):
                             "编写 BPSK 硬判决。x 是一个接收实数，发送位 0 映射为 -1，位 1 映射为 +1，等距归 1。"
                             "在 JSON 的 expression 里只写一个 Python 条件表达式，输出单个比特。"
                             "只可用 x、常量、比较、if else、int 和 abs，不写函数、赋值或解释。",
-                            s.instruction + "\n" + feedback,
-                            SOLVE,
+                            (s.instruction if legacy else "校准点 -1 对应 0，+1 对应 1。")
+                            + "\n"
+                            + feedback,
+                            SOLVE
+                            if legacy
+                            else _object(
+                                expression={
+                                    "type": "string",
+                                    "enum": [
+                                        choice
+                                        for choice in COMPARISONS["properties"]["expression"]["enum"]
+                                        if choice not in excluded
+                                    ],
+                                }
+                            ),
                             indices[key],
                             refs,
                             2,
+                            assignment=None
+                            if legacy
+                            else (
+                                "只选判决表达式。x 是接收到的符号，负数判 0，正数判 1，恰好为零时判 1。"
+                                "比较结果为真时输出 1，为假时输出 0。"
+                            ),
                         )
                         cause = reply["id"]
-                        code = bpsk.solver(decode(reply, SOLVE)["expression"])
+                        expression = decode(reply, SOLVE)["expression"]
+                        require(legacy or expression not in excluded, "该判决已被反例推翻")
+                        code = bpsk.solver(expression)
                         data = bpsk.experiment_source(spec, code)
                         receipt = reply["id"]
                     elif key == "theory":
@@ -435,6 +465,24 @@ def execute(ctx):
                     elif key == "counts":
                         bits, receipt = ctx.measure(spec, code, parents[-1])
                         rows, files = bpsk.verify(spec, bits)
+                        if not legacy:
+                            try:
+                                totals = lab_contract.recount(
+                                    files["raw.csv"],
+                                    files["counts.csv"],
+                                    rows,
+                                    bpsk.replay.samples(spec),
+                                )
+                            except (ValueError, csv.Error, StopIteration, KeyError):
+                                raise Halt("lab_mismatch") from None
+                            proof = lab_contract.comparison_proof(totals)
+                            recount_id = ctx.emit(
+                                "recount",
+                                parent=receipt,
+                                totals=totals,
+                                source=digest(files["raw.csv"]),
+                                summary=digest(files["counts.csv"]),
+                            )
                         data = files["counts.csv"]
                         files["simulate.py"] = evidence["source"].output.decode("utf8")
                     elif key == "curve":
@@ -503,9 +551,10 @@ def execute(ctx):
             if bundle_id in checked:
                 raise Halt("stalled")
             checked.add(bundle_id)
-            review_id, decision = review(
-                ctx, report, code, rows, stamp, [int(e.receipt) for e in evidence.values()]
-            )
+            parents = [int(e.receipt) for e in evidence.values()]
+            if recount_id is not None:
+                parents.append(recount_id)
+            review_id, decision = review(ctx, report, code, rows, stamp, parents, proof)
             if decision["verdict"] == "通过":
                 policy.authorize(
                     plan,
@@ -557,6 +606,8 @@ def execute(ctx):
             evidence.pop(node, None)
         feedback = "上次未通过。请修正：" + failure
         if root == "source" and key == "counts":
+            if not legacy and failure.startswith("复算失败"):
+                excluded.add(expression)
             feedback += "请改用直接比较。距离原点相同的正负数应得到相反的判断。"
         ctx.emit(
             "return",

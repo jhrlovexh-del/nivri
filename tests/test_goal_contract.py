@@ -125,3 +125,37 @@ def test_no_legacy_downgrade_for_new_execution():
     assert lab_flow.LEGACY != lab_flow.VERSION
     with pytest.raises(ValueError, match="版本"):
         lab_flow.execute(lab_flow.Session({"flow": lab_flow.LEGACY, "local_seats": []}, [], object()))
+
+
+def test_only_calibration_symbols_reach_decision_prompt(tmp_path, monkeypatch):
+    from nivri import workshop
+
+    assert bpsk.comparison_space((-8, 2)) == ["x < -3.0", "x <= -3.0", "x > -3.0", "x >= -3.0"]
+    log = []
+    monkeypatch.setattr(
+        workshop, "execute", lambda code, values: dict(actual=[int(x >= 0) for x in values])
+    )
+    _, _, r = start(
+        tmp_path / "bounds.sqlite",
+        models(log, ("x >= 0.0",)),
+        goal="完成 BPSK 误码率仿真，-3,0,3 dB，每点 600 比特，种子 52。",
+    )
+    assert r["artifact"]
+    body = next(msg for stage, msg, _ in log if stage == "编写算法")
+    assert "dB" not in body["messages"][1]["content"]
+    assert "种子" not in body["messages"][1]["content"]
+    assert body["response_format"]["schema"]["properties"]["expression"][
+        "enum"
+    ] == bpsk.comparison_space((-1, 1))
+
+
+def test_execution_timeout_is_not_an_algorithm_failure(tmp_path, monkeypatch):
+    from nivri import workshop
+
+    def timeout(*args):
+        raise workshop.RuntimeInterrupted("container timeout", "fixture-private", "unknown")
+
+    monkeypatch.setattr(workshop, "execute", timeout)
+    _, _, run = start(tmp_path / "timeout.sqlite", models([]))
+    assert run["code"] == "lab_timeout" and not run["artifact"] and not run["reworks"]
+    assert "fixture-private" not in str(run)

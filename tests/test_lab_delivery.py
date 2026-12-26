@@ -124,6 +124,70 @@ def test_bad_or_echoing_approval_is_not_evidence(tmp_path, simulated_container):
     assert len(simulated_container) == 2
 
 
+@pytest.mark.parametrize("fault", ["missing", "extra", "flag", "sample", "order", "summary"])
+def test_bad_serialization_never_reaches_review(tmp_path, simulated_container, monkeypatch, fault):
+    from nivri import bpsk
+
+    original = bpsk.verify
+
+    def corrupted(spec, record):
+        rows, files = original(spec, record)
+        raw = files["raw.csv"].splitlines()
+        if fault == "missing":
+            raw.pop()
+        if fault == "extra":
+            raw.append(raw[-1])
+        if fault == "flag":
+            raw[1] = raw[1][:-1] + str(1 - int(raw[1][-1]))
+        if fault == "sample":
+            parts = raw[1].split(",")
+            parts[3] = str(1.05 * float(parts[3]))
+            raw[1] = ",".join(parts)
+        if fault == "order":
+            raw[1], raw[2] = raw[2], raw[1]
+        if fault == "summary":
+            files["counts.csv"] = files["counts.csv"].replace(",78,", ",77,", 1)
+        files["raw.csv"] = "\n".join(raw) + "\n"
+        return rows, files
+
+    monkeypatch.setattr(bpsk, "verify", corrupted)
+    log = []
+    _, _, r = start(tmp_path / "p.sqlite", models(log))
+    assert r["code"] == "lab_mismatch" and not r["artifact"]
+    assert not any(stage == "实验复核" for stage, _, _ in log)
+
+
+def test_reviewer_checks_recount_but_cannot_ignore_it(tmp_path, simulated_container):
+    replies = [
+        dict(direction="增加", at_zero="0", verdict="通过", target="结论"),
+        dict(larger="10"),
+        dict(at_zero="1"),
+    ]
+    log = []
+    _, _, r = start(
+        tmp_path / "p.sqlite",
+        models(log, reviews=replies),
+        goal="BPSK 仿真，-3,0,3 dB，每点 600 比特，种子 52。",
+    )
+    assert r["code"] == "lab_review" and not r["artifact"]
+    assert any(e["kind"] == "recount" for e in r["events"])
+    blind = next(body for stage, body, _ in log if stage == "独立核数")
+    proof = blind["messages"][-1]["content"]
+    assert "93 - 10 = 83" in proof and "10 - 93 = -83" in proof
+    assert "上升" not in proof and "下降" not in proof
+
+
+def test_disputed_veto_never_becomes_pass(tmp_path, simulated_container):
+    replies = [
+        dict(direction="增加", at_zero="0", verdict="返工", target="算法"),
+        dict(larger="78"),
+        dict(at_zero="1"),
+        dict(verdict="通过", target="算法"),
+    ]
+    _, _, r = start(tmp_path / "p.sqlite", models([], reviews=replies))
+    assert r["code"] == "lab_review" and not r["artifact"]
+
+
 def test_review_second_form_and_budget(tmp_path, simulated_container):
     replies = [
         dict(direction="增加", at_zero="1", verdict="通过", target="算法"),
