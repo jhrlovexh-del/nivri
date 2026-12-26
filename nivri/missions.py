@@ -11,6 +11,7 @@ from . import (
     engine,
     intent_memory,
     lab_flow,
+    lab_lessons,
     mission_flow,
     profiles,
     provider,
@@ -31,6 +32,7 @@ OPS = (
     "mission_preview",
     "mission_resume",
     "mission_retract",
+    "mission_forget_lesson",
 )
 REASONS = {
     "table_review": "复核人没有独立核对数据，已停止交付。",
@@ -179,12 +181,20 @@ def _view(s, run, active, p):
         subscription=run.get("subscription", False),
         delivery=run.get("delivery", "text"),
         sharing=bool(table and artifact and artifact["recipes"] and table_methods.available(s, run)),
+        teaches=bool(
+            artifact
+            and lab_lessons.available(s, run)
+            and run.get("flow") == lab_flow.VERSION
+            and lab_lessons.extract(s, run, artifact)
+        ),
+        learned_from=run.get("lesson", {}).get("origin"),
         resumable=bool(
             lab
             and run.get("flow") in (lab_flow.VERSION, table_plan.VERSION)
             and status == "interrupted"
             and not active
             and (not table or not table_methods.stopped(s, run["id"]))
+            and (not run.get("lesson") or not s.last("lab_stop", str(run["lesson"]["origin"])))
             and run["project_id"] == p["id"]
             and (not events or events[-1]["kind"] != "request")
         ),
@@ -232,6 +242,11 @@ class Run:
             or p["id"] != self.p["id"]
             or not latest
             or latest["id"] != self.number
+            or (
+                latest.get("lesson")
+                and (stop := s.last("lab_stop", str(latest["lesson"]["origin"])))
+                and stop.get("trial") != self.number
+            )
             or s.last("mission_end", str(self.number))
             or roster(s, p, self.board.runtime.config, subscribed=self.subscribed) != self.seats
         ):
@@ -249,6 +264,9 @@ class Run:
     def event(self, kind, **payload):
         with self.lock, database(self.path) as s:
             self.check(s)
+            if kind == "lesson_rejected":
+                require(self.lab and self.lab["lesson"]["origin"] == payload["origin"], "反例来源不符")
+                s.put("lab_stop", str(payload["origin"]), reason="failed", trial=self.number)
             return s.put("mission_event", str(self.number), action=kind, **payload)["id"]
 
     def call(
@@ -496,6 +514,27 @@ class Missions:
                     seconds=MAX_SECONDS,
                     history=[dict(id=r["id"], title=r["goal"][:50]) for r in reversed(history)],
                 )
+            if op == "mission_forget_lesson":
+                require(
+                    not subscribed
+                    and not self.active
+                    and not self.runtime.mission_busy
+                    and set(cmd) == base | {"stamp", "run"}
+                    and stamp == cmd["stamp"],
+                    "请在本机空闲时刷新再停用。",
+                )
+                old = s.by_id("mission", integer(cmd["run"], 1))
+                require(
+                    old
+                    and old["key"] == p["key"]
+                    and old["project_id"] == p["id"]
+                    and old.get("flow") == lab_flow.VERSION
+                    and lab_lessons.available(s, old)
+                    and lab_lessons.recover(s, old, lab_flow.verified),
+                    "没有可停用的实验反例。",
+                )
+                s.put("lab_stop", str(old["id"]), reason="owner")
+                return dict(stopped=True)
             if op == "mission_retract":
                 require(
                     not subscribed
@@ -539,6 +578,9 @@ class Missions:
                 base = base | {"delivery"}
                 if table:
                     base |= {"table", "share"}
+                elif "without_lesson" in cmd:
+                    require(cmd["without_lesson"] is True, "请确认是否跳过实验记忆。")
+                    base |= {"without_lesson"}
             if subscribed and op == "mission_start":
                 base = base | {"subscription_permit"}
             require(
@@ -600,6 +642,8 @@ class Missions:
                         flow=lab_flow.VERSION,
                     )
                 if op == "mission_resume":
+                    if not table:
+                        lab_lessons.validate(s, prior, lab_flow.verified, history=False)
                     require(
                         all(prior.get(k) == v for k, v in metadata.items())
                         and prior["lead"] == run.lead["role"]
@@ -611,7 +655,16 @@ class Missions:
                     run.number = prior["id"]
                     run.lab = prior
                 elif not table:
-                    metadata["experience"] = lab_flow.prior(s, p, local)
+                    skip = cmd.get("without_lesson", False)
+                    metadata["experience"] = {} if skip else lab_flow.prior(s, p, local)
+                    if skip:
+                        metadata["without_lesson"] = True
+                    else:
+                        lesson = lab_lessons.select(
+                            s, p, local, metadata["protocol"], lab_flow.VERSION, lab_flow.verified
+                        )
+                        if lesson:
+                            metadata["lesson"] = lesson
             if not run.number:
                 result = s.put(
                     "mission",

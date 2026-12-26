@@ -157,6 +157,10 @@ def interrupted(exc):
     )
 
 
+def failed_decision(x, y):
+    return f"复算失败，收到 x={x:.7g} 时给出 {y}。请核对正负方向与零点归属。"
+
+
 def measure(spec, code):
     values = [x for *_, x in replay.samples(spec)] + PROBES
     try:
@@ -172,7 +176,7 @@ def measure(spec, code):
     )
     for x, y in zip(values, answers, strict=True):
         if y != int(x >= 0):
-            raise ValueError(f"复算失败，收到 x={x:.7g} 时给出 {y}。请核对正负方向与零点归属。")
+            raise ValueError(failed_decision(x, y))
     return "".join(map(str, answers))
 
 

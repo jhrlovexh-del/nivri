@@ -121,13 +121,14 @@ def restore_file(store, name):
     conn = store.conn
     conn.execute("SAVEPOINT nivri_restore")
     try:
-        from . import evidence_lab, intent_memory, quantity_lab, table_methods
+        from . import evidence_lab, intent_memory, lab_lessons, quantity_lab, table_methods
 
         result = _restore_file(store, name)
         evidence_lab.on_restore(store)
         quantity_lab.on_restore(store)
         table_methods.on_restore(store)
         intent_memory.on_restore(store)
+        lab_lessons.on_restore(store)
     except BaseException:
         conn.execute("ROLLBACK TO nivri_restore")
         conn.execute("RELEASE nivri_restore")

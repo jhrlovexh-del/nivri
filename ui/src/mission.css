@@ -1,3 +1,13 @@
+.trialEvidence {
+  background: var(--rail);
+  padding: 12px 14px;
+  border-radius: 10px;
+  margin: 12px 0;
+  overflow-wrap: anywhere;
+}
+.tableShare small {
+  display: block;
+}
 .intentReview {
   margin: 8px 0 14px;
   font-size: 13px;

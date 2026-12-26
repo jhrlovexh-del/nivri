@@ -63,6 +63,22 @@ def main():
             page.reload()
             expect(panel.get_by_text("已交付实验", exact=True)).to_be_visible(timeout=15000)
             assert not issues and len(log) == 5
+            expect(panel.get_by_role("button", name="停用实验反例")).to_be_visible()
+            panel.get_by_role("button", name="写下新目标").click()
+            panel.get_by_label("交付类型").select_option("bpsk")
+            panel.get_by_label("协作目标").fill("完成 BPSK 仿真，-4,0,4 dB，每点 256 比特，种子 877。")
+            panel.get_by_role("button", name="运行本机实验").click()
+            comparison = panel.get_by_role("region", name="同一批数据的判决对照")
+            expect(comparison).to_contain_text("程序纠正了复发", timeout=60000)
+            expect(comparison).to_contain_text("纠正 768 位")
+            assert len(log) == 9
+            snap("comparison")
+            panel.get_by_label("过往目标").select_option(index=1)
+            panel.get_by_role("button", name="停用实验反例").click()
+            expect(panel.get_by_role("button", name="停用实验反例")).to_have_count(0)
+            page.reload()
+            expect(comparison).to_contain_text("程序纠正了复发")
+            assert not issues and len(log) == 9
             browser.close()
     print(
         "Experiment: real sandbox, scripted team, revision, proof, download, reload at 1440/390/320 OK"

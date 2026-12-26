@@ -52,7 +52,7 @@ def local(name, log):
                     ensure_ascii=False,
                 )
             elif stage == "编写算法":
-                out = json.dumps(dict(expression="x >= 0" if "复算失败" in prompt else "abs(x)>0"))
+                out = json.dumps(dict(expression="x >= 0.0" if "复算失败" in prompt else "x < 0.0"))
             elif stage == "实验解读":
                 out = json.dumps(
                     dict(analysis="信噪比提高时误码率总体降低。有限样本仍有波动。"), ensure_ascii=False

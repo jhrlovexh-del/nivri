@@ -127,6 +127,7 @@ function ExperimentCurve({ points }: { points: number[][] }) {
 
 function Trace({ run, people }: { run: Row; people: Row[] }) {
   const events: Row[] = run.events;
+  const trial = events.find((e) => e.kind === "trial_compared");
   const lab = run.delivery === "bpsk";
   const data = run.delivery === "table";
   const project = lab || data;
@@ -189,6 +190,37 @@ function Trace({ run, people }: { run: Row; people: Row[] }) {
           {lab && (
             <>
               <ExperimentCurve points={run.artifact.points} />
+              {trial && (
+                <section
+                  className="trialEvidence"
+                  aria-label="同一批数据的判决对照"
+                >
+                  <strong>
+                    {trial.switch
+                      ? "程序纠正了复发的判决错误"
+                      : trial.actual === "passed"
+                        ? "成员首次判决就通过"
+                        : "保留常规返工"}
+                  </strong>
+                  <p>
+                    依据来自本项目实验 #{run.learned_from}
+                    。执行成员先独立作答，历史方法没有写进提示。
+                  </p>
+                  {trial.checked > 0 && (
+                    <p>
+                      同一批 {trial.checked}{" "}
+                      个接收值，对照最近符号规则，旧方法比成员初答纠正{" "}
+                      {trial.fixed} 位，新增错误 {trial.lost}{" "}
+                      位。这里比较算法的判决，不计信道噪声造成的误码。
+                    </p>
+                  )}
+                  {trial.switch && (
+                    <small>
+                      程序在隔离环境实跑了修复方案。此次修复不计为成员独立答对。
+                    </small>
+                  )}
+                </section>
+              )}
               <small>
                 实验包包含复跑代码、原始样本、逐点计数、曲线和报告。请在空目录运行。
               </small>
@@ -365,6 +397,30 @@ function Trace({ run, people }: { run: Row; people: Row[] }) {
             return (
               <p key={e.id}>本机程序根据校准符号推导判决 · {e.expression}</p>
             );
+          if (e.kind === "trial_frozen")
+            return (
+              <p key={e.id}>
+                作答前锁定实验 #{e.origin} 的 {e.probes}{" "}
+                个反例，不增加模型调用。
+              </p>
+            );
+          if (e.kind === "trial_compared")
+            return (
+              <p key={e.id}>
+                同输入比较 ·{" "}
+                {e.switch ? "发现同类错误，准备实测历史方法" : "保留当前流程"}
+              </p>
+            );
+          if (e.kind === "lesson_used")
+            return (
+              <p key={e.id}>采用反例修正 · {e.expression} · 仍需重新运行复核</p>
+            );
+          if (e.kind === "recount")
+            return (
+              <p key={e.id}>
+                按原始 CSV 逐位复核 · {e.totals.join("、")} 位出错
+              </p>
+            );
           if (e.kind === "inspection")
             return (
               <p key={e.id}>
@@ -445,6 +501,7 @@ export function Mission({ space, token, project, models }: Props) {
   const [delivery, setDelivery] = useState("text");
   const [csv, setCsv] = useState("");
   const [share, setShare] = useState(false);
+  const [fresh, setFresh] = useState(false);
   const experiment = delivery === "bpsk";
   const dataProject = delivery === "table";
   const initialSource = useRef(true);
@@ -505,13 +562,18 @@ export function Mission({ space, token, project, models }: Props) {
     models.map((m) => m.model_key).join(","),
   ]);
   async function retract() {
-    if (busy || !info || !current?.sharing) return;
+    if (busy || !info || !(current?.sharing || current?.teaches)) return;
     setBusy(true);
     warn("");
     try {
       await ownerRequest(
         { space, token },
-        { ...ref, op: "mission_retract", run: current.id, stamp: info.stamp },
+        {
+          ...ref,
+          op: current.teaches ? "mission_forget_lesson" : "mission_retract",
+          run: current.id,
+          stamp: info.stamp,
+        },
       );
     } catch (error) {
       warn((error as Error).message);
@@ -551,7 +613,12 @@ export function Mission({ space, token, project, models }: Props) {
               ? { op: "mission_resume", run: current?.id, stamp: info.stamp }
               : {
                   op: "mission_start",
-                  ...(experiment && !subscribed ? { delivery: "bpsk" } : {}),
+                  ...(experiment && !subscribed
+                    ? {
+                        delivery: "bpsk",
+                        ...(fresh ? { without_lesson: true } : {}),
+                      }
+                    : {}),
                   ...(dataProject && !subscribed
                     ? { delivery: "table", table: csv, share }
                     : {}),
@@ -730,6 +797,22 @@ export function Mission({ space, token, project, models }: Props) {
               changed={() => approve(undefined)}
             />
           )}
+          {experiment && !subscribed && (
+            <label className="tableShare">
+              <input
+                type="checkbox"
+                checked={fresh}
+                disabled={busy}
+                onChange={(e) => setFresh(e.target.checked)}
+              />
+              <span>
+                本次独立运行，不读写实验经验
+                <small>
+                  默认仅在同一项目和成员绑定下，参考已复核的分工和判决反例。可在原实验中停用。
+                </small>
+              </span>
+            </label>
+          )}
           {dataProject && !subscribed ? (
             <div className="tableSource">
               <label htmlFor="goal-table">
@@ -873,6 +956,14 @@ export function Mission({ space, token, project, models }: Props) {
       {current && (!composing || running) && (
         <>
           <Trace run={current} people={info.seats} key={current.id} />
+          {current.teaches && !subscribed && !current.old && (
+            <div className="missionActions">
+              <span>本项目可在新实验检验这次反例。</span>
+              <button disabled={busy || info.busy} onClick={retract}>
+                停用实验反例
+              </button>
+            </div>
+          )}
           {current.sharing && !subscribed && (
             <div className="missionActions">
               <span>后续项目可以借用本次已核验的方法</span>

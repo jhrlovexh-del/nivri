@@ -3,7 +3,7 @@
 import csv
 from dataclasses import replace
 
-from . import bpsk, lab_contract, mission_flow
+from . import bpsk, lab_contract, lab_lessons, mission_flow
 from . import project_policy as policy
 from .mission_flow import Halt, _object
 from .store import digest, encode, require
@@ -79,12 +79,23 @@ def roster(crew, reviewer):
 
 
 def assign(plan, run):
+    taught = run.get("lesson")
+    prior_authors = set(taught["authors"]) if taught else set()
+    # The alternate seat gets the same first prompt. A new seat may still share weights.
+    if not any(m["role"] not in prior_authors | {run["reviewer"]} for m in run["local_seats"]):
+        prior_authors.clear()
     members = [
         policy.Member(
             str(m["role"]),
             m["model"].casefold(),
             str(m["port"]),
-            frozenset({"review"} if m["role"] == run["reviewer"] else {"code", "writing"}),
+            frozenset(
+                {"review"}
+                if m["role"] == run["reviewer"]
+                else {"writing"}
+                if m["role"] in prior_authors
+                else {"code", "writing"}
+            ),
             frozenset(run["experience"].get(str(m["role"]), [])),
         )
         for m in run["local_seats"]
@@ -98,7 +109,12 @@ def prior(s, p, seats):
     """Use local, independently approved task history only as a tie breaker."""
     found = {}
     for old in reversed(list(s.get("mission", p["key"]))):
-        if old.get("flow") != VERSION or old["project_id"] != p["id"]:
+        if (
+            old.get("flow") != VERSION
+            or old["project_id"] != p["id"]
+            or old.get("without_lesson")
+            or s.last("lab_stop", str(old["id"]))
+        ):
             continue
         end = s.last("mission_end", str(old["id"]))
         if not end or end.get("status") != "delivered":
@@ -390,6 +406,22 @@ def execute(ctx):
     scope = digest(
         [run["id"], run["project_id"], run["goal"], run["local_seats"], spec, planning["id"], version]
     )
+    lesson = run.get("lesson")
+    pending = bool(lesson)
+    switch = False
+    paired_id = None
+    if lesson:
+        scope = digest([scope, lesson])
+        ctx.emit(
+            "trial_frozen",
+            origin=lesson["origin"],
+            rule=lesson["version"],
+            method=digest(lesson),
+            inputs=digest(spec),
+            author=who["source"],
+            probes=len(lesson["probes"]),
+            additional_model_calls=0,
+        )
     evidence = {}
     history = []
     feedback = ""
@@ -415,12 +447,23 @@ def execute(ctx):
                         data = encode(spec)
                         receipt = ctx.emit("protocol", spec=spec, part=indices[key])
                     elif key == "source" and key not in who:
-                        expression = bpsk.infer_threshold({-1: 0, 1: 1}, 1)
+                        expression = (
+                            lesson["correct"] if switch else bpsk.infer_threshold({-1: 0, 1: 1}, 1)
+                        )
                         code = bpsk.solver(expression)
                         data = bpsk.experiment_source(spec, code)
-                        receipt = ctx.emit(
-                            "synthesis", expression=expression, part=indices[key], parents=refs
-                        )
+                        if switch:
+                            receipt = ctx.emit(
+                                "lesson_used",
+                                expression=expression,
+                                part=indices[key],
+                                origin=lesson["origin"],
+                                parents=[*refs, paired_id],
+                            )
+                        else:
+                            receipt = ctx.emit(
+                                "synthesis", expression=expression, part=indices[key], parents=refs
+                            )
                     elif key == "source":
                         reply = ctx.ask(
                             who[key],
@@ -463,7 +506,29 @@ def execute(ctx):
                         data = encode([bpsk.replay.theory(x) for x in spec["db"]])
                         receipt = ctx.emit("reference", values=data, parents=parents, part=indices[key])
                     elif key == "counts":
-                        bits, receipt = ctx.measure(spec, code, parents[-1])
+                        try:
+                            bits, receipt = ctx.measure(spec, code, parents[-1])
+                        except ValueError as error:
+                            if switch:
+                                if str(error).startswith("复算失败"):
+                                    ctx.emit(
+                                        "lesson_rejected",
+                                        origin=lesson["origin"],
+                                        reason=str(error),
+                                        part=indices[key],
+                                        source=parents[-1],
+                                    )
+                                raise Halt("lab_mismatch") from None
+                            if pending:
+                                pair = lab_lessons.compare(lesson, spec, expression, str(error))
+                                paired_id = ctx.emit("trial_compared", original=parents[-1], **pair)
+                                switch = pair["switch"]
+                                pending = False
+                            raise
+                        if pending:
+                            pair = lab_lessons.compare(lesson, spec, expression, "")
+                            paired_id = ctx.emit("trial_compared", original=parents[-1], **pair)
+                            pending = False
                         rows, files = bpsk.verify(spec, bits)
                         if not legacy:
                             try:
@@ -580,8 +645,7 @@ def execute(ctx):
         history.append((root, failure))
         if (
             root == "source"
-            and len(history) >= 2
-            and history[-2][0] == "source"
+            and (switch or len(history) >= 2 and history[-2][0] == "source")
             and key in ("counts", "source")
             and "source" in who
         ):
@@ -621,6 +685,7 @@ def execute(ctx):
 
 def verified(s, run, end):
     """Read-only replay checks every input, request/response, recalculated file and approval."""
+    lab_lessons.validate(s, run, verified, history=True)
     events = list(s.get("mission_event", str(run["id"])))
     artifact, files = execute(Session(run, events))
     require(artifact == end["artifact"], "回执或文件版本不一致")
