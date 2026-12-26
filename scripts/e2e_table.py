@@ -52,7 +52,12 @@ def main():
             expect(panel).to_contain_text("条件无法确认")
             assert not log
             kind.select_option("table")
+            expect(target).to_have_value("")
             target.fill("找出丢包数/发包数最高的站点，求时延的平均值和中位数")
+            kind.select_option("text")
+            expect(target).to_have_value("")
+            kind.select_option("table")
+            expect(target).to_have_value("找出丢包数/发包数最高的站点，求时延的平均值和中位数")
             send = panel.get_by_role("button", name="分析本机数据")
             expect(send).to_be_disabled()
             table = panel.get_by_label("原始 CSV 表格")

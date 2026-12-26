@@ -494,6 +494,7 @@ function Trace({ run, people }: { run: Row; people: Row[] }) {
 export function Mission({ space, token, project, models }: Props) {
   const [info, setInfo] = useState<Row>();
   const [goal, setGoal] = useState("");
+  const drafts = useRef<Record<string, string>>({});
   const [limit, setLimit] = useState(12);
   const [busy, setBusy] = useState(false);
   const [warning, warn] = useState("");
@@ -517,6 +518,18 @@ export function Mission({ space, token, project, models }: Props) {
   const ref = { key: project.key, expected: project.id };
   const source = useChat ? { with_chatgpt: true } : {};
   const subscribed = !!info?.with_chatgpt;
+  function switchDraft(external: boolean, kind: string) {
+    // Keep local data descriptions out of the subscription form. A draft never carries a permit.
+    drafts.current[useChat ? "subscription" : delivery] = goal;
+    approve(undefined);
+    setGoal(drafts.current[external ? "subscription" : kind] ?? "");
+    setDelivery(kind);
+    cite(undefined);
+    setCsv("");
+    setShare(false);
+    setFresh(false);
+    warn("");
+  }
   const signed = JSON.stringify([info?.stamp, goal.trim(), limit, subscribed]);
   const reviewed = !!grant && grant.signed === signed;
   useEffect(() => {
@@ -669,6 +682,7 @@ export function Mission({ space, token, project, models }: Props) {
       );
       if (!stop) {
         approve(undefined);
+        drafts.current = {};
         setGoal("");
         setCsv("");
         cite(undefined);
@@ -753,14 +767,8 @@ export function Mission({ space, token, project, models }: Props) {
               disabled={busy || refreshing}
               value={useChat ? "codex" : "local"}
               onChange={(e) => {
-                approve(undefined);
-                warn("");
                 setRefreshing(true);
-                setDelivery("text");
-                cite(undefined);
-                setCsv("");
-                setGoal("");
-                setShare(false);
+                switchDraft(e.target.value === "codex", "text");
                 setUseChat(e.target.value === "codex");
               }}
             >
@@ -801,11 +809,7 @@ export function Mission({ space, token, project, models }: Props) {
                   value={delivery}
                   disabled={busy}
                   onChange={(e) => {
-                    setDelivery(e.target.value);
-                    cite(undefined);
-                    setCsv("");
-                    setShare(false);
-                    warn("");
+                    switchDraft(false, e.target.value);
                   }}
                 >
                   <option value="text">协作文稿</option>
