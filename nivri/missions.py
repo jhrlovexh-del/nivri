@@ -1,14 +1,15 @@
-"""Owner-started, local-only team runs with bounded calls and durable receipts."""
+"""Owner-started, bounded team runs with optional per-goal ChatGPT authorization."""
 
+import secrets
 import threading
 import time
 
-from . import engine, mission_flow, profiles, provider, team
+from . import connections, engine, mission_flow, profiles, provider, team
 from .mission_flow import MAX_CALLS, MAX_SECONDS, Halt
 from .roles import role_for
 from .store import clean, database, digest, fields, integer, require
 
-OPS = ("mission_start", "mission_stop", "mission_status")
+OPS = ("mission_start", "mission_stop", "mission_status", "mission_preview")
 REASONS = {
     "cancelled": "已停止接收，不再安排新步骤。",
     "interrupted": "运行已中断。保留已收回件，不自动重发。",
@@ -25,7 +26,7 @@ REASONS = {
 }
 
 
-def roster(s, p, config):
+def roster(s, p, config, *, subscribed=False):
     seats = []
     for number, m in team.members(s).items():
         route = profiles.route(s, m)
@@ -35,13 +36,16 @@ def roster(s, p, config):
             or route.get("project_id") != p["id"]
         ):
             continue
-        if "provider" in route["target"] or "host" in route["target"]:
+        app = route["target"].get("provider")
+        if "host" in route["target"] or (app and not (subscribed and app == "codex")):
             continue
         try:
-            model, stamp = engine.resolve_member(s, m, p, config, {})
+            model, stamp = engine.resolve_member(s, m, p, config, {}, interactive=bool(app))
         except ValueError:
             continue
-        if not isinstance(model, provider.LocalModel):
+        if not isinstance(model, provider.LocalModel) and not (
+            isinstance(model, connections.AppModel) and model.provider == "codex"
+        ):
             continue
         seats.append(
             dict(
@@ -52,10 +56,15 @@ def roster(s, p, config):
                 revision=stamp["model_revision"],
                 specialty=role_for(m["lens"]).title,
                 lens=m["lens"],
+                **(dict(tokens=0, timeout=model.timeout) if app else {}),
                 **model.info(),
             )
         )
     return seats
+
+
+def _account(seat):
+    return connections.AppModel(**{k: seat[k] for k in ("provider", "account", "model")})
 
 
 def choose(p, seats):
@@ -69,7 +78,8 @@ def choose(p, seats):
         crew = [
             a
             for a in seats
-            if a["port"] != reviewer["port"] and a["model"].casefold() != reviewer["model"].casefold()
+            if (a.get("provider") or reviewer.get("provider") or a["port"] != reviewer["port"])
+            and a["model"].casefold() != reviewer["model"].casefold()
         ]
         if crew:
             lead = max(crew, key=lambda a: (a["role"] == p["owner"], a["tokens"], -a["role"]))
@@ -126,6 +136,7 @@ def _view(s, run, active, p):
         calls=sum(e["kind"] == "request" for e in events),
         reworks=sum(e["kind"] == "return" for e in events),
         seconds=end.get("seconds") if end else None,
+        subscription=run.get("subscription", False),
     )
 
 
@@ -136,6 +147,7 @@ class Run:
         self.p = p
         self.seats = seats
         self.lead, self.reviewer, self.crew = team_choice
+        self.subscribed = any(x.get("provider") for x in seats)
         self.goal = goal
         self.limit = limit
         self.started = time.monotonic()
@@ -169,9 +181,18 @@ class Run:
             or not latest
             or latest["id"] != self.number
             or s.last("mission_end", str(self.number))
-            or roster(s, p, self.board.runtime.config) != self.seats
+            or roster(s, p, self.board.runtime.config, subscribed=self.subscribed) != self.seats
         ):
             raise Halt("stale")
+        if self.subscribed:
+            try:
+                engine.check_external_budget(s, p["key"])
+            except ValueError:
+                raise Halt("stale") from None
+
+    def before_send(self):
+        with self.lock, database(self.path) as s:
+            self.check(s)
 
     def event(self, kind, **payload):
         with self.lock, database(self.path) as s:
@@ -191,13 +212,20 @@ class Run:
         schema=None,
         assignment=None,
     ):
-        target = provider.LocalModel(**{k: who[k] for k in ("model", "port", "tokens", "timeout")})
-        control = provider.Control(target)
+        remote = who.get("provider") == "codex"
+        if remote:
+            if not self.subscribed:
+                raise Halt("stale")
+            target = _account(who)
+            control = connections.subscription(target, self.before_send)
+        else:
+            target = provider.LocalModel(**{k: who[k] for k in ("model", "port", "tokens", "timeout")})
+            control = provider.Control(target)
         body = dict(
             model=target.model,
             temperature=0,
             stream=False,
-            max_tokens=min(tokens, target.tokens),
+            max_tokens=None if remote else min(tokens, target.tokens),
             messages=[
                 dict(
                     role="system",
@@ -227,14 +255,24 @@ class Run:
                 part=part,
                 parents=parents or [],
                 request_hash=digest(body),
+                provider=who.get("provider", "local"),
             )
             self.calls += 1
             self.controls.add(control)
         start = time.monotonic()
+        timer = None
         try:
             if self.cancel.is_set():
                 raise Halt("cancelled")
-            reply = self.board.runtime.infer(body, control)
+            if remote:
+                timer = threading.Timer(target.timeout, control.stop)
+                timer.daemon = True
+                timer.start()
+                reply = connections.infer(body, control)
+                if control.stopped.is_set():
+                    raise Halt("app_timeout")
+            else:
+                reply = self.board.runtime.infer(body, control)
             if reply.get("reported_model") != target.model:
                 raise Halt("wrong_model")
             if reply.get("finish") != "stop":
@@ -258,6 +296,8 @@ class Run:
         except provider.ProviderError as exc:
             raise Halt(str(exc) if str(exc) in engine.ERRORS else "unavailable") from None
         finally:
+            if timer:
+                timer.cancel()
             with self.lock:
                 self.controls.discard(control)
 
@@ -305,6 +345,7 @@ class Missions:
         self.lock = threading.Lock()
         self.active = None
         self.thread = None
+        self.grant = None
 
     def finish(self, run):
         with self.lock, self.runtime.slot:
@@ -338,16 +379,31 @@ class Missions:
                 self.active.stop()
                 return dict(stopping=True)
             with self.runtime.slot:
-                return self._command(path, cmd, op, base)
+                out = self._command(path, cmd, op, base)
+        if op == "mission_preview":
+            models, fingerprint = out
+            result = connections.check_subscription(models)
+            with self.lock:
+                permit = secrets.token_hex(24)
+                self.grant = (fingerprint, permit, time.monotonic())
+            return dict(**result, permit=permit)
+        return out
 
     def _command(self, path, cmd, op, base):
         with database(path) as s:
             p = s.last("project", cmd["key"])
             require(p and p["id"] == integer(cmd["expected"], 1), "项目已更新，请刷新")
-            seats = roster(s, p, self.runtime.config)
+            subscribed = "with_chatgpt" in cmd
+            if subscribed:
+                require(cmd["with_chatgpt"] is True, "请选择来源")
+                base = base | {"with_chatgpt"}
+            seats = roster(s, p, self.runtime.config, subscribed=subscribed)
             chosen = choose(p, seats)
+            apps = [a for a in seats if a.get("provider") == "codex"]
+            if subscribed and (not apps or len({a["account"] for a in apps}) != 1):
+                chosen = None
             prior = s.last("mission", p["key"])
-            stamp = digest([p["id"], seats, prior and prior["id"]])
+            stamp = digest([p["id"], seats, prior and prior["id"], subscribed])
             if op == "mission_status":
                 require(set(cmd) in (base, base | {"run"}), "请核对记录")
                 history = list(s.get("mission", p["key"]))
@@ -361,13 +417,23 @@ class Missions:
                     enabled=bool(chosen),
                     busy=bool(active),
                     current=_view(s, selected, active, p) if selected else None,
-                    seats=seats,
+                    seats=[{k: v for k, v in a.items() if k != "account"} for a in seats],
+                    with_chatgpt=subscribed,
+                    has_chatgpt=bool(apps)
+                    if subscribed
+                    else any(
+                        a.get("provider") for a in roster(s, p, self.runtime.config, subscribed=True)
+                    ),
+                    reviewer=chosen[1]["role"] if chosen else None,
                     limit=MAX_CALLS,
                     seconds=MAX_SECONDS,
                     history=[dict(id=r["id"], title=r["goal"][:50]) for r in reversed(history)],
                 )
+            if subscribed and op == "mission_start":
+                base = base | {"subscription_permit"}
             require(
-                op == "mission_start" and set(cmd) == base | {"stamp", "goal", "limit"},
+                (op == "mission_start" or (op == "mission_preview" and subscribed))
+                and set(cmd) == base | {"stamp", "goal", "limit"},
                 "只需给出目标和本次调用上限",
             )
             require(
@@ -378,10 +444,24 @@ class Missions:
             )
             require(
                 chosen and stamp == cmd["stamp"],
-                "核对项目绑定。实施与复核需要不同成员和不同本机模型，请刷新。",
+                "核对项目绑定。实施与复核需要不同成员和模型，请刷新。",
             )
             fields(cmd, "goal")
             limit = integer(cmd["limit"], 5, MAX_CALLS)
+            if subscribed:
+                engine.check_external_budget(s, p["key"])
+                fingerprint = digest([str(path), stamp, cmd["goal"].strip(), limit])
+                if op == "mission_preview":
+                    return list(dict.fromkeys(_account(a) for a in apps)), fingerprint
+                grant = self.grant
+                require(
+                    grant
+                    and grant[0] == fingerprint
+                    and grant[1] == cmd["subscription_permit"]
+                    and 0 <= time.monotonic() - grant[2] < 300,
+                    "请重新核对发送范围和本次订阅上限",
+                )
+                self.grant = None
             run = Run(self, path, p, seats, chosen, cmd["goal"].strip(), limit)
             result = s.put(
                 "mission",
@@ -392,6 +472,7 @@ class Missions:
                 lead=run.lead["role"],
                 reviewer=run.reviewer["role"],
                 stamp=stamp,
+                subscription=subscribed,
                 roster=[{k: r[k] for k in ("role", "member", "binding", "revision")} for r in seats],
             )
             run.number = result["id"]

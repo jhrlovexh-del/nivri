@@ -357,6 +357,18 @@ def _finish(s, job, status, **extra):
         model(s, job, receipt["id"], status, extra)
 
 
+def check_external_budget(s, project_key):
+    from .scrutiny import findings, scope
+
+    unresolved = any(
+        x.get("sensitive")
+        and not x["expired"]
+        and (not x["resolution"] or x["resolution"]["outcome"] == "defer")
+        for x in findings(s, scope(s, project_key))
+    )
+    require(not unresolved, "请先核对本项目的预算冲突，本机工作不受影响")
+
+
 class Runtime:
     """A single inference slot, in the owner process. No model calls in agent or CLI commands."""
 
@@ -388,10 +400,19 @@ class Runtime:
             with database(path) as s:
                 d = dict(d)
                 ack = d.pop("external_ack", None)
+                subscribed = "subscription_ack" in d
+                if subscribed:
+                    require(
+                        d.pop("subscription_ack") == "chatgpt-included"
+                        and space == "personal"
+                        and d["op"] == "model_run",
+                        "请确认本次订阅使用范围",
+                    )
                 reply = d.pop("returned_text", None) if d["op"] == "model_return" else None
                 body, basis = _prepare(s, d, self.config)
                 target = basis["model_target"]
                 app = "provider" in target
+                require(not subscribed or target.get("provider") == "codex", "此应用不支持直接订阅调用")
                 remote = "host" in target or app
                 config = (
                     connections.AppModel if app else compatible.Endpoint if remote else LocalModel
@@ -402,15 +423,7 @@ class Runtime:
                     "此入口仅供交互式助手使用",
                 )
                 if remote and d["op"] == "model_run":
-                    from .scrutiny import findings, scope
-
-                    unresolved = any(
-                        x.get("sensitive")
-                        and not x["expired"]
-                        and (not x["resolution"] or x["resolution"]["outcome"] == "defer")
-                        for x in findings(s, scope(s, basis["project"]))
-                    )
-                    require(not unresolved, "请先核对本项目的预算冲突，本机工作不受影响")
+                    check_external_budget(s, basis["project"])
                 if remote:
                     require(space == "personal", "演示区不提供外部服务")
                     if d["op"] != "model_preview":
@@ -473,7 +486,24 @@ class Runtime:
                     require(x["status"] != "running", "发现进行中的任务，先核对状态或取消")
                     if x["status"] == "interrupted" and not x.get("receipt"):
                         _finish(s, x["id"], "interrupted", error="interrupted")
-                control = config.control() if app else Control(config)
+
+                def before_send():
+                    with database(path) as current:
+                        p = current.last("project", basis["project"])
+                        require(
+                            p
+                            and p["id"] == basis["project_id"]
+                            and self._still_current(current, p, basis)
+                            and not current.last("run_end", str(job)),
+                            "请重新核对绑定",
+                        )
+                        check_external_budget(current, basis["project"])
+
+                if subscribed:
+                    require(not s.last("app_return", key), "此预览已回填，请重新提问")
+                    control = connections.subscription(config, before_send)
+                else:
+                    control = config.control() if app else Control(config)
                 deadline = (s.now + timedelta(seconds=config.timeout + 5)).isoformat()
                 job = s.put(
                     "run",
@@ -483,6 +513,7 @@ class Runtime:
                     limit=config.tokens,
                     timeout=config.timeout,
                     request_hash=digest(body),
+                    **({"subscription": "chatgpt-included"} if subscribed else {}),
                     deadline=deadline,
                 )["id"]
             self.active = (path, job, control)

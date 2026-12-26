@@ -1153,7 +1153,7 @@ function Thread({
                 space={space}
                 token={token}
                 project={p}
-                models={s.local_models ?? []}
+                models={targetsOf(s)}
               />
             )}
             {s.work_enabled &&

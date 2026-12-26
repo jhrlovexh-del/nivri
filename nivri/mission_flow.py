@@ -340,7 +340,9 @@ def run(job):
             ports = set()
             batch = []
             for t in tasks:
-                port = agents[t["role"]]["port"]
+                seat = agents[t["role"]]
+                # One in-flight call at a time per subscription, even between model names.
+                port = seat.get("port") or (seat["provider"], seat["account"])
                 if (
                     t["index"] not in done
                     and (not t["after"] or t["after"] in done)

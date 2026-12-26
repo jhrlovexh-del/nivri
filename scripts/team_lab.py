@@ -12,15 +12,17 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 
-def bind(s, cmd):
+def bind(s, cmd, *, directory=None):
     from nivri.owner import OwnerChanges
 
     gate = OwnerChanges()
+    if directory is not None:
+        gate.directory.offer(directory)
     permit = gate.action(s, "personal", dict(op="owner_preview", change=cmd))["permit"]
     return gate.action(s, "personal", dict(op="owner_confirm", change=cmd, permit=permit))
 
 
-def initialize(path, models):
+def initialize(path, models, *, directory=None):
     """Preset only an empty lab. Never rebind, unpause or enroll an existing member."""
     from nivri.service import execute
     from nivri.store import database, digest, require
@@ -44,12 +46,17 @@ def initialize(path, models):
                 key="local-team",
                 version="v1",
                 role=1,
-                title="我的团队",
-                goal="给出一个目标，查看团队完成的文稿、依据和修改记录。",
+                title="订阅团队" if directory else "我的团队",
+                goal="给出一个公开目标，查看团队完成的文稿、依据和修改记录。"
+                if directory
+                else "给出一个目标，查看团队完成的文稿、依据和修改记录。",
             ),
         )
         for model in models:
-            bind(s, dict(op="model_add", **model))
+            if directory:
+                bind(s, dict(op="model_import", model_key="app-" + digest(model)), directory=directory)
+            else:
+                bind(s, dict(op="model_add", **model))
         for n in (1, 2, 3):
             m = s.last("member", str(n))
             bind(
@@ -59,7 +66,7 @@ def initialize(path, models):
                     mode="model",
                     role=n,
                     expected=m["id"],
-                    model_key=digest(models[int(n == 3)]),
+                    model_key=("app-" if directory else "") + digest(models[int(n == 3)]),
                     key="local-team",
                     project_id=p["id"],
                 ),

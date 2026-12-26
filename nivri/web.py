@@ -115,6 +115,23 @@ def app_for(root, port=7316, dist=DIST, runtime=None):
                 if set(cmd) != {"op", "text"}:
                     raise ValueError("时段核算只接受时段文本。")
                 return {"result": sheet(cmd["text"])}
+            if isinstance(cmd, dict) and cmd.get("op") == "subscription_status":
+                from . import subscriptions
+
+                if space != "personal" or release_view:
+                    raise ValueError("只在个人工作区核对订阅")
+                if not discovering.acquire(blocking=False):
+                    raise ValueError("正在核对订阅")
+                try:
+                    return {"result": subscriptions.inspect(cmd)}
+                finally:
+                    discovering.release()
+            if (
+                release_view
+                and isinstance(cmd, dict)
+                and ("subscription_ack" in cmd or cmd.get("op") == "model_discover")
+            ):
+                raise ValueError("只读工作区不能连接订阅")
             if isinstance(cmd, dict) and cmd.get("op") == "model_discover":
                 if space != "personal":
                     raise ValueError("仅能在个人区连接应用")
@@ -256,7 +273,8 @@ def app_for(root, port=7316, dist=DIST, runtime=None):
         except (ValueError, RecursionError):
             return JSONResponse({"error": "JSON 格式错误"}, 422)
         if isinstance(cmd, dict) and (
-            cmd.get("op") in ("forge_launch", "forge_promote", *MISSION_OPS)
+            cmd.get("op")
+            in ("forge_launch", "forge_promote", "model_discover", "subscription_status", *MISSION_OPS)
             or str(cmd.get("op")).startswith("voice_")
         ):
             from starlette.concurrency import run_in_threadpool

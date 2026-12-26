@@ -104,7 +104,10 @@ function Trace({ run, people }: { run: Row; people: Row[] }) {
       <details className="missionTrace">
         <summary>查看分工依据、回件与复核</summary>
         <p>
-          在本项目绑定的本机模型中，优先由项目主责统筹，按任务相关性和负荷分工。复核人不参与实施，另用独立模型。只向复核人提供原目标和当版文稿。
+          {run.subscription
+            ? "本次已授权使用 ChatGPT 订阅。"
+            : "本次只用本机模型。"}
+          优先由项目主责统筹，按任务相关性和负荷分工。复核人不参与实施，使用不同模型，只看到原目标和当版文稿。
         </p>
         <p>
           {metered
@@ -120,7 +123,9 @@ function Trace({ run, people }: { run: Row; people: Row[] }) {
           if (e.kind === "request")
             return (
               <p key={e.id}>
-                #{e.id} {e.stage} · {e.name} · {e.model}{" "}
+                #{e.id} {e.stage} · {e.name} ·{" "}
+                {e.provider === "codex" ? "ChatGPT · " : ""}
+                {e.model}{" "}
                 {e.parents.length ? " · 引用 #" + e.parents.join("、#") : ""}
               </p>
             );
@@ -185,10 +190,18 @@ export function Mission({ space, token, project, models }: Props) {
   const [selected, select] = useState(0);
   const [refresh, load] = useState(0);
   const [composing, compose] = useState(false);
+  const [useChat, setUseChat] = useState(false);
+  const initialSource = useRef(true);
+  const [grant, approve] = useState<Row>();
+  const [refreshing, setRefreshing] = useState(false);
   const current = info?.current;
   const running = current?.status === "running";
   const serial = useRef(0);
   const ref = { key: project.key, expected: project.id };
+  const source = useChat ? { with_chatgpt: true } : {};
+  const subscribed = !!info?.with_chatgpt;
+  const signed = JSON.stringify([info?.stamp, goal.trim(), limit, subscribed]);
+  const reviewed = !!grant && grant.signed === signed;
   useEffect(() => {
     let timer: number | undefined;
     const generation = ++serial.current;
@@ -198,16 +211,27 @@ export function Mission({ space, token, project, models }: Props) {
           { space, token },
           {
             ...ref,
+            ...source,
             op: "mission_status",
             ...(selected ? { run: selected } : {}),
           },
         );
         if (serial.current !== generation) return;
         setInfo(value);
+        setRefreshing(false);
+        const initial = initialSource.current;
+        initialSource.current = false;
+        if (initial && !useChat && !value.enabled && value.has_chatgpt) {
+          setUseChat(true);
+          return;
+        }
         if (value.busy || value.current?.status === "running")
           timer = window.setTimeout(update, 1100);
       } catch (err) {
-        if (serial.current === generation) warn((err as Error).message);
+        if (serial.current === generation) {
+          setRefreshing(false);
+          warn((err as Error).message);
+        }
       }
     }
     void update();
@@ -221,6 +245,7 @@ export function Mission({ space, token, project, models }: Props) {
     project.id,
     selected,
     refresh,
+    useChat,
     models.map((m) => m.model_key).join(","),
   ]);
   async function action(stop: boolean) {
@@ -229,6 +254,21 @@ export function Mission({ space, token, project, models }: Props) {
     warn("");
     serial.current++;
     try {
+      if (!stop && subscribed && !reviewed) {
+        const data = await ownerRequest(
+          { space, token },
+          {
+            ...ref,
+            ...source,
+            op: "mission_preview",
+            goal: goal.trim(),
+            stamp: info.stamp,
+            limit,
+          },
+        );
+        approve({ ...data, signed });
+        return;
+      }
       await ownerRequest(
         { space, token },
         {
@@ -237,6 +277,8 @@ export function Mission({ space, token, project, models }: Props) {
             ? { op: "mission_stop", run: current?.id }
             : {
                 op: "mission_start",
+                ...source,
+                ...(subscribed ? { subscription_permit: grant!.permit } : {}),
                 goal: goal.trim(),
                 stamp: info.stamp,
                 limit,
@@ -244,11 +286,13 @@ export function Mission({ space, token, project, models }: Props) {
         },
       );
       if (!stop) {
+        approve(undefined);
         setGoal("");
         compose(false);
         select(0);
       }
     } catch (err) {
+      approve(undefined);
       warn((err as Error).message + " 请先核对进度，未自动重发。");
     } finally {
       setBusy(false);
@@ -256,7 +300,14 @@ export function Mission({ space, token, project, models }: Props) {
     }
   }
   if (!info && !warning) return null;
-  if (!info?.enabled && !current && !warning && models.length < 2) return null;
+  if (
+    !info?.enabled &&
+    !current &&
+    !warning &&
+    !info?.has_chatgpt &&
+    models.length < 2
+  )
+    return null;
   return (
     <section aria-label="自主协作" className="mission">
       <div className="missionBar">
@@ -296,11 +347,35 @@ export function Mission({ space, token, project, models }: Props) {
           </button>
         </p>
       )}
+      {info?.has_chatgpt && !running && (!current || composing) && (
+        <div className="missionSource">
+          <label>
+            本次来源{" "}
+            <select
+              aria-label="本次来源"
+              disabled={busy || refreshing}
+              value={useChat ? "codex" : "local"}
+              onChange={(e) => {
+                approve(undefined);
+                warn("");
+                setRefreshing(true);
+                setUseChat(e.target.value === "codex");
+              }}
+            >
+              <option value="local">仅本机模型</option>
+              <option value="codex">包含 ChatGPT 订阅</option>
+            </select>
+          </label>
+          {subscribed && (
+            <small>通过 Codex 使用当前登录，由同一账号的不同会话协作。</small>
+          )}
+        </div>
+      )}
       {info && !info.enabled && (
         <p>
           {project.mode === "core"
             ? "核心练习保留本人推导，不自动代做。"
-            : "请在成员详情为本项目绑定两位使用不同本机模型和端口的成员，其中一位需未参与实施。"}
+            : "请为当前来源绑定两位使用不同模型的成员，其中一位需未参与实施。本机模型还需要不同端口。"}
         </p>
       )}
       {info?.enabled && (!current || composing) && !running && (
@@ -311,19 +386,31 @@ export function Mission({ space, token, project, models }: Props) {
             disabled={busy}
             rows={3}
             maxLength={1000}
-            onChange={(e) => setGoal(e.target.value)}
+            onChange={(e) => {
+              approve(undefined);
+              setGoal(e.target.value);
+            }}
             placeholder="只写一个目标，例如为大学读书会写一份主持提纲"
           />
           <p>
             自动拆解、分工、撰写、独立复核并交付文稿。最多返工 2 轮、运行{" "}
-            {info.seconds / 60} 分钟。只用本机模型，不执行代码或对外发送。
+            {info.seconds / 60} 分钟。
+            {subscribed
+              ? "会向 ChatGPT 发送本次公开目标、任务片段、必要的前序回件与复核意见。不会附上项目文件、记忆或历史。"
+              : "只用本机模型，不执行代码或对外发送。"}
           </p>
           <details>
             <summary>本次可用成员与调用上限</summary>
             {info.seats.map((m: Row) => (
               <p key={m.role}>
-                {m.name} · {m.model} · 端口 {m.port} · 每次最多生成 {m.tokens}{" "}
-                个词元
+                {m.name} · {m.model} ·{" "}
+                {m.provider === "codex"
+                  ? "ChatGPT 订阅"
+                  : "端口 " +
+                    m.port +
+                    " · 每次最多生成 " +
+                    m.tokens +
+                    " 个词元"}
               </p>
             ))}
             <label>
@@ -332,7 +419,10 @@ export function Mission({ space, token, project, models }: Props) {
                 aria-label="最多调用"
                 value={limit}
                 disabled={busy}
-                onChange={(e) => setLimit(Number(e.target.value))}
+                onChange={(e) => {
+                  approve(undefined);
+                  setLimit(Number(e.target.value));
+                }}
               >
                 {[5, 7, 9, 12].map((v) => (
                   <option key={v} value={v}>
@@ -342,6 +432,25 @@ export function Mission({ space, token, project, models }: Props) {
               </select>
             </label>
           </details>
+          {subscribed && (
+            <div className="missionScope">
+              {info.seats.map((m: Row) => (
+                <p key={m.role}>
+                  {m.role === info.reviewer ? "复核" : "执行"} · {m.name} ·{" "}
+                  {m.model} · {m.provider === "codex" ? "订阅" : "本机"}
+                </p>
+              ))}
+              {reviewed ? (
+                <p role="status">
+                  已核对账号。用量窗口已用 {grant!.used.join("%、")}% 。本次最多{" "}
+                  {limit} 次团队调用，含复核与返工。订阅用量按平台计算，不使用
+                  API 密钥。
+                </p>
+              ) : (
+                <p>先检查模型和用量，不发送目标。确认后仅授权本次协作。</p>
+              )}
+            </div>
+          )}
           <div className="missionActions">
             {current && (
               <button disabled={busy} onClick={() => compose(false)}>
@@ -350,12 +459,24 @@ export function Mission({ space, token, project, models }: Props) {
             )}
             <button
               className="missionLaunch"
-              disabled={!goal.trim() || busy || info.busy}
+              disabled={
+                !goal.trim() ||
+                busy ||
+                info.busy ||
+                refreshing ||
+                subscribed !== useChat
+              }
               onClick={() => action(false)}
             >
               {info.busy
                 ? "已有任务运行中"
-                : "交给团队 · 最多 " + limit + " 次"}
+                : subscribed
+                  ? busy
+                    ? "正在核对…"
+                    : reviewed
+                      ? "确认外发 · 最多 " + limit + " 次"
+                      : "检查 ChatGPT 额度"
+                  : "交给团队 · 最多 " + limit + " 次"}
               <ArrowRight size={14} />
             </button>
           </div>
@@ -371,7 +492,7 @@ export function Mission({ space, token, project, models }: Props) {
                 停止本次协作
               </button>
             ) : (
-              info.enabled && (
+              (info.enabled || info.has_chatgpt) && (
                 <button
                   disabled={busy || info.busy}
                   onClick={() => compose(true)}

@@ -21,6 +21,7 @@ APPS = {
     "freebuff": native_apps.Freebuff,
 }
 ERRORS = {
+    "app_quota": "无法确认个人订阅还有可用额度且不会使用额外点数，本次停止。可在 Codex 查看用量，或改用手动回填。",
     "app_missing": "找不到 Codex CLI。请在本机安装 Codex 并用 ChatGPT 登录，再重启工作台。",
     "app_account": "请核对 Codex 的 ChatGPT 登录、工作区和模型，再重新读取目录。不会改用 API 密钥。",
     "app_protocol": "没有取得完整的 Codex 响应。请确认本机 Codex 支持此连接，再检查登录与用量。",
@@ -69,11 +70,45 @@ class AppModel:
 def infer(body, control):
     try:
         with control.session():
+            if control.config.provider == "codex":
+                return control.answer(
+                    control.config,
+                    body["messages"],
+                    schema=(body.get("response_format") or {}).get("schema"),
+                )
             return control.answer(control.config, body["messages"])
     except ProviderError as exc:
         if control.config.provider != "codex" and str(exc) in ERRORS:
             raise ProviderError("native_failed") from None
         raise
+
+
+def subscription(config, before_send):
+    """Only an explicit personal request may enter this path. Legacy control stays off."""
+    require(isinstance(config, AppModel) and config.provider == "codex", "此来源仅可手动转交")
+    client = codex_bridge.Client()
+    client.config = config
+    client.before_send = before_send
+    return client
+
+
+def check_subscription(expected):
+    """Account/model/allowance metadata only. No thread, prompt or token in the result."""
+    require(expected and all(m.provider == "codex" for m in expected), "请选择 ChatGPT 模型")
+    c = codex_bridge.Client()
+    timer = threading.Timer(30, c.stop)
+    timer.daemon = True
+    timer.start()
+    try:
+        with c.session():
+            account, names = c.catalog()
+            if any(m.account != account or m.model not in names for m in expected):
+                raise ProviderError("app_account")
+            return dict(models=[m.model for m in expected], used=c.allowance())
+    except ProviderError as exc:
+        raise ValueError(ERRORS.get(str(exc), ERRORS["app_protocol"])) from None
+    finally:
+        timer.cancel()
 
 
 def _listed(client):

@@ -35,7 +35,7 @@ export const outside = (m?: Row) => !!(m?.host || m?.provider);
 
 const names: Record<string, string> = {
   codex: "ChatGPT · Codex",
-  antigravity: "Antigravity",
+  antigravity: "Gemini · Antigravity",
   cursor: "Cursor",
   grok: "Grok Build",
   freebuff: "Freebuff",
@@ -61,11 +61,57 @@ export function describeModel(m: Row) {
   );
 }
 export function scopeHint(m?: Row) {
+  if (m?.provider === "codex")
+    return "可按次使用 ChatGPT 订阅，也可为团队设定本次上限。发送前核对账号和额度。";
   if (m?.provider === "freebuff")
     return "在 Freebuff 终端粘贴任务，把结果带回本项目。";
   if (m?.provider) return "未核实免费额度，仅支持预览和手动回填。";
   if (m?.host) return "外部接口仅接受逐次确认的公开问题。";
   return "";
+}
+
+export function Quota({
+  session,
+  provider,
+}: {
+  session: { space: string; token: string };
+  provider: string;
+}) {
+  const [note, setNote] = useState("");
+  const [pending, setPending] = useState(false);
+  if (
+    !["codex", "grok", "antigravity", "cursor"].includes(provider) ||
+    session.space !== "personal"
+  )
+    return null;
+  async function check() {
+    setPending(true);
+    setNote("");
+    try {
+      const result = await ownerRequest(session, {
+        op: "subscription_status",
+        provider,
+      });
+      setNote(result.count + " 个模型。" + result.note);
+    } catch (e) {
+      setNote((e as Error).message);
+    } finally {
+      setPending(false);
+    }
+  }
+  return (
+    <div className="modelCaption">
+      <button
+        type="button"
+        className="small"
+        disabled={pending}
+        onClick={check}
+      >
+        {pending ? "正在读取…" : "查看订阅用量"}
+      </button>{" "}
+      {note && <span role="status">{note}</span>}
+    </div>
+  );
 }
 
 type Props = {
@@ -179,7 +225,7 @@ export function ModelSources({
                 >
                   <Icon size={18} />
                   <span>
-                    <b>{item.label}</b>
+                    <b>{names[key] ?? item.label}</b>
                     <small>
                       {pending === key
                         ? "读取中…"
@@ -264,6 +310,7 @@ export function ModelSources({
           </select>
         </label>
       )}
+      {source && <Quota key={source} session={session} provider={source} />}
       {chosen && scopeHint(chosen) && <small>{scopeHint(chosen)}</small>}
       {!personal && !catalog.length && !optional && (
         <p>先到团队设置登记本机服务。</p>

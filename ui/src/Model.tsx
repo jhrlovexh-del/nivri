@@ -1,5 +1,11 @@
 import { ownerRequest } from "./Owner";
-import { matchesModel, origin, describeModel, outside } from "./ModelSources";
+import {
+  matchesModel,
+  origin,
+  describeModel,
+  outside,
+  Quota,
+} from "./ModelSources";
 import type { Row } from "./types";
 import { runLabels as label } from "./activityLabels";
 import { useEffect, useRef, useState } from "react";
@@ -170,7 +176,8 @@ export function ModelPreview({
       ? fallback
       : selected;
   const app = model?.provider;
-  const manual = !!app;
+  const [copyOnly, setCopyOnly] = useState(false);
+  const manual = !!app && (app !== "codex" || copyOnly);
   const [practice, pickPractice] = useState(0);
   const topics =
     !previous && !once && !outside(model) && !critique && !mode
@@ -318,6 +325,7 @@ export function ModelPreview({
     }
   }
   function resetApp() {
+    setCopyOnly(false);
     shareRole(false);
     fillBack("");
     notify("");
@@ -332,6 +340,9 @@ export function ModelPreview({
         ...input,
         op: manual ? "model_return" : "model_run",
         ...(manual ? { returned_text: back } : {}),
+        ...(app === "codex" && !manual
+          ? { subscription_ack: "chatgpt-included" }
+          : {}),
         permit: preview!.permit,
         ...(model && outside(model) ? { external_ack: model.model_key } : {}),
       });
@@ -744,6 +755,20 @@ export function ModelPreview({
               </label>
             )}
             {app && share && <p>{person?.mission}</p>}
+            {app && (
+              <Quota key={app} session={{ space, token }} provider={app} />
+            )}
+            {app === "codex" && (
+              <label className="appShare">
+                <input
+                  type="checkbox"
+                  checked={copyOnly}
+                  disabled={busy}
+                  onChange={(e) => setCopyOnly(e.target.checked)}
+                />
+                改为手动复制和回填，不调用订阅
+              </label>
+            )}
             {manual && (
               <div className="profileSummary">
                 <strong>手动转交 · {origin(model!)}</strong>
@@ -802,8 +827,9 @@ export function ModelPreview({
               manual ? null : (
                 <p className="modelCaption">
                   <strong>
-                    将本次公开内容交给 {origin(model)}{" "}
-                    的当前登录账号。用量和费用按原服务计算。
+                    将本次公开内容交给 {origin(model)} 的当前登录账号。本次调用
+                    1 次，消耗订阅额度。额外点数或用量状态不明确时停止，不使用
+                    API 密钥。
                   </strong>{" "}
                   不附历史、项目文件或记忆。客户端可能另有设置与记录。最多等待
                   120 秒。
@@ -862,7 +888,7 @@ export function ModelPreview({
                         : !ready && !error
                           ? "准备预览…"
                           : model.provider
-                            ? "确认外发至 " + model.model
+                            ? "用订阅发送一次 · " + model.model
                             : model.host
                               ? "确认外发至 " + model.host
                               : "发送给 " + person?.name}

@@ -4,7 +4,9 @@
 
 一个能让你创建、导入和管理 AI 成员的本地工作台。成员、模型和项目各自独立，换模型保留成员的身份、分工和历史。支持个人工作区和隔离演示。
 
-**0.113.0 · 本地开发候选版**　[一个目标交给团队](docs/autonomous-team.md) · [Alma 源码与团队学习](docs/team-learning.md) · [产品定位和 31 项逐项差距](docs/product-review.md) · [愿景](VISION.md) · [验收](docs/acceptance.md) · [开发进度](STATUS.md) · [旧版迁移](docs/integration.md)
+**0.114.0 · 本地开发候选版**　[接入已有订阅](docs/subscriptions.md) · [一个目标交给团队](docs/autonomous-team.md) · [Alma 源码与团队学习](docs/team-learning.md) · [产品定位和 31 项逐项差距](docs/product-review.md) · [愿景](VISION.md) · [验收](docs/acceptance.md) · [开发进度](STATUS.md) · [旧版迁移](docs/integration.md)
+
+已有 ChatGPT 登录时，可以启动[独立订阅工作区](docs/subscriptions.md)，先核对模型和本次调用上限。
 
 试用「自主协作」时，输入文稿目标后点一次「交给团队」。Nivri 自动拆解、分派、执行、整合、独立复核，必要时退回修改。只有最终版通过才能下载。已有两份可信本机模型时，可按[独立启动说明](docs/autonomous-team.md)建一个空白工作区。
 
@@ -127,7 +129,7 @@ Windows 再次使用可双击 `Nivri.cmd`。macOS 或 Linux 把 npm.cmd 换成 n
 
 ## 隔离开发分支的入口
 
-- 添加成员时可从空白开始，也可导入获准使用的 Orca 名称和职责。应用目录需点击读取。当前订阅连接只可预览和手动回填，回填没有模型执行证明。
+- 添加成员时可从空白开始，也可导入获准使用的 Orca 名称和职责。应用目录需点击读取。用 ChatGPT 登录的 Codex 可按次发送或授权一次公开文稿协作。Gemini 和 Grok 可查看用量、复制与手动回填。回填没有模型执行证明。
 - 本机提问有同项目、同成员练习时，可选“本次练习引导”。字段检查器复验通过后，新任务预览可出现易错项。模型换绑和旧草稿需重新核对。
 - 运行 `python nivri.py frontier PROJECT ORG/REPO PACKAGE X.Y.Z --expected PROJECT_ID --atom github.atom --rss pypi.xml` 比对手选的两份公开快照。默认预览，加 `--keep` 才留提醒。只提示更高的主次版本，不负责补丁或安全公告监控。
 - 若明确授权本次匿名在线读取，可将两个文件参数换成 `--public`。仅向 GitHub 与 PyPI 请求指定的公开仓库和包名，不跟随跳转。默认一轮，带 `--keep --rounds 2 --hours 24` 时前台执行两轮。Ctrl+C 结束进程，或在同一安装执行 `python nivri.py frontier-stop PROJECT`。已发出的请求无法收回，撤销后不再采用响应或发起下一步。重启不会自动续订。
@@ -161,7 +163,7 @@ python nivri.py forge PROJECT --expected ID --library --probe RUN
 .venv\Scripts\python.exe -I -B -X utf8 scripts/check_recording.py
 .venv\Scripts\ruff.exe check nivri.py nivri scripts tests
 .venv\Scripts\ruff.exe format --check nivri.py nivri scripts tests
-ui\node_modules\.bin\prettier.cmd --check ui/src/main.tsx ui/src/FileWitness.tsx ui/src/QuantityLab.tsx ui/src/quantity.css ui/src/Handoff.tsx ui/src/ReviewTrace.tsx ui/src/Profiles.tsx ui/src/profiles.css ui/src/Owner.tsx ui/src/owner.css ui/src/activityLabels.ts ui/src/Model.tsx ui/src/model.css ui/src/handoff.css ui/src/SkillCheck.tsx ui/src/Growth.tsx ui/src/EvidenceLab.tsx ui/src/Discovery.tsx ui/src/evidence-lab.css ui/src/types.ts ui/src/ProjectWork.tsx ui/src/projectWork.css ui/src/Diagnostics.tsx ui/src/Judgment.tsx ui/src/References.tsx ui/src/Verification.tsx ui/src/Mission.tsx ui/src/mission.css
+ui\node_modules\.bin\prettier.cmd --check ui/src/main.tsx ui/src/ModelSources.tsx ui/src/FileWitness.tsx ui/src/QuantityLab.tsx ui/src/quantity.css ui/src/Handoff.tsx ui/src/ReviewTrace.tsx ui/src/Profiles.tsx ui/src/profiles.css ui/src/Owner.tsx ui/src/owner.css ui/src/activityLabels.ts ui/src/Model.tsx ui/src/model.css ui/src/handoff.css ui/src/SkillCheck.tsx ui/src/Growth.tsx ui/src/EvidenceLab.tsx ui/src/Discovery.tsx ui/src/evidence-lab.css ui/src/types.ts ui/src/ProjectWork.tsx ui/src/projectWork.css ui/src/Diagnostics.tsx ui/src/Judgment.tsx ui/src/References.tsx ui/src/Verification.tsx ui/src/Mission.tsx ui/src/mission.css
 python -X utf8 scripts/e2e.py
 python -X utf8 scripts/e2e_model.py
 python -X utf8 scripts/e2e_owner.py
@@ -177,9 +179,10 @@ python -X utf8 scripts/e2e_evolution.py
 python -X utf8 scripts/e2e_profiles.py
 python -X utf8 scripts/e2e_knowledge.py
 python -X utf8 scripts/e2e_missions.py
+python -X utf8 scripts/e2e_subscriptions.py
 ```
 
-可信的完整 Git 副本另执行 `.venv\Scripts\python.exe -I -B -X utf8 scripts/check_upgrade.py` 复验历史迁移及回退。最后十五项需当前 Python 环境安装 playwright 包及本机 Chrome。浏览器测试自动建立临时区并在退出时停止测试服务。查看 [31 项工程清单](docs/engineering-map.md)。通过 [25 项验收表](docs/acceptance.md) 追踪每项目标、反例及仍需真人和模型验证的部分。后续建设先读 [愿景](VISION.md)、[续建记录](STATUS.md) 和 [协作约定](AGENTS.md)。
+可信的完整 Git 副本另执行 `.venv\Scripts\python.exe -I -B -X utf8 scripts/check_upgrade.py` 复验历史迁移及回退。最后十六项需当前 Python 环境安装 playwright 包及本机 Chrome。浏览器测试自动建立临时区并在退出时停止测试服务。查看 [31 项工程清单](docs/engineering-map.md)。通过 [25 项验收表](docs/acceptance.md) 追踪每项目标、反例及仍需真人和模型验证的部分。后续建设先读 [愿景](VISION.md)、[续建记录](STATUS.md) 和 [协作约定](AGENTS.md)。
 
 ## 个人数据
 

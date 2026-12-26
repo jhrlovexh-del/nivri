@@ -5,11 +5,42 @@ import os
 import subprocess
 import tempfile
 import threading
+import time
 from contextlib import contextmanager
 
 from . import __version__
 from .provider import ProviderError
 from .store import clean, digest
+
+
+def included(snapshot):
+    """Accept a current, unambiguous personal allowance with no spendable credits."""
+    limits = snapshot.get("rateLimits") or {}
+    buckets = snapshot.get("rateLimitsByLimitId") or {}
+    credits = limits.get("credits") or {}
+    if (
+        limits.get("limitId") != "codex"
+        or limits.get("planType") not in ("free", "go", "plus", "pro", "prolite")
+        or buckets != {"codex": limits}
+        or credits.get("hasCredits") is not False
+        or credits.get("unlimited") is not False
+        or limits.get("individualLimit") is not None
+        or limits.get("spendControlReached") is not False
+        or limits.get("rateLimitReachedType") is not None
+    ):
+        raise ProviderError("app_quota")
+    windows = [limits.get("primary")]
+    if limits.get("secondary") is not None:
+        windows.append(limits["secondary"])
+    for window in windows:
+        if not isinstance(window, dict) or not (
+            type(window.get("usedPercent")) is int
+            and 0 <= window["usedPercent"] < 100
+            and type(window.get("resetsAt")) is int
+            and window["resetsAt"] > time.time()
+        ):
+            raise ProviderError("app_quota")
+    return [w["usedPercent"] for w in windows]
 
 
 class Client:
@@ -23,6 +54,10 @@ class Client:
 
     def stop(self):
         self.stopped.set()
+        self.close_transport()
+
+    def close_transport(self):
+        # A clean exit is not a user cancellation. Runtime checks stopped on publication.
         process = self.process
         if process and process.poll() is None:
             try:
@@ -68,7 +103,7 @@ class Client:
                         self.write(dict(method="initialized", params={}))
                         yield self
                     finally:
-                        self.stop()
+                        self.close_transport()
                         process.wait()
                         self.process = None
         except (
@@ -175,13 +210,22 @@ class Client:
             raise ProviderError("app_account")
         return thread["id"]
 
-    def answer(self, config, messages):
+    def allowance(self):
+        return included(self.call("account/rateLimits/read", {}))
+
+    def answer(self, config, messages, *, schema=None):
         thread = self.isolate(config, messages[0]["content"])
+        self.allowance()
+        if self.account() != config.account:
+            raise ProviderError("app_account")
+        if getattr(self, "before_send", None):
+            self.before_send()
         turn = self.call(
             "turn/start",
             dict(
                 threadId=thread,
                 environments=[],
+                **({"outputSchema": schema} if schema else {}),
                 input=[
                     dict(type="text", text=messages[1]["content"], text_elements=[]),
                 ],
@@ -200,7 +244,7 @@ class Client:
             if method == "turn/completed" and params["turn"]["id"] == turn:
                 if params["turn"].get("status") != "completed" or not reply:
                     raise ProviderError("app_protocol")
-                result = dict(text=reply, finish="stop", **usage)
+                result = dict(text=reply, finish="stop", reported_model=config.model, **usage)
                 try:
                     clean(result)
                 except ValueError:
@@ -220,6 +264,14 @@ class Client:
                 }
             if method == "item/completed":
                 item = params["item"]
+                if item.get("type") not in (
+                    "agentMessage",
+                    "reasoning",
+                    "userMessage",
+                    "contextCompaction",
+                    "plan",
+                ):
+                    raise ProviderError("app_isolation")
                 if item.get("type") == "agentMessage" and item.get("phase") in (None, "final_answer"):
                     reply = item["text"].strip()
                     if len(reply) > 8000:
