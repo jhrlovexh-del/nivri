@@ -33,6 +33,76 @@ def attach(path, body, label):
         )
 
 
+def inspect_sources(path, commits, text):
+    """Open a zero-member manifest workspace, verify the disclosure and the actual download."""
+    calls = []
+    with (
+        local("source-local", calls) as stub,
+        workbench(
+            Namespace(dist=ROOT / "ui/dist", server=None), stub["port"], stub["model"], home=str(path)
+        ) as url,
+        sync_playwright() as pw,
+    ):
+        browser = pw.chromium.launch(channel="chrome", headless=True)
+        page = browser.new_page(reduced_motion="reduce")
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.goto(url + "?space=personal")
+        panel = page.get_by_role("region", name="交接简报结果", exact=True)
+        expect(panel).to_be_visible(timeout=12000)
+        more = panel.get_by_text("核对提交与清单", exact=True)
+        more.click()
+        for commit in commits:
+            expect(panel.get_by_text(commit, exact=True)).to_be_visible()
+        expect(
+            panel.get_by_text("仅核对静态声明。未安装依赖、运行项目或验证兼容性。", exact=True)
+        ).to_be_visible()
+        for width in (1440, 390, 320):
+            page.set_viewport_size(dict(width=width, height=865))
+            more.evaluate("e=>e.scrollIntoView({block:'center',behavior:'instant'})")
+            assert panel.evaluate("e=>e.scrollWidth<=e.clientWidth+1")
+            assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+            for node in panel.locator("code").all():
+                assert node.evaluate("e=>e.getBoundingClientRect().right<=innerWidth")
+            if out := os.environ.get("NIVRI_SCREENSHOTS"):
+                page.screenshot(path=str(Path(out) / f"original-{width}.png"))
+        with page.expect_download() as saved:
+            panel.get_by_role("button", name="保存交接简报").click()
+        assert saved.value.path().read_bytes() == text
+        assert not calls
+        assert not errors, errors
+        browser.close()
+
+
+def manifest_case():
+    from nivri import release_handover
+
+    # Synthetic committed fields for UI coverage. The CLI tests exercise real local Git objects.
+    versions = [
+        dict(
+            commit=c * 40,
+            files=[
+                dict(
+                    path="pyproject.toml",
+                    fields={
+                        "project.name": "demo",
+                        "project.version": "0." + str(i),
+                        "project.requires-python": ">=3.11",
+                        "project.dependencies/library": "library>=2",
+                    },
+                )
+            ],
+        )
+        for i, c in enumerate("ab", 1)
+    ]
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = Path(tmp)
+        result = release_handover.handover(folder / "personal.sqlite3", dict(versions=versions))
+        inspect_sources(
+            folder, [v["commit"] for v in versions], result["artifact"]["text"].encode("utf8")
+        )
+
+
 def main():
     log = []
     with (
@@ -256,8 +326,9 @@ def main():
                 runs[0]["id"],
                 runs[2]["id"],
             ]
+    manifest_case()
     print(
-        "Auto route: late preview, changed evidence, disambiguation, table archive and selection at 1440/390/320 OK"
+        "Auto route: late preview, changed evidence, disambiguation, table archive, selection and manifest origins at 1440/390/320 OK"
     )
 
 

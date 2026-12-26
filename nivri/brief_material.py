@@ -71,6 +71,29 @@ def classify(row):
     return "同文" if a["value"] == b["value"] else "差异"
 
 
+def release_source(note):
+    entry = note.get("release_origin")
+    if entry is None:
+        return None
+    from .manifest_source import FILES
+
+    require(type(entry) is dict and set(entry) == {"commit", "files", "snapshot"}, STALE)
+    files = entry["files"]
+    require(
+        isinstance(entry["commit"], str)
+        and re.fullmatch(r"[0-9a-f]{40}(?:[0-9a-f]{24})?", entry["commit"])
+        and isinstance(entry["snapshot"], str)
+        and re.fullmatch(r"[0-9a-f]{64}", entry["snapshot"])
+        and note.get("source") == "Git " + entry["commit"]
+        and type(files) is list
+        and 1 <= len(files) <= len(FILES)
+        and all(name in FILES for name in files)
+        and len(set(files)) == len(files),
+        STALE,
+    )
+    return entry
+
+
 def collect(s, p, goal, *, frozen=None):
     expected, topics, collaborative = instruction(goal)
     if frozen is None:
@@ -92,6 +115,7 @@ def collect(s, p, goal, *, frozen=None):
         ids = [integer(item["id"], 1) for item in frozen]
         require(len(set(ids)) == len(ids) == 2 and (not expected or expected == ids), STALE)
     sources = []
+    origins = []
     contents = []
     for number, side in zip(ids, "AB", strict=True):
         note = s.by_id("note", number)
@@ -104,6 +128,7 @@ def collect(s, p, goal, *, frozen=None):
             STALE,
         )
         sources.append(source_revisions.signature(s, note))
+        origins.append(release_source(note))
         contents.append(records(note, side))
     if frozen is not None:
         require(digest(frozen) == digest(sources), STALE)
@@ -116,7 +141,10 @@ def collect(s, p, goal, *, frozen=None):
     require(any(any(r["quotes"]) for r in rows), "所指事项在两份记录中均未找到，请核对事项名称。")
     chars = sum(len(q["quote"]) for row in rows for q in row["quotes"] if q)
     require(not collaborative or chars <= 950, "团队对照的原文过长，请明确本次要核对的事项。")
-    return dict(sources=sources, rows=rows, collaborative=collaborative)
+    result = dict(sources=sources, rows=rows, collaborative=collaborative)
+    if any(origins):
+        result["origins"] = origins
+    return result
 
 
 def check(s, run, *, history=False):

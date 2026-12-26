@@ -106,7 +106,31 @@ def run(argv=None):
     serve = sub.add_parser("start")
     serve.add_argument("--port", type=int, default=7316)
     serve.add_argument("--open", action="store_true")
+    compare = sub.add_parser(
+        "compare-releases", help="离线比较两个本地 Git 提交的项目声明，生成新工作区"
+    )
+    compare.add_argument("repository", type=Path)
+    compare.add_argument("older")
+    compare.add_argument("newer")
+    compare.add_argument("target", type=Path)
+    check = sub.add_parser("check-releases", help="复查已交付的版本简报与原始提交")
+    check.add_argument("repository", type=Path)
+    check.add_argument("target", type=Path)
+    check.add_argument("--expect", required=True, help="另存的交接核对值")
+    check.add_argument("--open", action="store_true", help="核对成功后打开该本机工作区")
+    check.add_argument("--port", type=int, default=7316)
     args = p.parse_args(argv)
+    if args.cmd in ("compare-releases", "check-releases"):
+        from . import release_handover
+
+        if args.cmd == "compare-releases":
+            return release_handover.build(args.repository, args.older, args.newer, args.target)
+        result = release_handover.verify(args.repository, args.target, args.expect)
+        if args.open:
+            from .web import serve_local
+
+            serve_local(args.target.resolve(), args.port, True, personal=True)
+        return result
     if args.cmd == "research-tools":
         from .release_checks import provision
 

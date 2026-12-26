@@ -38,6 +38,16 @@ def summary(run, team, calls):
     lines.append(
         "待查事项　" + ("、".join(open_items) if open_items else "未发现字面差异，仍需核实来源。")
     )
+    if "origins" in data:
+        lines.extend(["", "仅核对静态声明。未安装依赖、运行项目或验证兼容性。"])
+        for ref, entry in zip(refs, data["origins"], strict=True):
+            if entry:
+                lines.extend(
+                    [
+                        f"证据 #{ref['id']}　Git 提交 {entry['commit']}",
+                        "清单文件　" + "、".join(entry["files"]),
+                    ]
+                )
     if team:
         lines.extend(
             ["", "优先回查" + ("　·　保留不同意见" if team["dispute"] else "　·　双方优先项一致")]
@@ -68,6 +78,7 @@ def summary(run, team, calls):
         graph=graph,
         team=team,
         sources=[x["id"] for x in refs],
+        **({"origins": data["origins"]} if "origins" in data else {}),
     )
 
 

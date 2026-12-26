@@ -60,6 +60,23 @@ export function BriefReport({ run, save }: { run: Row; save: () => void }) {
           <p>
             同文不证明独立来源，表述不同也不一定矛盾。以下是两份证据的原文。
           </p>
+          {body.origins && (
+            <details>
+              <summary>核对提交与清单</summary>
+              <p>仅核对静态声明。未安装依赖、运行项目或验证兼容性。</p>
+              {body.origins.map((origin: Row | null, i: number) =>
+                origin ? (
+                  <p key={i}>
+                    证据 #{body.sources[i]} · {origin.files.join("、")}
+                    <br />
+                    <code style={{ overflowWrap: "anywhere" }}>
+                      {origin.commit}
+                    </code>
+                  </p>
+                ) : null,
+              )}
+            </details>
+          )}
           {body.rows.map((row: Row) => (
             <div className="selectionEvidence" key={row.key}>
               <strong>
