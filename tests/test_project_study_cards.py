@@ -316,3 +316,26 @@ def test_bpsk_implementation_and_counterexample_include_tie(lab):
         proof=proof,
     )
     assert v["records"][0]["implementation"] and not calls
+
+
+@pytest.mark.parametrize("one,tie", [(-1, 0), (-1, 1), (1, 0), (1, 1)])
+def test_hidden_bpsk_data_cannot_change_the_calibration(one, tie):
+    from nivri import study_proof, study_variants
+
+    run = {"delivery": "bpsk"}
+    sent = "001011"
+    data = dict(one=one, zero=-one, tie=tie, sent=sent, received=[0, -3, 2, 6, -5, 1])
+    public = dict(topic="bpsk", data=data)
+    _, key = study_variants.solve(run, public)
+    sealed = study_variants.generate(
+        run, {store.digest(data), store.digest(key["expected"])}, "bpsk", like=public
+    )
+    hidden = sealed["data"]
+    assert (hidden["one"], hidden["zero"], hidden["tie"]) == (one, -one, tie)
+    assert hidden["received"] != data["received"] and hidden["sent"] != sent
+    sign = ">" if one == 1 else "<"
+    for exercise in (public, sealed):
+        target = list(study_proof.outcomes(run, exercise).values())
+        for rule in ("x>0", "x<0", "x<=0", "x>=0"):
+            ok = rule == "x" + sign + ("=" if tie else "") + "0"
+            assert (study_proof.apply(run, exercise, rule) == target) == ok

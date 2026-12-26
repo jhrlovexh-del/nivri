@@ -90,6 +90,14 @@ class Study:
             self.visible = {k: data[k] for k in ("topic", "data")}
             self.blind = data["holdout"]
             require(self.blind["topic"] == self.topic, STALE)
+            if self.topic == "bpsk":
+                require(
+                    all(
+                        self.visible["data"][name] == self.blind["data"][name]
+                        for name in ("one", "zero", "tie")
+                    ),
+                    "题卡和封存样本使用了不同判决约定，不能据此评价个人能力。",
+                )
             public, self.key_data = variants.solve(self.run, self.visible)
             _, hidden = variants.solve(self.run, self.blind)
             fingerprints = {digest(public["data"]), digest(self.key_data["expected"])}
@@ -228,7 +236,7 @@ def action(s, p, cmd, base):
         entry = variants.generate(study.run, study.seen, study.topic)
         _, key = variants.solve(study.run, entry)
         held = study.seen | {digest(entry["data"]), digest(key["expected"])}
-        entry["holdout"] = variants.generate(study.run, held, entry["topic"])
+        entry["holdout"] = variants.generate(study.run, held, entry["topic"], like=entry)
         study.add(s, action, entry)
     elif action:
         record = dict(ticket=integer(cmd["ticket"], 1))

@@ -12,10 +12,11 @@ ROWS = "甲乙丙丁"
 VOID = "这个指标没有生成可区分的新题。可从其他交付练习。"
 
 
-def generate(run, seen, topic=None):
+def generate(run, seen, topic=None, *, like=None):
     if run["delivery"] == "bpsk":
         for _ in range(32):
-            one = (-1, 1)[randbelow(2)]
+            one = like["data"]["one"] if like is not None else (-1, 1)[randbelow(2)]
+            tie = like["data"]["tie"] if like is not None else randbelow(2)
             samples = [
                 -4 - randbelow(3),
                 -1 - randbelow(3),
@@ -28,7 +29,11 @@ def generate(run, seen, topic=None):
                 j = randbelow(i + 1)
                 samples[i], samples[j] = samples[j], samples[i]
             sent = "".join(str(randbelow(2)) for _ in samples)
-            data = dict(one=one, zero=-one, tie=randbelow(2), received=samples, sent=sent)
+            if like is not None and (
+                like["data"]["received"] == samples or like["data"]["sent"] == sent
+            ):
+                continue
+            data = dict(one=one, zero=-one, tie=tie, received=samples, sent=sent)
             card = dict(topic="bpsk", data=data)
             if novel(run, card, seen):
                 return card
