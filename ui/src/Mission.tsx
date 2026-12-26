@@ -526,6 +526,8 @@ export function Mission({
   const experiment = delivery === "bpsk";
   const dataProject = delivery === "table";
   const selection = delivery === "selection";
+  const [pair, setPair] = useState(false);
+  const calculate = selection && !pair && !useChat && !info?.with_chatgpt;
   const initialSource = useRef(true);
   const [grant, approve] = useState<Row>();
   const [refreshing, setRefreshing] = useState(false);
@@ -541,6 +543,7 @@ export function Mission({
     approve(undefined);
     setGoal(drafts.current[external ? "subscription" : kind] ?? "");
     setDelivery(kind);
+    setPair(false);
     cite(undefined);
     setCsv("");
     setShare(false);
@@ -684,6 +687,7 @@ export function Mission({
                   ...(selection && !subscribed
                     ? {
                         delivery: "selection",
+                        ...(calculate ? { strategy: "calculation" } : {}),
                         table: csv,
                         option_ref: citation?.hash ?? null,
                       }
@@ -706,13 +710,14 @@ export function Mission({
                   ...(subscribed ? { subscription_permit: grant!.permit } : {}),
                   goal: goal.trim(),
                   stamp: info.stamp,
-                  limit: selection && !subscribed ? 8 : limit,
+                  limit: selection && !subscribed ? (calculate ? 0 : 8) : limit,
                 }),
         },
       );
       if (!stop) {
         approve(undefined);
         drafts.current = {};
+        setPair(false);
         setGoal("");
         setCsv("");
         cite(undefined);
@@ -737,16 +742,31 @@ export function Mission({
       locked={busy || refreshing || !!info?.busy}
     />
   );
+  const offlineOnly =
+    info?.can_compute && !info.enabled && !useChat && !subscribed;
+  const offerCalculation = offlineOnly && !composing && !current && (
+    <button
+      disabled={sourceLocked}
+      onClick={() => {
+        switchDraft(false, "selection");
+        compose(true);
+      }}
+    >
+      用本机核算方案
+    </button>
+  );
   if (
     !info?.enabled &&
     !current &&
     !warning &&
     !info?.has_chatgpt &&
+    !composing &&
     models.length < 2
   )
     return (
       <section className="mission measureOnly" aria-label="本机核对">
         {measure}
+        {offerCalculation}
       </section>
     );
   return (
@@ -871,14 +891,15 @@ export function Mission({
           )}
         </div>
       )}
-      {info && !info.enabled && (
+      {offerCalculation}
+      {info && !info.enabled && !calculate && (
         <p>
           {project.mode === "core"
             ? "核心练习保留本人推导，不自动代做。"
             : "如需模型团队协作，请绑定两位使用不同模型的成员，其中一位须未参与实施。本机模型还需要不同端口。"}
         </p>
       )}
-      {info && !info.enabled && !running && (
+      {info && !info.enabled && !running && !calculate && (
         <IntentReview
           key={project.id}
           space={space}
@@ -888,255 +909,269 @@ export function Mission({
           changed={() => approve(undefined)}
         />
       )}
-      {info?.enabled && (!current || composing) && !running && (
-        <>
-          {!subscribed && !useChat && (
-            <div className="missionSource">
-              <label>
-                交付类型
-                <select
-                  aria-label="交付类型"
-                  value={delivery}
-                  disabled={busy}
-                  onChange={(e) => {
-                    switchDraft(false, e.target.value);
-                  }}
-                >
-                  <option value="text">协作文稿</option>
-                  <option value="bpsk">BPSK 仿真实验</option>
-                  <option value="table">本机表格分析</option>
-                  <option value="selection">方案选型</option>
-                </select>
-              </label>
-              {experiment && (
-                <small>
-                  只使用本机模型。运行生成的判决算法需本机 Docker
-                  和指定镜像，不联网或安装依赖。默认 −2、0、2、4 dB，每点 512
-                  比特，种子 115。
-                </small>
-              )}
-            </div>
-          )}
-          <textarea
-            aria-label="协作目标"
-            value={goal}
-            disabled={busy}
-            rows={3}
-            maxLength={dataProject ? 600 : 1000}
-            onChange={(e) => {
-              approve(undefined);
-              warn("");
-              setGoal(e.target.value);
-            }}
-            placeholder={
-              experiment
-                ? "例如，完成 BPSK 误码率仿真，交付代码、数据、曲线和结论"
-                : dataProject
-                  ? "找出丢包数/发包数最高的站点，求时延的平均值"
-                  : selection
-                    ? "请选出费用不超过300元且覆盖率最高的方案。初选甲。"
-                    : "只写一个目标，例如为大学读书会写一份主持提纲"
-            }
-          />
-          {delivery === "text" && (
-            <IntentReview
-              key={project.id}
-              space={space}
-              token={token}
-              project={project}
-              goal={goal}
-              locked={busy || refreshing}
-              changed={() => approve(undefined)}
+      {info &&
+        (info.enabled || (offlineOnly && selection && composing)) &&
+        (!current || composing) &&
+        !running && (
+          <>
+            {info.enabled && !subscribed && !useChat && (
+              <div className="missionSource">
+                <label>
+                  交付类型
+                  <select
+                    aria-label="交付类型"
+                    value={delivery}
+                    disabled={busy}
+                    onChange={(e) => {
+                      switchDraft(false, e.target.value);
+                    }}
+                  >
+                    <option value="text">协作文稿</option>
+                    <option value="bpsk">BPSK 仿真实验</option>
+                    <option value="table">本机表格分析</option>
+                    <option value="selection">方案选型</option>
+                  </select>
+                </label>
+                {experiment && (
+                  <small>
+                    只使用本机模型。运行生成的判决算法需本机 Docker
+                    和指定镜像，不联网或安装依赖。默认 −2、0、2、4 dB，每点 512
+                    比特，种子 115。
+                  </small>
+                )}
+              </div>
+            )}
+            <textarea
+              aria-label="协作目标"
+              value={goal}
+              disabled={busy}
+              rows={3}
+              maxLength={dataProject ? 600 : 1000}
+              onChange={(e) => {
+                approve(undefined);
+                warn("");
+                setGoal(e.target.value);
+              }}
+              placeholder={
+                experiment
+                  ? "例如，完成 BPSK 误码率仿真，交付代码、数据、曲线和结论"
+                  : dataProject
+                    ? "找出丢包数/发包数最高的站点，求时延的平均值"
+                    : selection
+                      ? "请选出费用不超过300元且覆盖率最高的方案。初选甲。"
+                      : "只写一个目标，例如为大学读书会写一份主持提纲"
+              }
             />
-          )}
-          {experiment && !subscribed && (
-            <label className="tableShare">
-              <input
-                type="checkbox"
-                checked={fresh}
-                disabled={busy}
-                onChange={(e) => setFresh(e.target.checked)}
+            {delivery === "text" && (
+              <IntentReview
+                key={project.id}
+                space={space}
+                token={token}
+                project={project}
+                goal={goal}
+                locked={busy || refreshing}
+                changed={() => approve(undefined)}
               />
-              <span>
-                本次独立运行，不读写实验经验
-                <small>
-                  默认仅在同一项目和成员绑定下，参考已复核的分工和判决反例。可在原实验中停用。
-                </small>
-              </span>
-            </label>
-          )}
-          {selection && !subscribed && !useChat ? (
-            <SelectionInput
-              locked={sourceLocked}
-              request={sourceAction}
-              csv={csv}
-              setCsv={setCsv}
-              choice={citation}
-              choose={cite}
-            />
-          ) : dataProject && !subscribed ? (
-            <div className="tableSource">
-              <SourcePicker
-                locked={sourceLocked}
-                request={sourceAction}
-                choice={citation}
-                choose={cite}
-                fill={setCsv}
-              />
-              <label htmlFor="goal-table">
-                原始数据 <small>CSV · 仅在本机处理</small>
-              </label>
-              <textarea
-                id="goal-table"
-                aria-label="原始 CSV 表格"
-                readOnly={!!citation && "id" in citation}
-                value={csv}
-                disabled={busy}
-                maxLength={citation ? 1000 : 6000}
-                rows={5}
-                placeholder={"站点,发包数,丢包数,时延\n北,100,5,20\n东,40,4,32"}
-                onChange={(e) => {
-                  warn("");
-                  setCsv(e.target.value);
-                }}
-                spellCheck={false}
-              />
-              <p>
-                首行填列名，下面填 2 至 128
-                行。首列可以是唯一标识，其余填数字。按列名写目标，支持加减乘除、绝对差、最大值、最小值、合计、平均值、中位数、极差和趋势。
-              </p>
+            )}
+            {experiment && !subscribed && (
               <label className="tableShare">
                 <input
                   type="checkbox"
-                  checked={share}
-                  onChange={(e) => setShare(e.target.checked)}
+                  checked={fresh}
                   disabled={busy}
+                  onChange={(e) => setFresh(e.target.checked)}
                 />
                 <span>
-                  允许本次借用并共享已核验的方法
+                  本次独立运行，不读写实验经验
                   <small>
-                    仅限此本机工作区内也选择共享的项目。原表、原话和成员身份不随方法传递。可在成果下停止分享。
+                    默认仅在同一项目和成员绑定下，参考已复核的分工和判决反例。可在原实验中停用。
                   </small>
                 </span>
               </label>
-            </div>
-          ) : experiment && !subscribed ? (
-            <p>
-              团队拆解、编写算法并独立复核，最多返工 2 轮。可指定 0,2,4 dB、每点
-              512 比特、种子 115。
-            </p>
-          ) : (
-            <p>
-              自动拆解、分工、撰写、独立复核并交付文稿。最多返工 2 轮、运行{" "}
-              {info.seconds / 60} 分钟。
-              {subscribed
-                ? "会向 ChatGPT 发送本次公开目标、任务片段、必要的前序回件与复核意见。不会附上项目文件、记忆或历史。"
-                : "只用本机模型，不执行代码或对外发送。"}
-            </p>
-          )}
-          <details>
-            <summary>本次可用成员与调用上限</summary>
-            {info.seats
-              .filter(
-                (m: Row) =>
-                  !selection ||
-                  m.role === info.lead ||
-                  m.role === info.reviewer,
-              )
-              .map((m: Row) => (
-                <p key={m.role}>
-                  {m.name} · {m.model} ·{" "}
-                  {m.provider === "codex"
-                    ? "ChatGPT 订阅"
-                    : "端口 " +
-                      m.port +
-                      " · 每次最多生成 " +
-                      m.tokens +
-                      " 个词元"}
-                </p>
-              ))}
-            <label>
-              最多调用{" "}
-              <select
-                aria-label="最多调用"
-                value={selection ? 8 : limit}
-                disabled={busy || selection}
-                onChange={(e) => {
-                  approve(undefined);
-                  setLimit(Number(e.target.value));
-                }}
-              >
-                {(selection ? [8] : [5, 7, 9, 12]).map((v) => (
-                  <option key={v} value={v}>
-                    {v} 次
-                  </option>
-                ))}
-              </select>
-            </label>
-          </details>
-          {subscribed && (
-            <div className="missionScope">
-              {info.seats.map((m: Row) => (
-                <p key={m.role}>
-                  {m.role === info.reviewer ? "复核" : "执行"} · {m.name} ·{" "}
-                  {m.model} · {m.provider === "codex" ? "订阅" : "本机"}
-                </p>
-              ))}
-              {reviewed ? (
-                <p role="status">
-                  已核对账号。用量窗口已用 {grant!.used.join("%、")}% 。本次最多{" "}
-                  {limit} 次团队调用，含复核与返工。订阅用量按平台计算，不使用
-                  API 密钥。
-                </p>
-              ) : (
-                <p>先检查模型和用量，不发送目标。确认后仅授权本次协作。</p>
-              )}
-            </div>
-          )}
-          <div className="missionActions">
-            {current && (
-              <button disabled={busy} onClick={() => compose(false)}>
-                返回记录
-              </button>
             )}
-            <button
-              className="missionLaunch"
-              disabled={
-                !goal.trim() ||
-                (dataProject &&
-                  (!csv.trim() ||
-                    (citation &&
-                      (csv.trim().length > 1000 ||
-                        ("label" in citation
-                          ? !citation.label.trim()
-                          : !citation.id))))) ||
-                busy ||
-                info.busy ||
-                refreshing ||
-                subscribed !== useChat
-              }
-              onClick={() => action(false)}
-            >
-              {info.busy
-                ? "已有任务运行中"
-                : subscribed
-                  ? busy
-                    ? "正在核对…"
-                    : reviewed
-                      ? "确认外发 · 最多 " + limit + " 次"
-                      : "检查 ChatGPT 额度"
-                  : selection
-                    ? "核对方案 · 最多 8 次"
-                    : dataProject
-                      ? "分析本机数据 · 最多 " + limit + " 次"
-                      : experiment
-                        ? "运行本机实验 · 最多 " + limit + " 次"
-                        : "交给团队 · 最多 " + limit + " 次"}
-              <ArrowRight size={14} />
-            </button>
-          </div>
-        </>
-      )}
+            {selection && !subscribed && !useChat ? (
+              <SelectionInput
+                pair={pair}
+                allowPair={!!info.enabled}
+                choosePair={setPair}
+                locked={sourceLocked}
+                request={sourceAction}
+                csv={csv}
+                setCsv={setCsv}
+                choice={citation}
+                choose={cite}
+              />
+            ) : dataProject && !subscribed ? (
+              <div className="tableSource">
+                <SourcePicker
+                  locked={sourceLocked}
+                  request={sourceAction}
+                  choice={citation}
+                  choose={cite}
+                  fill={setCsv}
+                />
+                <label htmlFor="goal-table">
+                  原始数据 <small>CSV · 仅在本机处理</small>
+                </label>
+                <textarea
+                  id="goal-table"
+                  aria-label="原始 CSV 表格"
+                  readOnly={!!citation && "id" in citation}
+                  value={csv}
+                  disabled={busy}
+                  maxLength={citation ? 1000 : 6000}
+                  rows={5}
+                  placeholder={
+                    "站点,发包数,丢包数,时延\n北,100,5,20\n东,40,4,32"
+                  }
+                  onChange={(e) => {
+                    warn("");
+                    setCsv(e.target.value);
+                  }}
+                  spellCheck={false}
+                />
+                <p>
+                  首行填列名，下面填 2 至 128
+                  行。首列可以是唯一标识，其余填数字。按列名写目标，支持加减乘除、绝对差、最大值、最小值、合计、平均值、中位数、极差和趋势。
+                </p>
+                <label className="tableShare">
+                  <input
+                    type="checkbox"
+                    checked={share}
+                    onChange={(e) => setShare(e.target.checked)}
+                    disabled={busy}
+                  />
+                  <span>
+                    允许本次借用并共享已核验的方法
+                    <small>
+                      仅限此本机工作区内也选择共享的项目。原表、原话和成员身份不随方法传递。可在成果下停止分享。
+                    </small>
+                  </span>
+                </label>
+              </div>
+            ) : experiment && !subscribed ? (
+              <p>
+                团队拆解、编写算法并独立复核，最多返工 2 轮。可指定 0,2,4
+                dB、每点 512 比特、种子 115。
+              </p>
+            ) : (
+              <p>
+                自动拆解、分工、撰写、独立复核并交付文稿。最多返工 2 轮、运行{" "}
+                {info.seconds / 60} 分钟。
+                {subscribed
+                  ? "会向 ChatGPT 发送本次公开目标、任务片段、必要的前序回件与复核意见。不会附上项目文件、记忆或历史。"
+                  : "只用本机模型，不执行代码或对外发送。"}
+              </p>
+            )}
+            {!calculate && (
+              <details>
+                <summary>本次可用成员与调用上限</summary>
+                {info.seats
+                  .filter(
+                    (m: Row) =>
+                      !selection ||
+                      m.role === info.lead ||
+                      m.role === info.reviewer,
+                  )
+                  .map((m: Row) => (
+                    <p key={m.role}>
+                      {m.name} · {m.model} ·{" "}
+                      {m.provider === "codex"
+                        ? "ChatGPT 订阅"
+                        : "端口 " +
+                          m.port +
+                          " · 每次最多生成 " +
+                          m.tokens +
+                          " 个词元"}
+                    </p>
+                  ))}
+                <label>
+                  最多调用{" "}
+                  <select
+                    aria-label="最多调用"
+                    value={selection ? 8 : limit}
+                    disabled={busy || selection}
+                    onChange={(e) => {
+                      approve(undefined);
+                      setLimit(Number(e.target.value));
+                    }}
+                  >
+                    {(selection ? [8] : [5, 7, 9, 12]).map((v) => (
+                      <option key={v} value={v}>
+                        {v} 次
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </details>
+            )}
+            {subscribed && (
+              <div className="missionScope">
+                {info.seats.map((m: Row) => (
+                  <p key={m.role}>
+                    {m.role === info.reviewer ? "复核" : "执行"} · {m.name} ·{" "}
+                    {m.model} · {m.provider === "codex" ? "订阅" : "本机"}
+                  </p>
+                ))}
+                {reviewed ? (
+                  <p role="status">
+                    已核对账号。用量窗口已用 {grant!.used.join("%、")}%
+                    。本次最多 {limit}{" "}
+                    次团队调用，含复核与返工。订阅用量按平台计算，不使用 API
+                    密钥。
+                  </p>
+                ) : (
+                  <p>先检查模型和用量，不发送目标。确认后仅授权本次协作。</p>
+                )}
+              </div>
+            )}
+            <div className="missionActions">
+              {current && (
+                <button disabled={busy} onClick={() => compose(false)}>
+                  返回记录
+                </button>
+              )}
+              <button
+                className="missionLaunch"
+                disabled={
+                  !goal.trim() ||
+                  (dataProject &&
+                    (!csv.trim() ||
+                      (citation &&
+                        (csv.trim().length > 1000 ||
+                          ("label" in citation
+                            ? !citation.label.trim()
+                            : !citation.id))))) ||
+                  busy ||
+                  info.busy ||
+                  refreshing ||
+                  subscribed !== useChat ||
+                  (selection && pair && !info.enabled)
+                }
+                onClick={() => action(false)}
+              >
+                {info.busy
+                  ? "已有任务运行中"
+                  : subscribed
+                    ? busy
+                      ? "正在核对…"
+                      : reviewed
+                        ? "确认外发 · 最多 " + limit + " 次"
+                        : "检查 ChatGPT 额度"
+                    : selection
+                      ? calculate
+                        ? "核算方案 · 不调用模型"
+                        : "核对方案 · 最多 8 次"
+                      : dataProject
+                        ? "分析本机数据 · 最多 " + limit + " 次"
+                        : experiment
+                          ? "运行本机实验 · 最多 " + limit + " 次"
+                          : "交给团队 · 最多 " + limit + " 次"}
+                <ArrowRight size={14} />
+              </button>
+            </div>
+          </>
+        )}
       {current && (!composing || running) && (
         <>
           {current.delivery === "selection" ? (
@@ -1226,10 +1261,13 @@ export function Mission({
                 停止本次协作
               </button>
             ) : (
-              (info.enabled || info.has_chatgpt) && (
+              (info.enabled || info.has_chatgpt || offlineOnly) && (
                 <button
                   disabled={busy || info.busy}
-                  onClick={() => compose(true)}
+                  onClick={() => {
+                    if (offlineOnly) switchDraft(false, "selection");
+                    compose(true);
+                  }}
                 >
                   写下新目标
                 </button>

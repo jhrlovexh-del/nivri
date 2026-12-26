@@ -9,6 +9,9 @@ type Action = {
 };
 
 export function SelectionInput({
+  pair,
+  allowPair,
+  choosePair,
   locked,
   request,
   csv,
@@ -16,6 +19,9 @@ export function SelectionInput({
   choice,
   choose,
 }: Action & {
+  pair: boolean;
+  allowPair: boolean;
+  choosePair: (value: boolean) => void;
   csv: string;
   setCsv: (value: string) => void;
   choice?: Row;
@@ -92,9 +98,27 @@ export function SelectionInput({
           </p>
         </details>
       )}
-      <p>
-        只用本机。程序核算后，两名成员各自作答再互看，按分歧追问，最多返工一次。全部不合格时直接说明原因，不调用模型。
-      </p>
+      {allowPair && (
+        <label className="tableShare">
+          <input
+            type="checkbox"
+            checked={pair}
+            disabled={locked}
+            onChange={(e) => choosePair(e.target.checked)}
+          />
+          <span>
+            请两名成员独立选型
+            <small>
+              本机成员各自作答后互看，按分歧追问，最多返工一次。全部不合格时直接说明原因，不调用模型。
+            </small>
+          </span>
+        </label>
+      )}
+      {!pair && (
+        <p>
+          只在本机按条件筛选、逐对复算，列出值得复测的边界。无需模型，不会把计算结果当作成员意见。
+        </p>
+      )}
     </div>
   );
 }
@@ -266,17 +290,26 @@ export function SelectionReport({
           ? "历史建议"
           : !a
             ? "选型未完成"
-            : team.approved
-              ? "程序核算与成员复核一致"
-              : team.reason === "infeasible"
-                ? "程序核算 · 无合格方案"
-                : "仅程序建议 · 成员未通过";
+            : team.reason === "calculation"
+              ? "本机核算完成"
+              : team.approved
+                ? "程序核算与成员复核一致"
+                : team.reason === "infeasible"
+                  ? "程序核算 · 无合格方案"
+                  : "仅程序建议 · 成员未通过";
   return (
     <section className="selectionResult" aria-label="选型结果">
       <div className="missionMeta" role="status">
         <strong>{state}</strong>
         <span>
-          {run.calls} / {run.limit} 次本机调用 · 返工 {run.reworks} 轮
+          {run.limit === 0
+            ? "未调用模型"
+            : run.calls +
+              " / " +
+              run.limit +
+              " 次本机调用 · 返工 " +
+              run.reworks +
+              " 轮"}
           {run.seconds != null && " · " + run.seconds + " 秒"}
         </span>
       </div>
@@ -295,6 +328,7 @@ export function SelectionReport({
         <>
           <div className="selectionSummary">
             <strong>{s.basis[0]}</strong>
+            {a.counter && <div>{a.counter.message}</div>}
             <div>{s.message}</div>
             <p>
               {s.evidence
@@ -314,6 +348,17 @@ export function SelectionReport({
               ),
             )}
           </details>
+          {!!a.examples?.length && (
+            <details open>
+              <summary>哪些数值值得复测</summary>
+              <p>只改变一处的假设，原件和本轮结论保持不变。</p>
+              {a.examples.map((e: Row) => (
+                <div key={e.cell} className="selectionEvidence">
+                  {e.summary} 来源为{e.source}。
+                </div>
+              ))}
+            </details>
+          )}
           <details>
             <summary>原始资料与分工</summary>
             <p>

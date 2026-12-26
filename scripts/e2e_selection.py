@@ -122,6 +122,10 @@ def main():
             file.click()
             expect(file).to_have_attribute("aria-pressed", "true")
             panel.get_by_role("button", name="恢复自动匹配").click()
+            pair = panel.get_by_label("请两名成员独立选型")
+            expect(pair).not_to_be_checked()
+            expect(panel.get_by_role("button", name="核算方案 · 不调用模型")).to_be_visible()
+            pair.check()
             snap("input", goal)
             assert not log
             panel.get_by_role("button", name="核对方案").click()
@@ -175,5 +179,81 @@ def main():
     )
 
 
+def unbound():
+    """Use a real UI with no model configuration. Fail if a member request is recorded."""
+    import subprocess
+
+    from scripts.browser_server import endpoint
+    from scripts.selection_local import initialize as empty
+
+    with tempfile.TemporaryDirectory() as tmp:
+        home = Path(tmp)
+        path = home / "personal.sqlite3"
+        ref = empty(path)
+        exe = ROOT / (".venv/Scripts/python.exe" if os.name == "nt" else ".venv/bin/python")
+        app = subprocess.Popen(
+            [
+                str(exe),
+                "-I",
+                "-B",
+                "-X",
+                "utf8",
+                str(ROOT / "scripts/browser_server.py"),
+                tmp,
+                str(ROOT / "ui/dist"),
+                str(home / "port"),
+            ],
+            cwd=ROOT,
+            env={k: v for k, v in os.environ.items() if not k.startswith("NIVRI_")},
+        )
+        try:
+            url = endpoint(app, home / "port")
+            with sync_playwright() as pw:
+                browser = pw.chromium.launch(channel="chrome", headless=True)
+                page = browser.new_page(reduced_motion="reduce")
+                errors = []
+                page.on("pageerror", lambda e: errors.append(str(e)))
+                page.goto(url + "?space=personal")
+                page.get_by_role("button", name="用本机核算方案").click(timeout=15000)
+                goal = page.get_by_label("协作目标")
+                expect(page.get_by_label("请两名成员独立选型")).to_have_count(0)
+                goal.fill(GOAL)
+                page.get_by_text("本次提供方案表", exact=True).click()
+                page.get_by_label("本次方案表").fill(RAW)
+                page.get_by_role("button", name="核算方案 · 不调用模型").click()
+                result = page.get_by_role("region", name="选型结果")
+                expect(result).to_contain_text("本机核算完成", timeout=15000)
+                expect(result).to_contain_text("未调用模型")
+                expect(result).to_contain_text("初选甲不满足")
+                expect(result).to_contain_text("若仅这一项改为 300元")
+                expect(result).to_contain_text("建议选择 乙")
+                expect(result).not_to_contain_text("成员未通过")
+                for w in (1440, 390, 320):
+                    page.set_viewport_size(dict(width=w, height=855))
+                    result.evaluate("e=>e.scrollIntoView({block:'start',behavior:'instant'})")
+                    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+                    assert result.evaluate("e=>e.scrollWidth<=e.clientWidth+1")
+                    if out := os.getenv("NIVRI_SCREENSHOTS"):
+                        page.screenshot(path=str(Path(out) / f"calculation-{w}.png"))
+                page.reload()
+                expect(result).to_contain_text("建议选择 乙", timeout=15000)
+                page.get_by_role("button", name="写下新目标").click()
+                expect(goal).to_have_value("")
+                expect(page.get_by_label("本次方案表")).to_have_value("")
+                assert not errors, errors
+                browser.close()
+        finally:
+            app.terminate()
+            app.wait(10)
+        with database(path) as s:
+            run = s.last("mission", ref["key"])
+            assert run["limit"] == 0 and run["local_seats"] == []
+            assert [e["action"] for e in s.get("mission_event", str(run["id"]))] == [
+                "selection_calculation"
+            ]
+        print("Zero-call calculation, no configuration, changed boundary, reload, 1440/390/320 OK")
+
+
 if __name__ == "__main__":
+    unbound()
     main()
