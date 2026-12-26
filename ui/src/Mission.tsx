@@ -11,6 +11,12 @@ const verdict: Record<string, string> = {
   unknown: "暂缓",
 };
 const stages: Record<string, string> = {
+  项目拆解: "正在确定实验分工",
+  编写算法: "正在生成判决算法与复算样本",
+  实验解读: "正在分析实测与理论偏差",
+  独立核数: "正在单独核对首末计数",
+  独立验码: "正在独立检查判决边界",
+  实验复核: "正在独立核对报告与判决依据",
   拆解: "正在把目标拆成任务",
   执行: "正在撰写分工内容",
   整合: "正在汇总成品",
@@ -19,19 +25,101 @@ const stages: Record<string, string> = {
   局部返工: "正在修改被退回的部分",
 };
 
-function download(run: Row) {
+function download(run: Row, archive = false) {
   const url = URL.createObjectURL(
-    new Blob([run.artifact.text], { type: "text/markdown;charset=utf-8" }),
+    archive
+      ? new Blob(
+          [Uint8Array.from(atob(run.artifact.archive), (c) => c.charCodeAt(0))],
+          { type: "application/zip" },
+        )
+      : new Blob([run.artifact.text], { type: "text/markdown;charset=utf-8" }),
   );
   const a = document.createElement("a");
   a.href = url;
-  a.download = "Nivri-" + run.id + ".md";
+  a.download = "Nivri-" + run.id + (archive ? "-BPSK.zip" : ".md");
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+function ExperimentCurve({ points }: { points: number[][] }) {
+  const ceiling = Math.max(
+    0.05,
+    Math.ceil(Math.max(...points.flatMap((r) => r.slice(3))) * 20) / 20,
+  );
+  const x = (value: number) =>
+    62 +
+    (476 * (value - points[0][0])) /
+      (points[points.length - 1][0] - points[0][0]);
+  const y = (value: number) => 250 - (188 * value) / ceiling;
+  return (
+    <figure className="experimentFigure">
+      <svg
+        className="experimentCurve"
+        viewBox="0 0 574 310"
+        role="img"
+        aria-label="横轴为比特信噪比，绿线为实测误码率，棕线为理论误码率。数据见下表。"
+      >
+        <rect width="574" height="310" rx="10" fill="#fbfcfa" />
+        <g fontSize="14" fill="#213738">
+          <text x="22" y="33" fontSize="18" fontWeight="600">
+            BPSK / AWGN
+          </text>
+          <text x="287" y="298" textAnchor="middle">
+            Eb/N0 (dB)
+          </text>
+          {[0, 0.25, 0.5, 0.75, 1].map((t) => (
+            <g key={t}>
+              <line
+                x1="62"
+                x2="538"
+                y1={y(t * ceiling)}
+                y2={y(t * ceiling)}
+                stroke="#dce5e2"
+              />
+              <text x="56" y={y(t * ceiling) + 5} textAnchor="end">
+                {(100 * t * ceiling).toFixed(2).replace(/\.?0+$/, "") || "0"}%
+              </text>
+            </g>
+          ))}
+          {points.map((r) => (
+            <text key={r[0]} x={x(r[0])} y="273" textAnchor="middle">
+              {r[0]}
+            </text>
+          ))}
+          {[4, 3].map((column, i) => {
+            const color = i ? "#007c78" : "#ac5721";
+            return (
+              <g key={column} fill={color}>
+                <text x={342 + 106 * i} y="33" fontSize="16">
+                  ● {i ? "实测" : "理论"}
+                </text>
+                <polyline
+                  points={points
+                    .map((r) => x(r[0]) + "," + y(r[column]))
+                    .join(" ")}
+                  fill="none"
+                  stroke={color}
+                  strokeWidth="2.5"
+                />
+                {points.map((r) => (
+                  <circle key={r[0]} cx={x(r[0])} cy={y(r[column])} r="4" />
+                ))}
+              </g>
+            );
+          })}
+        </g>
+      </svg>
+      <figcaption>
+        {points.length} 个信噪比点 · 共 {points.reduce((n, r) => n + r[1], 0)}{" "}
+        比特 · 误码 {points.reduce((n, r) => n + r[2], 0)} 位
+      </figcaption>
+    </figure>
+  );
+}
+
 function Trace({ run, people }: { run: Row; people: Row[] }) {
   const events: Row[] = run.events;
+  const lab = run.delivery === "bpsk";
   const last = events.filter((e) => e.kind === "request").at(-1);
   const tasks: Row[] = events.find((e) => e.kind === "plan")?.tasks ?? [];
   const name = (n: number) =>
@@ -53,7 +141,9 @@ function Trace({ run, people }: { run: Row; people: Row[] }) {
             : run.artifact
               ? run.old
                 ? "历史交付"
-                : "已交付文稿"
+                : lab
+                  ? "已交付实验"
+                  : "已交付文稿"
               : "未交付"}
         </strong>
         <span>
@@ -64,15 +154,80 @@ function Trace({ run, people }: { run: Row; people: Row[] }) {
       <p className="missionGoal">{run.goal}</p>
       {run.reason && <p className="missionHold">{run.reason}</p>}
       {run.artifact && (
-        <section aria-label="最终文稿" className="missionFile">
+        <section
+          aria-label={lab ? "实验成果" : "最终文稿"}
+          className="missionFile"
+        >
           <div>
-            <strong>文稿 #{run.artifact.draft}</strong>
+            <strong>
+              {lab ? "实验报告" : "文稿"} #{run.artifact.draft}
+            </strong>
+            {lab && (
+              <button onClick={() => download(run, true)}>
+                <Download size={14} />
+                下载实验包
+              </button>
+            )}
             <button onClick={() => download(run)}>
               <Download size={14} />
               下载 Markdown
             </button>
           </div>
-          <pre>{run.artifact.text}</pre>
+          {lab && (
+            <>
+              <ExperimentCurve points={run.artifact.points} />
+              <small>
+                实验包包含复跑代码、原始样本、逐点计数、曲线和报告。请在空目录运行。
+              </small>
+              {events.some((e) => e.kind === "synthesis") && (
+                <p>
+                  模型判决未通过。Nivri
+                  根据校准样本重新推导了判决规则，再在容器中复算。
+                </p>
+              )}
+            </>
+          )}
+          {lab ? (
+            <>
+              <table className="experimentTable" aria-label="逐点误码率">
+                <thead>
+                  <tr>
+                    <th>dB</th>
+                    <th>错误 / 比特</th>
+                    <th>实测</th>
+                    <th>理论</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {run.artifact.points.map(
+                    ([db, n, errors, observed, reference]: number[]) => (
+                      <tr key={db}>
+                        <th scope="row">{db}</th>
+                        <td>
+                          {errors} / {n}
+                        </td>
+                        <td>{(observed * 100).toFixed(2)}%</td>
+                        <td>{(reference * 100).toFixed(2)}%</td>
+                      </tr>
+                    ),
+                  )}
+                </tbody>
+              </table>
+              <p>
+                {
+                  run.artifact.text
+                    .split("## 结果解读\n\n")[1]
+                    ?.split("\n\n")[0]
+                }
+              </p>
+              <details>
+                <summary>查看完整报告与复跑说明</summary>
+                <pre>{run.artifact.text}</pre>
+              </details>
+            </>
+          ) : (
+            <pre>{run.artifact.text}</pre>
+          )}
           <small>
             复核人 {name(run.reviewer)} · 回执 #{run.artifact.review}
             。仍需本人判断，未代签项目验收。
@@ -82,16 +237,30 @@ function Trace({ run, people }: { run: Row; people: Row[] }) {
       {!!tasks.length && (
         <ol className="missionTasks" aria-label="自动分工">
           {tasks.map((t) => {
-            const complete = events.some(
-              (e) => e.kind === "response" && e.part === t.index,
-            );
+            const complete = lab
+              ? events
+                  .filter(
+                    (e) =>
+                      (e.kind === "checked" && e.part === t.index) ||
+                      (e.kind === "return" && e.affected.includes(t.index)),
+                  )
+                  .at(-1)?.kind === "checked"
+              : events.some((e) => e.kind === "response" && e.part === t.index);
             return (
               <li key={t.index}>
-                <b>{name(t.role)}</b> {t.task}
+                <b>{t.role ? name(t.role) : "本机程序"}</b> {t.task}
                 <small>
-                  {t.after ? "接任务 " + t.after + " · " : ""}
+                  {lab
+                    ? t.after.length
+                      ? "依赖 " + t.after.join("、") + " · "
+                      : ""
+                    : t.after
+                      ? "接任务 " + t.after + " · "
+                      : ""}
                   {complete
-                    ? "有回件"
+                    ? lab
+                      ? "已核对"
+                      : "有回件"
                     : last?.part === t.index && run.status === "running"
                       ? "执行中"
                       : "未完成"}
@@ -107,7 +276,9 @@ function Trace({ run, people }: { run: Row; people: Row[] }) {
           {run.subscription
             ? "本次已授权使用 ChatGPT 订阅。"
             : "本次只用本机模型。"}
-          优先由项目主责统筹，按任务相关性和负荷分工。复核人不参与实施，使用不同模型，只看到原目标和当版文稿。
+          {lab
+            ? "主责提出分工。本机程序检查每位判决、计数与文件版本。另一模型单独查看目标、判决代码和当版报告。"
+            : "优先由项目主责统筹，按任务相关性和负荷分工。复核人不参与实施，使用不同模型，只看到原目标和当版文稿。"}
         </p>
         <p>
           {metered
@@ -120,6 +291,35 @@ function Trace({ run, people }: { run: Row; people: Row[] }) {
             : "用量尚未完整报告"}
         </p>
         {events.map((e) => {
+          if (e.kind === "witness")
+            return (
+              <p key={e.id}>
+                复核专用容器 #{e.id} · 边界样本 {e.probes.join("、")} →{" "}
+                {e.bits?.join("、") ?? "未完成"}
+              </p>
+            );
+          if (e.kind === "checked")
+            return (
+              <p key={e.id}>
+                任务 {e.part} · 已核对回执 #{e.receipt}
+              </p>
+            );
+          if (e.kind === "measurement")
+            return (
+              <p key={e.id}>
+                隔离运行 #{e.id} · {e.failure || "取得判决序列"}
+              </p>
+            );
+          if (e.kind === "synthesis")
+            return (
+              <p key={e.id}>本机程序根据校准符号推导判决 · {e.expression}</p>
+            );
+          if (e.kind === "inspection")
+            return (
+              <p key={e.id}>
+                复核 #{e.review} · {e.verdict} · {e.reason}
+              </p>
+            );
           if (e.kind === "request")
             return (
               <p key={e.id}>
@@ -165,7 +365,7 @@ function Trace({ run, people }: { run: Row; people: Row[] }) {
                     "，重做受影响的任务 " +
                     e.affected.join("、")
                   : "主笔修改整稿"}
-                。
+                {e.reason && "。" + e.reason}。
               </p>
             );
           if (e.kind === "invalid")
@@ -191,6 +391,7 @@ export function Mission({ space, token, project, models }: Props) {
   const [refresh, load] = useState(0);
   const [composing, compose] = useState(false);
   const [useChat, setUseChat] = useState(false);
+  const [experiment, setExperiment] = useState(false);
   const initialSource = useRef(true);
   const [grant, approve] = useState<Row>();
   const [refreshing, setRefreshing] = useState(false);
@@ -248,13 +449,13 @@ export function Mission({ space, token, project, models }: Props) {
     useChat,
     models.map((m) => m.model_key).join(","),
   ]);
-  async function action(stop: boolean) {
+  async function action(stop: boolean, resume = false) {
     if (busy || !info) return;
     setBusy(true);
     warn("");
     serial.current++;
     try {
-      if (!stop && subscribed && !reviewed) {
+      if (!stop && !resume && subscribed && !reviewed) {
         const data = await ownerRequest(
           { space, token },
           {
@@ -275,14 +476,17 @@ export function Mission({ space, token, project, models }: Props) {
           ...ref,
           ...(stop
             ? { op: "mission_stop", run: current?.id }
-            : {
-                op: "mission_start",
-                ...source,
-                ...(subscribed ? { subscription_permit: grant!.permit } : {}),
-                goal: goal.trim(),
-                stamp: info.stamp,
-                limit,
-              }),
+            : resume
+              ? { op: "mission_resume", run: current?.id, stamp: info.stamp }
+              : {
+                  op: "mission_start",
+                  ...(experiment && !subscribed ? { delivery: "bpsk" } : {}),
+                  ...source,
+                  ...(subscribed ? { subscription_permit: grant!.permit } : {}),
+                  goal: goal.trim(),
+                  stamp: info.stamp,
+                  limit,
+                }),
         },
       );
       if (!stop) {
@@ -359,6 +563,7 @@ export function Mission({ space, token, project, models }: Props) {
                 approve(undefined);
                 warn("");
                 setRefreshing(true);
+                setExperiment(false);
                 setUseChat(e.target.value === "codex");
               }}
             >
@@ -380,6 +585,29 @@ export function Mission({ space, token, project, models }: Props) {
       )}
       {info?.enabled && (!current || composing) && !running && (
         <>
+          {!subscribed && !useChat && (
+            <div className="missionSource">
+              <label>
+                交付类型
+                <select
+                  aria-label="交付类型"
+                  value={experiment ? "bpsk" : "text"}
+                  disabled={busy}
+                  onChange={(e) => setExperiment(e.target.value === "bpsk")}
+                >
+                  <option value="text">协作文稿</option>
+                  <option value="bpsk">BPSK 仿真实验</option>
+                </select>
+              </label>
+              {experiment && (
+                <small>
+                  只使用本机模型。运行生成的判决算法需本机 Docker
+                  和指定镜像，不联网或安装依赖。默认 −2、0、2、4 dB，每点 512
+                  比特，种子 115。
+                </small>
+              )}
+            </div>
+          )}
           <textarea
             aria-label="协作目标"
             value={goal}
@@ -390,15 +618,26 @@ export function Mission({ space, token, project, models }: Props) {
               approve(undefined);
               setGoal(e.target.value);
             }}
-            placeholder="只写一个目标，例如为大学读书会写一份主持提纲"
+            placeholder={
+              experiment
+                ? "例如，完成 BPSK 误码率仿真，交付代码、数据、曲线和结论"
+                : "只写一个目标，例如为大学读书会写一份主持提纲"
+            }
           />
-          <p>
-            自动拆解、分工、撰写、独立复核并交付文稿。最多返工 2 轮、运行{" "}
-            {info.seconds / 60} 分钟。
-            {subscribed
-              ? "会向 ChatGPT 发送本次公开目标、任务片段、必要的前序回件与复核意见。不会附上项目文件、记忆或历史。"
-              : "只用本机模型，不执行代码或对外发送。"}
-          </p>
+          {experiment && !subscribed ? (
+            <p>
+              团队拆解、编写算法并独立复核，最多返工 2 轮。可指定 0,2,4 dB、每点
+              512 比特、种子 115。
+            </p>
+          ) : (
+            <p>
+              自动拆解、分工、撰写、独立复核并交付文稿。最多返工 2 轮、运行{" "}
+              {info.seconds / 60} 分钟。
+              {subscribed
+                ? "会向 ChatGPT 发送本次公开目标、任务片段、必要的前序回件与复核意见。不会附上项目文件、记忆或历史。"
+                : "只用本机模型，不执行代码或对外发送。"}
+            </p>
+          )}
           <details>
             <summary>本次可用成员与调用上限</summary>
             {info.seats.map((m: Row) => (
@@ -476,7 +715,9 @@ export function Mission({ space, token, project, models }: Props) {
                     : reviewed
                       ? "确认外发 · 最多 " + limit + " 次"
                       : "检查 ChatGPT 额度"
-                  : "交给团队 · 最多 " + limit + " 次"}
+                  : experiment
+                    ? "运行本机实验 · 最多 " + limit + " 次"
+                    : "交给团队 · 最多 " + limit + " 次"}
               <ArrowRight size={14} />
             </button>
           </div>
@@ -486,6 +727,18 @@ export function Mission({ space, token, project, models }: Props) {
         <>
           <Trace run={current} people={info.seats} key={current.id} />
           <div className="missionActions">
+            {current.resumable &&
+              !subscribed &&
+              !useChat &&
+              info?.enabled &&
+              info.history[0]?.id === current.id && (
+                <button
+                  disabled={busy || info.busy}
+                  onClick={() => action(false, true)}
+                >
+                  核对回执并接续本机实验
+                </button>
+              )}
             {running ? (
               <button disabled={busy} onClick={() => action(true)}>
                 <Square size={12} />

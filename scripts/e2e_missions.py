@@ -30,8 +30,30 @@ def local(name, log):
             stage = body["messages"][0]["content"].split("】")[0][1:]
             prompt = body["messages"][-1]["content"]
             log.append((stage, name))
-            assert (stage == "复核") == (name == "review-local")
-            if stage == "拆解":
+            assert (stage in ("复核", "实验复核")) == (name == "review-local")
+            if stage == "项目拆解":
+                out = json.dumps(
+                    dict(
+                        algorithm="实现接收判决",
+                        comparison="独立核对各点理论值",
+                        writing="分析误码率趋势和波动",
+                        order="独立计算理论",
+                    ),
+                    ensure_ascii=False,
+                )
+            elif stage == "编写算法":
+                out = json.dumps(dict(expression="x >= 0" if "复算失败" in prompt else "abs(x)>0"))
+            elif stage == "实验解读":
+                out = json.dumps(
+                    dict(analysis="信噪比提高时误码率总体降低。有限样本仍有波动。"), ensure_ascii=False
+                )
+            elif stage == "实验复核":
+                assert "实现接收判决" not in prompt and "abs(x)>0" not in prompt
+                out = json.dumps(
+                    dict(direction="减少", at_zero="1", verdict="通过", target="算法"),
+                    ensure_ascii=False,
+                )
+            elif stage == "拆解":
                 out = json.dumps(
                     dict(
                         tasks=[

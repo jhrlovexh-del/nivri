@@ -74,7 +74,7 @@ def initialize(path, models, *, directory=None):
         s.put("team_lab", "local", models=digest(models))
 
 
-def run_goal(path, goal):
+def run_goal(path, goal, *, experiment=False):
     from nivri.engine import Runtime
     from nivri.missions import Missions
     from nivri.store import database
@@ -87,7 +87,14 @@ def run_goal(path, goal):
         preview = board.command(path, dict(op="mission_status", **ref))
         run = board.command(
             path,
-            dict(op="mission_start", goal=goal, stamp=preview["stamp"], limit=preview["limit"], **ref),
+            dict(
+                op="mission_start",
+                goal=goal,
+                stamp=preview["stamp"],
+                limit=preview["limit"],
+                **ref,
+                **({"delivery": "bpsk"} if experiment else {}),
+            ),
         )
         seen = 0
         while True:
@@ -102,6 +109,13 @@ def run_goal(path, goal):
                 )
                 if report["artifact"]:
                     print(report["artifact"]["text"], flush=True)
+                if experiment and report["artifact"]:
+                    import base64
+
+                    archive = path.parent / f"experiment-{report['id']}.zip"
+                    with archive.open("xb") as stream:
+                        stream.write(base64.b64decode(report["artifact"]["archive"], validate=True))
+                    print(archive, flush=True)
                 return report
             time.sleep(0.5)
     finally:
@@ -119,6 +133,11 @@ def main():
     parser.add_argument("--port", type=int, default=18753)
     parser.add_argument("--headless", action="store_true")
     parser.add_argument(
+        "--experiment",
+        action="store_true",
+        help="打开独立实验区，配合 --run 执行本机隔离 BPSK 实验并交付文件包",
+    )
+    parser.add_argument(
         "--run", action="store_true", help="从标准输入读取一个目标，使用独立命令行工作区"
     )
     args = parser.parse_args()
@@ -128,6 +147,8 @@ def main():
     if not args.run:
         available(args.port)
     folder = ROOT / "local" / ("team-cli" if args.run else "team-workspace")
+    if args.experiment:
+        folder = ROOT / "local" / "experiment-team"
     path = folder / "personal.sqlite3"
     models = []
     for i, weights in enumerate((args.writer, args.reviewer)):
@@ -143,7 +164,7 @@ def main():
             stack.callback(stop, proc)
         initialize(path, models)
         if args.run:
-            report = run_goal(path, sys.stdin.read().strip())
+            report = run_goal(path, sys.stdin.read().strip(), experiment=args.experiment)
             if report["status"] != "delivered":
                 raise SystemExit(1)
         else:

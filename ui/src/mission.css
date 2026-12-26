@@ -133,6 +133,46 @@
   border-radius: 12px;
   margin: 12px 0;
 }
+.experimentFigure {
+  margin: 12px 0;
+  text-align: center;
+}
+.experimentFigure figcaption {
+  font-size: 13px;
+}
+.experimentTable {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  margin: 12px 0;
+  width: 100%;
+  border-collapse: collapse;
+}
+.experimentTable th,
+.experimentTable td {
+  text-align: right;
+  padding: 6px 2px;
+  border-bottom: 1px solid var(--line);
+}
+.experimentTable th:first-child {
+  text-align: left;
+}
+.missionFile details {
+  margin: 8px 0;
+}
+@media (max-width: 420px) {
+  .experimentTable {
+    font-size: 12px;
+  }
+}
+.experimentCurve {
+  display: block;
+  width: 100%;
+  max-width: 690px;
+  margin: 12px auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-sizing: border-box;
+}
 .missionTrace {
   padding-top: 10px;
   border-top: 1px solid var(--line);

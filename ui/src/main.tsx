@@ -67,7 +67,6 @@ import type { Exercise } from "./Judgment";
 import { counterpart } from "./Verification";
 import { ClockSheet } from "./ClockSheet";
 import { ProjectWork } from "./ProjectWork";
-import { Mission } from "./Mission";
 import {
   BudgetHistory,
   BudgetSuggestion,
@@ -84,6 +83,10 @@ import { QuantityLab } from "./QuantityLab";
 import { EvidenceLab } from "./EvidenceLab";
 import { Discovery } from "./Discovery";
 import { ClaimReview, SkillCheck } from "./SkillCheck";
+
+const Mission = React.lazy(() =>
+  import("./Mission").then(({ Mission }) => ({ default: Mission })),
+);
 
 type View = {
   title: string;
@@ -1148,13 +1151,15 @@ function Thread({
             </header>
 
             {space === "personal" && !s.release_view && (
-              <Mission
-                key={p.id}
-                space={space}
-                token={token}
-                project={p}
-                models={targetsOf(s)}
-              />
+              <React.Suspense fallback={null}>
+                <Mission
+                  key={p.id}
+                  space={space}
+                  token={token}
+                  project={p}
+                  models={targetsOf(s)}
+                />
+              </React.Suspense>
             )}
             {s.work_enabled &&
               (!s.release_view || p.key.startsWith("upstream.")) && (
