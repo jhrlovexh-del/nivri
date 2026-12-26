@@ -4,7 +4,7 @@
 
 一个能让你创建、导入和管理 AI 成员的本地工作台。成员、模型和项目各自独立，换模型保留成员的身份、分工和历史。支持个人工作区和隔离演示。
 
-**0.116.0 · 本地开发候选版**　[交付仿真实验](docs/local-experiment.md) · [接入已有订阅](docs/subscriptions.md) · [一个目标交给团队](docs/autonomous-team.md) · [Alma 源码与团队学习](docs/team-learning.md) · [产品定位和 31 项逐项差距](docs/product-review.md) · [愿景](VISION.md) · [验收](docs/acceptance.md) · [开发进度](STATUS.md) · [旧版迁移](docs/integration.md)
+**0.116.0 · 本地开发候选版**　[分析本机表格](docs/goal-contract.md) · [交付仿真实验](docs/local-experiment.md) · [接入已有订阅](docs/subscriptions.md) · [一个目标交给团队](docs/autonomous-team.md) · [Alma 源码与团队学习](docs/team-learning.md) · [产品定位和 31 项逐项差距](docs/product-review.md) · [愿景](VISION.md) · [验收](docs/acceptance.md) · [开发进度](STATUS.md) · [旧版迁移](docs/integration.md)
 
 使用两种本机模型和本机已缓存的隔离镜像，可在「自主协作 → 交付类型 → BPSK 仿真实验」给一个目标，下载 [Python 代码、原始记录、计数、曲线和报告](docs/local-experiment.md)。实验区不使用订阅。
 
@@ -181,12 +181,13 @@ python -X utf8 scripts/e2e_evolution.py
 python -X utf8 scripts/e2e_profiles.py
 python -X utf8 scripts/e2e_knowledge.py
 python -X utf8 scripts/e2e_missions.py
+python -X utf8 scripts/e2e_table.py
 python -X utf8 scripts/e2e_subscriptions.py
 ```
 
 有已缓存的实验镜像时，另执行 `python -X utf8 scripts/e2e_experiment.py`，核对真实隔离执行与脚本模型的桌面、移动端交付。
 
-可信的完整 Git 副本另执行 `.venv\Scripts\python.exe -I -B -X utf8 scripts/check_upgrade.py` 复验历史迁移及回退。最后十六项需当前 Python 环境安装 playwright 包及本机 Chrome。浏览器测试自动建立临时区并在退出时停止测试服务。查看 [31 项工程清单](docs/engineering-map.md)。通过 [25 项验收表](docs/acceptance.md) 追踪每项目标、反例及仍需真人和模型验证的部分。后续建设先读 [愿景](VISION.md)、[续建记录](STATUS.md) 和 [协作约定](AGENTS.md)。
+可信的完整 Git 副本另执行 `.venv\Scripts\python.exe -I -B -X utf8 scripts/check_upgrade.py` 复验历史迁移及回退。最后十七项需当前 Python 环境安装 playwright 包及本机 Chrome。浏览器测试自动建立临时区并在退出时停止测试服务。查看 [31 项工程清单](docs/engineering-map.md)。通过 [25 项验收表](docs/acceptance.md) 追踪每项目标、反例及仍需真人和模型验证的部分。后续建设先读 [愿景](VISION.md)、[续建记录](STATUS.md) 和 [协作约定](AGENTS.md)。
 
 ## 个人数据
 

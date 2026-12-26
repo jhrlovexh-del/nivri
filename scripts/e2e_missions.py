@@ -30,8 +30,18 @@ def local(name, log):
             stage = body["messages"][0]["content"].split("】")[0][1:]
             prompt = body["messages"][-1]["content"]
             log.append((stage, name))
-            assert (stage in ("复核", "实验复核")) == (name == "review-local")
-            if stage == "项目拆解":
+            assert (stage in ("复核", "实验复核", "核对数据", "盲核分子")) == (name == "review-local")
+            if stage == "指标规划":
+                out = json.dumps(dict(first="q1", method="逐项"), ensure_ascii=False)
+            elif stage == "选择算法":
+                op = next(op for op in ("最大值", "平均值", "中位数") if f"目标运算为{op}" in prompt)
+                out = json.dumps(dict(operation=op, method="逐项"), ensure_ascii=False)
+            elif stage == "盲核分子":
+                assert "A = 10，B = 20。" in prompt and "丢包" not in prompt
+                out = json.dumps(dict(larger="20"))
+            elif stage == "核对数据":
+                out = json.dumps(dict(verdict="通过", target="q1"), ensure_ascii=False)
+            elif stage == "项目拆解":
                 out = json.dumps(
                     dict(
                         algorithm="实现接收判决",

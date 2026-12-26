@@ -11,6 +11,10 @@ const verdict: Record<string, string> = {
   unknown: "暂缓",
 };
 const stages: Record<string, string> = {
+  指标规划: "正在规划指标与依赖",
+  选择算法: "正在选择计算方法并逐行复算",
+  核对数据: "正在独立复核数据与结论",
+  盲核分子: "正在独立核对首末行数值",
   项目拆解: "正在确定实验分工",
   编写算法: "正在生成判决算法与复算样本",
   实验解读: "正在分析实测与理论偏差",
@@ -36,7 +40,10 @@ function download(run: Row, archive = false) {
   );
   const a = document.createElement("a");
   a.href = url;
-  a.download = "Nivri-" + run.id + (archive ? "-BPSK.zip" : ".md");
+  a.download =
+    "Nivri-" +
+    run.id +
+    (archive ? (run.delivery === "table" ? "-table.zip" : "-BPSK.zip") : ".md");
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
@@ -120,6 +127,8 @@ function ExperimentCurve({ points }: { points: number[][] }) {
 function Trace({ run, people }: { run: Row; people: Row[] }) {
   const events: Row[] = run.events;
   const lab = run.delivery === "bpsk";
+  const data = run.delivery === "table";
+  const project = lab || data;
   const last = events.filter((e) => e.kind === "request").at(-1);
   const tasks: Row[] = events.find((e) => e.kind === "plan")?.tasks ?? [];
   const name = (n: number) =>
@@ -143,7 +152,9 @@ function Trace({ run, people }: { run: Row; people: Row[] }) {
                 ? "历史交付"
                 : lab
                   ? "已交付实验"
-                  : "已交付文稿"
+                  : data
+                    ? "已交付数据分析"
+                    : "已交付文稿"
               : "未交付"}
         </strong>
         <span>
@@ -155,17 +166,18 @@ function Trace({ run, people }: { run: Row; people: Row[] }) {
       {run.reason && <p className="missionHold">{run.reason}</p>}
       {run.artifact && (
         <section
-          aria-label={lab ? "实验成果" : "最终文稿"}
+          aria-label={lab ? "实验成果" : data ? "表格成果" : "最终文稿"}
           className="missionFile"
         >
           <div>
             <strong>
-              {lab ? "实验报告" : "文稿"} #{run.artifact.draft}
+              {lab ? "实验报告" : data ? "数据分析报告" : "文稿"} #
+              {run.artifact.draft}
             </strong>
-            {lab && (
+            {project && (
               <button onClick={() => download(run, true)}>
                 <Download size={14} />
-                下载实验包
+                {data ? "下载复算包" : "下载实验包"}
               </button>
             )}
             <button onClick={() => download(run)}>
@@ -225,6 +237,24 @@ function Trace({ run, people }: { run: Row; people: Row[] }) {
                 <pre>{run.artifact.text}</pre>
               </details>
             </>
+          ) : data ? (
+            <>
+              <small>{run.artifact.rows} 行原始记录 · 逐行复算一致</small>
+              <dl className="tableResults" aria-label="已核对的分析结果">
+                {run.artifact.findings.map((row: Row, i: number) => (
+                  <div key={i}>
+                    <dt>
+                      {row.formula} · {row.operation}
+                    </dt>
+                    <dd>{row.result}</dd>
+                  </div>
+                ))}
+              </dl>
+              <details>
+                <summary>查看完整报告和复算方法</summary>
+                <pre>{run.artifact.text}</pre>
+              </details>
+            </>
           ) : (
             <pre>{run.artifact.text}</pre>
           )}
@@ -237,7 +267,10 @@ function Trace({ run, people }: { run: Row; people: Row[] }) {
       {!!tasks.length && (
         <ol className="missionTasks" aria-label="自动分工">
           {tasks.map((t) => {
-            const complete = lab
+            const repaired = events.some(
+              (e) => e.kind === "method_repair" && e.part === t.index,
+            );
+            const complete = project
               ? events
                   .filter(
                     (e) =>
@@ -248,9 +281,16 @@ function Trace({ run, people }: { run: Row; people: Row[] }) {
               : events.some((e) => e.kind === "response" && e.part === t.index);
             return (
               <li key={t.index}>
-                <b>{t.role ? name(t.role) : "本机程序"}</b> {t.task}
+                <b>
+                  {repaired
+                    ? "本机程序补救"
+                    : t.role
+                      ? name(t.role)
+                      : "本机程序"}
+                </b>{" "}
+                {t.task}
                 <small>
-                  {lab
+                  {project
                     ? t.after.length
                       ? "依赖 " + t.after.join("、") + " · "
                       : ""
@@ -258,7 +298,7 @@ function Trace({ run, people }: { run: Row; people: Row[] }) {
                       ? "接任务 " + t.after + " · "
                       : ""}
                   {complete
-                    ? lab
+                    ? project
                       ? "已核对"
                       : "有回件"
                     : last?.part === t.index && run.status === "running"
@@ -276,9 +316,11 @@ function Trace({ run, people }: { run: Row; people: Row[] }) {
           {run.subscription
             ? "本次已授权使用 ChatGPT 订阅。"
             : "本次只用本机模型。"}
-          {lab
-            ? "主责提出分工。本机程序检查每位判决、计数与文件版本。另一模型单独查看目标、判决代码和当版报告。"
-            : "优先由项目主责统筹，按任务相关性和负荷分工。复核人不参与实施，使用不同模型，只看到原目标和当版文稿。"}
+          {data
+            ? "表格保存在本机，成员只选计算方法。程序逐行复算并核对并列值，另一模型核对报告和抽查点。"
+            : lab
+              ? "主责提出分工。本机程序检查每位判决、计数与文件版本。另一模型单独查看目标、判决代码和当版报告。"
+              : "优先由项目主责统筹，按任务相关性和负荷分工。复核人不参与实施，使用不同模型，只看到原目标和当版文稿。"}
         </p>
         <p>
           {metered
@@ -291,6 +333,14 @@ function Trace({ run, people }: { run: Row; people: Row[] }) {
             : "用量尚未完整报告"}
         </p>
         {events.map((e) => {
+          if (e.kind === "method_repair")
+            return (
+              <p key={e.id}>
+                任务 {e.part} ·
+                当前成员的选法未通过。程序在新数据上比较后，改用已复核的
+                {e.operation}方法（{e.method}），不计为成员独立完成。
+              </p>
+            );
           if (e.kind === "witness")
             return (
               <p key={e.id}>
@@ -391,7 +441,11 @@ export function Mission({ space, token, project, models }: Props) {
   const [refresh, load] = useState(0);
   const [composing, compose] = useState(false);
   const [useChat, setUseChat] = useState(false);
-  const [experiment, setExperiment] = useState(false);
+  const [delivery, setDelivery] = useState("text");
+  const [csv, setCsv] = useState("");
+  const [share, setShare] = useState(false);
+  const experiment = delivery === "bpsk";
+  const dataProject = delivery === "table";
   const initialSource = useRef(true);
   const [grant, approve] = useState<Row>();
   const [refreshing, setRefreshing] = useState(false);
@@ -449,6 +503,22 @@ export function Mission({ space, token, project, models }: Props) {
     useChat,
     models.map((m) => m.model_key).join(","),
   ]);
+  async function retract() {
+    if (busy || !info || !current?.sharing) return;
+    setBusy(true);
+    warn("");
+    try {
+      await ownerRequest(
+        { space, token },
+        { ...ref, op: "mission_retract", run: current.id, stamp: info.stamp },
+      );
+    } catch (error) {
+      warn((error as Error).message);
+    } finally {
+      setBusy(false);
+      load((n) => n + 1);
+    }
+  }
   async function action(stop: boolean, resume = false) {
     if (busy || !info) return;
     setBusy(true);
@@ -481,6 +551,9 @@ export function Mission({ space, token, project, models }: Props) {
               : {
                   op: "mission_start",
                   ...(experiment && !subscribed ? { delivery: "bpsk" } : {}),
+                  ...(dataProject && !subscribed
+                    ? { delivery: "table", table: csv, share }
+                    : {}),
                   ...source,
                   ...(subscribed ? { subscription_permit: grant!.permit } : {}),
                   goal: goal.trim(),
@@ -492,6 +565,8 @@ export function Mission({ space, token, project, models }: Props) {
       if (!stop) {
         approve(undefined);
         setGoal("");
+        setCsv("");
+        setShare(false);
         compose(false);
         select(0);
       }
@@ -563,7 +638,8 @@ export function Mission({ space, token, project, models }: Props) {
                 approve(undefined);
                 warn("");
                 setRefreshing(true);
-                setExperiment(false);
+                setDelivery("text");
+                setShare(false);
                 setUseChat(e.target.value === "codex");
               }}
             >
@@ -591,12 +667,17 @@ export function Mission({ space, token, project, models }: Props) {
                 交付类型
                 <select
                   aria-label="交付类型"
-                  value={experiment ? "bpsk" : "text"}
+                  value={delivery}
                   disabled={busy}
-                  onChange={(e) => setExperiment(e.target.value === "bpsk")}
+                  onChange={(e) => {
+                    setDelivery(e.target.value);
+                    setShare(false);
+                    warn("");
+                  }}
                 >
                   <option value="text">协作文稿</option>
                   <option value="bpsk">BPSK 仿真实验</option>
+                  <option value="table">本机表格分析</option>
                 </select>
               </label>
               {experiment && (
@@ -613,18 +694,59 @@ export function Mission({ space, token, project, models }: Props) {
             value={goal}
             disabled={busy}
             rows={3}
-            maxLength={1000}
+            maxLength={dataProject ? 600 : 1000}
             onChange={(e) => {
               approve(undefined);
+              warn("");
               setGoal(e.target.value);
             }}
             placeholder={
               experiment
                 ? "例如，完成 BPSK 误码率仿真，交付代码、数据、曲线和结论"
-                : "只写一个目标，例如为大学读书会写一份主持提纲"
+                : dataProject
+                  ? "找出丢包数/发包数最高的站点，求时延的平均值"
+                  : "只写一个目标，例如为大学读书会写一份主持提纲"
             }
           />
-          {experiment && !subscribed ? (
+          {dataProject && !subscribed ? (
+            <div className="tableSource">
+              <label htmlFor="goal-table">
+                原始数据 <small>CSV · 仅在本机处理</small>
+              </label>
+              <textarea
+                id="goal-table"
+                aria-label="原始 CSV 表格"
+                value={csv}
+                disabled={busy}
+                maxLength={6000}
+                rows={5}
+                placeholder={"站点,发包数,丢包数,时延\n北,100,5,20\n东,40,4,32"}
+                onChange={(e) => {
+                  warn("");
+                  setCsv(e.target.value);
+                }}
+                spellCheck={false}
+              />
+              <p>
+                首行填列名，下面填 2 至 128
+                行。首列可以是唯一标识，其余填数字。按列名写目标，支持加减乘除、绝对差、最大值、最小值、合计、平均值、中位数、极差和趋势。
+              </p>
+              <label className="tableShare">
+                <input
+                  type="checkbox"
+                  checked={share}
+                  onChange={(e) => setShare(e.target.checked)}
+                  disabled={busy}
+                />
+                <span>
+                  允许本次借用并共享已核验的方法
+                  <small>
+                    仅限此本机工作区内也选择共享的项目。原表、原话和成员身份不随方法传递。可在成果下停止分享。
+                  </small>
+                </span>
+              </label>
+            </div>
+          ) : experiment && !subscribed ? (
             <p>
               团队拆解、编写算法并独立复核，最多返工 2 轮。可指定 0,2,4 dB、每点
               512 比特、种子 115。
@@ -700,6 +822,7 @@ export function Mission({ space, token, project, models }: Props) {
               className="missionLaunch"
               disabled={
                 !goal.trim() ||
+                (dataProject && !csv.trim()) ||
                 busy ||
                 info.busy ||
                 refreshing ||
@@ -715,9 +838,11 @@ export function Mission({ space, token, project, models }: Props) {
                     : reviewed
                       ? "确认外发 · 最多 " + limit + " 次"
                       : "检查 ChatGPT 额度"
-                  : experiment
-                    ? "运行本机实验 · 最多 " + limit + " 次"
-                    : "交给团队 · 最多 " + limit + " 次"}
+                  : dataProject
+                    ? "分析本机数据 · 最多 " + limit + " 次"
+                    : experiment
+                      ? "运行本机实验 · 最多 " + limit + " 次"
+                      : "交给团队 · 最多 " + limit + " 次"}
               <ArrowRight size={14} />
             </button>
           </div>
@@ -726,6 +851,14 @@ export function Mission({ space, token, project, models }: Props) {
       {current && (!composing || running) && (
         <>
           <Trace run={current} people={info.seats} key={current.id} />
+          {current.sharing && !subscribed && (
+            <div className="missionActions">
+              <span>后续项目可以借用本次已核验的方法</span>
+              <button disabled={busy || info.busy} onClick={retract}>
+                停止分享方法
+              </button>
+            </div>
+          )}
           <div className="missionActions">
             {current.resumable &&
               !subscribed &&

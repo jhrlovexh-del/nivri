@@ -4,15 +4,39 @@ import secrets
 import threading
 import time
 
-from . import bpsk, connections, engine, lab_flow, mission_flow, profiles, provider, team
+from . import (
+    action_intent,
+    bpsk,
+    connections,
+    engine,
+    lab_flow,
+    mission_flow,
+    profiles,
+    provider,
+    table_flow,
+    table_methods,
+    table_plan,
+    team,
+)
 from .mission_flow import MAX_CALLS, MAX_SECONDS, Halt
 from .roles import role_for
 from .store import clean, database, digest, fields, integer, require
 
-OPS = ("mission_start", "mission_stop", "mission_status", "mission_preview", "mission_resume")
+OPS = (
+    "mission_start",
+    "mission_stop",
+    "mission_status",
+    "mission_preview",
+    "mission_resume",
+    "mission_retract",
+)
 REASONS = {
+    "table_review": "复核人没有独立核对数据，已停止交付。",
+    "table_mismatch": "表格、方法、计算结果或批准与当前版本不符，不能交付。",
     "lab_review": "复核者未能独立核对首末误码数或零点判决。已停止交付。",
     "lab_offline": "本机隔离执行器或指定镜像不可用。未在宿主机运行代码。",
+    "lab_timeout": "隔离执行超时，未取得可核验的结果。请先检查本机容器状态。",
+    "lab_client": "本机 Docker 客户端不可用。未运行候选代码。",
     "lab_outlier": "观测偏离预设的统计范围，保留原记录，不更换种子重试。",
     "unresolved": "有请求未取得回执。为防止重发，暂停接续。",
     "lab_mismatch": "项目记录、输入或交付版本不相符，不能交付。",
@@ -104,14 +128,15 @@ def _view(s, run, active, p):
     code = end.get("reason") if end else (None if status == "running" else "interrupted")
     rows = {e["id"]: e for e in events}
     artifact = None
-    lab = run.get("delivery") == "bpsk"
+    table = run.get("delivery") == "table"
+    lab = run.get("delivery") in ("bpsk", "table")
     if lab and status == "interrupted" and events and events[-1]["kind"] == "request":
         code = "unresolved"
     if lab and status == "delivered":
         try:
-            artifact = lab_flow.verified(s, run, end)
-        except (ValueError, KeyError, TypeError, IndexError, Halt):
-            status, code = "blocked", "lab_mismatch"
+            artifact = (table_flow if table else lab_flow).verified(s, run, end)
+        except (ValueError, KeyError, TypeError, IndexError, ArithmeticError, Halt):
+            status, code = "blocked", "table_mismatch" if table else "lab_mismatch"
     elif status == "delivered":
         a = end["artifact"]
         draft = rows.get(a["draft"])
@@ -151,10 +176,13 @@ def _view(s, run, active, p):
         seconds=end.get("seconds") if end else None,
         subscription=run.get("subscription", False),
         delivery=run.get("delivery", "text"),
+        sharing=bool(table and artifact and artifact["recipes"] and table_methods.available(s, run)),
         resumable=bool(
             lab
+            and run.get("flow") in (lab_flow.VERSION, table_plan.VERSION)
             and status == "interrupted"
             and not active
+            and (not table or not table_methods.stopped(s, run["id"]))
             and run["project_id"] == p["id"]
             and (not events or events[-1]["kind"] != "request")
         ),
@@ -325,13 +353,18 @@ class Run:
                     self.check(s)
                     events = list(s.get("mission_event", str(self.number)))
                 self.calls = sum(e["action"] == "request" for e in events)
-                artifact, _ = lab_flow.execute(lab_flow.Session(self.lab, events, self))
+                flow = table_flow if self.lab["delivery"] == "table" else lab_flow
+                artifact, _ = flow.execute(lab_flow.Session(self.lab, events, self))
             else:
                 artifact = mission_flow.run(self)
         except Halt as exc:
             code = str(exc)
-        except (ValueError, KeyError, TypeError, IndexError):
-            code = "lab_mismatch" if self.lab else "internal"
+        except (ValueError, KeyError, TypeError, IndexError, ArithmeticError):
+            code = (
+                ("table_mismatch" if self.lab.get("delivery") == "table" else "lab_mismatch")
+                if self.lab
+                else "internal"
+            )
         except Exception:
             code = "internal"
         finally:
@@ -387,6 +420,9 @@ class Missions:
         fields(cmd, "key")
         base = {"op", "key", "expected"}
         op = cmd["op"]
+        if op in {"mission_start", "mission_preview"} and "delivery" not in cmd:
+            intent = action_intent.inspect(cmd.get("goal"))
+            require(intent.kind == "specified", intent.reason)
         with self.lock:
             if op == "mission_stop":
                 require(
@@ -450,24 +486,49 @@ class Missions:
                     seconds=MAX_SECONDS,
                     history=[dict(id=r["id"], title=r["goal"][:50]) for r in reversed(history)],
                 )
-            lab = cmd.get("delivery") == "bpsk"
+            if op == "mission_retract":
+                require(
+                    not subscribed
+                    and not self.active
+                    and not self.runtime.mission_busy
+                    and set(cmd) == base | {"stamp", "run"}
+                    and stamp == cmd["stamp"],
+                    "请刷新后再停止分享。",
+                )
+                old = s.by_id("mission", integer(cmd["run"], 1))
+                require(
+                    old
+                    and old["key"] == p["key"]
+                    and old["project_id"] == p["id"]
+                    and table_methods.available(s, old),
+                    "本项目没有这份已分享的方法。",
+                )
+                end = s.last("mission_end", str(old["id"]))
+                require(end and end["status"] == "delivered", "没有可停止分享的交付。")
+                s.put("method_stop", str(old["id"]), project_id=p["id"])
+                return dict(stopped=True)
+            table = cmd.get("delivery") == "table"
+            lab = cmd.get("delivery") == "bpsk" or table
             if op == "mission_resume":
                 require(
                     not subscribed
                     and set(cmd) == base | {"stamp", "run"}
                     and prior
-                    and prior.get("delivery") == "bpsk"
+                    and prior.get("delivery") in ("bpsk", "table")
                     and prior["id"] == integer(cmd["run"], 1)
                     and prior["project_id"] == p["id"]
                     and not s.last("mission_end", str(prior["id"])),
-                    "只能接续本项目最近中断的本机实验",
+                    "只能接续本项目最近中断的本机任务",
                 )
                 lab = True
+                table = prior["delivery"] == "table"
             elif lab:
                 require(
                     not subscribed and op == "mission_start", "实验仅支持本机模型，不能沿用订阅授权"
                 )
                 base = base | {"delivery"}
+                if table:
+                    base |= {"table", "share"}
             if subscribed and op == "mission_start":
                 base = base | {"subscription_permit"}
             require(
@@ -510,12 +571,24 @@ class Missions:
             metadata = {}
             if lab:
                 local = lab_flow.roster(run.crew, run.reviewer)
-                metadata = dict(
-                    delivery="bpsk",
-                    protocol=bpsk.protocol(run.goal),
-                    local_seats=local,
-                    flow=lab_flow.VERSION,
-                )
+                if table and op == "mission_resume":
+                    require(
+                        prior.get("flow") == table_plan.VERSION
+                        and table_methods.still_current(s, prior, table_flow.verified),
+                        "借用依据已撤回或变更。请重新核对目标。",
+                    )
+                    metadata = dict(flow=table_plan.VERSION, delivery="table", local_seats=local)
+                elif table:
+                    metadata = table_flow.start(
+                        s, p, local, run.goal, cmd["table"], cmd["share"], limit
+                    )
+                else:
+                    metadata = dict(
+                        delivery="bpsk",
+                        protocol=bpsk.protocol(run.goal),
+                        local_seats=local,
+                        flow=lab_flow.VERSION,
+                    )
                 if op == "mission_resume":
                     require(
                         all(prior.get(k) == v for k, v in metadata.items())
@@ -527,7 +600,7 @@ class Missions:
                     require(not events or events[-1]["action"] != "request", "存在未核对请求，禁止重发")
                     run.number = prior["id"]
                     run.lab = prior
-                else:
+                elif not table:
                     metadata["experience"] = lab_flow.prior(s, p, local)
             if not run.number:
                 result = s.put(

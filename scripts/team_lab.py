@@ -74,7 +74,7 @@ def initialize(path, models, *, directory=None):
         s.put("team_lab", "local", models=digest(models))
 
 
-def run_goal(path, goal, *, experiment=False):
+def run_goal(path, goal, *, experiment=False, table=None, share=False):
     from nivri.engine import Runtime
     from nivri.missions import Missions
     from nivri.store import database
@@ -94,6 +94,7 @@ def run_goal(path, goal, *, experiment=False):
                 limit=preview["limit"],
                 **ref,
                 **({"delivery": "bpsk"} if experiment else {}),
+                **({"delivery": "table", "table": table, "share": share} if table is not None else {}),
             ),
         )
         seen = 0
@@ -109,10 +110,11 @@ def run_goal(path, goal, *, experiment=False):
                 )
                 if report["artifact"]:
                     print(report["artifact"]["text"], flush=True)
-                if experiment and report["artifact"]:
+                if (experiment or table is not None) and report["artifact"]:
                     import base64
 
-                    archive = path.parent / f"experiment-{report['id']}.zip"
+                    prefix = "experiment" if experiment else "table"
+                    archive = path.parent / f"{prefix}-{report['id']}.zip"
                     with archive.open("xb") as stream:
                         stream.write(base64.b64decode(report["artifact"]["archive"], validate=True))
                     print(archive, flush=True)
@@ -140,7 +142,33 @@ def main():
     parser.add_argument(
         "--run", action="store_true", help="从标准输入读取一个目标，使用独立命令行工作区"
     )
+    parser.add_argument(
+        "--table",
+        action="store_true",
+        help="本机指标项目。与 --run 合用时，首行填目标，其余行填含表头的 CSV。",
+    )
+    parser.add_argument(
+        "--share-methods",
+        action="store_true",
+        help="仅本次表格项目，在本机工作区内允许共享和借用已复核的计算方法。",
+    )
     args = parser.parse_args()
+    require(not (args.experiment and args.table), "仅选择一个项目类型。")
+    require(not args.share_methods or (args.table and args.run), "仅表格命令行任务可用方法借用选项。")
+    data = None
+    if args.run:
+        text = sys.stdin.read(16001)
+        require(len(text) <= 16000, "任务过长。")
+        goal = text.strip()
+        if args.table:
+            from nivri.table_plan import prepare
+
+            goal, _, data = goal.partition("\n")
+            prepare(goal.strip(), data)
+        elif args.experiment:
+            from nivri.bpsk import protocol
+
+            protocol(goal)
     for k in list(os.environ):
         if k.startswith("NIVRI_"):
             del os.environ[k]
@@ -149,6 +177,8 @@ def main():
     folder = ROOT / "local" / ("team-cli" if args.run else "team-workspace")
     if args.experiment:
         folder = ROOT / "local" / "experiment-team"
+    if args.table:
+        folder = ROOT / "local" / "table-team"
     path = folder / "personal.sqlite3"
     models = []
     for i, weights in enumerate((args.writer, args.reviewer)):
@@ -164,7 +194,9 @@ def main():
             stack.callback(stop, proc)
         initialize(path, models)
         if args.run:
-            report = run_goal(path, sys.stdin.read().strip(), experiment=args.experiment)
+            report = run_goal(
+                path, goal, experiment=args.experiment, table=data, share=args.share_methods
+            )
             if report["status"] != "delivered":
                 raise SystemExit(1)
         else:
