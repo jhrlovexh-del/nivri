@@ -127,7 +127,15 @@ export function IntentReview({
       </div>
       {current && (
         <section aria-label="试判结果" className="intentAnswer">
-          <strong>{names[current.decision]}</strong>
+          <strong>
+            {current.execution_hold ? "暂缓处理" : names[current.decision]}
+          </strong>
+          {current.execution_hold && (
+            <p>
+              {current.execution_hold} 单看句子中的任务，预测为“
+              {names[current.decision]}”。
+            </p>
+          )}
           <p>
             {current.reason} 原规则判断为“{names[current.baseline]}”。
             {current.supports.length > 0 &&

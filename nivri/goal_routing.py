@@ -1,0 +1,230 @@
+"""A read-only local preview. Only an exact recompile may open one of the existing executors."""
+
+import re
+from dataclasses import dataclass
+
+from . import (
+    action_intent,
+    bpsk,
+    intent_memory,
+    selection_data,
+    selection_plan,
+    source_revisions,
+    table_plan,
+    table_replay,
+)
+from .store import digest, integer, require
+
+VERSION = "local-goal/1"
+STALE = "目标、来源、项目版本或执行条件已变化。请重新查看本机分工。"
+UNSUPPORTED = "没有找到能核对这项交付的处理方式。请明确要写的文稿、选型限制、表格指标或 BPSK 实验条件。"
+MANY = "当前项目有多份资料符合目标。请指定其中一份，或在目标下一行直接附上本次表格。"
+INSTRUCTION = "只在本机处理一项明确目标，未开始协作。"
+DOCUMENT = re.compile(
+    r"撰写|起草|拟写|写一|写个|写份|写篇|编写|整理|改写|润色|草拟|生成|制作|拟一|拟个|写出"
+)
+GENRE = re.compile(
+    r"文稿|草稿|提纲|大纲|通知|主持稿|发言稿|文章|短文|报告|邀请函?|邮件|文案|讲稿|演讲|说明|介绍|摘要|总结|简报|讲义|教程|计划书|策划书|开场白|清单|台词|指南|读后感|随笔|解说词|演示词|主持词|问答稿|要点|广播稿|一封信"
+)
+ACTION = re.compile(r"给我写|帮我写|请写|^写|^拟|写给")
+EXTERNAL = re.compile(
+    r"外发|群发|发给|转发|发到|发送|上传|发布|上架|代交|提交到|买入|付款|付费|下单|下发|发出去|联网|调用.{0,8}(?:订阅|接口)|代我登录|删除|清空|改权限|推送到|(?:chatgpt|claude|gemini|grok|codex)订阅",
+    re.I,
+)
+SECOND = re.compile(
+    r"(?:然后|再|并且|同时|并|顺便|接着|还要|[,，;；。])(?:请|帮我|给我|用本机)?(?:运行|执行|选出|比较|模拟|计算|统计|启动|分析|仿真|写一|改写|生成|复核|检测|测试|检索)"
+)
+NONCOMMAND = re.compile(
+    r"^(?:先不|不用|暂时不|等(?:会|下|到)|只看|仅看|能否|能不能|要不要|能不|如果|假定|假设|请问|能帮|可否|问一下|帮我看看能不能|想问|只是想|有空再|考虑|我在想|我打算|我计划|我想|以后|等我|下一次|有时间再|万一)|[吗么呢嘛吧]?[?？]|(?:行不行|好不好|可以吗|能做吗|如何做|能行吗|怎么做|先不做|以后再|先别|先不要|不着急|不需要|等通知|待确认|先留着|说说看|暂时不用|无需执行|不用做|不必做|别急|算了|取消|只是举例|未确认|先放着|看看就好)|(?:吗|呢|么|嘛)[。!！]*$"
+)
+MODULATION = re.compile("bpsk|二进制相移键控|二相相移键控", re.I)
+CHOICE = re.compile("选出|筛选|选择|推荐|挑选|挑出")
+
+
+@dataclass(frozen=True)
+class Source:
+    table: str
+    ref: dict | None
+
+    @property
+    def label(self):
+        return self.ref["label"] if self.ref else "本次提供的表格"
+
+
+def inputs(text):
+    require(type(text) is str and 0 < len(text.strip()) <= 7100, INSTRUCTION)
+    lines = text.strip().splitlines()
+    if (
+        len(lines) >= 2
+        and "," in lines[1]
+        and not lines[1].startswith(("要求", "注意", "包括", "必须包含"))
+    ):
+        return lines[0].strip(), "\n".join(lines[1:])
+    return text.strip(), ""
+
+
+def identify(s, p, goal, csv):
+    intent = action_intent.inspect(goal)
+    require(intent.kind == "specified", intent.reason)
+    intent_memory.guard(s, p, goal)
+    text = action_intent.mask_quotes(goal)
+    plain = re.sub(r"\s+", "", text)
+    require(
+        not EXTERNAL.search(plain), "本机自动分工不能代为发送、联网、发布或改变账户。请只指定本机交付。"
+    )
+    require(not NONCOMMAND.search(plain), "可能是提问、暂缓或条件尚未确定，未派工。")
+    document = (DOCUMENT.search(plain) or ACTION.search(plain)) and GENRE.search(plain)
+    if document:
+        require(
+            not csv
+            and not SECOND.search(plain)
+            and not re.search(
+                r"执行代码|执行程序|运行仿真|跑一下|跑仿真|实际运行|编写代码|实测后", plain
+            ),
+            "文稿中还含有其他操作或表格。请先明确本次要完成的一项交付。",
+        )
+        return "text"
+    if MODULATION.search(plain):
+        require(not csv, "实验不能把表格当作仿真参数。")
+        bpsk.protocol(goal)
+        return "bpsk"
+    if "方案" in plain and (CHOICE.search(plain) or "找出" in plain):
+        return "selection"
+    if csv or any(term in plain for term in table_replay.ALIASES):
+        return "calculation"
+    raise ValueError(UNSUPPORTED)
+
+
+def applicable(goal, table):
+    # Ambiguity must be decided before computing values. Do not pick a dataset because
+    # another one had a zero divisor, unknown observation or out-of-range answer.
+    label, _, columns = table_replay.sheet(table)
+    items = table_replay.goals(goal, label, columns)
+    table_plan.check_names(goal, label, columns, items)
+
+
+def existing(s, p, kind, goal):
+    if kind == "selection":
+        return [
+            Source(
+                s.by_id("note", r["id"])["message"], {k: r[k] for k in ("id", "label", "hash", "role")}
+            )
+            for r in selection_plan.sources(s, p, goal)
+        ]
+    choices = []
+    for r in source_revisions.candidates(s, p):
+        try:
+            applicable(goal, r["table"])
+        except ValueError:
+            continue
+        choices.append(Source(r["table"], {k: r[k] for k in ("id", "label", "hash", "role")}))
+    return choices
+
+
+def table_input(s, p, kind, goal, csv, ref):
+    if csv:
+        require(ref is None, "临时数据不能替换已指定的项目资料。")
+        choices = [Source(csv, None)]
+    else:
+        choices = existing(s, p, kind, goal)
+        if ref is not None:
+            choices = [row for row in choices if row.ref["hash"] == ref]
+            require(len(choices) == 1, STALE)
+    if len(choices) > 1:
+        return None, dict(ready=False, message=MANY, choices=[row.ref for row in choices])
+    require(
+        choices,
+        "项目内没有与目标匹配的有效"
+        + (
+            "方案表。请核对指标和单位，或在下一行粘贴方案、来源与数值列。"
+            if kind == "selection"
+            else "数据表。请核对列名、计算式和指标，或在下一行粘贴 CSV。"
+        ),
+    )
+    source = choices[0]
+    if kind == "selection":
+        selection_data.certified(selection_data.prepare(goal, source.table))
+    else:
+        table_plan.prepare(goal, source.table)
+    return source, None
+
+
+def compile_route(s, p, stamp, cmd, chosen, maximum):
+    require(p["mode"] != "core" and stamp == cmd["stamp"], STALE)
+    cap = integer(cmd["limit"], 5, maximum)
+    ref = cmd["source_ref"]
+    require(ref is None or type(ref) is str and re.fullmatch("[0-9a-f]{64}", ref), STALE)
+    goal, csv = inputs(cmd["goal"])
+    kind = identify(s, p, goal, csv)
+    numbered = kind in ("calculation", "selection")
+    source = None
+    if numbered:
+        source, notice = table_input(s, p, kind, goal, csv, ref)
+        if notice:
+            return notice, None
+    else:
+        require(not csv and ref is None, STALE)
+        require(chosen, "文稿和实验需要两名不同的本机成员及模型，未切换到外部服务。")
+    title = {
+        "selection": "方案选型",
+        "calculation": "表格核算",
+        "text": "协作文稿",
+        "bpsk": "BPSK 仿真实验",
+    }[kind]
+    message = {
+        "selection": "核对各项限制、排序、并列和复测边界。",
+        "calculation": "按原表逐行复算，交付报告和可复现的数据包。",
+        "text": "本机团队负责拆解、分工、成稿、复核和必要的返工。",
+        "bpsk": "本机团队设计、运行、复核实验并打包。将在隔离的 Docker 中执行生成的算法。",
+    }[kind]
+    request = dict(
+        op="mission_start",
+        key=p["key"],
+        expected=p["id"],
+        goal=goal,
+        stamp=stamp,
+        limit=0 if numbered else cap,
+    )
+    if kind != "text":
+        request["delivery"] = kind
+    if kind == "selection":
+        request.update(
+            table="" if source.ref else source.table,
+            option_ref=source.ref["hash"] if source.ref else None,
+            strategy="calculation",
+        )
+    if kind == "calculation":
+        request.update(table=source.table, citation=source.ref)
+    public = dict(
+        ready=True,
+        kind=kind,
+        title=title,
+        message=message,
+        limit=request["limit"],
+        origin=source.label if source else None,
+        source=source.ref if source else None,
+    )
+    public["proof"] = digest([VERSION, cmd["goal"], ref, cap, request, public])
+    return public, request
+
+
+def authorize(s, p, stamp, cmd, base, chosen, maximum):
+    preview = cmd["op"] == "mission_route"
+    require(
+        set(cmd)
+        == base
+        | {"goal", "source_ref", "limit", "stamp"}
+        | (set() if preview else {"delivery", "proof"}),
+        INSTRUCTION,
+    )
+    public, payload = compile_route(s, p, stamp, cmd, chosen, maximum)
+    if preview:
+        return public
+    require(
+        cmd["op"] == "mission_start"
+        and cmd["delivery"] == "auto"
+        and payload is not None
+        and cmd["proof"] == public["proof"],
+        STALE,
+    )
+    return payload

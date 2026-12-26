@@ -3,6 +3,7 @@
 import time
 from dataclasses import replace
 
+from . import calculation_record
 from . import selection_data as data
 from . import selection_plan as plans
 from .store import digest, fields, integer, require
@@ -157,29 +158,14 @@ def start(s, p, cmd, render):
         flow=VERSION,
     )
     run = s.by_id("mission", entry["id"])
-    key = str(run["id"])
     body, seal = derive(run, render)
-    ledger = s.put("mission_event", key, **receipt(run, body, seal))
-    elapsed = round(time.perf_counter() - started, 6)
-    artifact = dict(
-        seal=seal, receipt=ledger["id"], calls=0, proof=digest([seal, ledger["id"], elapsed])
-    )
-    s.put("mission_end", key, status="delivered", reason=None, seconds=elapsed, artifact=artifact)
+    end = calculation_record.append(s, run, receipt(run, body, seal), started)
     # Same SQLite transaction for the whole deterministic calculation and its audit.
-    verified(s, run, s.last("mission_end", key), render)
+    verified(s, run, end, render)
     return dict(run=run["id"])
 
 
 def verified(s, run, end, render):
     body, seal = derive(run, render)
-    events = list(s.get("mission_event", str(run["id"])))
-    require(len(events) == 1 and end["status"] == "delivered" and end["reason"] is None, ERROR)
-    event = events[0]
-    require(run["id"] < event["id"] < end["id"] and event["at"] == run["at"] == end["at"], ERROR)
-    raw = {k: v for k, v in event.items() if k not in ("id", "at", "key")}
-    require(digest(raw) == digest(receipt(run, body, seal)), ERROR)
-    elapsed = end["seconds"]
-    require(type(elapsed) in (float, int) and 0 <= elapsed, ERROR)
-    artifact = dict(seal=seal, receipt=event["id"], calls=0, proof=digest([seal, event["id"], elapsed]))
-    require(digest(end["artifact"]) == digest(artifact), ERROR)
+    artifact = calculation_record.verify(s, run, end, receipt(run, body, seal), ERROR)
     return dict(artifact, **body)

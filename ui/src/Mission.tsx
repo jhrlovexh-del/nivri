@@ -6,6 +6,7 @@ import { ProjectPractice } from "./ProjectPractice";
 import { BlindExam } from "./BlindExam";
 import { Measurement } from "./Measurement";
 import { SelectionInput, SelectionReport } from "./Selection";
+import { useGoalPreview, GoalPreview, CalculationReport } from "./GoalPreview";
 import { SourcePicker, SourceReview, SourceNotices } from "./SourceReview";
 import type { Row } from "./types";
 import "./mission.css";
@@ -55,7 +56,11 @@ function download(run: Row, archive = false) {
   a.download =
     (run.historical ? "Nivri-history-" : "Nivri-") +
     run.id +
-    (archive ? (run.delivery === "table" ? "-table.zip" : "-BPSK.zip") : ".md");
+    (archive
+      ? ["table", "calculation"].includes(run.delivery)
+        ? "-table.zip"
+        : "-BPSK.zip"
+      : ".md");
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
@@ -518,7 +523,7 @@ export function Mission({
   const [refresh, load] = useState(0);
   const [composing, compose] = useState(false);
   const [useChat, setUseChat] = useState(false);
-  const [delivery, setDelivery] = useState("text");
+  const [delivery, setDelivery] = useState("auto");
   const [csv, setCsv] = useState("");
   const [citation, cite] = useState<Row>();
   const [share, setShare] = useState(false);
@@ -537,6 +542,19 @@ export function Mission({
   const ref = { key: project.key, expected: project.id };
   const source = useChat ? { with_chatgpt: true } : {};
   const subscribed = !!info?.with_chatgpt;
+  const automatic = delivery === "auto" && !useChat && !subscribed;
+  const draftAvailable = !!(info?.enabled || (info?.can_compute && composing));
+  const preview = useGoalPreview({
+    active: automatic && draftAvailable && !running && (!current || composing),
+    project,
+    space,
+    token,
+    goal,
+    limit,
+    stamp: info?.stamp,
+    revision: refresh,
+  });
+  const zero = automatic && preview.plan?.limit === 0;
   function switchDraft(external: boolean, kind: string) {
     // Keep local data descriptions out of the subscription form. A draft never carries a permit.
     drafts.current[useChat ? "subscription" : delivery] = goal;
@@ -684,6 +702,13 @@ export function Mission({
               ? { op: "mission_resume", run: current?.id, stamp: info.stamp }
               : {
                   op: "mission_start",
+                  ...(automatic
+                    ? {
+                        delivery: "auto",
+                        source_ref: preview.source,
+                        proof: preview.plan?.proof,
+                      }
+                    : {}),
                   ...(selection && !subscribed
                     ? {
                         delivery: "selection",
@@ -745,15 +770,26 @@ export function Mission({
   const offlineOnly =
     info?.can_compute && !info.enabled && !useChat && !subscribed;
   const offerCalculation = offlineOnly && !composing && !current && (
-    <button
-      disabled={sourceLocked}
-      onClick={() => {
-        switchDraft(false, "selection");
-        compose(true);
-      }}
-    >
-      用本机核算方案
-    </button>
+    <div className="missionActions">
+      <button
+        disabled={sourceLocked}
+        onClick={() => {
+          switchDraft(false, "auto");
+          compose(true);
+        }}
+      >
+        写下本机目标
+      </button>
+      <button
+        disabled={sourceLocked}
+        onClick={() => {
+          switchDraft(false, "selection");
+          compose(true);
+        }}
+      >
+        用本机核算方案
+      </button>
+    </div>
   );
   if (
     !info?.enabled &&
@@ -878,7 +914,10 @@ export function Mission({
               value={useChat ? "codex" : "local"}
               onChange={(e) => {
                 setRefreshing(true);
-                switchDraft(e.target.value === "codex", "text");
+                switchDraft(
+                  e.target.value === "codex",
+                  e.target.value === "codex" ? "text" : "auto",
+                );
                 setUseChat(e.target.value === "codex");
               }}
             >
@@ -892,29 +931,34 @@ export function Mission({
         </div>
       )}
       {offerCalculation}
-      {info && !info.enabled && !calculate && (
+      {info && !info.enabled && !calculate && !(automatic && composing) && (
         <p>
           {project.mode === "core"
             ? "核心练习保留本人推导，不自动代做。"
             : "如需模型团队协作，请绑定两位使用不同模型的成员，其中一位须未参与实施。本机模型还需要不同端口。"}
         </p>
       )}
-      {info && !info.enabled && !running && !calculate && (
-        <IntentReview
-          key={project.id}
-          space={space}
-          token={token}
-          project={project}
-          locked={busy || refreshing}
-          changed={() => approve(undefined)}
-        />
-      )}
       {info &&
-        (info.enabled || (offlineOnly && selection && composing)) &&
+        !info.enabled &&
+        !running &&
+        !calculate &&
+        !(automatic && composing) && (
+          <IntentReview
+            key={project.id}
+            space={space}
+            token={token}
+            project={project}
+            locked={busy || refreshing}
+            changed={() => approve(undefined)}
+          />
+        )}
+      {info &&
+        (info.enabled ||
+          (offlineOnly && (selection || automatic) && composing)) &&
         (!current || composing) &&
         !running && (
           <>
-            {info.enabled && !subscribed && !useChat && (
+            {!subscribed && !useChat && (
               <div className="missionSource">
                 <label>
                   交付类型
@@ -926,9 +970,14 @@ export function Mission({
                       switchDraft(false, e.target.value);
                     }}
                   >
-                    <option value="text">协作文稿</option>
-                    <option value="bpsk">BPSK 仿真实验</option>
-                    <option value="table">本机表格分析</option>
+                    <option value="auto">自动分工</option>
+                    {info.enabled && (
+                      <>
+                        <option value="text">协作文稿</option>
+                        <option value="bpsk">BPSK 仿真实验</option>
+                        <option value="table">本机表格分析</option>
+                      </>
+                    )}
                     <option value="selection">方案选型</option>
                   </select>
                 </label>
@@ -946,23 +995,28 @@ export function Mission({
               value={goal}
               disabled={busy}
               rows={3}
-              maxLength={dataProject ? 600 : 1000}
+              maxLength={automatic ? 7100 : dataProject ? 600 : 1000}
               onChange={(e) => {
                 approve(undefined);
                 warn("");
                 setGoal(e.target.value);
               }}
               placeholder={
-                experiment
-                  ? "例如，完成 BPSK 误码率仿真，交付代码、数据、曲线和结论"
-                  : dataProject
-                    ? "找出丢包数/发包数最高的站点，求时延的平均值"
-                    : selection
-                      ? "请选出费用不超过300元且覆盖率最高的方案。初选甲。"
-                      : "只写一个目标，例如为大学读书会写一份主持提纲"
+                automatic
+                  ? offlineOnly
+                    ? "例如，找出时延最低的站点，求时延的平均值"
+                    : "写下目标，例如为班会写一份读书会提纲，或求时延的平均值"
+                  : experiment
+                    ? "例如，完成 BPSK 误码率仿真，交付代码、数据、曲线和结论"
+                    : dataProject
+                      ? "找出丢包数/发包数最高的站点，求时延的平均值"
+                      : selection
+                        ? "请选出费用不超过300元且覆盖率最高的方案。初选甲。"
+                        : "只写一个目标，例如为大学读书会写一份主持提纲"
               }
             />
-            {delivery === "text" && (
+            {(delivery === "text" ||
+              (automatic && info.enabled && !goal.includes("\n"))) && (
               <IntentReview
                 key={project.id}
                 space={space}
@@ -1049,6 +1103,12 @@ export function Mission({
                   </span>
                 </label>
               </div>
+            ) : automatic ? (
+              <GoalPreview
+                {...preview}
+                locked={sourceLocked}
+                hasGoal={!!goal.trim()}
+              />
             ) : experiment && !subscribed ? (
               <p>
                 团队拆解、编写算法并独立复核，最多返工 2 轮。可指定 0,2,4
@@ -1063,7 +1123,7 @@ export function Mission({
                   : "只用本机模型，不执行代码或对外发送。"}
               </p>
             )}
-            {!calculate && (
+            {!calculate && !zero && !offlineOnly && (
               <details>
                 <summary>本次可用成员与调用上限</summary>
                 {info.seats
@@ -1135,6 +1195,7 @@ export function Mission({
                 className="missionLaunch"
                 disabled={
                   !goal.trim() ||
+                  (automatic && !preview.plan?.ready) ||
                   (dataProject &&
                     (!csv.trim() ||
                       (citation &&
@@ -1158,15 +1219,23 @@ export function Mission({
                       : reviewed
                         ? "确认外发 · 最多 " + limit + " 次"
                         : "检查 ChatGPT 额度"
-                    : selection
-                      ? calculate
-                        ? "核算方案 · 不调用模型"
-                        : "核对方案 · 最多 8 次"
-                      : dataProject
-                        ? "分析本机数据 · 最多 " + limit + " 次"
-                        : experiment
+                    : automatic
+                      ? zero
+                        ? "按原件核算"
+                        : preview.plan?.kind === "bpsk"
                           ? "运行本机实验 · 最多 " + limit + " 次"
-                          : "交给团队 · 最多 " + limit + " 次"}
+                          : preview.plan?.kind === "text"
+                            ? "交给团队 · 最多 " + limit + " 次"
+                            : "等待明确目标"
+                      : selection
+                        ? calculate
+                          ? "核算方案 · 不调用模型"
+                          : "核对方案 · 最多 8 次"
+                        : dataProject
+                          ? "分析本机数据 · 最多 " + limit + " 次"
+                          : experiment
+                            ? "运行本机实验 · 最多 " + limit + " 次"
+                            : "交给团队 · 最多 " + limit + " 次"}
                 <ArrowRight size={14} />
               </button>
             </div>
@@ -1174,7 +1243,12 @@ export function Mission({
         )}
       {current && (!composing || running) && (
         <>
-          {current.delivery === "selection" ? (
+          {current.delivery === "calculation" ? (
+            <CalculationReport
+              run={current}
+              save={(archive) => download(current, archive)}
+            />
+          ) : current.delivery === "selection" ? (
             <SelectionReport
               key={current.id}
               run={current}
@@ -1265,7 +1339,11 @@ export function Mission({
                 <button
                   disabled={busy || info.busy}
                   onClick={() => {
-                    if (offlineOnly) switchDraft(false, "selection");
+                    if (offlineOnly)
+                      switchDraft(
+                        false,
+                        delivery === "selection" ? "selection" : "auto",
+                      );
                     compose(true);
                   }}
                 >

@@ -13,6 +13,7 @@ from . import (
     connections,
     document_trace,
     engine,
+    goal_routing,
     intent_memory,
     lab_flow,
     lab_lessons,
@@ -27,6 +28,7 @@ from . import (
     selection_plan,
     source_revisions,
     study_cards,
+    table_direct,
     table_flow,
     table_methods,
     table_plan,
@@ -46,6 +48,7 @@ OPS = (
     *source_revisions.READ,
     *source_revisions.WRITE,
     *intent_memory.OPS,
+    "mission_route",
     "mission_start",
     "mission_stop",
     "mission_status",
@@ -57,6 +60,8 @@ OPS = (
 REASONS = {
     "selection_mismatch": selection_flow.BAD,
     "selection_stale": selection_plan.STALE,
+    "calculation_stale": "原表有了更新或已经撤回，旧核算不能用作当前结果。",
+    "calculation_mismatch": table_direct.ERROR,
     "superseded": "来源已更正。旧结论暂停使用，修订需重新复核。",
     "withdrawn": "证据已撤回，原结论已停止使用。",
     "incompatible": "新证据与原问题不兼容，已暂停旧结论。",
@@ -181,7 +186,15 @@ def _view(s, run, active, p):
                     resume_text = True
                 except ValueError:
                     code = "owner_hold"
-    if selection and not selection_live:
+    if run.get("delivery") == "calculation":
+        if p["id"] != run["project_id"] or not source_revisions.live(s, run):
+            status, code = "superseded", "calculation_stale"
+        elif status == "delivered":
+            try:
+                artifact = table_direct.verified(s, run, end)
+            except (ValueError, KeyError, TypeError, IndexError, ArithmeticError):
+                status, code, artifact = "blocked", "calculation_mismatch", None
+    elif selection and not selection_live:
         status, code = "superseded", "selection_stale"
     elif selection and status == "delivered":
         try:
@@ -607,6 +620,17 @@ class Missions:
                 chosen = None
             prior = s.last("mission", p["key"])
             stamp = digest([p["id"], seats, prior and prior["id"], subscribed])
+            if op == "mission_route" or (op == "mission_start" and cmd.get("delivery") == "auto"):
+                require(not subscribed, "自动分工只使用本机，不能沿用订阅。")
+                cmd = goal_routing.authorize(s, p, stamp, cmd, base, chosen, MAX_CALLS)
+                if op == "mission_route":
+                    return cmd
+                if cmd.get("delivery") == "calculation":
+                    require(
+                        not self.active and not self.runtime.active and not self.runtime.mission_busy,
+                        "已有本机任务运行中",
+                    )
+                    return table_direct.start(s, p, cmd)
             transition = {}
             if op in source_revisions.WRITE:
                 require(

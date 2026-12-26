@@ -1,0 +1,137 @@
+"""Observe a late preview, competing evidence and automatic delivery on a private loopback fixture."""
+
+import os
+import tempfile
+import zipfile
+from argparse import Namespace
+from pathlib import Path
+
+from e2e_missions import ROOT, initialize, local, workbench
+from playwright.sync_api import expect, sync_playwright
+
+from nivri.store import database
+
+OLD = "写一篇读书会短文"
+MEASURE = "求流量的合计，求时延的中位数"
+CHOOSE = "请选出费用不超过300元且覆盖率最高的方案。初选甲。"
+RAW = "站点,流量,时延\n北,122,3\n东,51,8\n南,4,5"
+OPTIONS = "方案,来源,费用(元),覆盖率(%)\n甲,记录A,301,97\n乙,记录B,299,94"
+
+
+def attach(path, body, label):
+    with database(path) as s:
+        p = s.last("project", "local-team")
+        return s.put(
+            "note",
+            p["key"],
+            project_id=p["id"],
+            role=1,
+            note_type="evidence",
+            version="v1",
+            message=body,
+            source=label,
+        )
+
+
+def main():
+    log = []
+    with (
+        tempfile.TemporaryDirectory() as tmp,
+        local("author-local", log) as a,
+        local("review-local", log) as b,
+    ):
+        path = Path(tmp) / "personal.sqlite3"
+        initialize(path, [a, b])
+        attach(path, RAW, "一号记录")
+        attach(path, OPTIONS, "候选依据")
+        with (
+            workbench(
+                Namespace(dist=ROOT / "ui/dist", server=None), a["port"], a["model"], home=tmp
+            ) as url,
+            sync_playwright() as pw,
+        ):
+            browser = pw.chromium.launch(channel="chrome", headless=True)
+            page = browser.new_page(reduced_motion="reduce")
+            errors = []
+            pending = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.goto(url + "?space=personal")
+            panel = page.get_by_role("region", name="自主协作", exact=True)
+            goal = panel.get_by_label("协作目标")
+            launch = panel.locator(".missionLaunch")
+
+            def screenshot(node, name):
+                for w in (1440, 390, 320):
+                    page.set_viewport_size(dict(width=w, height=865))
+                    node.evaluate("e=>e.scrollIntoView({block:'start',behavior:'instant'})")
+                    assert panel.evaluate("e=>e.scrollWidth<=e.clientWidth+1")
+                    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+                    if out := os.getenv("NIVRI_SCREENSHOTS"):
+                        page.screenshot(path=str(Path(out) / f"automatic-{name}-{w}.png"))
+
+            def late(request):
+                data = request.post_data_json if request.method == "POST" else {}
+                return data.get("op") == "mission_route" and data.get("goal") == OLD
+
+            def delay(route):
+                if late(route.request):
+                    pending.append(route)
+                else:
+                    route.continue_()
+
+            page.route("**/api/personal", delay)
+            expect(panel.get_by_label("交付类型")).to_have_value("auto", timeout=15000)
+            goal.fill("几天后再说，可以写个提纲吗？")
+            expect(panel).to_contain_text("未派工")
+            expect(launch).to_be_disabled()
+            goal.fill("请运行BPSK仿真，采用不支持的信道")
+            expect(panel).to_contain_text("条件无法确认")
+            expect(launch).to_be_disabled()
+            with page.expect_request(late):
+                goal.fill(OLD)
+            goal.fill(MEASURE)
+            expect(launch).to_have_text("按原件核算")
+            expect(panel.locator(".missionScope")).to_contain_text("一号记录")
+            assert len(pending) == 1
+            with page.expect_response(lambda response: late(response.request)):
+                pending[0].continue_()
+            expect(launch).to_have_text("按原件核算")
+            assert not log
+            # Another matching document appears after preview. The old proof must not start a job.
+            attach(path, RAW.replace("122", "42"), "二号记录")
+            launch.click()
+            expect(panel).to_contain_text("多份资料符合目标", timeout=10000)
+            with database(path) as s:
+                assert not s.last("mission", "local-team")
+            panel.get_by_role("button", name="一号记录").click()
+            expect(launch).to_be_enabled()
+            screenshot(goal, "proposed")
+            launch.click()
+            report = panel.get_by_role("region", name="表格核算结果")
+            for term in ("未调用模型", "一号记录", "177", "中位数"):
+                expect(report).to_contain_text(term, timeout=10000)
+            screenshot(report, "table")
+            with page.expect_download() as event:
+                report.get_by_role("button", name="下载核算包").click()
+            with zipfile.ZipFile(event.value.path()) as bundle:
+                assert bundle.read("input.csv").decode() == RAW
+                assert "origin.json" in bundle.namelist()
+            panel.get_by_role("button", name="写下新目标").click()
+            goal.fill(CHOOSE)
+            expect(panel.locator(".missionScope")).to_contain_text("候选依据")
+            expect(launch).to_have_text("按原件核算")
+            launch.click()
+            expect(panel.get_by_role("region", name="选型结果")).to_contain_text("建议选择 乙")
+            assert not log and not errors, errors
+            browser.close()
+        with database(path) as s:
+            runs = list(s.get("mission", "local-team"))
+            assert len(runs) == 2 and all(r["limit"] == 0 for r in runs)
+            assert [r["delivery"] for r in runs] == ["calculation", "selection"]
+    print(
+        "Auto route: late preview, changed evidence, disambiguation, table archive and selection at 1440/390/320 OK"
+    )
+
+
+if __name__ == "__main__":
+    main()

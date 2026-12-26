@@ -159,6 +159,9 @@ def main():
                         page.screenshot(path=str(Path(out) / f"mission-{label}-{w}.png"))
 
             field = panel.get_by_label("协作目标")
+            kind = panel.get_by_label("交付类型")
+            expect(kind).to_have_value("auto")
+            kind.select_option("text")
             panel.get_by_text("只试判，不派工", exact=True).click()
             trial = panel.get_by_role("button", name="试判这句话")
             confirm = panel.get_by_role("button", name="把判断记在本项目")
@@ -178,6 +181,7 @@ def main():
             expect(panel).to_contain_text("意图判断建议暂缓")
             assert not log
             page.reload()
+            expect(kind).to_have_value("auto")
             panel.get_by_text("只试判，不派工", exact=True).click()
             panel.get_by_role("button", name="查看本项目纠正记录").click()
             records = panel.get_by_role("region", name="本项目纠正记录")
@@ -186,6 +190,10 @@ def main():
             expect(records.locator("button[aria-label^=停用例子]")).to_have_count(1)
             snap("examples")
             panel.get_by_text("只试判，不派工", exact=True).click()
+            field.fill("想法先收着给学弟写一封暑期活动通知")
+            expect(panel).to_contain_text("留存或稍后处理")
+            expect(panel.locator(".missionLaunch")).to_be_disabled()
+            assert not log
             field.fill("给新生写一份读书会主持提纲。必须包含：开场、讨论")
             snap("goal")
             assert not log

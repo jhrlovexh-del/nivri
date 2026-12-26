@@ -1,0 +1,203 @@
+import { useEffect, useState } from "react";
+import { Download } from "lucide-react";
+import { ownerRequest } from "./Owner";
+import type { Row } from "./types";
+
+type Context = {
+  active: boolean;
+  goal: string;
+  limit: number;
+  space: string;
+  token: string;
+  project: Row;
+  stamp?: string;
+  revision: number;
+};
+
+export function useGoalPreview({
+  active,
+  goal,
+  limit,
+  space,
+  token,
+  project,
+  stamp,
+  revision,
+}: Context) {
+  const [selected, select] = useState<{ at: string; hash: string }>();
+  const [preview, setPreview] = useState<Row>();
+  const { id, key } = project;
+  const text = goal.trim();
+  const at = JSON.stringify([space, key, id, stamp, goal, limit]);
+  const source = selected?.at === at ? selected.hash : null;
+  const identity = JSON.stringify([at, source, revision]);
+  useEffect(() => {
+    if (!active || !stamp || !text) {
+      setPreview(undefined);
+      return;
+    }
+    let live = true;
+    const timer = window.setTimeout(async () => {
+      try {
+        const answer = await ownerRequest(
+          { space, token },
+          {
+            op: "mission_route",
+            key,
+            expected: id,
+            goal: text,
+            stamp,
+            limit,
+            source_ref: source,
+          },
+        );
+        if (live) setPreview({ ...answer, identity });
+      } catch (err) {
+        if (live)
+          setPreview({
+            identity,
+            ready: false,
+            message: (err as Error).message,
+          });
+      }
+    }, 260);
+    return () => {
+      live = false;
+      window.clearTimeout(timer);
+    };
+  }, [active, text, id, key, space, token, limit, stamp, source, identity]);
+  const plan =
+    active && stamp && text && preview?.identity === identity
+      ? preview
+      : undefined;
+  function choose(hash?: string) {
+    select(hash ? { at, hash } : undefined);
+  }
+  return { plan, choose, source };
+}
+
+export function GoalPreview({
+  plan,
+  source,
+  choose,
+  locked,
+  hasGoal,
+}: {
+  plan?: Row;
+  source: string | null;
+  choose: (value?: string) => void;
+  locked: boolean;
+  hasGoal: boolean;
+}) {
+  return (
+    <div className="missionScope" aria-live="polite">
+      {!plan ? (
+        <p>
+          {hasGoal
+            ? "正在本机核对目标与资料…"
+            : "文稿、表格、方案选型或 BPSK 仿真。自动匹配当前项目的原件，也可在目标下一行粘贴 CSV。输入时只做本机预览。"}
+        </p>
+      ) : (
+        <>
+          {plan.ready && (
+            <strong>
+              {plan.title} ·{" "}
+              {plan.limit ? "最多 " + plan.limit + " 次本机调用" : "不调用模型"}
+            </strong>
+          )}
+          <p>{plan.message}</p>
+          {plan.origin && (
+            <div>
+              依据　{plan.source ? "#" + plan.source.id + " " : ""}
+              {plan.origin}
+            </div>
+          )}
+          {plan.choices && (
+            <div className="optionFiles">
+              {plan.choices.map((item: Row) => (
+                <button
+                  key={item.hash}
+                  disabled={locked}
+                  onClick={() => choose(item.hash)}
+                >
+                  选用 #{item.id}　{item.label}
+                </button>
+              ))}
+            </div>
+          )}
+          {source && (
+            <button disabled={locked} onClick={() => choose()}>
+              重新匹配资料
+            </button>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+export function CalculationReport({
+  run,
+  save,
+}: {
+  run: Row;
+  save: (archive: boolean) => void;
+}) {
+  const a = run.artifact;
+  return (
+    <section className="selectionResult" aria-label="表格核算结果">
+      <div className="missionMeta" role="status">
+        <strong>
+          {a
+            ? "本机表格核算完成"
+            : run.status === "superseded"
+              ? "原表已更新"
+              : "核算未完成"}
+        </strong>
+        <span>未调用模型{a && " · " + a.rows + " 行原始数据"}</span>
+      </div>
+      <p>
+        #{run.id}　{run.goal}
+      </p>
+      {!a ? (
+        <p>{run.reason}</p>
+      ) : (
+        <>
+          <p>
+            依据　
+            {a.evidence
+              ? "#" + a.evidence.id + " " + a.evidence.label
+              : "本次提供的表格"}
+          </p>
+          {a.findings.map((r: Row, index: number) => (
+            <div key={index} className="selectionEvidence">
+              <small>
+                {r.formula} · {r.operation}
+              </small>
+              <div>
+                <strong>{r.result}</strong>
+              </div>
+            </div>
+          ))}
+          <p>
+            已从原表逐行复算。均值按行等权，趋势按原顺序。未做单位换算或因果推断。
+          </p>
+          <details>
+            <summary>怎样复查</summary>
+            <p>
+              下载核算包，内含原表和逐行结果。在解压目录执行{" "}
+              <code>python -I -B reproduce.py</code>
+              。本机程序的复算没有记为成员独立复核。
+            </p>
+          </details>
+          <div className="missionActions">
+            <button onClick={() => save(false)}>下载报告</button>
+            <button onClick={() => save(true)}>
+              <Download size={14} />
+              下载核算包
+            </button>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}

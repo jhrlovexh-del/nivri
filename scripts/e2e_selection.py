@@ -239,6 +239,8 @@ def unbound():
                 expect(result).to_contain_text("建议选择 乙", timeout=15000)
                 page.get_by_role("button", name="写下新目标").click()
                 expect(goal).to_have_value("")
+                expect(page.get_by_label("交付类型")).to_have_value("auto")
+                page.get_by_label("交付类型").select_option("selection")
                 expect(page.get_by_label("本次方案表")).to_have_value("")
                 assert not errors, errors
                 browser.close()

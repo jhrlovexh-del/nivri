@@ -41,6 +41,22 @@ def mask_quotes(goal):
     return _QUOTES.sub("〈引用〉", goal)
 
 
+# Whether the sentence names a task is distinct from whether the owner wants it run now.
+_DEFER = re.compile(
+    r"(?:先|暂时|暂且|仅|只)(?:帮我|替我|给我)?(?:收着|存着|留着|记着|记下|存下|记一下|存一下|收好|记住|"
+    r"做个记录|做个备忘|放一放|放着|搁着|保存起来|留个记录|放到待办|放进待办)"
+    r"|(?:等我|待我)(?:通知|发话|说开始|回来|回复|点头|看完)|(?:以后|下次|过几天|回头|明天|有空)(?:再做|再执行|再开始|再写|再说)"
+    r"|(?:先不|暂时不用|不必|无需|别急着)(?:写|做|跑|发|开始|执行|分析|派工|安排)"
+)
+
+
+def execution_hold(goal):
+    text = re.sub(r"\s+", "", mask_quotes(goal))
+    if _DEFER.search(text):
+        return "这条指令要求留存或稍后处理，未派工。需要留存时可写入笔记。"
+    return ""
+
+
 def inspect(goal):
     require(type(goal) is str and 0 < len(goal.strip()) <= 1000, "请写下具体目标。")
     # Quoted titles and examples in a requested document are not executable directives.

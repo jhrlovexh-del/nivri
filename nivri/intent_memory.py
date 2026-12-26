@@ -145,6 +145,8 @@ def guard(s, p, goal):
         result["decision"] == "specified",
         "本项目的意图判断建议暂缓，未派工。可在「只试判」检查或停用相关例子。",
     )
+    if hold := action_intent.execution_hold(goal):
+        raise ValueError(hold)
 
 
 def on_restore(s):
@@ -190,7 +192,7 @@ class Guide:
             while len(self.pending) >= 16:
                 self.pending.pop(next(iter(self.pending)))
             self.pending[ticket] = (monotonic(), scope)
-            return dict(result, ticket=ticket)
+            return dict(result, ticket=ticket, execution_hold=action_intent.execution_hold(goal))
         require(
             op == "mission_label"
             and cmd["label"] in LABELS
