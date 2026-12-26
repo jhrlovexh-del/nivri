@@ -1,0 +1,136 @@
+"""Scripted loopback servers test the UI protocol only. No real model, account or goal."""
+
+import json
+import os
+import tempfile
+import threading
+from argparse import Namespace
+from contextlib import contextmanager
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from e2e_model import ROOT, workbench
+from playwright.sync_api import expect, sync_playwright
+
+from scripts.team_lab import initialize
+
+DRAFT = "开场：大家好，欢迎参加读书会。\n讨论：最近读过什么书？"
+FINAL = "开场：欢迎大家，今天一起交流阅读感受。\n讨论：哪一章给你留下最深印象？请读出一句原文。"
+
+
+@contextmanager
+def local(name, log):
+    class Endpoint(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            assert self.path == "/v1/chat/completions" and body["model"] == name
+            stage = body["messages"][0]["content"].split("】")[0][1:]
+            prompt = body["messages"][-1]["content"]
+            log.append((stage, name))
+            assert (stage == "复核") == (name == "review-local")
+            if stage == "拆解":
+                out = json.dumps(
+                    dict(
+                        tasks=[
+                            dict(task="撰写读书会欢迎词", after=0),
+                            dict(task="设计一个阅读问题", after=1),
+                        ]
+                    ),
+                    ensure_ascii=False,
+                )
+            elif stage == "复核":
+                assert "请围绕原书" not in prompt and "局部回件" not in prompt
+                passed = "哪一章" in prompt
+                out = json.dumps(
+                    dict(
+                        line=2,
+                        verdict="通过" if passed else "返工",
+                        reason="引用原文能帮助参与者解释感受。"
+                        if passed
+                        else "请围绕原书提出具体问题。",
+                    ),
+                    ensure_ascii=False,
+                )
+            elif stage == "执行":
+                out = "局部回件，用一个具体的场景开始。"
+            elif stage == "返工":
+                assert "请围绕原书" in prompt
+                out = FINAL
+            else:
+                assert stage == "整合" and "局部回件" in prompt
+                out = DRAFT
+            reply = dict(
+                model=name,
+                choices=[dict(finish_reason="stop", message=dict(role="assistant", content=out))],
+            )
+            raw = json.dumps(reply).encode()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Endpoint) as srv:
+        thread = threading.Thread(target=srv.serve_forever, daemon=True)
+        thread.start()
+        try:
+            yield dict(model=name, port=srv.server_port, tokens=840, timeout=10)
+        finally:
+            srv.shutdown()
+            thread.join()
+
+
+def main():
+    log = []
+    args = Namespace(dist=ROOT / "ui/dist", server=None)
+    with (
+        tempfile.TemporaryDirectory() as tmp,
+        local("author-local", log) as a,
+        local("review-local", log) as b,
+    ):
+        initialize(Path(tmp) / "personal.sqlite3", [a, b])
+        with workbench(args, a["port"], a["model"], home=tmp) as url, sync_playwright() as pw:
+            browser = pw.chromium.launch(channel="chrome", headless=True)
+            page = browser.new_page(viewport=dict(width=1440, height=900), reduced_motion="reduce")
+            page.set_default_timeout(10000)
+            issues = []
+            page.on("pageerror", lambda e: issues.append(str(e)))
+            page.goto(url + "?space=personal")
+            panel = page.get_by_role("region", name="自主协作", exact=True)
+
+            def snap(label):
+                for w in (1440, 390, 320):
+                    page.set_viewport_size(dict(width=w, height=900 if w > 400 else 790))
+                    panel.scroll_into_view_if_needed()
+                    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+                    assert panel.evaluate("e=>e.scrollWidth<=e.clientWidth+1")
+                    if out := os.getenv("NIVRI_SCREENSHOTS"):
+                        page.screenshot(path=str(Path(out) / f"mission-{label}-{w}.png"))
+
+            field = panel.get_by_label("协作目标")
+            field.fill("给新生写一份读书会主持提纲。必须包含：开场、讨论")
+            snap("goal")
+            assert not log
+            panel.get_by_role("button", name="交给团队").click()
+            expect(panel.get_by_text("已交付文稿", exact=True)).to_be_visible(timeout=20000)
+            expect(panel).to_contain_text("返工 1 轮")
+            expect(panel.get_by_role("region", name="最终文稿")).to_contain_text("哪一章")
+            assert len(log) == 7
+            snap("result")
+            panel.get_by_text("查看分工依据、回件与复核").click()
+            expect(panel).to_contain_text("请围绕原书")
+            snap("trace")
+            with page.expect_download() as dl:
+                panel.get_by_role("button", name="下载 Markdown").click()
+            assert dl.value.path().read_bytes() == FINAL.encode("utf-8")
+            page.reload()
+            expect(panel.get_by_text("已交付文稿", exact=True)).to_be_visible()
+            assert len(log) == 7 and not issues
+            browser.close()
+    print("Mission goal, handoff, independent revision, download and no replay OK at 1440 / 390 / 320")
+
+
+if __name__ == "__main__":
+    main()

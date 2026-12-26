@@ -1,0 +1,149 @@
+"""Isolated, local two-model workspace. No account, download or third-party connector."""
+
+import argparse
+import hashlib
+import os
+import sys
+import time
+from contextlib import ExitStack
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+
+def bind(s, cmd):
+    from nivri.owner import OwnerChanges
+
+    gate = OwnerChanges()
+    permit = gate.action(s, "personal", dict(op="owner_preview", change=cmd))["permit"]
+    return gate.action(s, "personal", dict(op="owner_confirm", change=cmd, permit=permit))
+
+
+def initialize(path, models):
+    """Preset only an empty lab. Never rebind, unpause or enroll an existing member."""
+    from nivri.service import execute
+    from nivri.store import database, digest, require
+    from nivri.team import configure, setup
+
+    with database(path) as s:
+        if s.last("start", "team"):
+            require(
+                s.last("team_lab", "local") and s.last("team_lab", "local")["models"] == digest(models),
+                "已有工作区未匹配这组模型，请从原入口打开。",
+            )
+            return
+        require(not s.conn.execute("select 1 from entries limit 1").fetchone(), "请使用独立的空工作区")
+        setup(s)
+        for name, lens in (("主笔", 3), ("策划", 5), ("审校", 4)):
+            configure(s, dict(name=name, lens=lens), preset=True)
+        p = execute(
+            s,
+            dict(
+                op="project",
+                key="local-team",
+                version="v1",
+                role=1,
+                title="我的团队",
+                goal="给出一个目标，查看团队完成的文稿、依据和修改记录。",
+            ),
+        )
+        for model in models:
+            bind(s, dict(op="model_add", **model))
+        for n in (1, 2, 3):
+            m = s.last("member", str(n))
+            bind(
+                s,
+                dict(
+                    op="binding",
+                    mode="model",
+                    role=n,
+                    expected=m["id"],
+                    model_key=digest(models[int(n == 3)]),
+                    key="local-team",
+                    project_id=p["id"],
+                ),
+            )
+        s.put("team_lab", "local", models=digest(models))
+
+
+def run_goal(path, goal):
+    from nivri.engine import Runtime
+    from nivri.missions import Missions
+    from nivri.store import database
+
+    board = Missions(Runtime(None))
+    with database(path) as s:
+        p = s.last("project", "local-team")
+        ref = dict(key=p["key"], expected=p["id"])
+    try:
+        preview = board.command(path, dict(op="mission_status", **ref))
+        run = board.command(
+            path,
+            dict(op="mission_start", goal=goal, stamp=preview["stamp"], limit=preview["limit"], **ref),
+        )
+        seen = 0
+        while True:
+            report = board.command(path, dict(op="mission_status", **run, **ref))["current"]
+            for e in report["events"][seen:]:
+                if e["kind"] == "request":
+                    print(e["stage"], e["name"], e["model"], flush=True)
+            seen = len(report["events"])
+            if report["status"] != "running":
+                print(
+                    report["status"], report["calls"], report["reworks"], report["reason"], flush=True
+                )
+                if report["artifact"]:
+                    print(report["artifact"]["text"], flush=True)
+                return report
+            time.sleep(0.5)
+    finally:
+        board.close()
+
+
+def main():
+    from nivri.store import require
+    from scripts.local_model import available, launch, stop
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--server", type=Path, required=True)
+    parser.add_argument("--writer", type=Path, required=True)
+    parser.add_argument("--reviewer", type=Path, required=True)
+    parser.add_argument("--port", type=int, default=18753)
+    parser.add_argument("--headless", action="store_true")
+    parser.add_argument(
+        "--run", action="store_true", help="从标准输入读取一个目标，使用独立命令行工作区"
+    )
+    args = parser.parse_args()
+    for k in list(os.environ):
+        if k.startswith("NIVRI_"):
+            del os.environ[k]
+    if not args.run:
+        available(args.port)
+    folder = ROOT / "local" / ("team-cli" if args.run else "team-workspace")
+    path = folder / "personal.sqlite3"
+    models = []
+    for i, weights in enumerate((args.writer, args.reviewer)):
+        with weights.open("rb") as f:
+            fingerprint = hashlib.file_digest(f, "sha256").hexdigest()
+        models.append(
+            dict(model="gguf-" + fingerprint[:12], port=args.port - 2 + i, tokens=840, timeout=150)
+        )
+    require(models[0]["model"] != models[1]["model"], "复核请使用不同权重")
+    with ExitStack() as stack:
+        for weights, m in zip((args.writer, args.reviewer), models, strict=True):
+            proc = launch(args.server, weights, m["port"], m["model"], 4, low_memory=True)
+            stack.callback(stop, proc)
+        initialize(path, models)
+        if args.run:
+            report = run_goal(path, sys.stdin.read().strip())
+            if report["status"] != "delivered":
+                raise SystemExit(1)
+        else:
+            from nivri.web import serve_local
+
+            serve_local(folder, args.port, not args.headless, personal=True)
+
+
+if __name__ == "__main__":
+    main()

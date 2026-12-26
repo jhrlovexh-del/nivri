@@ -366,6 +366,7 @@ class Runtime:
         self.secret = secrets.token_bytes(32)
         self.slot = threading.Lock()
         self.active = None
+        self.mission_busy = False
 
     def _signature(self, space, body, basis, issued):
         data = encode([space, body, basis, issued]).encode()
@@ -467,7 +468,7 @@ class Runtime:
                     )
                     s.put("app_return", key, note=row["id"])
                     return row
-                require(not self.active, "已有模型任务运行中，请稍后重试")
+                require(not self.active and not self.mission_busy, "已有模型任务运行中，请稍后重试")
                 for x in runs(s):
                     require(x["status"] != "running", "发现进行中的任务，先核对状态或取消")
                     if x["status"] == "interrupted" and not x.get("receipt"):

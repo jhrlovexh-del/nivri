@@ -16,6 +16,8 @@ from . import __version__, compatible, connections
 from .clock_ranges import sheet
 from .demo import seed
 from .engine import MODEL_OPS, Runtime, runs
+from .missions import OPS as MISSION_OPS
+from .missions import Missions
 from .model_center import catalog
 from .owner import OWNER_OPS, OwnerChanges
 from .project_run import Jobs
@@ -47,12 +49,14 @@ def app_for(root, port=7316, dist=DIST, runtime=None):
     from .release_watch import Watches
 
     watches = Watches()
+    missions = Missions(runtime)
 
     @asynccontextmanager
     async def lifetime(app):
         try:
             yield
         finally:
+            missions.close()
             watches.close()
 
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifetime)
@@ -123,6 +127,10 @@ def app_for(root, port=7316, dist=DIST, runtime=None):
                 finally:
                     discovering.release()
             path = Path(root) / (space + ".sqlite3")
+            if isinstance(cmd, dict) and cmd.get("op") in MISSION_OPS:
+                if space != "personal" or release_view:
+                    raise ValueError("自主任务仅限个人开发工作区")
+                return {"result": missions.command(path, cmd)}
             if isinstance(cmd, dict) and str(cmd.get("op")).startswith("work_"):
                 if space != "personal" or not jobs:
                     raise ValueError("未启用项目目录")
@@ -248,7 +256,7 @@ def app_for(root, port=7316, dist=DIST, runtime=None):
         except (ValueError, RecursionError):
             return JSONResponse({"error": "JSON 格式错误"}, 422)
         if isinstance(cmd, dict) and (
-            cmd.get("op") in ("forge_launch", "forge_promote")
+            cmd.get("op") in ("forge_launch", "forge_promote", *MISSION_OPS)
             or str(cmd.get("op")).startswith("voice_")
         ):
             from starlette.concurrency import run_in_threadpool

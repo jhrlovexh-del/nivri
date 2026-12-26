@@ -67,6 +67,7 @@ import type { Exercise } from "./Judgment";
 import { counterpart } from "./Verification";
 import { ClockSheet } from "./ClockSheet";
 import { ProjectWork } from "./ProjectWork";
+import { Mission } from "./Mission";
 import {
   BudgetHistory,
   BudgetSuggestion,
@@ -1146,6 +1147,15 @@ function Thread({
               )}
             </header>
 
+            {space === "personal" && !s.release_view && (
+              <Mission
+                key={p.id}
+                space={space}
+                token={token}
+                project={p}
+                models={s.local_models ?? []}
+              />
+            )}
             {s.work_enabled &&
               (!s.release_view || p.key.startsWith("upstream.")) && (
                 <ProjectWork

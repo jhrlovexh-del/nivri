@@ -1,0 +1,139 @@
+.mission {
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  margin: 16px 0 22px;
+  padding: 16px 18px;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  line-height: 1.65;
+  min-width: 0;
+}
+.missionBar,
+.missionMeta,
+.missionActions,
+.missionFile > div {
+  display: flex;
+  align-items: center;
+  gap: 8px 16px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.missionActions {
+  justify-content: flex-end;
+  margin-top: 10px;
+}
+.missionBar strong,
+.mission button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.mission textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  background: var(--rail);
+  border-radius: 10px;
+  padding: 12px;
+  color: inherit;
+  border: 1px solid var(--line);
+  margin-top: 10px;
+  font: inherit;
+  resize: vertical;
+}
+.mission button,
+.mission select {
+  background: var(--button);
+  color: inherit;
+  border: 0;
+  border-radius: 9px;
+  max-width: 100%;
+  padding: 7px 10px;
+  font: inherit;
+  white-space: normal;
+}
+.mission button.missionLaunch {
+  background: var(--text);
+  color: var(--rail);
+  padding: 9px 13px;
+  font-weight: 600;
+}
+.mission button:disabled {
+  opacity: 0.55;
+}
+.mission button:not(:disabled):hover {
+  box-shadow: 0 0 0 1px var(--mint);
+}
+.mission p,
+.mission small,
+.missionMeta span {
+  font-size: 13px;
+  color: var(--sub);
+  margin: 7px 0;
+}
+.mission .missionGoal {
+  font-size: 15px;
+  color: var(--text);
+  white-space: pre-wrap;
+}
+.mission .missionHold,
+.mission [role="alert"],
+.mission summary,
+.missionMeta strong {
+  color: var(--mint);
+}
+.mission summary {
+  cursor: pointer;
+  font-size: 13px;
+}
+.missionMeta {
+  margin: 10px 0 4px;
+}
+.missionTasks {
+  margin: 12px 0;
+  padding-left: 22px;
+}
+.missionTasks li {
+  margin: 7px 0;
+}
+.missionTasks small {
+  display: inline;
+  margin-left: 7px;
+}
+.mission pre {
+  margin: 9px 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+  line-height: 1.8;
+  max-height: 52vh;
+  overflow: auto;
+}
+.missionFile {
+  background: var(--rail);
+  padding: 14px;
+  border-radius: 12px;
+  margin: 12px 0;
+}
+.missionTrace {
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.missionTrace details {
+  padding-inline-start: 12px;
+}
+@media (max-width: 540px) {
+  .mission {
+    padding: 12px;
+  }
+  .mission textarea {
+    font-size: 16px;
+  }
+  .missionFile {
+    padding: 10px;
+  }
+  .mission button {
+    min-height: 38px;
+  }
+}
