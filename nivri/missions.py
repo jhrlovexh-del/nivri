@@ -13,6 +13,7 @@ from . import (
     connections,
     document_trace,
     engine,
+    failure_review,
     goal_routing,
     intent_memory,
     lab_flow,
@@ -227,6 +228,9 @@ def _view(s, run, active, p):
         status=status,
         reason=REASONS.get(code, engine.ERRORS.get(code, "")),
         code=code,
+        diagnosis=failure_review.describe(s, run, end, code, choose)
+        if status in ("blocked", "interrupted")
+        else None,
         at=run["at"],
         events=events,
         artifact=artifact,

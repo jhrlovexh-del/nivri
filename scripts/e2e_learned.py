@@ -11,6 +11,8 @@ from unittest.mock import patch
 from e2e_missions import ROOT, initialize, local, workbench
 from playwright.sync_api import expect, sync_playwright
 
+from nivri.engine import Runtime
+from nivri.missions import Missions
 from nivri.service import execute
 from nivri.store import database
 from scripts.team_lab import run_exam
@@ -23,6 +25,29 @@ def interrupted(path):
     with patch("nivri.check_search.isolate", unavailable):
         for _ in range(2):
             assert run_exam(path)["status"] == "complete"
+
+
+def failed_measurement(path, goal, table):
+    """Exercise the ordinary command with an unavailable child, then reopen in the UI."""
+    with database(path) as s:
+        owner = s.last("project", "local-team")
+    board = Missions(Runtime(None))
+    ref = dict(key=owner["key"], expected=owner["id"], goal=goal, table=table)
+
+    def lost_worker(*args):
+        raise ValueError("fixture") from subprocess.TimeoutExpired("scripted worker", 4)
+
+    try:
+        plan = board.command(path, dict(op="mission_measure_preview", **ref))
+        cmd = dict(
+            op="mission_measure_run", proof=plan["proof"], method=plan["methods"][0]["token"], **ref
+        )
+        with patch("nivri.check_batches.run", side_effect=lost_worker) as worker:
+            result = board.command(path, cmd)["current"]
+        assert worker.call_count == 1 and not result["live"]
+        assert result["result"]["reason"] == "timeout"
+    finally:
+        board.close()
 
 
 def main():
@@ -147,6 +172,19 @@ def main():
             measure.locator("summary").first.click()
             expect(result).to_contain_text("只供追溯")
             expect(result).to_contain_text("证据不足")
+            failed_measurement(path, "核对非调用时长是否不超过150毫秒", canonical)
+            page.reload()
+            project("我的团队")
+            expect(exam).to_be_visible()
+            exam.locator("summary").first.click()
+            expect(exam).to_contain_text("本机计算超时。已改回独立核算")
+            expect(exam).not_to_contain_text("判断错误")
+            exam.locator("summary").first.click()
+            measure.locator("summary").first.click()
+            expect(result).to_contain_text("隔离核算超时")
+            expect(result).to_contain_text("142 至 158")
+            expect(result).not_to_contain_text("scripted worker")
+            snap("fallback", result)
             assert len(log) == 24 and not errors, errors
             browser.close()
     print("Learning, lending, uncertainty, export and withdrawal at 1440/390/320 OK")

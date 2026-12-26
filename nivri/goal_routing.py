@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from . import (
     action_intent,
     bpsk,
+    failure_review,
     intent_memory,
     section_planning,
     selection_data,
@@ -16,7 +17,7 @@ from . import (
 )
 from .store import digest, integer, require
 
-VERSION = "local-goal/4"
+VERSION = "local-goal/5"
 STALE = "目标、来源、项目版本或执行条件已变化。请重新查看本机分工。"
 UNSUPPORTED = "没有找到能核对这项交付的处理方式。请明确要写的文稿、选型限制、表格指标或 BPSK 实验条件。"
 MANY = "当前项目有多份资料符合目标。请指定其中一份，或在目标下一行直接附上本次表格。"
@@ -25,7 +26,7 @@ DOCUMENT = re.compile(
     r"撰写|起草|拟写|写一|写个|写份|写篇|编写|整理|改写|润色|草拟|生成|制作|拟一|拟个|写出"
 )
 GENRE = re.compile(
-    r"文稿|草稿|提纲|大纲|通知|主持稿|发言稿|文章|短文|报告|邀请函?|邮件|文案|讲稿|演讲|说明|介绍|摘要|总结|简报|讲义|教程|计划书|策划书|开场白|清单|台词|指南|读后感|随笔|解说词|演示词|主持词|问答稿|要点|广播稿|一封信"
+    r"文稿|草稿|提纲|大纲|通知|新闻稿|主持稿|发言稿|文章|短文|报告|邀请函?|邮件|文案|讲稿|演讲|说明|介绍|摘要|总结|简报|讲义|教程|计划书|策划书|开场白|清单|台词|指南|读后感|随笔|解说词|演示词|主持词|问答稿|要点|广播稿|一封信"
 )
 ACTION = re.compile(r"给我写|帮我写|请写|^写|^拟|写给")
 EXTERNAL = re.compile(
@@ -213,6 +214,8 @@ def compile_route(s, p, stamp, cmd, chosen, maximum):
         origin=source.label if source else None,
         source=source.ref if source else None,
     )
+    if kind == "text" and (finding := failure_review.prior(s, p, goal, chosen)):
+        public["history"] = finding
     public["proof"] = digest([VERSION, cmd["goal"], ref, cap, request, public])
     return public, request
 

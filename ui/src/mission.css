@@ -338,6 +338,17 @@
 }
 .mission p,
 .mission small,
+.missionDiagnosis {
+  margin-block: 8px;
+  font-size: 13px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.missionDiagnosis > summary {
+  cursor: pointer;
+  color: var(--text);
+  font-weight: 500;
+}
 .missionMeta span {
   font-size: 13px;
   color: var(--sub);

@@ -9,6 +9,9 @@ const modes: Record<string, string> = {
   reverted: "试用已停，保留独立核算",
 };
 const outcomes: Record<string, string> = {
+  timeout: "隔离核算超时。请先核对本机负载，不能据此判断方法算错。",
+  worker: "本机计算进程不可用。请检查运行环境，这次没有可比较的结果。",
+  invalid_output: "核算回件的行数、字段或数值格式不符，无法比较。",
   execution: "本机运行未完成",
   unsupported: "适用条件不符",
   replay: "不能重建方法",

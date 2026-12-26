@@ -144,12 +144,35 @@ def main():
             expect(panel.get_by_text("讨论 · 第 2 行", exact=True)).to_have_count(2)
             screenshot(panel.get_by_text("讨论 · 第 2 行", exact=True).last, "review")
             screenshot(panel.locator(".missionTasks"), "sections")
+            panel.get_by_role("button", name="写下新目标").click()
+            goal.fill("请为星空讲座写一份主持稿。必须包含：致意、提问")
+            expect(launch).to_be_enabled()
+            launch.click()
+            stopped = panel.locator(".missionDiagnosis").filter(has_text="查看停止依据")
+            expect(stopped).to_contain_text("撰写偏离栏目要求", timeout=20000)
+            stopped.locator("summary").click()
+            expect(stopped).to_contain_text("仅指本次回件")
+            screenshot(stopped, "why")
+            assert [name for name, _ in log[6:]] == ["执行", "局部返工"]
+            panel.get_by_role("button", name="写下新目标").click()
+            goal.fill("请为自然史展览写一份主持稿。必须包含：导览、心得")
+            note = panel.locator(".missionScope .missionDiagnosis")
+            expect(note).to_contain_text("上次同类文稿", timeout=15000)
+            note.locator("summary").click()
+            expect(note).to_contain_text("2 份回件")
+            expect(note).not_to_contain_text("天文知识")
+            screenshot(note, "warn")
+            assert len(log) == 8
+            goal.fill("请为自然史展览写一份新闻稿。必须包含：导览、心得")
+            expect(note).to_have_count(0)
+            expect(launch).to_be_enabled()
+            assert len(log) == 8
             assert not errors, errors
             browser.close()
         with database(path) as s:
             runs = list(s.get("mission", "local-team"))
-            assert len(runs) == 3 and all(r["limit"] == 0 for r in runs[:2])
-            assert [r["delivery"] for r in runs] == ["calculation", "selection", "text"]
+            assert len(runs) == 4 and all(r["limit"] == 0 for r in runs[:2])
+            assert [r["delivery"] for r in runs] == ["calculation", "selection", "text", "text"]
     print(
         "Auto route: late preview, changed evidence, disambiguation, table archive and selection at 1440/390/320 OK"
     )

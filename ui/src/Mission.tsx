@@ -188,6 +188,20 @@ function Trace({ run, people }: { run: Row; people: Row[] }) {
       </div>
       <p className="missionGoal">{run.goal}</p>
       {run.reason && <p className="missionHold">{run.reason}</p>}
+      {run.diagnosis && (
+        <details className="missionDiagnosis">
+          <summary>查看停止依据 · {run.diagnosis.title}</summary>
+          {run.diagnosis.verified && (
+            <p>
+              已核对 {name(run.diagnosis.role)} 的回件 #
+              {run.diagnosis.receipts.join("、#")}，合计 {run.diagnosis.seconds}{" "}
+              秒。仅指本次回件。
+            </p>
+          )}
+          {run.diagnosis.also && <p>{run.diagnosis.also.action}</p>}
+          <p>{run.diagnosis.action}</p>
+        </details>
+      )}
       {run.artifact && (
         <section
           aria-label={lab ? "实验成果" : data ? "表格成果" : "最终文稿"}

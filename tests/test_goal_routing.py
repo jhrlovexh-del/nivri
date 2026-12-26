@@ -183,6 +183,9 @@ def test_model_team_still_plans_executes_reviews_and_revises_its_own_document(tm
         "选出合适的方案",
         "帮我写一封邮件，先不发送",
         "写个方案，顺便发布",
+        "请写一份新闻稿并发布",
+        "请替我发送一份新闻稿",
+        "可以写一份新闻稿吗？",
         "用 ChatGPT 订阅写一份提纲",
     ],
 )

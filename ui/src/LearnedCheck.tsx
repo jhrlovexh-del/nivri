@@ -12,7 +12,7 @@ const states: Record<string, string> = {
   archived: "备份中的核对结果仅用于追溯，旧借用已停止。",
   rejected: "新题中仍有错误，已拒绝这条方法。不会换一组题重考。",
   failed: "隔离检查没有完成，保留原核算方法。",
-  retired: "新数据与检查程序不符或无法重建。已改回独立核算，并停止借用。",
+  retired: "已改回独立核算，并停止借用。",
   declined: "仍有冲突或多种可行解释，沿用原核算方法。",
   ready:
     "本机检查可试用。使用时打开「核对件数或时长」，先查看条件，再决定本次是否试用。",
@@ -31,6 +31,11 @@ const failures: Record<string, string> = {
   timeout: "本机计算超时。",
   worker: "计算进程不可用。",
   input: "输入或证据校验中断。",
+  unsupported: "新数据不满足方法的适用条件。",
+  invalid_output: "隔离进程返回的行数或字段不符，无法比较。",
+  execution: "未取得有效计算结果，不能据此认定判断错误。",
+  replay: "未能重建原方法的核对记录。",
+  disagreement: "试用方法的计算结果和独立核算不符。",
 };
 
 function formula(terms: number[]) {

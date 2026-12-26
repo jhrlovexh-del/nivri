@@ -93,7 +93,9 @@ def local(name, log, *, selection_reply=None):
                 )
             elif stage in ("执行", "局部返工") and body.get("response_format"):
                 keys = body["response_format"]["schema"]["required"]
-                if keys == ["开场"]:
+                if keys == ["致意"]:
+                    item = "致意：这次讲座旨在增加天文知识。"
+                elif keys == ["开场"]:
                     assert "「讨论」" not in prompt
                     item = FINAL.splitlines()[0]
                     if stage == "执行":

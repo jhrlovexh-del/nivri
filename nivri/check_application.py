@@ -1,6 +1,7 @@
 """Owner-only application and lending of a scoped, independently replayable check."""
 
 import hashlib
+import subprocess
 from pathlib import Path
 
 from . import check_batches as batch
@@ -109,8 +110,10 @@ def execute(s, p, board, cmd, plan, choices, preview):
         try:
             code = audited_program(s, chosen, board)
             outcome = batch.measure(plan, code)
-        except trial.ERRORS:
-            outcome = dict(batch.measure(plan), mode="reverted", reason="replay")
+        except (*trial.ERRORS, subprocess.SubprocessError) as exc:
+            outcome = dict(
+                batch.measure(plan), mode="reverted", reason=batch.failure_reason(exc, "replay")
+            )
         if outcome["mode"] == "reverted":
             s.put("check_retire", used["stamp"], reason=outcome["reason"], source_id=used["source_id"])
     if not outcome:

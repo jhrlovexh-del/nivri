@@ -34,7 +34,7 @@ def test_structural_match_and_independent_measurement(program, goal, csv, expect
     baseline = batches.measure(plan)
     transferred = batches.measure(plan, program)
     assert transferred["rows"] == baseline["rows"]
-    assert baseline["mode"] == "direct" and transferred["mode"] == "checked"
+    assert baseline["mode"] == "direct" and transferred["mode"] == "checked", transferred["reason"]
     assert [(x["value"], x["decision"]) for x in transferred["rows"]] == expected
     assert all(x["high"] >= x["value"] >= x["low"] >= 0 for x in baseline["rows"])
     assert transferred["calls"] == 0

@@ -2,7 +2,9 @@
 
 import csv
 import io
+import json
 import re
+import subprocess
 from fractions import Fraction
 
 from . import check_program as cp
@@ -150,6 +152,36 @@ def run(plan, code, index):
     return search.isolate(dict(op="run", program=code, rows=inputs))
 
 
+def failure_reason(error, fallback):
+    """Only a typed cause can support an environment diagnosis. Drop payload and stderr."""
+    seen = set()
+    while error is not None and id(error) not in seen and len(seen) < 8:
+        seen.add(id(error))
+        if isinstance(error, (subprocess.TimeoutExpired, TimeoutError)):
+            return "timeout"
+        if isinstance(error, (subprocess.SubprocessError, OSError)):
+            return "worker"
+        if isinstance(error, (json.JSONDecodeError, UnicodeError)):
+            return "invalid_output"
+        error = error.__cause__
+    return fallback
+
+
+def comparable(actual, expected):
+    return (
+        type(actual) is list
+        and len(actual) == len(expected)
+        and all(
+            type(row) is list
+            and len(row) == 2
+            and all(type(n) is int for n in row)
+            and row[0] >= 0
+            and row[1] in (0, 1, 2)
+            for row in actual
+        )
+    )
+
+
 def measure(plan, code=None):
     expected = reference(plan)
     answers = expected
@@ -162,12 +194,23 @@ def measure(plan, code=None):
                 mode, reason = "reverted", "unsupported"
             else:
                 actual = run(plan, code, index)
-                if digest(actual) == digest(expected):
+                if not comparable(actual, expected):
+                    mode, reason = "reverted", "invalid_output"
+                elif digest(actual) == digest(expected):
                     answers, mode = actual, "checked"
                 else:
                     mode, reason = "reverted", "disagreement"
-        except (ValueError, KeyError, TypeError, ArithmeticError, IndexError, RecursionError):
-            mode, reason = "reverted", "execution"
+        except (
+            ValueError,
+            KeyError,
+            TypeError,
+            ArithmeticError,
+            IndexError,
+            RecursionError,
+            subprocess.SubprocessError,
+            OSError,
+        ) as exc:
+            mode, reason = "reverted", failure_reason(exc, "execution")
     rows = []
     for n, source in enumerate(plan["rows"]):
         low, middle, high = answers[n * 3 : n * 3 + 3]

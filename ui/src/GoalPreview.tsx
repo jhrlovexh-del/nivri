@@ -106,6 +106,18 @@ export function GoalPreview({
             </strong>
           )}
           <p>{plan.message}</p>
+          {plan.history && (
+            <details className="missionDiagnosis">
+              <summary>
+                上次同类文稿 #{plan.history.run} · {plan.history.stage}
+              </summary>
+              <p>
+                相同分工下有 {plan.history.count} 份回件未通过。
+                {plan.history.action}
+              </p>
+              <p>旧稿和意见不会发给本次成员，当前分工未变。</p>
+            </details>
+          )}
           {plan.origin && (
             <div>
               依据　{plan.source ? "#" + plan.source.id + " " : ""}
