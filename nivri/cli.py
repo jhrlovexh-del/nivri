@@ -47,6 +47,10 @@ def run(argv=None):
     stage = sub.add_parser("stage", help="从备份建立隔离试用副本，保留回退文件")
     stage.add_argument("source")
     stage.add_argument("target")
+    stage.add_argument("--expect", help="先核对原机导出时的交付核对值，再建立新目录")
+    audit = sub.add_parser("check-backup", help="在内存中核对私人备份的成果与权限，不切换安装")
+    audit.add_argument("source")
+    audit.add_argument("--expect", required=True, help="原机导出时的交付核对值")
     research = sub.add_parser("research", help="追踪官方发行，生成隔离验证的兼容候选")
     research.add_argument("folder", type=Path)
     research.add_argument("--assets", required=True, type=Path)
@@ -95,8 +99,10 @@ def run(argv=None):
     template = sub.add_parser("public-template", help="生成不带私人内容或权限的通用模板")
     template.add_argument("role", type=int)
     template.add_argument("file")
-    for what in ("export", "restore"):
-        sub.add_parser(what).add_argument("file")
+    export = sub.add_parser("export")
+    export.add_argument("file")
+    export.add_argument("--deliveries", action="store_true", help="同时离线验证成果并给出另存的核对值")
+    sub.add_parser("restore").add_argument("file")
     serve = sub.add_parser("start")
     serve.add_argument("--port", type=int, default=7316)
     serve.add_argument("--open", action="store_true")
@@ -158,7 +164,11 @@ def run(argv=None):
     if args.cmd == "stage":
         from .staging import stage
 
-        return stage(args.source, args.target)
+        return stage(args.source, args.target, expected=args.expect)
+    if args.cmd == "check-backup":
+        from .portable import inspect
+
+        return inspect(args.source, args.expect)
     if args.cmd == "demo":
         with database() as s:
             seed(s)
@@ -184,6 +194,10 @@ def run(argv=None):
             initialized=(home() / "personal.sqlite3").is_file(),
         )
     path = home() / "personal.sqlite3"
+    if args.cmd == "export" and args.deliveries:
+        from .portable import export_checked
+
+        return export_checked(path, args.file)
     if args.cmd == "forge":
         if args.probe:
             from . import forge_probe

@@ -3,7 +3,7 @@
 import csv
 from dataclasses import replace
 
-from . import bpsk, lab_contract, lab_lessons, mission_flow
+from . import bpsk, experiment_numbers, lab_contract, lab_lessons, mission_flow
 from . import project_policy as policy
 from .mission_flow import Halt, _object
 from .store import digest, encode, require
@@ -133,7 +133,9 @@ def prior(s, p, seats):
 class Session:
     """One append-only stream. With no job, only previously recorded actions are permitted."""
 
-    def __init__(self, run, events, job=None):
+    def __init__(self, run, events, job=None, *, observations=None):
+        require(not observations or job is None, experiment_numbers.BAD)
+        self.observations = observations
         self.run = run
         self.seats = {m["role"]: m for m in run["local_seats"]}
         self.job = job
@@ -503,7 +505,11 @@ def execute(ctx):
                         data = bpsk.experiment_source(spec, code)
                         receipt = reply["id"]
                     elif key == "theory":
-                        data = encode([bpsk.replay.theory(x) for x in spec["db"]])
+                        data = encode(
+                            ctx.observations.theory
+                            if ctx.observations
+                            else [bpsk.replay.theory(x) for x in spec["db"]]
+                        )
                         receipt = ctx.emit("reference", values=data, parents=parents, part=indices[key])
                     elif key == "counts":
                         try:
@@ -520,26 +526,40 @@ def execute(ctx):
                                     )
                                 raise Halt("lab_mismatch") from None
                             if pending:
-                                pair = lab_lessons.compare(lesson, spec, expression, str(error))
+                                pair = lab_lessons.compare(
+                                    lesson, spec, expression, str(error), observations=ctx.observations
+                                )
                                 paired_id = ctx.emit("trial_compared", original=parents[-1], **pair)
                                 switch = pair["switch"]
                                 pending = False
                             raise
                         if pending:
-                            pair = lab_lessons.compare(lesson, spec, expression, "")
+                            pair = lab_lessons.compare(
+                                lesson, spec, expression, "", observations=ctx.observations
+                            )
                             paired_id = ctx.emit("trial_compared", original=parents[-1], **pair)
                             pending = False
                         rows, files = bpsk.verify(spec, bits)
+                        native = None
+                        if ctx.observations:
+                            # Run both the local check and the original, exact CSV check.
+                            native = lab_contract.recount(
+                                files["raw.csv"], files["counts.csv"], rows, bpsk.replay.samples(spec)
+                            )
+                            rows, files = ctx.observations.rebuild(spec, bits, rows)
                         if not legacy:
                             try:
                                 totals = lab_contract.recount(
                                     files["raw.csv"],
                                     files["counts.csv"],
                                     rows,
-                                    bpsk.replay.samples(spec),
+                                    ctx.observations.samples(spec)
+                                    if ctx.observations
+                                    else bpsk.replay.samples(spec),
                                 )
                             except (ValueError, csv.Error, StopIteration, KeyError):
                                 raise Halt("lab_mismatch") from None
+                            require(native is None or native == totals, experiment_numbers.BAD)
                             proof = lab_contract.comparison_proof(totals)
                             recount_id = ctx.emit(
                                 "recount",
@@ -687,7 +707,8 @@ def verified(s, run, end):
     """Read-only replay checks every input, request/response, recalculated file and approval."""
     lab_lessons.validate(s, run, verified, history=True)
     events = list(s.get("mission_event", str(run["id"])))
-    artifact, files = execute(Session(run, events))
+    numbers = experiment_numbers.read(s, run, end)
+    artifact, files = execute(Session(run, events, observations=numbers))
     require(artifact == end["artifact"], "回执或文件版本不一致")
     return dict(
         artifact,

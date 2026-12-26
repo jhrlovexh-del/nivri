@@ -11,7 +11,7 @@ from .store import database, require, restore_file
 from .team import members
 
 
-def stage(source, target):
+def stage(source, target, *, expected=None):
     source, target = Path(source), Path(target)
     # Check the whole input before creating a destination. Treat even pre-binding
     # members as disconnected, without changing ordinary restore semantics.
@@ -26,6 +26,10 @@ def stage(source, target):
         s.put("preview", "upgrade", checksum=receipt["verified"])
         view = state(s)
         require(all(m["binding"]["mode"] == "off" for m in view["members"]), "请检查成员绑定")
+        if expected is not None:
+            from .portable import snapshot, verify_store
+
+            receipt["deliveries"] = verify_store(s, receipt["verified"], expected)
         s.conn.commit()
 
         # A sync client may replace the source between validation and copy.
@@ -63,4 +67,16 @@ def stage(source, target):
         with closing(sqlite3.connect(path)) as db:
             s.conn.backup(db)
             require(db.execute("pragma integrity_check").fetchall() == [("ok",)], "副本校验失败")
+    if expected is not None:
+        with snapshot(path) as installed:
+            require(
+                verify_store(installed, receipt["verified"], expected) == receipt["deliveries"],
+                "试用目录交付核验失败",
+            )
+        with database() as check:
+            original = restore_file(check, rollback)
+            require(
+                verify_store(check, original["verified"], expected) == receipt["deliveries"],
+                "回退文件交付核验失败",
+            )
     return dict(**receipt, members=len(view["members"]), projects=len(view["projects"]), private=True)

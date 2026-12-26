@@ -4,7 +4,7 @@ import json
 import operator
 from itertools import combinations
 
-from . import bpsk, project_policy
+from . import bpsk, experiment_numbers, project_policy
 from .mission_flow import Halt
 from .store import digest, require
 
@@ -31,8 +31,9 @@ def probes(wrong, correct):
     raise ValueError("反例不足以区分候选")
 
 
-def signals(protocol):
-    return [x for *_, x in bpsk.replay.samples(protocol)]
+def signals(protocol, observations=None):
+    samples = observations.samples(protocol) if observations else bpsk.replay.samples(protocol)
+    return [x for *_, x in samples]
 
 
 def mismatch(expr, values):
@@ -47,7 +48,8 @@ def extract(s, old, approval):
     """Only a primary observed failure and its approved replacement may teach a lesson."""
     events = list(s.get("mission_event", str(old["id"])))
     by_id = {e["id"]: e for e in events}
-    values = signals(old["protocol"])
+    observed = experiment_numbers.read(s, old, s.last("mission_end", str(old["id"])))
+    values = signals(old["protocol"], observed)
     rejected = []
     roles = set()
     corrected = None
@@ -158,11 +160,11 @@ def validate(s, run, verify, *, history):
     )
 
 
-def compare(lesson, spec, expression, failure):
+def compare(lesson, spec, expression, failure, *, observations=None):
     """Neither source slice nor candidate is a verdict. Require the real baseline measurement."""
     if expression not in FUNCTIONS:
         return dict(actual="unsupported", switch=False, repeated=False, checked=0, fixed=0, lost=0)
-    values = signals(spec)
+    values = signals(spec, observations)
     expected = mismatch(expression, values)
     if failure != expected:
         raise Halt("lab_mismatch")
