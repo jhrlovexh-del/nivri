@@ -119,6 +119,36 @@
   color: var(--mint);
   cursor: pointer;
 }
+.teamRule {
+  margin: 10px 0;
+  border-left: 2px solid var(--mint);
+  padding: 3px 12px;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.teamRule p {
+  margin: 6px 0;
+}
+.teamRule code {
+  display: block;
+  margin: 6px 0;
+  color: var(--text);
+  font-weight: 600;
+  white-space: pre-wrap;
+}
+.teamRule summary {
+  cursor: pointer;
+  color: var(--mint);
+}
+.teamRule button {
+  margin: 8px 0 2px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  color: var(--text);
+  background: var(--button);
+  white-space: normal;
+}
 .jobText {
   white-space: pre-wrap;
   background: var(--rail);

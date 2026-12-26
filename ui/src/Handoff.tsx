@@ -335,6 +335,60 @@ function ManualChannel({
   );
 }
 
+const ruleStatus: Record<string, string> = {
+  shadow:
+    "仅在本机试验。等新任务各有一次签收和退回，与事先记录的判断一致后才可选用。",
+  available: "已对照新的签收和退回。默认不附加，可单独借用这条关系。",
+  applied: "已加入本次自查。只带入下面的字段关系，复核人不会收到提示。",
+  repeat: "与旧样本重复。本次不借用，也不作为新验证。",
+  paused: "本人已暂停。按原任务派工。",
+  stale: "方法或来源已失效，已停止借用。",
+  stopped: "出现反例，已停止借用。",
+  unsupported: "数值超出检查范围，无法推导。",
+  conflict: "相同数据的复核结论冲突，暂不借用。",
+  ambiguous: "现有样本支持多种解释，暂不选用。",
+  unexplained: "现有方法无法解释退回原因。",
+  scope_limit: "样本超过检查上限，没有得出结论。",
+};
+const probeStatus: Record<string, string> = {
+  consistent: "符合假设，仍需核对事实",
+  challenge: "与假设不符，请复核原始依据",
+  failed: "未收到可检查的答复",
+  format_error: "答复格式有误，未检验关系",
+  unsupported: "数值超出范围，未得出结论",
+  stale: "依据已失效，未得出结论",
+  paused: "开关已变化，本次未检查",
+  stopped: "已有反例，未继续检查",
+};
+
+function RuleOrigin({ rule, people }: { rule: Row; people: Row[] }) {
+  if (!rule.check) return null;
+  return (
+    <>
+      <code>{rule.check}</code>
+      <details>
+        <summary>查看来源与适用条件</summary>
+        <p>
+          来自{" "}
+          {rule.authors
+            .map(
+              (n: number) =>
+                people.find((m) => m.number === n)?.name ?? "#" + n,
+            )
+            .join("、")}{" "}
+          的交付。依据复核 #{rule.basis.join("、#")}。
+        </p>
+        {!!rule.witnesses.length && (
+          <p>先预测再对照的复核 #{rule.witnesses.join("、#")}。</p>
+        )}
+        <p>
+          仅适用于本项目同一范围和相同字段。等式可能偶然成立，不能据此通过验收或评定成员能力。
+        </p>
+      </details>
+    </>
+  );
+}
+
 export function Handoff(props: Props) {
   const { space, token, project, note, jobs, pending, send, refresh, reuse } =
     props;
@@ -452,6 +506,57 @@ export function Handoff(props: Props) {
         </div>
       )}
       {showReply && <Verdict job={job} author={author!} task={note.message} />}
+      {author?.team_rule?.program && project.id === author.project_id && (
+        <details className="teamRule">
+          <summary>
+            团队自查 ·{" "}
+            {author.rule_blocker
+              ? "反例已停用"
+              : author.rule_switch?.paused
+                ? "已暂停"
+                : author.team_rule.status === "applied"
+                  ? "已随任务附加"
+                  : "本机记录"}
+          </summary>
+          <RuleOrigin rule={author.team_rule} people={props.people} />
+          {author.rule_probe && (
+            <p>
+              回件 #{author.rule_probe.receipt} ·{" "}
+              {probeStatus[author.rule_probe.status]}
+            </p>
+          )}
+          {author.rule_outcome && (
+            <p>
+              复核 #{author.rule_outcome.review} 与事先判断
+              {author.rule_outcome.agrees ? "一致" : "不一致"}。
+              {author.rule_outcome.assisted && "成员见过提示，不计入验证。"}
+            </p>
+          )}
+          {author.rule_blocker ? (
+            <p>复核 #{author.rule_blocker} 已推翻这条方法，历史回执保留。</p>
+          ) : (
+            <>
+              <p>暂停会使尚未领取且附加此方法的派工失效。恢复后需重新预览。</p>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() =>
+                  perform(() =>
+                    send({
+                      op: "rule_switch",
+                      job: author.id,
+                      previous: author.rule_switch?.id ?? 0,
+                      paused: !author.rule_switch?.paused,
+                    }),
+                  )
+                }
+              >
+                {author.rule_switch?.paused ? "恢复这条自查" : "暂停这条自查"}
+              </button>
+            </>
+          )}
+        </details>
+      )}
       <div className="jobActions">
         {(assignable || review) && (
           <button
@@ -835,11 +940,11 @@ export function Prepare({
       cancel();
     };
   }, []);
-  async function submit() {
+  async function submit(revise?: boolean) {
     lock(true);
     warn("");
     try {
-      if (preview) {
+      if (preview && revise === undefined) {
         await send({
           op: "owner_confirm",
           permit: preview.permit,
@@ -849,6 +954,7 @@ export function Prepare({
         compose?.created();
         close();
       } else {
+        if (preview) cancel();
         const change = source
           ? {
               op: "handoff_review",
@@ -864,6 +970,7 @@ export function Prepare({
           : {
               ...chosen,
               ...(pinned ? { wire_sha256: hash } : {}),
+              ...(revise ? { use_team_rule: true } : {}),
               ...(jsonObject ? { json_object: true } : {}),
               ...(jsonObject && fields.trim() && transferMethod
                 ? { transfer_method: true }
@@ -957,6 +1064,36 @@ export function Prepare({
               <code>{preview.view.job.wire_sha256}</code>
               标识和正文保持原样。尚未核实平台身份、额度或投递结果。
             </p>
+          )}
+          {preview.view.job.team_rule && (
+            <section
+              className="teamRule"
+              aria-label="团队自查"
+              aria-live="polite"
+            >
+              <strong>团队自查</strong>
+              <p>
+                {ruleStatus[preview.view.job.team_rule.status]}
+                {preview.view.job.team_rule.blocker &&
+                  " 复核 #" + preview.view.job.team_rule.blocker}
+              </p>
+              <RuleOrigin rule={preview.view.job.team_rule} people={people} />
+              {["available", "applied"].includes(
+                preview.view.job.team_rule.status,
+              ) && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() =>
+                    submit(preview.view.job.team_rule.status === "available")
+                  }
+                >
+                  {preview.view.job.team_rule.status === "available"
+                    ? "加入自查并重新预览"
+                    : "移除自查并重新预览"}
+                </button>
+              )}
+            </section>
           )}
           <h3>本次可领取的完整内容</h3>
           <div className="jobText">{preview.view.message}</div>
@@ -1208,7 +1345,7 @@ export function Prepare({
             (!!source && !available.some((m) => m.number === reviewer)) ||
             (!!compose && !note.message.trim())
           }
-          onClick={submit}
+          onClick={() => submit()}
         >
           {preview
             ? preview.view.job.reference

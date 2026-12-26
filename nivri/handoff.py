@@ -33,8 +33,9 @@ def _message(s, item, job):
     return channels.wrap(s, job, _body(s, item, job))
 
 
-def prepare_checks(s, project, person, item, job):
+def prepare_checks(s, project, person, item, job, cmd):
     """Build exactly the checks the owner will see, including for a draft without a note."""
+    from . import team_rules
     from .bench import match
     from .incident import preflight
 
@@ -43,6 +44,7 @@ def prepare_checks(s, project, person, item, job):
         job.update(preflight(s, project, person, item["message"], route, pinned="wire_sha256" in job))
     if method := match(s, item, job):
         job["method"] = method
+    team_rules.prepare(s, project, item, job, cmd)
 
 
 def _body(s, item, job):
@@ -63,6 +65,12 @@ def _body(s, item, job):
         hint += "\n\n答复格式\n" + output.instruction(job)
         if method := job.get("method"):
             hint += "\n交付前先回读并核对易错项：" + method["check"]
+        if job.get("team_rule", {}).get("status") == "applied":
+            hint += (
+                "\n本项目的自查假设可能有例外。请依据本次材料独立计算，交付前再核对 "
+                + job["team_rule"]["check"]
+                + "。以实际依据为准，不能为凑等式修改数值。"
+            )
     if job.get("parent"):
         reply = s.last("handoff_reply", str(job["parent"]))
         spec = _by_id(s, job["parent"]).get("json_fields")
@@ -133,7 +141,7 @@ def _review(s, job, source, original, reply, budget):
     return None  # Unrelated tasks with no time evidence or time claims.
 
 
-def _state(s, job, cache):
+def _state(s, job, cache, *, read_closed_review=False):
     key = str(job["id"])
     channel = channels.history(s, job)
     reply = s.last("handoff_reply", key)
@@ -157,9 +165,25 @@ def _state(s, job, cache):
     disputed = origin == "disputed" or (
         job["parent"] and receipts.source(s, source, cache) == "disputed"
     )
+    stop = s.last("handoff_stop", key)
+    if (
+        read_closed_review
+        and cache.get("past_receipts")
+        and stop
+        and stop.get("reason") == "restore"
+        and stop.get("inactive") == "stale"
+        and job["parent"]
+        and reply
+        and (accepted or reply["result"] == "fail")
+        and job["project_id"] != s.last("project", job["project"])["id"]
+    ):
+        # Only a historical review of a prior stage, never a grant. A restore
+        # marker prevents live use but does not retract a completed decision.
+        # _current still checks uninterrupted scope, identities and references.
+        stop = None
     if disputed:
         status = "disputed"
-    elif stop := s.last("handoff_stop", key):
+    elif stop:
         # A restored inactive job remains historical. Never present an
         # expiry as an observed timeout while the clock precedes it.
         status = "cancelled"
@@ -203,6 +227,11 @@ def _state(s, job, cache):
             if s.last("handoff_claim", key) or (channel and channel["phase"] in ("ack", "running"))
             else "ready"
         )
+    if status == "ready" and job.get("team_rule", {}).get("status") == "applied":
+        from . import team_rules
+
+        if not team_rules.deliverable(s, job):
+            status = "stale"
     if channel and channel["phase"] == "draft" and status == "ready":
         body = _message(s, _request(s, job["project"], job["note"]), job)
         if digest(body) == job["request_hash"]:
@@ -238,11 +267,21 @@ def _state(s, job, cache):
 def rows(s, *, project=None):
     cache = {}
     names = {m["id"]: m["name"] for m in s.get("member")}
-    return [
+    rows = [
         dict(_state(s, job, cache), name=names[job["member_id"]])
         for job in s.get("handoff")
         if project is None or job["project"] == project
     ]
+    stopped = {ev["scope"]: ev["review"] for ev in s.get("rule_outcome") if not ev["agrees"]}
+    for row in rows:
+        if rule := row.get("team_rule"):
+            key = str(row["id"])
+            row["rule_probe"] = s.last("rule_probe", key)
+            row["rule_outcome"] = s.last("rule_outcome", key)
+            if rule.get("scope"):
+                row["rule_switch"] = s.last("rule_switch", rule["scope"])
+                row["rule_blocker"] = stopped.get(rule["scope"])
+    return rows
 
 
 def historical(s, number, cache):
@@ -280,7 +319,15 @@ def revoke_on_restore(s):
 def prepare(s, d, issued):
     if d["op"] == "handoff":
         require(
-            set(d) - {"lesson", "json_object", "json_fields", "wire_sha256", "transfer_method"}
+            set(d)
+            - {
+                "lesson",
+                "json_object",
+                "json_fields",
+                "wire_sha256",
+                "transfer_method",
+                "use_team_rule",
+            }
             == {"op", "key", "expected", "note", "memory_ids"},
             "请重新选择任务和资料",
         )
@@ -344,7 +391,7 @@ def prepare(s, d, issued):
         )
     if parent and previous.get("coverage", {}).get("missing"):
         job["locate_items"] = previous["coverage"]["missing"]
-    prepare_checks(s, p, m, item, job)
+    prepare_checks(s, p, m, item, job, d)
     message = _message(s, item, job)
     job["request_hash"] = digest(message)
     return dict(job=job, name=m["name"], message=message)
@@ -367,8 +414,11 @@ def owner_action(s, cmd):
         require(row["status"] in ("ready", "claimed", "submitted", "pass"), "派工已结束")
         return s.put("handoff_stop", key)
     if cmd["op"] == "handoff_accept":
+        from . import team_rules
+
         require(row["parent"] and row["status"] == "pass", "须由非作者复核通过")
         proof = s.put("handoff_accept", key, receipt=row["reply"]["id"], parent=row["parent"])
+        team_rules.judged(s, row, proof["id"], True)
         author = _by_id(s, row["parent"])
         resolve(s, author["role"], row["ticket"], f"本人验收派工 #{author['id']} · 复核 #{row['id']}")
         return proof
@@ -438,9 +488,14 @@ def agent_action(s, role, cmd, *, relay_bot=None):
         return dict(id=row["reply"]["id"], duplicate=True)
     require(row["status"] == "claimed", "任务已撤回、超时或依据已失效")
     saved = s.put("handoff_reply", key, **receipt)
+    from . import team_rules
     from .incident import handoff_result
 
     handoff_result(s, row, saved["id"], receipt)
+    if row["parent"] and receipt["result"] == "fail":
+        team_rules.judged(s, row, saved["id"], False)
+    elif not row["parent"]:
+        team_rules.observe(s, row, saved["id"], receipt)
     if method := row.get("method"):
         check = output.inspect_reply(row, receipt)
         s.put(

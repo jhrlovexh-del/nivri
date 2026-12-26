@@ -33,6 +33,11 @@ class Term:
             return ast.Call(ast.Name("len", ast.Load()), args, [])
         return ast.BinOp(args[0], OPS[self.op][0](), args[1])
 
+    def label(self):
+        if self.op == "length":
+            return f"字符数({self.keys[0]})"
+        return (" + " if self.op == "add" else " × ").join(self.keys)
+
 
 def _terms(schema):
     numbers = []
@@ -85,13 +90,13 @@ def _source(rules):
     return ast.unparse(ast.fix_missing_locations(function))
 
 
-def propose(schema, good, bad, current):
+def propose(schema, good, bad, current=None):
     """A bounded search over relations, never a factual verdict or a grading rule."""
     if len(good) < 2 or not bad:
         return dict(status="insufficient")
     if any(
         type(row[k]) is not int or row[k].bit_length() > 128
-        for row in [*good, *bad, current]
+        for row in [*good, *bad, *([] if current is None else [current])]
         for k, kind in schema.items()
         if kind == "int"
     ):
@@ -116,10 +121,17 @@ def propose(schema, good, bad, current):
         rules.append((x, y))
         remaining.difference_update(covered)
     source = _source(rules)
+    program = digest([VERSION, schema, source])
+    if current is None:
+        return dict(
+            status="candidate",
+            program_id=program,
+            check="，".join(f"{x.label()} = {y.label()}" for x, y in rules),
+        )
     failed = [i for i, (x, y) in enumerate(rules, 1) if x.value(current) != y.value(current)]
     return dict(
         status="challenge" if failed else "consistent",
         code=source,
-        program_id=digest([VERSION, schema, source]),
+        program_id=program,
         failed_rules=failed,
     )

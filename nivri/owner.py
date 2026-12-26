@@ -21,6 +21,7 @@ OWNER_OPS = (
     "budget_view",
     "budget_suggest",
     "lesson_switch",
+    "rule_switch",
     "lesson_drill",
     "lesson_answer",
     *handoff.ACTIONS,
@@ -162,6 +163,10 @@ class OwnerChanges:
             from .evolution import switch_lesson
 
             return switch_lesson(s, cmd)
+        if op == "rule_switch":
+            from . import team_rules
+
+            return team_rules.switch(s, cmd)
         if op in channels.OPS:
             return channels.action(s, space, cmd)
         if op in handoff.ACTIONS:

@@ -97,6 +97,10 @@ def _examples(s, latest, by_id, target):
 def _method(s, latest, by_id, target):
     if not target.get("json_fields"):
         return {"status": "unstructured"}
+    if target.get("team_rule"):
+        from . import team_rules
+
+        return team_rules.advice(s, target)
     examples = _examples(s, latest, by_id, target)
     if examples is None:
         return {"status": "scope_limit"}
@@ -298,7 +302,9 @@ def next_step(s, d):
     options = _reviewers(s, p, row["role"], latest.values(), d)
     action = "review"
     reason = "独立核对原件，候选方法不代替本人验收。"
-    if method["status"] == "challenge":
+    if row.get("rule_blocker"):
+        reason = f"这是原回件当时的检查记录。复核 #{row['rule_blocker']} 已出现反例，请独立核对。"
+    elif method["status"] == "challenge":
         action = "challenge"
         reason = "与此前签收案例的关系不符，请独立核对原始依据，也可能是旧方法失效。"
     elif method["status"] in ("unexplained", "ambiguous"):

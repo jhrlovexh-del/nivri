@@ -8,7 +8,8 @@ from .team import member
 
 def preview(s, d, issued):
     require(
-        set(d) - {"lesson", "json_object", "json_fields", "wire_sha256", "transfer_method"}
+        set(d)
+        - {"lesson", "json_object", "json_fields", "wire_sha256", "transfer_method", "use_team_rule"}
         == {"op", "role", "key", "expected", "message", "memory_ids"},
         "请重新核对派工",
     )
@@ -44,7 +45,7 @@ def preview(s, d, issued):
         from .evolution import attach_lesson
 
         job["lesson"] = attach_lesson(s, item, d["lesson"], False, ids, None, job)
-    handoff.prepare_checks(s, project, person, item, job)
+    handoff.prepare_checks(s, project, person, item, job, d)
     message = handoff._message(s, item, job)
     return dict(name=person["name"], message=message, job=job, previous=previous)
 

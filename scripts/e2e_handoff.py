@@ -9,7 +9,47 @@ from e2e_model import ROOT, backend, workbench
 from playwright.sync_api import expect, sync_playwright
 
 from nivri.connect import agent
-from nivri.store import database
+from nivri.store import database, encode
+
+
+def seed_rule(db, project, author, reviewer, spec):
+    """Five local round trips, including two forecasts before a signed decision."""
+    from nivri.owner import OwnerChanges
+
+    owner = OwnerChanges()
+    with database(db) as s:
+
+        def submit(change, role, text, result):
+            permit = owner.action(s, "demo", dict(op="owner_preview", change=change))["permit"]
+            job = owner.action(s, "demo", dict(op="owner_confirm", change=change, permit=permit))["id"]
+            packet = agent(s, role, dict(op="handoff_claim", job=job))
+            assert "自查假设" not in packet["message"]
+            cmd = dict(op="handoff_reply", job=job, claim=packet["claim"], text=text, result=result)
+            if result != "done":
+                cmd["counterexample"] = "重查原始记录"
+            agent(s, role, cmd)
+            return job
+
+        for area, (a, b, total) in zip(
+            "甲乙丙丁戊", [(2, 3, 5), (4, 7, 11), (6, 9, 14), (12, 7, 19), (7, 8, 16)], strict=True
+        ):
+            change = dict(
+                op="handoff_draft",
+                key=project["key"],
+                expected=project["id"],
+                role=author,
+                message=area + "区数据",
+                memory_ids=[],
+                json_object=True,
+                json_fields=spec,
+            )
+            key = submit(change, author, encode(dict(sent=a, queued=b, all=total)), "done")
+            result = "pass" if a + b == total else "fail"
+            check = submit(
+                dict(op="handoff_review", job=key, reviewer=reviewer), reviewer, "逐项重算", result
+            )
+            if result == "pass":
+                owner.action(s, "demo", dict(op="handoff_accept", job=check))
 
 
 def reply(db, role, review=False, with_budget=False, *, example=False, answer=None):
@@ -270,6 +310,51 @@ def exercise(page, url, db):
         gap.scroll_into_view_if_needed()
         expect(gap.get_by_role("button", name="补充复核")).to_be_visible()
         snap(f"unresolved-{width}")
+
+    size(1440)
+    spec = "sent:int,queued:int,all:int"
+    seed_rule(db, project, owner, n, spec)
+    page.reload()
+    page.get_by_label("类型", exact=True).select_option("request")
+    page.get_by_label("关联成员", exact=True).select_option(str(owner))
+    draft.fill("新增区域汇总")
+    click("保存到项目")
+    click("准备派工")
+    dialog.get_by_role("checkbox", name="要求单行 JSON 对象").check()
+    dialog.get_by_label("约定字段和类型").fill(spec)
+    click("预览派工")
+    rule = dialog.get_by_role("region", name="团队自查")
+    wording = "all = queued + sent"
+    expect(rule).to_contain_text(wording)
+    expect(dialog.locator(".jobText")).not_to_contain_text(wording)
+    rule.get_by_text("查看来源与适用条件").click()
+    for width in (1440, 390, 320):
+        size(width)
+        rule.scroll_into_view_if_needed()
+        snap(f"method-{width}")
+    click("加入自查并重新预览")
+    expect(dialog.locator(".jobText")).to_contain_text(wording)
+    click("移除自查并重新预览")
+    expect(dialog.locator(".jobText")).not_to_contain_text(wording)
+    click("加入自查并重新预览")
+    expect(dialog.locator(".jobText")).to_contain_text(wording)
+    snap("method-opted")
+    click("确认开放领取")
+    active = page.locator(".handoff").filter(has_text="已随任务附加")
+    active.get_by_text("团队自查 · 已随任务附加").click()
+    for width in (1440, 390, 320):
+        size(width)
+        active.scroll_into_view_if_needed()
+        snap(f"method-active-{width}")
+    active.get_by_role("button", name="暂停这条自查").click()
+    with database(db) as s:
+        ready = s.last("handoff", None)
+    paused = (
+        page.locator(".handoff").filter(has_text="团队自查 · 已暂停").filter(has_text="重新派工").first
+    )
+    expect(paused).to_be_visible()
+    with database(db) as s:
+        assert ready["id"] not in {j["job"] for j in agent(s, owner, dict(op="handoff_list"))}
 
 
 def main():
