@@ -132,10 +132,15 @@ def main():
             expect(panel).to_contain_text("程序按指定栏目编排")
             panel.get_by_text("核对各组内容在成稿中的去向", exact=True).click()
             expect(panel).not_to_contain_text("未找到可单独归属的原文")
-            assert [n for n, _ in log] == ["执行", "执行", "复核", "局部返工", "复核"]
+            assert [n for n, _ in log] == ["执行", "局部返工", "执行", "复核", "局部返工", "复核"]
             panel.get_by_text("查看分工依据、回件与复核", exact=True).click()
             expect(panel).to_contain_text("读出一句原文让讨论有可核对的依据。")
             expect(panel).to_contain_text("重做受影响的任务 2")
+            expect(panel).to_contain_text("已计入本次调用，未保留残文")
+            expect(panel).to_contain_text("请原作者缩短重写")
+            expect(panel.get_by_text("上次达到输出上限", exact=False)).to_have_count(0)
+            expect(panel).not_to_contain_text("不完整片段")
+            screenshot(panel.get_by_text("已计入本次调用，未保留残文"), "cut")
             expect(panel.get_by_text("讨论 · 第 2 行", exact=True)).to_have_count(2)
             screenshot(panel.get_by_text("讨论 · 第 2 行", exact=True).last, "review")
             screenshot(panel.locator(".missionTasks"), "sections")

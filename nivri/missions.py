@@ -434,7 +434,13 @@ class Run:
                 reply = self.board.runtime.infer(body, control)
             if reply.get("reported_model") != target.model:
                 raise Halt("wrong_model")
-            if reply.get("finish") != "stop":
+            limited = (
+                not remote
+                and getattr(self, "planning", None) == section_planning.BOUNDED
+                and stage in ("执行", "局部返工", "复核")
+                and reply.get("finish") == "length"
+            )
+            if reply.get("finish") != "stop" and not limited:
                 raise Halt("truncated")
             value = reply.get("text")
             if not isinstance(value, str) or not value.strip() or len(value) > 8000:
@@ -451,6 +457,9 @@ class Run:
                 seconds=round(time.monotonic() - start, 3),
                 **{k: reply[k] for k in ("prompt_tokens", "completion_tokens") if k in reply},
             )
+            if limited:
+                # An acknowledged local request is spent. Never persist a prefix as a draft.
+                receipt.update(text="", finish="length")
             return dict(receipt, id=self.event("response", **receipt))
         except provider.ProviderError as exc:
             raise Halt(str(exc) if str(exc) in engine.ERRORS else "unavailable") from None
@@ -819,6 +828,7 @@ class Missions:
                 intent_memory.guard(s, p, run.goal)
                 require(seats == document_trace.archived_seats(s, prior)[1], "成员或模型绑定已变化。")
                 events, _ = document_trace.resumable(s, prior, choose)
+                run.planning = prior.get("planning")
                 run.number = prior["id"]
                 run.prefix = digest([prior, events])
                 run.cursor = events[-1]["id"] if events else 0
@@ -829,7 +839,7 @@ class Missions:
                 metadata = dict(delivery="text", flow=document_trace.VERSION)
                 if automatic:
                     metadata["planning"] = run.planning = (
-                        section_planning.EDITING
+                        section_planning.BOUNDED
                         if section_planning.sections(run.goal)
                         else section_planning.VERSION
                     )

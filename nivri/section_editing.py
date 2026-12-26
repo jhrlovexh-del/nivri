@@ -18,6 +18,8 @@ CONFLICT = re.compile(
     r"需(?:要)?(?:补|改|修|返工|调整|明确|重)|没有|无法|建议(?:补|改|修)|应当|应该|不详|存疑"
 )
 BAD_FORMAT = "请逐栏填写 JSON，栏目名为键，值只写该栏正文。不得增加、遗漏或重复栏目。"
+CUT = "上次达到输出上限，未采纳残文。请用更短的完整句重新填写。"
+LENGTH = re.compile(r"(?:[零一二三四五六七八九十百千万两数几多\d]+\s*(?:个)?[字词]|长文|详尽|长篇)")
 BAD_REASON = "逐栏分析具体词句的作用或问题，引用本栏正文的关键词，再用自己的话解释。不要复述整句。"
 
 
@@ -71,13 +73,14 @@ def render(data):
     return "\n".join(f"{label}：{text}" for label, text in data.items())
 
 
-def _schema(labels):
-    return flow._object(**{label: dict(type="string") for label in labels})
+def _schema(labels, cap=None):
+    limits = {"maxLength": cap} if cap else {}
+    return flow._object(**{label: dict(type="string", **limits) for label in labels})
 
 
-def _review_schema(labels):
+def _review_schema(labels, cap=None):
     return flow._object(
-        逐栏意见=_schema(labels),
+        逐栏意见=_schema(labels, cap),
         重点栏目=dict(type="string", enum=labels),
         结论=flow.REVIEW["properties"]["verdict"],
     )
@@ -120,6 +123,7 @@ class Draft:
         if not brief:
             raise flow.Halt("bad_plan")
         self.job, self.brief = job, brief
+        self.bounded = job.planning == plan.BOUNDED
         self.crew = {a["role"]: a for a in job.crew}
         self.rules = flow._shape(job.goal)
         self.done, self.fixes = {}, {}
@@ -132,8 +136,23 @@ class Draft:
                 dict(task=f"撰写{names}的正文，每栏一段。程序保留原标题。", after=group["after"])
             )
         self.tasks = flow.allocate(flow.parse_plan(encode(dict(tasks=entries))), job.crew)
-        self.origin = job.event("brief", version=plan.EDITING, brief=brief, parents=[])
+        self.origin = job.event("brief", version=job.planning, brief=brief, parents=[])
         job.event("plan", source=self.origin, tasks=self.tasks)
+
+    def writer_limit(self, task):
+        # Bytes, characters and tokens differ. This is headroom, not a completion guarantee.
+        i = task["index"]
+        labels = self.brief["groups"][i - 1]["labels"]
+        n = len(labels)
+        if not self.bounded:
+            return min(800, n * 218 + 48), None
+        if LENGTH.search(self.job.goal) or any(self.rules.get(k) for k in labels):
+            return 800, None
+        tokens = min(self.crew[task["role"]]["tokens"], 800, 96 + 360 * n)
+        limit = max(32, min(90, (tokens - 48) // (4 * n)))
+        if self.fixes.get(i, {}).get("issue") == CUT:
+            limit = max(24, limit // 2)
+        return tokens, limit
 
     def write(self, t):
         i = t["index"]
@@ -163,13 +182,16 @@ class Draft:
                 )
         if patch:
             instruction += "依据退回要求重写该组，保留正确内容。"
+        tokens, cap = self.writer_limit(t)
+        if cap:
+            instruction += f"每栏控制在{max(12, cap // 2)}字左右，最多{cap}个字符。请用完整句结束。"
         return self.job.call(
             self.crew[t["role"]],
             "局部返工" if patch else "执行",
             instruction,
             plan.focus(self.brief, i) + (encode(data) if data else ""),
-            schema=_schema(group["labels"]),
-            tokens=min(800, len(group["labels"]) * 218 + 48),
+            schema=_schema(group["labels"], cap),
+            tokens=tokens,
             parents=parents,
             part=i,
             assignment=t["task"],
@@ -236,10 +258,23 @@ class Draft:
             issues = []
             for task, answer in zip(batch, answers, strict=True):
                 i = task["index"]
+                _, cap = self.writer_limit(task)
                 self.fixes.pop(i, None)
+                if self.bounded and answer.get("finish") == "length":
+                    issues.append((i, answer, CUT))
+                    continue
                 data, issue = screen(
                     answer["text"], self.brief, self.brief["groups"][i - 1], self.rules
                 )
+                if cap and any(len(v) > cap for v in data.values()):
+                    issue = f"请缩短正文，每栏不超过{cap}个字符。"
+                if (
+                    self.bounded
+                    and not issue
+                    and HOST.search(self.brief["topic"])
+                    and any(not re.search(r"[。！？?!…\.][”’」』）)]?$", v) for v in data.values())
+                ):
+                    issue = "主持人台词必须是完整句子，请在句末加上标点。"
                 if issue:
                     issues.append((i, answer, issue))
                 else:
@@ -276,21 +311,33 @@ class Draft:
             "重点栏目选最需修改或最能说明结论的一栏。结论可选返工、证据不足、通过。"
             "有错误或遗漏就选择返工，无法判断选证据不足，全部符合才通过。"
         )
+        correction = ""
         for attempt in range(2):
             self.job.reserve(1)
+            tokens = min(820, 102 + 96 * len(labels))
+            cap = None
+            if self.bounded:
+                tokens = min(self.job.reviewer["tokens"], 820, 162 + 216 * len(labels))
+                cap = max(22, min(54, (tokens - 96) // (4 * len(labels))))
+                if correction == CUT:
+                    cap = max(18, cap // 2)
+            constraint = f"每栏意见最多{cap}个字符。" if cap else ""
             feedback = self.job.call(
                 self.job.reviewer,
                 "复核",
-                prompt + (BAD_REASON if attempt else ""),
+                prompt + constraint + correction,
                 text,
-                schema=_review_schema(labels),
-                tokens=min(820, 102 + 96 * len(labels)),
+                schema=_review_schema(labels, cap),
+                tokens=tokens,
                 parents=[key],
             )
             try:
                 check = assess(feedback["text"], self.brief, text, self.job.goal)
+                if cap and any(len(f["reason"]) > cap for f in check["findings"]):
+                    raise ValueError("too long")
             except ValueError:
-                self.job.event("invalid", stage="逐栏复核", source=feedback["id"], issue=BAD_REASON)
+                correction = CUT if self.bounded and feedback.get("finish") == "length" else BAD_REASON
+                self.job.event("invalid", stage="逐栏复核", source=feedback["id"], issue=correction)
             else:
                 return feedback["id"], check
         raise flow.Halt("section_review")

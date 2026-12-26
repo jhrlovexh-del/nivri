@@ -7,6 +7,8 @@ from .store import require
 
 VERSION = "sections/1"
 EDITING = "sections/2"
+BOUNDED = "sections/3"
+EDITOR_VERSIONS = (EDITING, BOUNDED)
 BAD = "请列出 2 至 10 个不同的简短栏目，使用顿号分隔。未拆除或合并你的要求。"
 LABEL = re.compile(r"[\w -]{1,24}")
 BOUNDARY = "。；;\n"

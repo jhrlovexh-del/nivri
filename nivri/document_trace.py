@@ -103,9 +103,9 @@ class Replay:
         self.planning = run.get("planning")
         if "planning" in run:
             require(
-                self.planning in (section_planning.VERSION, section_planning.EDITING)
+                self.planning in (section_planning.VERSION, *section_planning.EDITOR_VERSIONS)
                 and (
-                    self.planning != section_planning.EDITING
+                    self.planning == section_planning.VERSION
                     or bool(section_planning.sections(run["goal"]))
                 )
                 and run.get("flow") == VERSION
@@ -192,6 +192,21 @@ class Replay:
         require(self.remaining, MISMATCH)
         result = self.take("response", **attrs, request=request["id"])
         text = result["text"]
+        if "finish" in result:
+            require(
+                self.planning == section_planning.BOUNDED
+                and not remote
+                and result["finish"] == "length"
+                and text == ""
+                and stage in ("执行", "局部返工", "复核")
+                and isfinite(result["seconds"])
+                and result["seconds"] >= 0,
+                MISMATCH,
+            )
+            for name in ("prompt_tokens", "completion_tokens"):
+                if name in result:
+                    require(type(result[name]) is int and result[name] >= 0, MISMATCH)
+            return result
         require(
             type(text) is str
             and 0 < len(text) <= 8000

@@ -16,7 +16,7 @@ from . import (
 )
 from .store import digest, integer, require
 
-VERSION = "local-goal/3"
+VERSION = "local-goal/4"
 STALE = "目标、来源、项目版本或执行条件已变化。请重新查看本机分工。"
 UNSUPPORTED = "没有找到能核对这项交付的处理方式。请明确要写的文稿、选型限制、表格指标或 BPSK 实验条件。"
 MANY = "当前项目有多份资料符合目标。请指定其中一份，或在目标下一行直接附上本次表格。"

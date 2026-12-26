@@ -357,7 +357,12 @@ function Trace({ run, people }: { run: Row; people: Row[] }) {
                       (e.kind === "return" && e.affected.includes(t.index)),
                   )
                   .at(-1)?.kind === "checked"
-              : events.some((e) => e.kind === "response" && e.part === t.index);
+              : events.some(
+                  (e) =>
+                    e.kind === "response" &&
+                    e.finish !== "length" &&
+                    e.part === t.index,
+                );
             return (
               <li key={t.index}>
                 <b>
@@ -482,6 +487,13 @@ function Trace({ run, people }: { run: Row; people: Row[] }) {
                 {e.parents.length ? " · 引用 #" + e.parents.join("、#") : ""}
               </p>
             );
+          if (e.kind === "response" && e.finish === "length")
+            return (
+              <p key={e.id}>
+                回件 #{e.id} 达到输出上限 · {e.seconds}{" "}
+                秒。已计入本次调用，未保留残文。
+              </p>
+            );
           if (e.kind === "response")
             return (
               <details key={e.id}>
@@ -528,6 +540,18 @@ function Trace({ run, people }: { run: Row; people: Row[] }) {
                 {e.check.reason} {e.defect && "本机检查未通过。" + e.defect}
               </p>
             );
+          if (e.kind === "return" && e.part && e.source) {
+            const cut = events.some(
+              (x) => x.id === e.source && x.finish === "length",
+            );
+            return (
+              <p key={e.id}>
+                {e.review === null ? "本机检查退回" : "复核退回"}
+                ，重做受影响的任务 {e.affected.join("、")}。
+                {cut ? "请原作者缩短重写。" : e.review === null && e.reason}
+              </p>
+            );
+          }
           if (e.kind === "return")
             return (
               <p key={e.id}>
@@ -541,6 +565,16 @@ function Trace({ run, people }: { run: Row; people: Row[] }) {
                 。{e.reason}
               </p>
             );
+          if (
+            e.kind === "invalid" &&
+            events.some(
+              (x) =>
+                x.kind === "return" &&
+                x.source === e.source &&
+                x.reason === e.issue,
+            )
+          )
+            return null;
           if (e.kind === "invalid")
             return (
               <p key={e.id}>

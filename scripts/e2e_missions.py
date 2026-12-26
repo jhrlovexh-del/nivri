@@ -31,6 +31,7 @@ def local(name, log, *, selection_reply=None):
             stage = body["messages"][0]["content"].split("】")[0][1:]
             prompt = body["messages"][-1]["content"]
             log.append((stage, name))
+            finish = "stop"
             if stage != "独立作答" and not stage.startswith("选型"):
                 assert (stage in ("复核", "实验复核", "核对数据", "盲核分子")) == (
                     name == "review-local"
@@ -95,6 +96,11 @@ def local(name, log, *, selection_reply=None):
                 if keys == ["开场"]:
                     assert "「讨论」" not in prompt
                     item = FINAL.splitlines()[0]
+                    if stage == "执行":
+                        finish = "length"
+                        item = "开场：这个不完整片段只可存在于模拟端点"
+                    else:
+                        assert "不完整片段" not in prompt and "达到输出上限" in prompt
                 else:
                     assert keys == ["讨论"] and "「开场」" not in prompt
                     item = (FINAL if stage == "局部返工" else DRAFT).splitlines()[1]
@@ -138,7 +144,7 @@ def local(name, log, *, selection_reply=None):
                 out = DRAFT
             reply = dict(
                 model=name,
-                choices=[dict(finish_reason="stop", message=dict(role="assistant", content=out))],
+                choices=[dict(finish_reason=finish, message=dict(role="assistant", content=out))],
             )
             raw = json.dumps(reply).encode()
             self.send_response(200)

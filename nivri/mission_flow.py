@@ -288,7 +288,7 @@ def join_sections(goal, old, addition):
 
 
 def run(job):
-    if getattr(job, "planning", None) == section_planning.EDITING:
+    if getattr(job, "planning", None) in section_planning.EDITOR_VERSIONS:
         from . import section_editing
 
         return section_editing.run(job, section_planning.sections(job.goal))
