@@ -10,17 +10,15 @@ WITHDRAW = "withdraw_evidence"
 
 
 def invalid(claim, project, notes):
+    from .evidence import available
+
     return [
         i
         for i in claim["evidence_ids"]
         if not project
         or project["version"] != claim["project_version"]
-        or i not in notes
+        or not available(notes.get(i), claim["project_version"])
         or notes[i]["key"] != claim["project"]
-        or notes[i]["version"] != claim["project_version"]
-        or notes[i]["note_type"] != "evidence"
-        or "superseded_by" in notes[i]
-        or "withdrawn" in notes[i]
     ]
 
 
@@ -53,6 +51,8 @@ def bind(s, d, previous, data):
 
 def _past_conflicts(s, items, sources):
     """Recover overlapping project disagreements from the event log, including old exports."""
+    from .evidence import END_EVENTS
+
     groups = defaultdict(list)
     for item in items:
         if item.get("evidence_ids"):
@@ -66,6 +66,17 @@ def _past_conflicts(s, items, sources):
         # Two writes may share a timestamp. Retirements and source changes use event order.
         active = []
         for new in group:
+            ends = [retired.get(new["id"], float("inf"))]
+            for i in new["evidence_ids"]:
+                source = sources.get(i)
+                if not source:
+                    ends.append(new["id"])
+                    break
+                ends.extend(source[k] for k in END_EVENTS if k in source)
+            end = min(ends)
+            # A legacy write bound to an already expired source was never usable.
+            if end <= new["id"]:
+                continue
             start = datetime.fromisoformat(new["at"])
             active = [
                 (row, end, until) for row, end, until in active if new["id"] < end and start < until
@@ -74,14 +85,7 @@ def _past_conflicts(s, items, sources):
                 if old["fact"] != new["fact"]:
                     old.setdefault("conflict_with", new["id"])
                     new.setdefault("conflict_with", old["id"])
-            ends = [retired.get(new["id"], float("inf"))]
-            for i in new["evidence_ids"]:
-                source = sources.get(i)
-                if not source:
-                    ends.append(new["id"])
-                    break
-                ends.extend(source[k] for k in ("superseded_by", "withdrawn") if k in source)
-            active.append((new, min(ends), datetime.fromisoformat(new["until"])))
+            active.append((new, end, datetime.fromisoformat(new["until"])))
 
 
 def check_links(s, items):
@@ -172,7 +176,7 @@ def _uses(s, source, ids):
 
 
 def preview(s, d):
-    from .evidence import notes
+    from .evidence import available, notes
 
     require(set(d) == {"op", "key", "expected", "note", "why"}, "请核对撤回范围")
     fields(d, "key why")
@@ -180,11 +184,7 @@ def preview(s, d):
     require(p and p["id"] == integer(d["expected"], 1), "项目已更新")
     row = notes(s, d["key"]).get(integer(d["note"], 1))
     require(
-        row
-        and row["note_type"] == "evidence"
-        and row["version"] == p["version"]
-        and "superseded_by" not in row
-        and "withdrawn" not in row,
+        available(row, p["version"]),
         "只能撤回本项目当前有效的证据",
     )
     retired = {x["target"] for x in s.get("retire")}

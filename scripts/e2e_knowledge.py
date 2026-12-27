@@ -275,6 +275,40 @@ def session(pw, home, create):
                 expect(dialog).to_contain_text("需重新核实")
                 assert dialog.evaluate("e => e.scrollWidth <= e.clientWidth + 1")
                 snapshot(f"conflict-{width}")
+            # A matching version label does not make the old material current again.
+            with database(Path(home) / "demo.sqlite3") as s:
+                for version in ("v2", "v1"):
+                    execute(
+                        s,
+                        dict(
+                            op="advance",
+                            key="field",
+                            role=4,
+                            expected=s.last("project", "field")["id"],
+                            stage=0,
+                            version=version,
+                            reason="new sample",
+                            proof="recount",
+                        ),
+                    )
+            for width in (1440, 390, 320):
+                page.set_viewport_size(dict(width=width, height=840))
+                page.reload()
+                source = page.locator(".entry.evidence").filter(has_text="重新计数得到").first
+                expect(source).to_contain_text("仅供追溯")
+                source.locator(".ticket").click()
+                expect(current).to_contain_text("旧版证据")
+                expect(current.locator(".reviseButton, .claimActions")).to_have_count(0)
+                snapshot(f"old-source-{width}")
+                links.filter(has_text="待复查").click()
+                expect(dialog).to_contain_text("请先补录有效证据")
+                click("关闭")
+                current.get_by_text("回到原文").click()
+                draft.fill("请核对本次样本。")
+                click("问成员")
+                expect(dialog).to_be_visible()
+                expect(dialog.locator(".modelSources label")).to_have_count(0)
+                click("返回编辑")
         assert not errors and not calls, errors
         browser.close()
 

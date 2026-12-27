@@ -1,8 +1,10 @@
 """Append-only project evidence. Only an explicit correction supersedes a prior source."""
 
 import re
+from bisect import bisect_right
+from collections import defaultdict
 
-from .learning import text
+from .learning import release_changes, text
 from .store import integer, require
 
 COMPARISON = (
@@ -56,9 +58,32 @@ def judgment(text, sources_first=False):
     return match[1] if match else None
 
 
+END_EVENTS = ("superseded_by", "withdrawn", "release_ended")
+
+
+def available(row, version):
+    return (
+        row is not None
+        and row.get("note_type") == "evidence"
+        and row.get("version") == version
+        and not any(event in row for event in END_EVENTS)
+    )
+
+
 def notes(s, key=None):
     rows = {row["id"]: row for row in s.get("note", key)}
+    # End the source at the first version change after it was recorded. The same
+    # label can return, and old exports already contain the ordered project events.
+    changes = defaultdict(list)
+    if rows:
+        for p in release_changes(s.get("project", key)):
+            changes[p["key"]].append(p["id"])
     for row in reversed(rows.values()):
+        if row.get("note_type") == "evidence":
+            starts = changes[row["key"]]
+            end = bisect_right(starts, row["id"])
+            if end < len(starts):
+                row["release_ended"] = starts[end]
         if "replaces" not in row:
             continue
         old = rows.get(row["replaces"])
@@ -96,12 +121,7 @@ def revise(s, role, key, d):
     require(p and p["id"] == integer(d["expected"], 1), "项目已变更，请刷新")
     old = notes(s, key).get(integer(d["replaces"], 1))
     require(
-        old
-        and old["note_type"] == "evidence"
-        and old["version"] == p["version"]
-        and old["role"] == role
-        and "superseded_by" not in old
-        and "withdrawn" not in old,
+        available(old, p["version"]) and old["role"] == role,
         "只能更正同一项目、版本和关联成员下尚未替代的证据",
     )
     data = text(d, "message source why")
@@ -167,8 +187,12 @@ def annotate(row, sources):
         ):
             row["missing_evidence"] = True
             continue
-        latest.append(note.get("latest", i))
+        # Copied labels in the historical reply remain quotations after a version change.
         materials.append(note.get("message", ""))
+        if "release_ended" in note:
+            row["missing_evidence"] = True
+            continue
+        latest.append(note.get("latest", i))
     row["current_evidence"] = latest
     row["outdated"] = latest != ids
     # A diagnostic can depend on evidence it must not reveal to the model.

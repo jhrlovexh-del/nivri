@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 
 from . import action_intent, compatible, connections, model_center, profiles, references
 from .diagnostics import prepare as prepare_diagnostic
-from .evidence import COMPARISON, SOURCES_FIRST, annotate, comparison, notes
+from .evidence import COMPARISON, SOURCES_FIRST, annotate, available, comparison, notes
 from .inquiry import AUDIT_TASK, MATERIAL_HEADER, has_prompt_fragment
 from .inquiry import prepare as prepare_inquiry
 from .judgment import check_values
@@ -140,14 +140,7 @@ def _prepare(s, d, config):
     )
     sources = notes(s, p["key"])
     require(
-        all(
-            i in sources
-            and sources[i]["version"] == p["version"]
-            and sources[i]["note_type"] == "evidence"
-            and "superseded_by" not in sources[i]
-            and "withdrawn" not in sources[i]
-            for i in ids
-        ),
+        all(available(sources.get(i), p["version"]) for i in ids),
         "只能带上同项目、同版本且未被更正或撤回的证据",
     )
     evidence = [
@@ -609,7 +602,7 @@ class Runtime:
                     or not self._still_current(s, project, basis)
                     or member(s, basis["role"])["id"] != basis["member_id"]
                     or any(
-                        i not in sources or "superseded_by" in sources[i] or "withdrawn" in sources[i]
+                        not available(sources.get(i), project["version"])
                         for i in basis.get("dependencies", basis["evidence"])
                     )
                 ):

@@ -21,14 +21,19 @@ def text(d, names):
     return {k: d[k].strip() for k in names.split()}
 
 
-def releases(projects):
-    """Version and first event of each project's uninterrupted run."""
-    result = {}
+def release_changes(projects):
+    """Yield the first event of each uninterrupted project version, including returns."""
+    versions = {}
     for p in projects:
         key = p["key"]
-        if key not in result or result[key][0] != p["version"]:
-            result[key] = p["version"], p["id"]
-    return result
+        if key not in versions or versions[key] != p["version"]:
+            versions[key] = p["version"]
+            yield p
+
+
+def releases(projects):
+    """Version and first event of each project's uninterrupted run."""
+    return {p["key"]: (p["version"], p["id"]) for p in release_changes(projects)}
 
 
 def _current_release(s, key):

@@ -971,6 +971,7 @@ function Thread({
           n.note_type === "evidence" &&
           !n.withdrawn &&
           !n.superseded_by &&
+          !n.release_ended &&
           n.version === p.version,
       );
       modal({
@@ -1316,6 +1317,11 @@ function Thread({
                     </button>
                   </header>
                   <div className="entrybody">
+                    {n.release_ended && (
+                      <div className="revisionMeta">
+                        上一轮的证据 · 项目版本已变更，仅供追溯
+                      </div>
+                    )}
                     {n.superseded_by && (
                       <button
                         className="superseded"
@@ -1357,7 +1363,7 @@ function Thread({
                     ) : (
                       <p
                         className={
-                          n.superseded_by || n.withdrawn
+                          n.superseded_by || n.withdrawn || n.release_ended
                             ? "oldMaterial"
                             : undefined
                         }
@@ -1402,6 +1408,7 @@ function Thread({
                     {mode &&
                       !n.superseded_by &&
                       !n.withdrawn &&
+                      !n.release_ended &&
                       p.key === "field" &&
                       i === 1 &&
                       n.message.startsWith("固定同一设备") && (
@@ -1635,6 +1642,7 @@ function Thread({
                 n.version === p.version &&
                 !n.superseded_by &&
                 !n.withdrawn &&
+                !n.release_ended &&
                 (!previous ||
                   reviewing?.mode !== "repeat" ||
                   previous.current_evidence.includes(n.id)),
@@ -1800,7 +1808,9 @@ function Thread({
                           ? "· 已撤回"
                           : x.superseded_by
                             ? "· 已被替代"
-                            : ""}
+                            : x.release_ended
+                              ? "· 旧版证据"
+                              : ""}
                       </span>
                     )}
                     <p>{x.message}</p>
@@ -1842,6 +1852,7 @@ function Thread({
                     {x.note_type === "evidence" &&
                       !x.superseded_by &&
                       !x.withdrawn &&
+                      !x.release_ended &&
                       x.version === p.version && (
                         <>
                           <button
