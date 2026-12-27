@@ -3,7 +3,7 @@
 from collections import deque
 from math import isfinite
 
-from . import connections, group_data, mission_flow, profiles, section_planning, task_models
+from . import connections, group_data, mission_flow, profiles, section_planning, task_models, writer_fit
 from .roles import role_for
 from .store import clean, digest, integer, require
 
@@ -93,7 +93,16 @@ def archived_seats(s, run):
     parts = [p["id"], seats, previous]
     if "subscription" in run:
         parts.append(run["subscription"])
-    require(len({a["role"] for a in seats}) == len(seats) and run["stamp"] == digest(parts), MISMATCH)
+    stamp = digest(parts)
+    if "writer_fit" in run:
+        require(
+            run.get("subscription") is False
+            and run.get("flow") == VERSION
+            and run.get("delivery") == "text",
+            MISMATCH,
+        )
+        stamp = digest([stamp, run["writer_fit"]])
+    require(len({a["role"] for a in seats}) == len(seats) and run["stamp"] == stamp, MISMATCH)
     return p, seats
 
 
@@ -252,12 +261,18 @@ class Replay:
 def history(s, run, choose):
     require(run.get("flow") in (VERSION, None) and run.get("delivery", "text") == "text", MISMATCH)
     p, seats = archived_seats(s, run)
+    require(all("_duties" not in seat for seat in seats), MISMATCH)
     assigned = choose(p, seats)
     if "writer_hint" in run:
         from .writer_transfer import validate
 
         require(assigned, MISMATCH)
         validate(s, run, p, assigned)
+    if "writer_fit" in run:
+        require(assigned, MISMATCH)
+        writers, basis = writer_fit.prepare(s, assigned[2])
+        require(basis and basis == run["writer_fit"], MISMATCH)
+        assigned = (*assigned[:2], writers)
     events = list(s.get("mission_event", str(run["id"])))
     check_links(run, events)
     require(assigned and all(e["id"] > run["id"] for e in events) and not unresolved(events), MISMATCH)

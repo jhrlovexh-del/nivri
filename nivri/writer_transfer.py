@@ -4,6 +4,7 @@ import re
 
 from . import mission_flow as flow
 from . import section_planning as plan
+from . import writer_fit
 from .store import digest, encode, require
 
 BAD = "栏目改派依据、分工或历史回件有变化。"
@@ -17,7 +18,7 @@ def assignments(brief, crew):
         entries.append(
             dict(task=f"撰写{names}的正文，每栏一段。程序保留原标题。", after=group["after"])
         )
-    return flow.allocate(flow.parse_plan(encode(dict(tasks=entries))), crew)
+    return flow.allocate(flow.parse_plan(encode(dict(tasks=entries))), crew, brief=brief)
 
 
 def separate(first, second):
@@ -195,7 +196,11 @@ def _evidence(s, p, previous, goal, chosen, brief, before):
     )
     if not task:
         return None
-    tasks = assignments(brief, chosen[2])
+    crew = chosen[2]
+    # A historical hint must be checked against the allocator in effect for its target.
+    if before is None or "writer_fit" in s.by_id("mission", before):
+        crew, _ = writer_fit.prepare(s, crew)
+    tasks = assignments(brief, crew)
     if tasks[task - 1]["role"] != finding["role"]:
         return None
     new = alternative(tasks, chosen[2], task)

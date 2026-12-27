@@ -9,7 +9,7 @@ import json
 import re
 from concurrent.futures import ThreadPoolExecutor
 
-from . import incident, output, section_planning
+from . import incident, output, section_planning, writer_fit
 from .store import digest, encode
 
 MAX_TASKS = 3
@@ -151,8 +151,13 @@ def _terms(value):
     return {w[i : i + 2] for w in words for i in range(len(w) - 1)}
 
 
-def allocate(tasks, crew):
+def allocate(tasks, crew, *, brief=None):
     """Give different people a first turn, then use task relevance and load."""
+    roles = writer_fit.assign(tasks, crew, brief)
+    if roles:
+        for i, (task, role) in enumerate(zip(tasks, roles, strict=True), 1):
+            task.update(index=i, role=role)
+        return tasks
     assigned = []
     for i, task in enumerate(tasks, 1):
         tokens = _terms(task["task"])
@@ -305,7 +310,7 @@ def run(job):
     brief = section_planning.sections(goal) if modern else None
     if brief:
         items = section_planning.descriptors(brief)
-        tasks = allocate(parse_plan(encode(dict(tasks=items))), crew)
+        tasks = allocate(parse_plan(encode(dict(tasks=items))), crew, brief=brief)
         origin = job.event("brief", version=section_planning.VERSION, brief=brief, parents=[])
     else:
         correction = ""

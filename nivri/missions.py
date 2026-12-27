@@ -51,6 +51,7 @@ from . import (
     task_models,
     team,
     terminal_delivery,
+    writer_fit,
     writing_memory,
 )
 from .mission_flow import MAX_CALLS, MAX_SECONDS, Halt
@@ -379,6 +380,7 @@ class Run:
         self.lead, self.reviewer, self.crew = team_choice
         self.subscribed = any(x.get("provider") for x in seats)
         self.model_pair = None
+        self.writer_fit = None
         self.goal = goal
         self.limit = limit
         self.started = time.monotonic()
@@ -469,6 +471,8 @@ class Run:
             or s.last("mission_end", str(self.number))
             or self.current_roster(s, p) != self.seats
             or latest.get("model_pair") != self.model_pair
+            or latest.get("writer_fit") != self.writer_fit
+            or (self.writer_fit and writer_fit.prepare(s, self.crew)[1] != self.writer_fit)
         ):
             raise Halt("stale")
         try:
@@ -1137,6 +1141,7 @@ class Missions:
                 require(seats == document_trace.archived_seats(s, prior)[1], "成员或模型绑定已变化。")
                 events, _ = document_trace.resumable(s, prior, choose)
                 run.planning = prior.get("planning")
+                run.writer_fit = prior.get("writer_fit")
                 run.writer_hint = prior.get("writer_hint")
                 run.number = prior["id"]
                 run.prefix = digest([prior, events])
@@ -1146,6 +1151,11 @@ class Missions:
                 run.reserve(0)
             elif not lab:
                 metadata = dict(delivery="text", flow=document_trace.VERSION)
+                if not subscribed:
+                    run.crew, run.writer_fit = writer_fit.prepare(s, run.crew)
+                    if run.writer_fit:
+                        metadata["writer_fit"] = run.writer_fit
+                        stamp = digest([stamp, run.writer_fit])
                 if pair:
                     metadata["model_pair"] = pair
                 if automatic:
