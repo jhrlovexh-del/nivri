@@ -17,6 +17,7 @@ from . import (
     __version__,
     brief_flow,
     experiment_numbers,
+    group_flow,
     missions,
     selection_flow,
     table_direct,
@@ -28,7 +29,7 @@ from .store import Store, database, digest, export_file, require, restore_file, 
 CONTRACT = "nivri/delivery-check/1"
 MISMATCH = "此备份的任务、依据、复核或文件与原机核对值不一致。未启用任何成员。"
 OFFLINE = "恢复副本仍有原安装的可用绑定或交接授权，不能采用。"
-TYPES = ("text", "table", "calculation", "bpsk", "selection", "brief")
+TYPES = ("text", "table", "calculation", "bpsk", "selection", "brief", group_flow.KIND)
 
 
 @contextmanager
@@ -85,6 +86,8 @@ def inspect_item(s, run, events, end):
     require(end["id"] > number, MISMATCH)
     if end["status"] == "blocked":
         require(not end.get("artifact") and end.get("reason"), MISMATCH)
+        if kind == group_flow.KIND:
+            group_flow.verify_result(s, run, end)
         return dict(item, state="blocked"), None
     require(end["status"] == "delivered" and not end.get("reason") and end.get("artifact"), MISMATCH)
     view = missions._view(s, run, None, project)
@@ -92,8 +95,12 @@ def inspect_item(s, run, events, end):
     artifact = view.get("artifact")
     if state == "superseded":
         # The public view must withhold a stale conclusion. Still check the historical edition.
-        require(not artifact and kind in ("table", "calculation", "selection", "brief"), MISMATCH)
+        require(
+            not artifact and kind in ("table", "calculation", "selection", "brief", group_flow.KIND),
+            MISMATCH,
+        )
         verifier = {
+            group_flow.KIND: group_flow,
             "table": table_flow,
             "calculation": table_direct,
             "selection": selection_flow,

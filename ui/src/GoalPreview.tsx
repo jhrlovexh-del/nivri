@@ -122,7 +122,7 @@ export function GoalPreview({
         <p>
           {hasGoal
             ? "正在本机核对目标与资料…"
-            : "可交付文稿、表格、方案选型或 BPSK 仿真。对照两份记录可写「请根据项目证据写一份交接简报」。输入时只在本机预览。"}
+            : "可交付文稿、表格、方案选型、分组工具或 BPSK 仿真。对照两份记录可写「请根据项目证据写一份交接简报」。输入时只在本机预览。"}
         </p>
       ) : (
         <>
@@ -133,6 +133,11 @@ export function GoalPreview({
             </strong>
           )}
           <p>{plan.message}</p>
+          {plan.kind === "group_tool" && (
+            <small>
+              工具包含源码、使用说明、自检样例和本次分组结果。不会执行外部程序。
+            </small>
+          )}
           {plan.history && (
             <details className="missionDiagnosis">
               <summary>

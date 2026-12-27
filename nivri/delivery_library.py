@@ -35,6 +35,7 @@ KINDS = {
     "selection": "方案选型",
     "brief": "交接简报",
     "calculation": "表格核算",
+    "group_tool": "分组工具",
 }
 
 
@@ -49,6 +50,8 @@ def _error(slot, source, number):
 
 
 def _outcome(kind, view, calls):
+    if kind == "group_tool":
+        return "程序已通过留出组核对"
     if not calls:
         return "本机程序核算"
     artifact = view["artifact"]
@@ -103,7 +106,7 @@ def _row(s, slot, source, number, active):
     row["needs_review"] = bool(
         kind == "selection" and calls and not view["artifact"]["team"]["approved"]
     )
-    if kind in ("bpsk", "table", "calculation"):
+    if kind in ("bpsk", "table", "calculation", "group_tool"):
         ext = "zip"
     else:
         ext = "txt" if kind == "brief" else "md"

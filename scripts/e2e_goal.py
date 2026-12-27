@@ -343,5 +343,76 @@ def main():
     )
 
 
+def group_case():
+    """A new local project, no configured models. Same measurements, one distinguishing group."""
+    from scripts.selection_local import initialize as empty
+
+    with tempfile.TemporaryDirectory() as tmp:
+        file = Path(tmp) / "personal.sqlite3"
+        empty(file)
+        goal = "请根据样例，生成按路线计算速度的 Python 工具。"
+        raw = "路线,里程,时间,速度\nA,8,2,4\nB,15,3,5\nC,5,1,3\nC,7,3,\nD,11,3,4\nD,9,2,\nE,10,2,2\nE,2,4,\nF,8,1,\nF,7,2,"
+        improved = raw.replace("C,7,3,", "C,8,4,\nC,11,3,")
+        with (
+            workbench(Namespace(dist=ROOT / "ui/dist", server=None), 18682, "unused", home=tmp) as url,
+            sync_playwright() as pw,
+        ):
+            browser = pw.chromium.launch(channel="chrome", headless=True)
+            page = browser.new_page(reduced_motion="reduce")
+            errors = []
+            page.on("pageerror", lambda exc: errors.append(str(exc)))
+            page.goto(url + "?space=personal")
+            panel = page.get_by_role("region", name="自主协作", exact=True)
+            page.get_by_role("button", name="写下本机目标").click()
+            ask = panel.get_by_label("协作目标")
+            panel.get_by_label("交付类型").select_option("auto")
+
+            def submit(table):
+                ask.fill(goal + "\n" + table)
+                expect(panel.locator(".missionScope")).to_contain_text("从样例开发分组工具")
+                panel.get_by_role("button", name="生成并核对工具").click()
+
+            def snap(name, node):
+                for width in (1440, 390, 320):
+                    page.set_viewport_size(dict(width=width, height=920))
+                    node.evaluate("e=>e.scrollIntoView({block:'start',behavior:'instant'})")
+                    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+                    assert panel.evaluate("e=>e.scrollWidth<=e.clientWidth+1")
+                    if out := os.getenv("NIVRI_SCREENSHOTS"):
+                        page.screenshot(path=str(Path(out) / f"tool-{name}-{width}.png"))
+
+            submit(raw)
+            result = panel.get_by_role("region", name="分组工具", exact=True)
+            expect(result).to_contain_text("还需要一组样例")
+            expect(result).to_contain_text("哪种算法适合你的数据")
+            expect(result.get_by_role("button", name="下载工具包")).to_have_count(0)
+            snap("question", result)
+            panel.get_by_role("button", name="写下新目标").click()
+            submit(improved)
+            expect(result).to_contain_text("工具已通过留出核对")
+            expect(result.locator(".toolReading:visible")).to_contain_text("无参考值")
+            result.get_by_text("依据哪些反例修改算法", exact=True).click()
+            expect(result).to_contain_text("已排除")
+            snap("final", result)
+            result.get_by_text("查看 Python 源码与用法", exact=True).click()
+            expect(result.locator("pre")).to_contain_text("return sum(c0) / sum(c1)")
+            snap("source", result.locator("pre"))
+            page.reload()
+            expect(result).to_contain_text("工具已通过留出核对")
+            with page.expect_download() as f:
+                result.get_by_role("button", name="下载工具包").click()
+            assert f.value.suggested_filename.endswith("-tool.zip")
+            with zipfile.ZipFile(f.value.path()) as z:
+                assert "F,5\n" in z.read("results.csv").decode()
+                assert "return sum(c0) / sum(c1)" in z.read("tool.py").decode()
+            browser.close()
+            assert not errors, errors
+        with database(file) as s:
+            assert [z["status"] for z in s.get("mission_end")] == ["blocked", "delivered"]
+            assert all(e["action"] == "group_calculation" for e in s.get("mission_event"))
+        print("Group program UI: distinguishing example, exact source, ZIP, no calls, 1440/390/320 OK")
+
+
 if __name__ == "__main__":
     main()
+    group_case()

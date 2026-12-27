@@ -8,6 +8,8 @@ from . import (
     bpsk,
     brief_material,
     failure_review,
+    group_data,
+    group_flow,
     intent_memory,
     section_planning,
     selection_data,
@@ -109,6 +111,9 @@ def identify(s, p, goal, csv):
         require(not csv, "实验不能把表格当作仿真参数。")
         bpsk.protocol(goal)
         return "bpsk"
+    if group_data.requested(plain):
+        group_data.instruction(goal)
+        return group_flow.KIND
     if "方案" in plain and (CHOICE.search(plain) or "找出" in plain):
         return "selection"
     if csv or any(term in plain for term in table_replay.ALIASES):
@@ -187,6 +192,13 @@ def compile_route(s, p, stamp, cmd, chosen, maximum):
     )
     if "keep_writers" in cmd:
         require(allow_changes and cmd["keep_writers"] is True, STALE)
+    if kind == group_flow.KIND:
+        public, request = group_flow.route(s, p, goal, csv, ref, stamp, chosen=chosen, cap=cap)
+        if request:
+            public["proof"] = digest(
+                [VERSION, group_data.VERSION, cmd["goal"], ref, cap, request, public]
+            )
+        return public, request
     if kind == "brief":
         require(ref is None and not csv, STALE)
         material = brief_material.collect(s, p, goal)

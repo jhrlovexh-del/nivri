@@ -1,0 +1,128 @@
+"""Freeze groups before opening a single value to the program synthesizer."""
+
+import csv
+import io
+import re
+from dataclasses import dataclass
+from fractions import Fraction
+
+from . import table_replay
+from .store import digest, require
+
+VERSION = "group-tool/1"
+MISSING = "请在项目中提供分组样例，或在目标下一行贴 CSV。首列分组，末列是目标值，中间放 1 至 4 列数字。"
+STALE = "分组目标、原始样例或程序版本已变，请重新预览。"
+BAD = "无法核实分组工具的程序、留出结果或回执，已停止交付。"
+TITLE = "从样例开发分组工具"
+NUMERIC = re.compile(
+    r"(?:[+-]?(?:[0-9]{1,12}(?:\.[0-9]{1,10})?|\.[0-9]{1,10})|[+-]?[0-9]{1,12}/[1-9][0-9]{0,11})"
+)
+FIELD = r"[A-Za-z_\u4e00-\u9fff][A-Za-z0-9_\u4e00-\u9fff]{0,23}"
+TARGET = FIELD + r"(?:%|\(%\))?"
+SAMPLE = r"(?:根据|从|利用|用|参考)(?:本次|当前|这些|已有|下面的?)?(?:项目中?的?)?(?:分组)?(?:样例|示例|样本|例子)(?:中|来)?[，,]?"
+CREATE = r"(?:写|编写|做|创建|生成|开发|研制)(?:出)?(?:一[个份段款])?(?:可复用的?)?"
+TOOL = r"(?:Python)?(?:小)?(?:工具|程序|脚本)"
+PURPOSE = rf"按({FIELD})(?:分组)?(?:来)?(?:计算|求出|统计|汇总)({TARGET})"
+USAGE = "可写「请根据项目样例，生成按测点计算有效速率的 Python 工具」。目标中的两列要和表头一致。"
+
+
+@dataclass(frozen=True)
+class Case:
+    name: str
+    rows: tuple[tuple[Fraction, ...], ...]
+    value: Fraction | None
+    lines: tuple[int, ...]
+
+    def fingerprint(self):
+        return digest(sorted([list(map(str, r)) for r in self.rows]))
+
+
+@dataclass(frozen=True)
+class Sheet:
+    header: tuple[str, ...]
+    development: tuple[Case, ...]
+    reserved: tuple[Case, ...]
+    pending: tuple[Case, ...]
+
+    @property
+    def fields(self):
+        return self.header[1:-1]
+
+    @property
+    def percent(self):
+        return "%" in self.header[-1]
+
+
+def requested(text):
+    return bool(re.search(r"样例|示例|样本|例子", text) and re.search(TOOL, text, re.I))
+
+
+def instruction(text):
+    command = re.sub(r"\s+", "", text).replace("（", "(").replace("）", ")")
+    start = r"(?:请|麻烦)?(?:帮我|给我|帮忙)?"
+    end = r"[。.!！]?"
+    for pattern in (
+        rf"{SAMPLE}{CREATE}{PURPOSE}的{TOOL}",
+        rf"{SAMPLE}{CREATE}{TOOL}[，,]?(?:用于|来)?{PURPOSE}",
+        rf"{SAMPLE}{PURPOSE}[，,]?(?:并)?{CREATE}{TOOL}",
+        rf"{CREATE}{TOOL}[，,]?{SAMPLE}{PURPOSE}",
+    ):
+        matched = re.fullmatch(start + pattern + end, command, re.I)
+        if matched:
+            key, target = matched.groups()
+            return key.removesuffix("分组"), target
+    raise ValueError(USAGE)
+
+
+def number(raw, line):
+    require(NUMERIC.fullmatch(raw), f"第 {line} 行数字不完整。可填有限小数或分数，单位写在列名中。")
+    return Fraction(raw)
+
+
+def read(text, key, target):
+    require(type(text) is str and 0 < len(text) <= 6000, MISSING)
+    try:
+        rows = list(csv.reader(io.StringIO(text.removeprefix("\ufeff"), newline=""), strict=True))
+    except csv.Error:
+        raise ValueError("分组样例的 CSV 引号或分隔符有误。") from None
+    require(2 <= len(rows) <= 129 and 3 <= len(rows[0]) <= 6, MISSING)
+    names = tuple(s.strip().replace("（", "(").replace("）", ")") for s in rows[0])
+    require(names[0] == key and names[-1] == target, "请核对首列分组名与末列目标名。" + USAGE)
+    require(
+        len({s.casefold() for s in names}) == len(names)
+        and all(re.fullmatch(FIELD, s) for s in names[:-1])
+        and re.fullmatch(TARGET, names[-1]),
+        "请使用不同的简短表头。目标列表示百分数时可加 (%)。",
+    )
+    require("%" not in target or len(names) >= 4, "归纳百分比需要至少两列数值作比较。")
+    groups = {}
+    labels = {}
+    for i, src in enumerate(rows[1:], 2):
+        row = [v.strip() for v in src]
+        require(
+            len(row) == len(names)
+            and table_replay.LABEL.fullmatch(row[0])
+            and not any("\n" in s or "\r" in s for s in src),
+            f"第 {i} 行组名或列数有误，未跳过。",
+        )
+        name = row[0]
+        r = tuple(number(raw, i) for raw in row[1:-1])
+        groups.setdefault(name, []).append((i, r))
+        require(len(groups[name]) <= 32 and len(groups) <= 32, "一次最多 32 组，每组至多 32 条记录。")
+        if row[-1]:
+            label = number(row[-1], i)
+            require(labels.setdefault(name, label) == label, f"{name} 组参考值不一致，请更正。")
+    seen = set()
+    training = []
+    pending = []
+    for name, g in groups.items():
+        case = Case(name, tuple(r for _, r in g), labels.get(name), tuple(n for n, _ in g))
+        if case.value is None:
+            pending.append(case)
+            continue
+        fp = case.fingerprint()
+        require(fp not in seen, "有改名或换序的相同组。请用不同的有答案样例核对。")
+        seen.add(fp)
+        training.append(case)
+    require(len(training) >= 5, "至少需要 5 个不同的有答案组，每组末列填一次。最后两组用于留出核对。")
+    return Sheet(names, tuple(training[:-2]), tuple(training[-2:]), tuple(pending))

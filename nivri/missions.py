@@ -19,6 +19,7 @@ from . import (
     engine,
     failure_review,
     goal_routing,
+    group_flow,
     intent_memory,
     lab_flow,
     lab_lessons,
@@ -73,6 +74,7 @@ OPS = (
     "mission_selection_memory",
 )
 REASONS = {
+    **group_flow.REASONS,
     "writing_paused": "旧写作经验已暂停，不能再按这份分工继续。请重新核对目标。",
     "brief_stale": "交接所用项目或原件已变，旧版已停止使用。",
     "brief_mismatch": brief_flow.BAD,
@@ -187,6 +189,7 @@ def _view(s, run, active, p):
     resume_text = False
     artifact = None
     citation = None
+    group_result = None
     table = run.get("delivery") == "table"
     selection = run.get("delivery") == "selection"
     brief = run.get("delivery") == "brief"
@@ -220,7 +223,15 @@ def _view(s, run, active, p):
                     resume_text = True
                 except ValueError:
                     code = "owner_hold"
-    if brief:
+    if run.get("delivery") == group_flow.KIND:
+        try:
+            if p["id"] != run["project_id"] or not source_revisions.live(s, run):
+                status, code = "superseded", "group_changed"
+            elif end:
+                artifact, group_result = group_flow.verify_result(s, run, end)
+        except source_revisions.ERRORS:
+            status, code, artifact = "blocked", "group_invalid", None
+    elif brief:
         try:
             if status == "delivered":
                 artifact = brief_flow.verified(s, run, end)
@@ -291,6 +302,7 @@ def _view(s, run, active, p):
         citation=citation,
         decisions=decisions,
         selection=selection_flow.explain(run, artifact, s) if selection and artifact else None,
+        **({"group_result": group_result} if group_result else {}),
         pairing=selection_pairing.report(run, events, artifact, status) if selection else None,
         limit=run["limit"],
         old=run["project_id"] != p["id"],
@@ -814,14 +826,20 @@ class Missions:
                     return cmd
                 assignment = cmd.pop("writer_policy", None)
                 crosscheck = cmd.pop("crosscheck", None)
-                if cmd.get("delivery") == "calculation" or (
-                    cmd.get("delivery") == "brief" and cmd["limit"] == 0
-                ):
-                    require(
-                        not self.active and not self.runtime.active and not self.runtime.mission_busy,
-                        "已有本机任务运行中",
-                    )
-                    return (brief_flow if cmd["delivery"] == "brief" else table_direct).start(s, p, cmd)
+            if cmd.get("delivery") == group_flow.KIND:
+                require(
+                    not self.active and not self.runtime.active and not self.runtime.mission_busy,
+                    "已有本机任务运行中",
+                )
+                return group_flow.start(s, p, cmd)
+            if cmd.get("delivery") == "calculation" or (
+                cmd.get("delivery") == "brief" and cmd["limit"] == 0
+            ):
+                require(
+                    not self.active and not self.runtime.active and not self.runtime.mission_busy,
+                    "已有本机任务运行中",
+                )
+                return (brief_flow if cmd["delivery"] == "brief" else table_direct).start(s, p, cmd)
             transition = {}
             if op in source_revisions.WRITE:
                 require(

@@ -1,0 +1,37 @@
+.groupTool {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.groupTool .toolReading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+  align-items: baseline;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.groupTool .toolReading > div:last-child {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.groupTool small {
+  display: block;
+  margin-top: 4px;
+  line-height: 1.6;
+}
+.groupTool pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 26rem;
+  overflow: auto;
+  max-width: 100%;
+  font:
+    12px/1.75 ui-monospace,
+    monospace;
+}
+.groupTool details {
+  padding: 10px 0;
+}
+.groupTool summary {
+  cursor: pointer;
+}
