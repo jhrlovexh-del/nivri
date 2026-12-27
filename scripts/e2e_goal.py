@@ -178,6 +178,17 @@ def main():
 
             page.route("**/api/personal", delay)
             expect(panel.get_by_label("交付类型")).to_have_value("auto", timeout=15000)
+            goal.fill("请写一份取消周五运动会的通知，不必外发。")
+            expect(panel.locator(".missionScope")).to_contain_text("已保留限制「不必外发」")
+            expect(launch).to_be_enabled()
+            screenshot(panel.locator(".missionScope"), "scope")
+            goal.fill("请写一份取消周五运动会的通知，不必外发，然后上传。")
+            expect(panel).to_contain_text("不能代为发送")
+            expect(launch).to_be_disabled()
+            goal.fill("请勿写一篇简介。")
+            expect(panel).to_contain_text("未开始协作")
+            expect(launch).to_be_disabled()
+            assert not log
             goal.fill("几天后再说，可以写个提纲吗？")
             expect(panel).to_contain_text("未派工")
             expect(launch).to_be_disabled()

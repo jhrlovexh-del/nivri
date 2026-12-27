@@ -18,18 +18,21 @@ from . import (
     table_replay,
     writer_transfer,
     writing_memory,
+    writing_scope,
 )
 from .store import digest, integer, require
 
-VERSION = "local-goal/8"
+VERSION = "local-goal/9"
 STALE = "目标、来源、项目版本或执行条件已变化。请重新查看本机分工。"
 UNSUPPORTED = "没有找到能核对这项交付的处理方式。请明确要写的文稿、选型限制、表格指标或 BPSK 实验条件。"
 MANY = "当前项目有多份资料符合目标。请指定其中一份，或在目标下一行直接附上本次表格。"
 INSTRUCTION = "只在本机处理一项明确目标，未开始协作。"
 DOCUMENT = re.compile(
+    r"准备一(?:份|篇|则)|"
     r"撰写|起草|拟写|写一|写个|写份|写篇|编写|整理|改写|润色|草拟|生成|制作|拟一|拟个|写出"
 )
 GENRE = re.compile(
+    r"简介|公告|宣传稿|"
     r"文稿|草稿|提纲|大纲|通知|新闻稿|主持稿|发言稿|文章|短文|报告|邀请函?|邮件|文案|讲稿|演讲|说明|介绍|摘要|总结|简报|讲义|教程|计划书|策划书|开场白|清单|台词|指南|读后感|随笔|解说词|演示词|主持词|问答稿|要点|广播稿|一封信"
 )
 ACTION = re.compile(r"给我写|帮我写|请写|^写|^拟|写给")
@@ -73,13 +76,20 @@ def identify(s, p, goal, csv):
     intent = action_intent.inspect(goal)
     require(intent.kind == "specified", intent.reason)
     intent_memory.guard(s, p, goal)
-    text = action_intent.mask_quotes(goal)
+    text, limits = writing_scope.classify(action_intent.visible(goal))
+    if limits:
+        require(text, INSTRUCTION)
+        rest = action_intent.inspect(text)
+        require(rest.kind == "specified", rest.reason)
+        require(not action_intent.execution_hold(text), "这项要求尚未允许开工。")
     plain = re.sub(r"\s+", "", text)
     require(
         not EXTERNAL.search(plain), "本机自动分工不能代为发送、联网、发布或改变账户。请只指定本机交付。"
     )
-    require(not NONCOMMAND.search(plain), "可能是提问、暂缓或条件尚未确定，未派工。")
     document = (DOCUMENT.search(plain) or ACTION.search(plain)) and GENRE.search(plain)
+    executable = writing_scope.notice_text(plain) if document else plain
+    require(not NONCOMMAND.search(executable), "可能是提问、暂缓或条件尚未确定，未派工。")
+    require(not limits or document, INSTRUCTION)
     if brief_material.required(goal):
         require(not csv, brief_material.UNBOUND)
         brief_material.instruction(goal)
@@ -226,6 +236,10 @@ def compile_route(s, p, stamp, cmd, chosen, maximum):
             + ("依次撰写" if brief["serial"] else "分开撰写")
             + "，按栏目检查并独立复核，只返工受影响的部分。"
         )
+    if kind == "text":
+        _, restrictions = writing_scope.classify(action_intent.visible(goal))
+        if restrictions:
+            message += "只在本机起草。已保留限制「" + "、".join(restrictions) + "」。"
     request = dict(
         op="mission_start",
         key=p["key"],

@@ -8,6 +8,7 @@ import re
 import unicodedata
 from dataclasses import dataclass
 
+from . import writing_scope
 from .store import require
 
 _QUOTES = re.compile(r'《[^》]*》|「[^」]*」|“[^”]*”|‘[^’]*’|"[^"]*"')
@@ -64,7 +65,8 @@ _GATE = re.compile(
     r"(?:了)?(?:之后|以后|之前|后|前)(?:[，,])?(?:才|再|方可|请|可以|才能|才能够)"
 )
 _TALK = re.compile(
-    r"(?:^|[，,。：:；;])(?:我|我们|请)?(?:暂时|目前|现在|先)?只(?:是)?(?:想|需要)?(?:讨论|聊|问问|咨询|了解|探讨)"
+    r"能不能(?:给我|帮我)?(?:撰写|写|起草|拟|编写)|"
+    r"(?:^|[，,。：:；;])(?:我|我们|请)?(?:暂时|目前|现在|先)?(?:只|仅)(?:是)?(?:想|需要)?(?:讨论|聊|问问|咨询|了解|探讨)"
     r"|(?:先聊聊?|先讨论一下|先谈谈)(?:思路|可行性|可能性|能否|怎么|如何)(?:[。！!]?$|[，,]先不)"
     r"|(?:^|[，,：:。；;])(?:我|这)?(?:只|仅)?(?:是)?(?:举个例子|一个例子|做个假设|举例说明一下)[，,：:]"
     r"|^(?:你觉得|能否说说|可否解释|能否讲讲|我想了解)"
@@ -75,6 +77,7 @@ _WAIT_EN = re.compile(
 )
 _ASK_EN = re.compile(r"^(?:could|can|would) you (?:explain|discuss|tell me)\b", re.I)
 _PRIVATE = re.compile(
+    r"(?:不必|请勿|不允许)(?:对外)?(?:联网|外发|上传)|"
     r"(?:两名|两位|2名|2位)(?:本机|本地)成员|(?:本机|本地)团队独立(?:选型|核对)|"
     r"(?:仅限?|只(?:能|限)?|限定|限于|必须)(?:在|用|使用|交给|通过)?(?:本地|本机|离线|这台电脑)"
     r"|(?:禁止|不可|不得|不(?:要|能|用|允许|许|可|准)?|别|勿|无需)(?:向外|对外|给外部|自动)?"
@@ -124,7 +127,7 @@ def inspect(goal):
         return Intent("hold", "开工条件尚待确认，未派工。条件满足后请更新本次目标。")
     if _TALK.match(clause) and not _HOLD.search(text):
         return Intent("consult", "本次只讨论，未派工。可以在「问成员」里继续。")
-    if _HOLD.search(text) or _SUSPEND.search(clause):
+    if _HOLD.search(text) or _SUSPEND.search(clause) or writing_scope.forbidden(clause):
         return Intent("hold", "你提到了暂停或尚待确认，未开始协作。")
     if (
         _EXAMPLE.search(text)

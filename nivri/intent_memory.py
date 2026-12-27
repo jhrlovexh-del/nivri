@@ -8,7 +8,7 @@ from collections import Counter
 from datetime import datetime, timedelta
 from time import monotonic
 
-from . import action_intent
+from . import action_intent, writing_scope
 from .store import digest, integer, require
 
 OPS = ("mission_judge", "mission_label", "mission_examples", "mission_disable")
@@ -127,6 +127,14 @@ def report(s, p, goal):
     f = features(goal)
     rows, active, revision = history(s, p)
     result, reason, supports, method = predict(goal, f, active)
+    if result == "specified":
+        core, limits = writing_scope.classify(action_intent.visible(goal))
+        if limits and core:
+            reduced = predict(core, features(core), active)
+            if reduced[0] != "specified":
+                result, reason, supports, method = reduced
+        if limits and not core:
+            result, reason, supports, method = "hold", "仅指定了处理范围，尚无具体目标。", [], "rule"
     seen = any(r["template"] == f["template"] for r in rows)
     return dict(
         baseline=base.kind,
