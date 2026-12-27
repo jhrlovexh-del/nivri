@@ -83,6 +83,9 @@ def test_blind_tests_compare_actual_readings_and_download_recovers_both_checks(t
     trials = study["trials"]
     assert trials["inferred"] and study["rule"] == rule and study["checked"]
     assert trials["review"]["accepted"] and trials["review"]["proof"] == study["proof"]
+    report = trials["review"]
+    assert report["comparison"][report["choice"]]["delta"] == "0"
+    assert "本机独立复算" in r["artifact"]["text"]
     assert (
         seen[0][1]["messages"] == seen[1][1]["messages"] and seen[0][1]["model"] != seen[1][1]["model"]
     )
@@ -116,6 +119,54 @@ def test_simple_paraphrases_read_one_project_table_and_never_launch(tmp_path, go
     plan, _ = propose(call, goal)
     assert plan["kind"] == "group_tool" and plan["limit"] == 4 and plan["ready"]
     assert not seen and not board.thread
+
+
+def test_new_review_recomputes_both_readings_and_is_invariant_to_label_order():
+    from copy import deepcopy
+
+    from nivri import group_discovery as discovery
+    from nivri import group_examples, group_lab
+
+    sheet = data.read(TABLE, None, None)
+    _, program = group_lab.train(sheet)
+    name, selected = next(iter(discovery.rivals(sheet, program).items()))
+    first = group_examples.design(dict(fault=name, shape="奇数条", **selected), sheet, program)
+    alt = group_examples.alternate(first)
+    other = group_lab.make(alt, sheet.header)
+    methods = [(program.name, first["value"]), (other.name, first["altered"])]
+    for correct, pair in (("甲", methods), ("乙", methods[::-1])):
+        options = dict(zip(("甲", "乙"), pair, strict=True))
+        packet, totals = discovery.paired(first, sheet, program, alt, options)
+        assert totals[correct]["matched"] == totals[correct]["total"] == 3
+        assert totals[correct]["delta"] == "0"
+        rival = "乙" if correct == "甲" else "甲"
+        assert totals[rival]["matched"] < 3 and totals[rival]["delta"] != "0"
+        assert "7043" not in packet and "917123" not in packet
+        assert program.proof not in packet
+        for field in ("expected", "wrong", "rows", "group"):
+            lied = deepcopy(first)
+            lied["witness"][field] = "G999"
+            with pytest.raises(ValueError):
+                discovery.paired(lied, sheet, program, alt, options)
+        with pytest.raises(ValueError):
+            discovery.paired(dict(first, value="9999"), sheet, program, alt, options)
+
+
+def test_old_discovery_replays_without_upgrading_prompts_or_recontacting_members(tmp_path, monkeypatch):
+    from nivri import group_team
+
+    current = group_team.protocol
+    with monkeypatch.context() as mock:
+        mock.setattr(group_team, "protocol", lambda *args, **kwargs: data.DISCOVERY_V1)
+        path, call, seen, result = launch(tmp_path)
+    assert current(GOAL, 4) == data.DISCOVERY
+    assert current(GOAL, 4, data.DISCOVERY_V1) == data.DISCOVERY_V1
+    assert "comparison" not in result["group_result"]["trials"]["review"]
+    assert result["status"] == "delivered" and "组相符" not in encode(seen)
+    before = list(seen)
+    assert call()["current"] == result and seen == before
+    with database(path) as s:
+        assert portable.inventory(s)[-1]["state"] == "delivered"
 
 
 @pytest.mark.parametrize(

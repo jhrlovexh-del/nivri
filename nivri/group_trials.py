@@ -89,7 +89,7 @@ def review(ctx, sheet, program, first, sealed):
     expected = next(k for k, v in options.items() if v[1] == first["value"])
     rows = tuple(tuple(map(F, row)) for row in first["input"])
     results = {first["value"], first["altered"]}
-    inferred = ctx.run["flow"] in (data.DISCOVERY, data.PUBLIC)
+    inferred = ctx.run["flow"] in data.INFERRED
     for rule in rules.space(len(sheet.fields), sheet.percent) if inferred else examples.FAULTS.values():
         result = rules.calculate(rule, rows, sheet.percent) if inferred else named.oracle(rule, rows)
         if result is not None:
@@ -108,7 +108,16 @@ def review(ctx, sheet, program, first, sealed):
         f"{sheet.fields[0]}原始读数　" + panel.records(first["input"]) + "\n" + traces
     )
     instruction = "对照目标，选择唯一符合要求的实现。choice 填甲或乙，value 填它算得的结果。确认符合要求时 verdict 填通过，否则退回或暂缓。只回 JSON。"
-    if inferred:
+    evidence = {}
+    if ctx.run["flow"] == data.DISCOVERY:
+        packet, comparison = discovery.paired(first, sheet, program, alternate, options)
+        evidence["comparison"] = comparison
+        instruction = (
+            "独立复核两个算法。先看哪项在所有开发组都相符，且差距为 0。"
+            "choice 填该项的甲或乙，value 照抄同一项的自检读数，不填开发读数。"
+            "只有这一项符合要求时 verdict 填通过，否则退回或暂缓。只回 JSON。"
+        )
+    elif inferred:
         packet = discovery.review_case(first, sheet, expected, options)
         instruction = "找出开发读数与原表参考值相同的一项。choice 填甲或乙，value 填该项的自检读数。核对正确时 verdict 填通过，否则退回或暂缓。只回 JSON。"
     reply = ctx.ask(
@@ -137,6 +146,7 @@ def review(ctx, sheet, program, first, sealed):
         result=first["value"],
         traces=options,
         accepted=verdict == "通过" and label == expected and value == first["value"],
+        **evidence,
     )
 
 
@@ -162,6 +172,15 @@ def paragraphs(t, calls):
     if t["revision"]:
         lines.append(
             f"返工　{t['reason']}。返工前的两份首答为 #{t['author']['receipt']} 和 #{t['critic']['receipt']}。"
+        )
+    if comparison := review.get("comparison"):
+        lines.append(
+            "本机独立复算　"
+            + "；".join(
+                f"{label}的开发读数 {item['development']}，与参考值相差 {item['delta']}，全部开发组中 {item['matched']}/{item['total']} 组相符"
+                for label, item in comparison.items()
+            )
+            + "。复核人看到两边的复算结果，不计作独立心算。"
         )
     lines.append(
         f"复核　回件 #{review['receipt']} 选择{review['choice']}，结果 {review['value']}，意见「{review['verdict']}」。复核人在两份无答案标注的记录中选择，数值来自工具。"
@@ -257,7 +276,7 @@ def inspect(ctx, sheet, program, study, t, root, *, rivals=None):
 def execute(ctx, sheet):
     run = ctx.run
     rule = named.check(sheet)
-    inferred = run["flow"] in (data.DISCOVERY, data.PUBLIC)
+    inferred = run["flow"] in data.INFERRED
     require(inferred or rule and run["flow"] == data.TRIALS, data.BAD)
     graph = plan(run["lead"], run["reviewer"])
     if inferred:

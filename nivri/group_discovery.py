@@ -1,5 +1,7 @@
 """Find a bounded candidate from development groups, then challenge its closest rivals."""
 
+from fractions import Fraction
+
 from . import group_checker as checker
 from . import group_data as data
 from . import group_lab as lab
@@ -115,7 +117,7 @@ def task(sheet, options):
 
 
 def review_case(first, sheet, answer, choices):
-    """Use labels only from development. Do not tell the judge which method was synthesized."""
+    """Frozen prompt for existing v1 and subscription receipts."""
     item = first["witness"]
     rows = panel.records(item["rows"])
     records = []
@@ -127,3 +129,50 @@ def review_case(first, sheet, answer, choices):
         f"各行按 {'、'.join(sheet.fields)} 排列。开发输入 {rows}。\n"
         f"自检输入 {panel.records(first['input'])}。\n" + "\n".join(records)
     )
+
+
+def paired(first, sheet, program, alternate, choices):
+    """Recompute both traces from executable expressions using development rows only."""
+    sample = first["witness"]
+    index = next((i for i in range(len(sheet.development)) if f"G{i + 1}" == sample["group"]), None)
+    require(index is not None, data.BAD)
+    case = sheet.development[index]
+    require(
+        str(case.value) == sample["expected"]
+        and [list(map(str, row)) for row in case.rows] == sample["rows"],
+        data.BAD,
+    )
+    extra = tuple(tuple(map(Fraction, row)) for row in first["input"])
+    require(first["value"] != first["altered"], data.BAD)
+    candidates = {first["value"]: program, first["altered"]: lab.make(alternate, sheet.header)}
+    require(
+        set(choices) == {"甲", "乙"} and {v for _, v in choices.values()} == set(candidates), data.BAD
+    )
+    total = len(sheet.development)
+    checks = {}
+    lines = [
+        f"开发组 {sample['group']} 的参考值为 {case.value}。",
+        f"列序 {'、'.join(sheet.fields)}。开发输入 {panel.records(sample['rows'])}。",
+        f"自检输入 {panel.records(first['input'])}。",
+    ]
+    for key, (name, reading) in choices.items():
+        candidate = candidates[reading]
+        require(candidate.name == name and candidate.header == sheet.header, data.BAD)
+        parsed = checker.parse(candidate.source, candidate.header)
+        values = [checker.predict(parsed, c.rows) for c in sheet.development]
+        value = values[index]
+        require(value is not None and str(checker.predict(parsed, extra)) == reading, data.BAD)
+        hits = sum(v == c.value for v, c in zip(values, sheet.development, strict=True))
+        if candidate is program:
+            require(hits == total, data.BAD)
+        else:
+            require(str(value) == sample["wrong"] and hits < total, data.BAD)
+        delta = str(abs(value - case.value))
+        checks[key] = dict(matched=hits, total=total, delta=delta, development=str(value))
+        lines.extend(
+            [
+                f"{key}　核对开发组 {hits}/{total} 组相符，{sample['group']} 与参考值的差距为 {delta}。",
+                f"{key}　{name}　开发读数 {value}　自检读数 {reading}",
+            ]
+        )
+    return "\n".join(lines), checks

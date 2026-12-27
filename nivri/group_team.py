@@ -40,7 +40,7 @@ def version(limit, previous=None):
 def protocol(goal, limit, previous=None):
     if data.discovering(goal):
         require(type(limit) is int and limit == data.TRIAL_BUDGET, BAD)
-        return data.DISCOVERY
+        return data.DISCOVERY_V1 if previous == data.DISCOVERY_V1 else data.DISCOVERY
     return version(limit, previous)
 
 
