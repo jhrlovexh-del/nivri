@@ -884,7 +884,7 @@ export function Mission({
                   ...(selection && !subscribed
                     ? {
                         delivery: "selection",
-                        ...(calculate ? { strategy: "calculation" } : {}),
+                        strategy: calculate ? "calculation" : "linked",
                         table: csv,
                         option_ref: citation?.hash ?? null,
                       }
@@ -1452,8 +1452,9 @@ export function Mission({
                           ? "按原件核算"
                           : preview.plan?.kind === "bpsk"
                             ? "运行本机实验 · 最多 " + limit + " 次"
-                            : preview.plan?.kind === "text"
-                              ? "交给团队 · 最多 " + limit + " 次"
+                            : preview.plan?.kind === "text" ||
+                                preview.plan?.kind === "selection"
+                              ? "交给团队 · 最多 " + preview.plan.limit + " 次"
                               : "等待明确目标"
                       : selection
                         ? calculate

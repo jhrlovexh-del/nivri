@@ -3,7 +3,7 @@
 import time
 from dataclasses import replace
 
-from . import calculation_record
+from . import calculation_record, selection_ruling
 from . import selection_data as data
 from . import selection_plan as plans
 from .store import digest, fields, integer, require
@@ -141,6 +141,7 @@ def start(s, p, cmd, render, *, prior=None):
     integer(cmd["limit"], 0, 0)
     started = time.perf_counter()
     goal = cmd["goal"].strip()
+    require(not selection_ruling.split(goal)[0], "目标要求两名成员，请启用独立选型或使用自动分工。")
     _, table, citation = plans.resolve(s, p, goal, cmd["table"], cmd["option_ref"])
     entry = s.put(
         "mission",

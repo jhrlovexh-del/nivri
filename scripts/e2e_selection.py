@@ -34,7 +34,8 @@ def response(name, stage, body):
     if stage == "选型答复":
         return dict(dict(pick="甲", cell="R1C3", value="98") if lead else correct, askedValue="301")
     assert (stage, lead) in [("选型返工", True), ("选型复核", False)]
-    return correct if lead else dict(correct, verdict="通过")
+    assert "quote" in body["response_format"]["schema"]["properties"]
+    return dict(pick="乙", quote="R2C3=95") if lead else dict(ruling="通过｜乙", quote="R2C3=95")
 
 
 def evidence(path):
@@ -105,6 +106,11 @@ def main():
             scope = panel.get_by_label("本次来源")
             goal = panel.get_by_label("协作目标")
             expect(scope).to_have_value("local", timeout=15000)
+            kind.select_option("auto")
+            goal.fill("请两名本机成员独立选型，" + GOAL[1:])
+            expect(panel.locator(".missionScope")).to_contain_text("双人独立选型 · 最多 8 次本机调用")
+            expect(panel.get_by_role("button", name="交给团队 · 最多 8 次")).to_be_enabled()
+            goal.fill("")
             kind.select_option("selection")
             goal.fill(GOAL)
             panel.get_by_text("本次提供方案表", exact=True).click()
@@ -133,6 +139,7 @@ def main():
             result = panel.get_by_role("region", name="选型结果")
             expect(result).to_contain_text("程序核算与成员复核一致", timeout=20000)
             expect(result).to_contain_text("建议选择 乙")
+            expect(result).to_contain_text("由程序配对格号与原值")
             expect(result).to_contain_text("候选清单")
             expect(result).to_contain_text("1 条有依据的异议")
             comparison = result.locator(".selectionPair")
@@ -154,6 +161,7 @@ def main():
             result.locator("summary", has_text="成员首答").click()
             result.locator("summary", has_text="交叉质疑").click()
             expect(result).to_contain_text("所问原值已核对")
+            expect(result).to_contain_text("复核末稿 #")
             expect(result).to_contain_text("原值相符 · 结论不符")
             snap("evidence", result.locator(".selectionFirst"))
 

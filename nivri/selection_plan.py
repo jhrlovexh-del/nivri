@@ -1,6 +1,13 @@
 """Source snapshots, assignment boundaries and dependency checks for one recommendation."""
 
-from . import action_intent, evidence, intent_memory, selection_pairing, source_revisions
+from . import (
+    action_intent,
+    evidence,
+    intent_memory,
+    selection_pairing,
+    selection_ruling,
+    source_revisions,
+)
 from . import project_policy as policy
 from . import selection_data as data
 from .store import digest, encode, require
@@ -119,7 +126,7 @@ def resolve(s, p, goal, table, ref):
     return task, table, citation
 
 
-def initial(s, p, seats, lead, reviewer, goal, limit, table, ref):
+def initial(s, p, seats, lead, reviewer, goal, limit, table, ref, *, linked=False):
     require(limit == BUDGET, "请核对本轮上限，最多八次本机调用。")
     task, table, citation = resolve(s, p, goal, table, ref)
     graph = plan(task, lead, reviewer)
@@ -129,7 +136,7 @@ def initial(s, p, seats, lead, reviewer, goal, limit, table, ref):
         and pair[0]["model"].casefold() != pair[1]["model"].casefold(),
         "本机意见需要两个独立模型和端口。",
     )
-    return dict(
+    meta = dict(
         delivery="selection",
         flow=data.VERSION,
         table=table,
@@ -138,6 +145,9 @@ def initial(s, p, seats, lead, reviewer, goal, limit, table, ref):
         pairing=selection_pairing.contract(task, table, citation, pair, limit),
         graph_hash=digest(graph),
     )
+    if linked:
+        meta["ruling"] = meta["pairing"]["ruling"] = selection_ruling.VERSION
+    return meta
 
 
 def live(s, run):
@@ -166,10 +176,14 @@ def verify(run):
         STALE,
     )
     task = data.prepare(run["goal"], run["table"])
+    if "ruling" in run:
+        require(run["ruling"] == selection_ruling.VERSION and "pairing" in run, STALE)
     if "pairing" in run:
         expected = selection_pairing.contract(
             task, run["table"], run["option_source"], [by_id[lead], by_id[critic]], BUDGET
         )
+        if "ruling" in run:
+            expected["ruling"] = run["ruling"]
         require(digest(expected) == digest(run["pairing"]), selection_pairing.BAD)
     graph = plan(task, lead, critic)
     require(digest(graph) == run["graph_hash"], STALE)

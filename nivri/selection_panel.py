@@ -1,6 +1,6 @@
 """Same evidence before reveal, then addressable questions. Only controlled facts cross seats."""
 
-from . import mission_flow
+from . import mission_flow, selection_ruling
 from . import selection_data as data
 from .store import digest, encode, require
 
@@ -147,9 +147,17 @@ def interview(ctx, task, truth, role, stage, part, parents, other=None, question
         prompt += "请独立复核另一位的最终建议和所引数据。verdict 填通过、退回或暂缓。"
         facts += "\n对方最终建议 " + summary(other)
     form = schema(task, stage)
+    linked = ctx.run.get("ruling") == selection_ruling.VERSION and stage in (REWORK, REVIEW)
+    if linked:
+        prompt, extra, form = selection_ruling.prepare(
+            task, form["properties"]["pick"]["enum"], reviewing=stage == REVIEW, other=other
+        )
+        facts += extra
     reserve = 1 if stage != REVIEW else 0
     reply = ctx.ask(role, stage, prompt, facts, form, part, parents, reserve)
     answer = parse(reply["text"], form)
+    if linked:
+        answer = selection_ruling.normalize(answer)
     # Include metering in the delivery seal, never in the participants' messages.
     meter = {}
     if "pairing" in ctx.run:
@@ -173,6 +181,8 @@ def interview(ctx, task, truth, role, stage, part, parents, other=None, question
         )
     info = assessment(task, truth, reply, answer)
     info.update(meter)
+    if linked and stage == REVIEW:
+        info["reviewed"] = other["id"]
     if stage == ANSWER:
         field = task.facts[question["answer"]["cell"]]
         info.update(

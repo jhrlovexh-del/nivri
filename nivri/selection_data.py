@@ -7,7 +7,7 @@ import re
 from dataclasses import dataclass
 from fractions import Fraction
 
-from . import action_intent
+from . import action_intent, selection_ruling
 from .store import require
 
 VERSION = "material-selection/1"
@@ -132,7 +132,8 @@ def statement(text, units, options):
     intent = action_intent.inspect(text)
     require(intent.kind == "specified", intent.reason)
     require(not re.search(r"[0-9]\s+[0-9]", text), INSTRUCTION)
-    phrase = re.sub(r"[ \t\r\n]+", "", text.strip()).rstrip("。！")
+    _, phrase = selection_ruling.split(text)
+    phrase = phrase.rstrip("。！")
     preference = None
     if initial := re.search(rf"[，,。；;](?:初选|原选|倾向)({ID})$", phrase):
         preference = initial[1]

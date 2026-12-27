@@ -60,6 +60,10 @@ def basis(task, truth):
 def report(run, task, truth, team):
     lines = ["# 选型意见", task.goal, "## 依据原表独立核算", *basis(task, truth)]
     lines.extend(["## 成员记录", LABELS[team["reason"]]])
+    if "ruling" in run and team["review"]:
+        from .selection_ruling import NOTICE
+
+        lines.append(NOTICE)
     records = team["first"] + team["responses"] + [r for r in (team["revision"], team["review"]) if r]
     for record in sorted([*records, *team["questions"]], key=lambda r: r["id"]):
         if "target" in record:
@@ -70,6 +74,8 @@ def report(run, task, truth, team):
             continue
         answer = record["answer"]
         line = f"- #{record['id']} 席位 {record['role']} · {record['stage']}。"
+        if "reviewed" in record:
+            line += f"复核末稿 #{record['reviewed']}。"
         if answer:
             line += f"选择 {answer['pick']}，引用 {answer['cell']}，填写 {answer['value']}。"
             if "verdict" in answer:
@@ -121,8 +127,11 @@ def verified(s, run, end):
 
 def explain(run, artifact):
     """Display only after verifying the sealed artifact. No parsing of rendered Markdown."""
+    from .selection_ruling import NOTICE
+
     task = data.prepare(run["goal"], run["table"])
     return dict(
+        ruling=NOTICE if "ruling" in run and artifact["team"]["review"] else None,
         evidence=run["option_source"],
         original=task.material,
         basis=basis(task, artifact["computed"]),

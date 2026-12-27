@@ -874,7 +874,8 @@ class Missions:
                 return dict(stopped=True)
             table = cmd.get("delivery") == "table"
             selection = cmd.get("delivery") == "selection"
-            if op == "mission_start" and selection and "strategy" in cmd:
+            linked = op == "mission_start" and selection and cmd.get("strategy") == "linked"
+            if op == "mission_start" and selection and "strategy" in cmd and not linked:
                 require(
                     not subscribed
                     and p["mode"] != "core"
@@ -920,6 +921,8 @@ class Missions:
                     base |= {"material"}
                 elif selection:
                     base |= {"table", "option_ref"}
+                    if linked:
+                        base |= {"strategy"}
                 elif table:
                     base |= {"table", "share"}
                     if "citation" in cmd:
@@ -1032,6 +1035,7 @@ class Missions:
                         limit,
                         cmd["table"],
                         cmd["option_ref"],
+                        linked=linked,
                     )
                 elif table and op == "mission_resume":
                     require(source_revisions.live(s, prior), "引用的证据已更正或撤回。")

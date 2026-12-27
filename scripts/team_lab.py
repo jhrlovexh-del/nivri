@@ -112,7 +112,12 @@ def run_goal(
                 **ref,
                 **({"delivery": "bpsk"} if experiment else {}),
                 **(
-                    {"delivery": "selection", "table": table or "", "option_ref": None}
+                    {
+                        "delivery": "selection",
+                        "table": table or "",
+                        "option_ref": None,
+                        "strategy": "linked",
+                    }
                     if selection
                     else {"delivery": "table", "table": table, "share": share}
                     if table is not None

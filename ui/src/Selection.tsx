@@ -226,6 +226,7 @@ function Statement({ row, who }: { row: Row; who: string }) {
     <li>
       <small>
         #{row.id} · {who} · {query ? "选型追问" : row.stage}
+        {row.reviewed && " · 复核末稿 #" + row.reviewed}
       </small>
       {query ? (
         <div>
@@ -435,6 +436,7 @@ export function SelectionReport({
             <strong>{s.basis[0]}</strong>
             {a.counter && <div>{a.counter.message}</div>}
             <div>{s.message}</div>
+            {s.ruling && <p>{s.ruling}</p>}
             <p>
               {s.evidence
                 ? "依据项目原件 #" + s.evidence.id + "　" + s.evidence.label
