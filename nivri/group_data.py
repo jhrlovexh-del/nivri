@@ -12,7 +12,9 @@ from .store import digest, require
 VERSION = "group-tool/1"
 TEAM_VERSION = "group-team/1"
 ASSISTED = "group-team/2"
-TEAM_VERSIONS = (TEAM_VERSION, ASSISTED)
+TRIALS = "group-team/3"
+TRIAL_BUDGET = 4
+TEAM_VERSIONS = (TEAM_VERSION, ASSISTED, TRIALS)
 BUDGET = 5
 WITH_TOOL = 6
 START = r"(?:请|麻烦)?(?:帮我|给我|帮忙)?"

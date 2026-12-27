@@ -2,6 +2,89 @@ import { Download } from "lucide-react";
 import type { Row } from "./types";
 import "./groupTool.css";
 
+function TrialStudy({
+  trials,
+  run,
+  study,
+}: {
+  trials: Row;
+  run: Row;
+  study: Row;
+}) {
+  const by = (role: number) =>
+    run.events.find((r: Row) => r.role === role)?.name ?? "席位 " + role;
+  const v = trials.review;
+  return (
+    <div className="toolTeam" aria-label="反例设计" role="group">
+      <strong>按目标计算 · 成员设计反例</strong>
+      <small>
+        委托已指定{study.formula}。Nivri 生成程序，两人分别检验不同错误。
+      </small>
+      {trials.revision && (
+        <p>
+          {trials.reason}，由{by(trials.revision.role)}返工。
+        </p>
+      )}
+      {trials.examples.map((e: Row, i: number) => (
+        <div className="toolReading" key={e.receipt}>
+          <div>
+            <b>
+              {by(e.role)} · {e.shape}
+            </b>
+            <small>
+              自检 g{i + 4} · 回件 #{e.receipt}
+            </small>
+            <small>输入 {e.input.flat().join("、")}</small>
+          </div>
+          <div>
+            <strong>应得 {e.value}</strong>
+            <small>
+              误用「{e.fault}」会得 {e.altered}
+            </small>
+          </div>
+        </div>
+      ))}
+      {v && (
+        <div className="selectionEvidence">
+          <strong>{v.accepted ? "对照复核通过" : "对照复核未通过"}</strong>
+          <small>
+            {by(v.role)} · 回件 #{v.receipt} · 程序 {v.proof.slice(0, 12)}
+          </small>
+          {Object.entries(v.traces as Record<string, string[]>).map(
+            ([key, entry]) => (
+              <p key={key}>
+                {key}　{entry[0]}　算得 {entry[1]}
+              </p>
+            ),
+          )}
+          <p>
+            选择 {v.choice ?? "缺失"}　回答 {v.value ?? "缺失"}　意见「
+            {v.verdict}」
+          </p>
+          <small>
+            按主笔的测试，符合要求的是{v.expected}，结果为 {v.result}。
+            {study.checked ? "之后另查留出组。" : "留出组未开启。"}
+          </small>
+        </div>
+      )}
+      <details>
+        <summary>两份首答与返工记录</summary>
+        {[trials.author, trials.critic, trials.revision]
+          .filter(Boolean)
+          .map((e: Row) => (
+            <p key={e.receipt}>
+              {by(e.role)} · 回件 #{e.receipt}　
+              {e.reason ?? "检验误用「" + e.fault + "」　" + e.shape}
+            </p>
+          ))}
+        <small>
+          程序按成员的选择寻找能区分两种算法的输入。复核人核对两份工具结果，未提示哪份正确。
+        </small>
+      </details>
+    </div>
+  );
+}
+
 function TeamStudy({ team, run, study }: { team: Row; run: Row; study: Row }) {
   const entries: [string, Row | undefined][] = [
     ["主笔首答", team.author],
@@ -177,11 +260,14 @@ export function GroupTool({
       <div className="missionMeta" role="status">
         <strong>
           {live
-            ? (current ?? "正在安排独立提案")
+            ? (current ??
+              (run.limit === 4 ? "正在核对两份测试" : "正在安排独立提案"))
             : a
               ? "工具已通过留出核对"
               : run.status === "superseded"
-                ? "分组原件已更新"
+                ? run.code === "group_runtime"
+                  ? "历史工具依赖不完整"
+                  : "分组原件已更新"
                 : r?.question
                   ? "还需要一组样例"
                   : "尚未交付工具"}
@@ -198,7 +284,9 @@ export function GroupTool({
       {!r ? (
         <p>
           {live
-            ? "独立首答、交叉核查、按需返工。末稿另算一组新输入，通过后再开启留出组。"
+            ? run.limit === 4
+              ? "两位成员独立设计测试，重复时返工一次。对照实际计算结果，复核通过才开启留出。"
+              : "独立首答、交叉核查、按需返工。末稿另算一组新输入，通过后再开启留出组。"
             : run.reason}
         </p>
       ) : (
@@ -219,6 +307,7 @@ export function GroupTool({
           )}
           {!a && <p>{r.message}</p>}
           {r.team && <TeamStudy team={r.team} run={run} study={r} />}
+          {r.trials && <TrialStudy trials={r.trials} run={run} study={r} />}
           {errors.map((row: Row) => (
             <Evidence key={row.name} row={row} />
           ))}

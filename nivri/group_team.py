@@ -1,6 +1,6 @@
 """One autonomous team run, from two blind proposals to a reviewed Python tool."""
 
-from . import document_trace, lab_flow, source_revisions
+from . import document_trace, group_runtime, group_trials, lab_flow, source_revisions
 from . import group_calculator as calculator
 from . import group_data as data
 from . import group_lab as lab
@@ -10,6 +10,7 @@ from .store import digest, integer, require
 VERSIONS = data.TEAM_VERSIONS
 BAD = data.BAD
 REASONS = {
+    **group_trials.REASONS,
     "group_declined": "没有收到可执行的复核算法。未打开留出组。",
     "group_different": "复核人再次选择了另一种算法，试算不能作为该程序的复核。未打开留出组。",
     "group_inconsistent": "独立计算器和程序源码试算不符，已停止复核。未打开留出组。",
@@ -20,6 +21,8 @@ REASONS = {
 
 
 def version(limit):
+    if type(limit) is int and limit == data.TRIAL_BUDGET:
+        return data.TRIALS
     return (
         data.ASSISTED
         if integer(limit, data.BUDGET, data.WITH_TOOL) == data.WITH_TOOL
@@ -136,6 +139,11 @@ def freeze(ctx, sheet, team, parents):
 
 
 def execute(ctx):
+    with group_runtime.edition(ctx.run):
+        return _execute(ctx)
+
+
+def _execute(ctx):
     run = ctx.run
     lead, reviewer = run["lead"], run["reviewer"]
     require(
@@ -149,6 +157,9 @@ def execute(ctx):
         BAD,
     )
     sheet = data.read(run["table"], *data.instruction(run["goal"]))
+    if run["flow"] == data.TRIALS:
+        study, body, parents = group_trials.execute(ctx, sheet)
+        return conclude(ctx, study, body, parents)
     graph = plan(lead, reviewer)
     if run["flow"] == data.ASSISTED:
         graph[7]["job"] = "指定独立计算器，核对试算与程序"
@@ -160,6 +171,11 @@ def execute(ctx):
     parents = [author["receipt"], critic["receipt"]] + ([challenge["receipt"]] if challenge else [])
     study, body, parents = freeze(ctx, sheet, team, parents)
     study.update(team=team)
+    return conclude(ctx, study, body, parents)
+
+
+def conclude(ctx, study, body, parents):
+    run = ctx.run
     seal = digest([run, study, body["hashes"] if body else None])
     reason = None if body else "group_" + study["state"]
     receipt = ctx.emit("group_decision", parents=parents, seal=seal, reason=reason)

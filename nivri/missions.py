@@ -20,6 +20,7 @@ from . import (
     failure_review,
     goal_routing,
     group_flow,
+    group_runtime,
     group_team,
     intent_memory,
     lab_flow,
@@ -233,6 +234,8 @@ def _view(s, run, active, p):
                 status, code = "superseded", "group_changed"
             elif end:
                 artifact, group_result = group_flow.verify_result(s, run, end)
+                if artifact and not group_runtime.supported(artifact["source"]):
+                    status, code, artifact, group_result = "superseded", "group_runtime", None, None
             elif developing and status == "interrupted":
                 group_team.historical(s, run)
         except source_revisions.ERRORS:
@@ -1023,7 +1026,7 @@ class Missions:
                 base = base | {"delivery"}
                 if developing:
                     require(automatic, "团队研发须使用当前目标和原始样例预览。")
-                    base |= {"table", "citation", "previous_tool"}
+                    base |= {"table", "citation", "previous_tool", "compiler"}
                 elif brief:
                     require(automatic, brief_material.UNBOUND)
                     base |= {"material"}
@@ -1070,7 +1073,7 @@ class Missions:
             )
             if lab or op == "mission_resume":
                 intent_memory.guard(s, p, cmd["goal"].strip())
-            limit = integer(cmd["limit"], 5, MAX_CALLS)
+            limit = integer(cmd["limit"], 4 if developing else 5, MAX_CALLS)
             if subscribed:
                 engine.check_external_budget(s, p["key"])
                 fingerprint = digest([str(path), stamp, cmd["goal"].strip(), limit])
@@ -1129,6 +1132,7 @@ class Missions:
                         table=src["table"],
                         citation=src["citation"],
                         previous_tool=src["previous_tool"],
+                        **({"compiler": src["compiler"]} if "compiler" in src else {}),
                     )
                 elif brief:
                     if op == "mission_resume":

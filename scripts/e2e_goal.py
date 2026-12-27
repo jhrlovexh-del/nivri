@@ -513,7 +513,7 @@ def project_case():
         print("Current goal, source impact, atomic updates and old versions 1440/390/320 OK")
 
 
-def group_research_case(ok):
+def group_research_case(ok, *, specified=False):
     """Two controlled local endpoints. Exercise both a veto and an approved return."""
     import re
     from fractions import Fraction
@@ -521,6 +521,15 @@ def group_research_case(ok):
 
     def response(name, stage, body):
         assert not body["cache_prompt"] and "7163" not in str(body)
+        if stage == "独立设计测试":
+            return dict(fault="合计", shape="偶数条")
+        if stage == "补充不同反例":
+            return dict(fault="极差", shape="重复读数")
+        if stage == "对照程序复核":
+            choices = re.findall(r"([甲乙])　(.+?)　算得 ([^\n]+)", body["messages"][1]["content"])
+            assert len(choices) == 2 and name == "review-local"
+            key, _, value = next(row for row in choices if (row[1] == "耗时的平均") == ok)
+            return dict(choice=key, value=value, verdict="通过")
         if stage == "算法独答":
             return dict(algorithm="耗时的中位数" if name == "author-local" or not ok else "耗时的平均")
         if stage == "开发反例":
@@ -542,7 +551,9 @@ def group_research_case(ok):
         initialize(path, [a, b])
         attach(
             path,
-            "站点,耗时,时长\n东,1,5\n东,3,\n东,11,\n西,2,3\n西,4,\n南,7,8\n南,9,\n北,7163,7164\n北,7165,\n中,1,8\n中,15,\n新,12,\n新,14,",
+            "站点,耗时,时长\n东,1,5\n东,3,\n东,11,\n西,2,3\n西,4,\n南,7,8\n南,9,\n北,7163,7164\n北,7165,\n中,1,8\n中,15,\n新,12,\n新,14,".replace(
+                "时长", "平均耗时" if specified else "时长"
+            ),
             "演示样例",
         )
         with (
@@ -558,23 +569,33 @@ def group_research_case(ok):
             page.goto(url + "?space=personal")
             panel = page.get_by_role("region", name="自主协作", exact=True)
             panel.get_by_label("协作目标").fill(
-                "请本机团队根据项目样例，生成按站点计算时长的 Python 工具。"
+                "请本机团队根据项目样例，生成按站点计算时长的 Python 工具。".replace(
+                    "时长", "平均耗时" if specified else "时长"
+                )
             )
-            launch = panel.get_by_role("button", name="团队研发 · 最多 6 次")
+            launch = panel.get_by_role("button", name=f"团队研发 · 最多 {4 if specified else 6} 次")
             expect(launch).to_be_enabled(timeout=15000)
             assert not log
             launch.click()
             result = panel.get_by_role("region", name="分组工具", exact=True)
-            expect(result).to_contain_text("末稿试算通过" if ok else "末稿未获放行", timeout=25000)
-            expect(result).to_contain_text(
-                "独立计算器 · 首答指定" if ok else "独立计算器 · 看过源码后选择"
-            )
-            expect(result).to_contain_text("与源码一致")
-            expect(result).to_contain_text("使用了计算器")
-            expect(result).to_contain_text(
-                "复核人首答，主笔返工后也选中" if ok else "算法来源 · 主笔返工"
-            )
-            expect(result).to_contain_text("指出有效反例")
+            if specified:
+                expect(result).to_contain_text(
+                    "对照复核通过" if ok else "对照复核未通过", timeout=25000
+                )
+                expect(result).to_contain_text("两份首答针对同一种错误")
+                expect(result).to_contain_text("自检 g4")
+                expect(result).to_contain_text("自检 g5")
+            else:
+                expect(result).to_contain_text("末稿试算通过" if ok else "末稿未获放行", timeout=25000)
+                expect(result).to_contain_text(
+                    "独立计算器 · 首答指定" if ok else "独立计算器 · 看过源码后选择"
+                )
+                expect(result).to_contain_text("与源码一致")
+                expect(result).to_contain_text("使用了计算器")
+                expect(result).to_contain_text(
+                    "复核人首答，主笔返工后也选中" if ok else "算法来源 · 主笔返工"
+                )
+                expect(result).to_contain_text("指出有效反例")
             expect(result).not_to_contain_text("未调用模型")
             expect(result.get_by_role("button", name="下载工具包")).to_have_count(int(ok))
             for w in (1440, 390, 320):
@@ -585,14 +606,17 @@ def group_research_case(ok):
                 assert panel.evaluate("e=>e.scrollWidth<=e.clientWidth+1")
                 assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
                 if out := os.getenv("NIVRI_SCREENSHOTS"):
-                    page.screenshot(path=str(Path(out) / f"team-tool-{int(ok)}-{w}.png"))
-            result.get_by_text("分工与执行顺序", exact=True).click()
-            expect(result).to_contain_text("核算反例")
+                    prefix = "trial" if specified else "team-tool"
+                    page.screenshot(path=str(Path(out) / f"{prefix}-{int(ok)}-{w}.png"))
+            result.get_by_text(
+                "两份首答与返工记录" if specified else "分工与执行顺序", exact=True
+            ).click()
+            expect(result).to_contain_text("检验误用" if specified else "核算反例")
             page.reload()
             expect(result).to_contain_text(
                 "工具已通过留出核对" if ok else "留出组未开启", timeout=15000
             )
-            assert len(log) == (5 if ok else 6) and not errors, (log, errors)
+            assert len(log) == (4 if specified else 5 if ok else 6) and not errors, (log, errors)
             browser.close()
     print("Local team tool review", ok, "reloaded, 1440/390/320 OK")
 
@@ -603,3 +627,5 @@ if __name__ == "__main__":
     project_case()
     group_research_case(False)
     group_research_case(True)
+    group_research_case(False, specified=True)
+    group_research_case(True, specified=True)

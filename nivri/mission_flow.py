@@ -575,6 +575,9 @@ def prompt(
         "算法返工",
         "程序复核",
         "试算申请",
+        "独立设计测试",
+        "补充不同反例",
+        "对照程序复核",
     ):
         body["cache_prompt"] = False
     return body

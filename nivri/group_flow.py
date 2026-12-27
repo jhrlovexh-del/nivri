@@ -2,7 +2,7 @@
 
 import time
 
-from . import calculation_record, evidence, source_revisions
+from . import calculation_record, evidence, group_named, group_runtime, source_revisions
 from . import group_data as data
 from . import group_lab as lab
 from .store import digest, integer, require
@@ -13,6 +13,7 @@ REPEAT = "该组已经作为开发样例或开启过的检验使用。请补充�
 REASONS = {"group_" + k: v for k, v in lab.ISSUES.items()} | {
     "group_changed": CHANGED,
     "group_invalid": data.BAD,
+    "group_runtime": group_runtime.OLD,
 }
 
 
@@ -87,6 +88,7 @@ def route(s, p, goal, csv, ref, stamp, *, chosen=None, cap=0):
     if message:
         return message, None
     sheet, table, citation = source
+    declared = group_named.check(sheet)
     epoch = fresh(s, p, sheet)
     request = dict(
         op="mission_start",
@@ -99,6 +101,7 @@ def route(s, p, goal, csv, ref, stamp, *, chosen=None, cap=0):
         table=table,
         citation=citation,
         previous_tool=epoch,
+        compiler=group_runtime.CURRENT,
     )
     public = dict(
         ready=True,
@@ -117,6 +120,16 @@ def route(s, p, goal, csv, ref, stamp, *, chosen=None, cap=0):
             and chosen[0]["model"].casefold() != chosen[1]["model"].casefold(),
             "团队研发需要两名不同的本机成员和模型。仅用程序搜索可去掉「本机团队」。",
         )
+        if declared:
+            require(cap >= data.TRIAL_BUDGET, "设计反例最多需要四次本机调用。")
+            request.update(limit=data.TRIAL_BUDGET)
+            public.update(
+                title="按目标生成程序，团队设计反例",
+                limit=data.TRIAL_BUDGET,
+                message=public["message"]
+                + f" 已明确{sheet.header[-1]}，由程序实现。两位成员各选一种可能的错误和测试数据形态。重复时返工一次，通过复核后将两组自检编入源码。",
+            )
+            return public, request
         require(cap >= data.BUDGET, "团队研发最多需要 5 次本机调用，本次上限不足。")
         limit = data.WITH_TOOL if cap >= data.WITH_TOOL else data.BUDGET
         request.update(limit=limit)
@@ -136,6 +149,11 @@ def route(s, p, goal, csv, ref, stamp, *, chosen=None, cap=0):
 
 
 def derived(run):
+    with group_runtime.edition(run):
+        return _derived(run)
+
+
+def _derived(run):
     require(
         run["flow"] == data.VERSION
         and not data.teamed(run["goal"])
@@ -225,6 +243,7 @@ def start(s, p, cmd):
         subscription=False,
         delivery=KIND,
         flow=data.VERSION,
+        compiler=group_runtime.CURRENT,
     )
     run = s.by_id("mission", entry["id"])
     require(source_revisions.live(s, run), CHANGED)
