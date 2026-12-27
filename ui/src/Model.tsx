@@ -756,7 +756,12 @@ export function ModelPreview({
             )}
             {app && share && <p>{person?.mission}</p>}
             {app && (
-              <Quota key={app} session={{ space, token }} provider={app} />
+              <Quota
+                key={app + ":" + (model?.model_key ?? "")}
+                session={{ space, token }}
+                provider={app}
+                modelKey={model?.model_key}
+              />
             )}
             {app === "codex" && (
               <label className="appShare">

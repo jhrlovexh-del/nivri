@@ -34,14 +34,47 @@ def fixture(home):
     alt = connections.AppModel("antigravity", "gemini-test", "current")
     with database(db) as s:
         bind(s, dict(op="model_import", model_key=alt.key), directory={alt.key: alt})
+        if not (home / "local-test").exists():
+            manual = connections.AppModel("claude", "claude-manual", "manual")
+            bind(s, dict(op="model_import", model_key=manual.key), directory={manual.key: manual})
 
     def disabled(*args, **kwargs):
         raise AssertionError("No external client in the browser fixture")
 
     connections.native_apps.executable = disabled
     connections.available = lambda: {}
+    if not (home / "local-test").exists():
+        connections.available = lambda: {"claude": dict(label="Claude Code", installed=True)}
+
+        def manual_directory(cmd):
+            assert cmd == dict(op="model_discover", provider="claude")
+            (home / "directory-read").write_text("checked", encoding="ascii")
+            return {manual.key: manual}
+
+        connections.discover = manual_directory
     connections.check_subscription = lambda models: dict(used=[24], models=[m.model for m in models])
-    subscriptions.inspect = lambda cmd: dict(count=2, note="测试用量窗口")
+
+    def check_account(cmd):
+        if cmd["provider"] == "codex":
+            assert cmd["model_key"] in {m.key for m in models}
+        if cmd["provider"] == "claude":
+            assert cmd["model_key"] == manual.key
+            record = home / "plan-check"
+            if record.exists() and not (home / "directory-read").exists():
+                raise ValueError("已切换账号，方案未核实")
+            record.write_text("checked", encoding="ascii")
+            return dict(
+                login="Claude Pro",
+                count=None,
+                mode="manual",
+                quota="余量与超额设置未核实",
+                note="手动选择模型，未读取模型目录。",
+            )
+        return dict(
+            count=2, note="测试用量窗口", mode="scoped", login="ChatGPT 测试账号", quota="测试窗口"
+        )
+
+    subscriptions.inspect = check_account
 
     def infer(body, control):
         control.before_send()
@@ -250,6 +283,29 @@ def check(temporary=False):
             dialog = page.get_by_role("dialog", name="外部提问")
             dialog.get_by_role("button", name="查看订阅用量").click()
             expect(dialog).to_contain_text("测试用量窗口")
+            dialog.get_by_label("本次模型").select_option(label="Claude Code · 当前会话（手动交接）")
+            expect(dialog).not_to_contain_text("测试用量窗口")
+            expect(dialog).not_to_contain_text("用订阅发送一次")
+            expect(dialog.get_by_role("button", name="保存本人回填")).to_be_disabled()
+            account = dialog.get_by_role("button", name="核对 Claude 登录方案")
+            assert not (home / "plan-check").exists()
+            account.click()
+            expect(dialog).to_contain_text("Claude Pro")
+            expect(dialog).to_contain_text("仅手动交接")
+            expect(dialog).to_contain_text("余量与超额设置未核实")
+            expect(dialog).not_to_contain_text("null 个模型")
+            for w in (1440, 390, 320):
+                page.set_viewport_size(dict(width=w, height=920))
+                dialog.locator(".subscriptionFacts").scroll_into_view_if_needed()
+                for el in (dialog, dialog.locator(".subscriptionFacts")):
+                    assert el.evaluate("e=>e.scrollWidth<=e.clientWidth+1")
+                if out := os.getenv("NIVRI_SCREENSHOTS"):
+                    page.screenshot(path=str(Path(out) / f"account-{w}.png"))
+            account.click()
+            expect(dialog).to_contain_text("已切换账号，方案未核实")
+            expect(dialog).not_to_contain_text("Claude Pro")
+            expect(dialog).not_to_contain_text("测试用量窗口")
+            page.set_viewport_size(dict(width=1440, height=930))
             dialog.get_by_label("本次模型").select_option(index=2)
             expect(dialog).to_contain_text("回填结果")
             dialog.get_by_label("本次模型").select_option(index=0)
@@ -258,6 +314,29 @@ def check(temporary=False):
             dialog.get_by_label("改为手动复制", exact=False).uncheck()
             dialog.get_by_role("button", name="用订阅发送一次", exact=False).click()
             expect(page.get_by_text("测试单次答复", exact=True).first).to_be_visible(timeout=13000)
+            page.get_by_role("button", name="添加成员", exact=True).click()
+            sources = page.locator(".modal .sources")
+            assert not (home / "directory-read").exists()
+            sources.get_by_role("button", name="Claude Code", exact=False).click()
+            select = sources.get_by_label("项目使用的模型")
+            expect(select).to_contain_text("Claude Code · 当前会话（手动交接）")
+            select.select_option(label="Claude Code · 当前会话（手动交接）")
+            expect(sources).not_to_contain_text("Claude Pro")
+            sources.get_by_role("button", name="核对 Claude 登录方案").click()
+            expect(sources).to_contain_text("Claude Pro")
+            for width in (1440, 390, 320):
+                page.set_viewport_size(dict(width=width, height=920))
+                sources.locator(".subscriptionFacts").scroll_into_view_if_needed()
+                for element in (
+                    sources,
+                    sources.locator(".sourceGrid"),
+                    sources.locator(".subscriptionFacts"),
+                ):
+                    assert element.evaluate("e=>e.scrollWidth<=e.clientWidth+1")
+                if out := os.getenv("NIVRI_SCREENSHOTS"):
+                    page.screenshot(path=str(Path(out) / f"directory-{width}.png"))
+            select.select_option(value="")
+            expect(sources).not_to_contain_text("Claude Pro")
             assert len((home / "steps").read_text(encoding="utf8").splitlines()) == 6 and not errors
             browser.close()
             print(

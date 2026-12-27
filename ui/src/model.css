@@ -323,6 +323,19 @@
   color: var(--sub);
   margin-top: 14px;
 }
+.subscriptionFacts {
+  display: grid;
+  gap: 4px;
+  padding: 4px 0 4px 12px;
+  border-inline-start: 2px solid var(--edge);
+  margin: 10px 0;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.subscriptionFacts strong {
+  color: var(--text);
+  font-size: 13px;
+}
 .modelError,
 .modelError button {
   color: var(--mint);

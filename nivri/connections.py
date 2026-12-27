@@ -16,6 +16,7 @@ from .store import digest, integer, require
 APPS = {
     "codex": codex_bridge.Client,
     "antigravity": native_apps.Antigravity,
+    "claude": native_apps.Claude,
     "cursor": native_apps.Cursor,
     "grok": native_apps.Grok,
     "freebuff": native_apps.Freebuff,
@@ -49,10 +50,13 @@ class AppModel:
                     "grok": ("grok.com", "cursor.com", "x.ai"),
                     "antigravity": ("current",),
                     "freebuff": ("manual",),
+                    "claude": ("manual",),
                 }[self.provider]
             ),
             "无效的应用连接",
         )
+        if self.provider == "claude":
+            require(self.model == native_apps.Claude.slot, "Claude 只提供当前会话的手动交接")
         LocalModel(self.model, 8080)
 
     @property
@@ -120,7 +124,9 @@ def _listed(client):
             return client.catalog()
     except ProviderError as exc:
         msg = ERRORS.get(str(exc), ERRORS["app_protocol"])
-        if not isinstance(client, codex_bridge.Client):
+        if getattr(client, "provider", None) == "claude" and str(exc) != "app_missing":
+            msg = "没有核实 Claude Code 默认个人方案登录。请在官方客户端查看账号和方案，不能用 API 登录代替。"
+        elif not isinstance(client, codex_bridge.Client):
             msg = "请先安装并登录 " + client.LABEL + " 的官方命令行，再重新读取目录。"
         raise ValueError(msg) from None
     finally:

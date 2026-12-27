@@ -12,7 +12,7 @@
 
 首次建立时需要官方 Codex 客户端已通过 ChatGPT 登录。Nivri 读取客户端当前目录，选取前两个不同 GPT 模型。主笔与策划共用第一个，审校用第二个。成员设置中可换模型。默认只监听本机 18754 端口，数据保存在独立的 `local/subscription-team`。停止服务可按 Ctrl+C。再次打开不会自动登录、换绑、恢复暂停的模型或发送任务。
 
-如需同时添加已安装的 Google Antigravity 与 Grok Build，首次或后续启动时分别加 `--add-manual antigravity` 和 `--add-manual grok`。这一步只导入各自目录中的第一个 Gemini 或 Grok 模型，不能授予推理权限。未安装的应用可跳过，之后在模型中心添加。
+如需添加已安装应用的手动交接位置，首次或后续启动时可使用 `--add-manual antigravity`、`--add-manual grok` 或 `--add-manual claude`。前两项只导入目录中的第一个 Gemini 或 Grok 模型。Claude Code 仅登记当前会话，具体模型在官方应用中选择。三项均不授予推理权限。未安装的应用可跳过，之后在模型中心添加。
 
 ## 怎么用
 
@@ -28,6 +28,7 @@
 | ChatGPT 经 Codex | [官方 App Server](https://developers.openai.com/codex/app-server/) 提供本机登录态、模型目录、用量和临时会话。Nivri 使用官方客户端的标准输入输出通道。发送前确认服务提供方、所选模型、账号、临时只读会话和当前用量。仅在识别的个人方案有剩余额度、未报告额外可用点数或不限额支付、用量信息可判读时继续。不接收 API 密钥，不自动改走其他渠道。[订阅用量说明](https://help.openai.com/en/articles/20001625-understanding-chatgpt-and-codex-shared-usage-limits) |
 | Gemini 经 Antigravity | 读取官方客户端模型目录、五小时和周配额。CLI 用量记录不能单独证明是否开启额外点数消费。保留手动复制与回填。[Google 配额与超额点数](https://antigravity.google/docs/plans) |
 | Grok Build | 读取模型、当前用量与按量付费提示，区分 Grok 和 Cursor 登录。只开放手动转交。[Grok 用量与上限](https://grok.com/help/models-and-usage/usage-limits) |
+| Claude Code | [核对默认个人方案](subscription-readiness.md)，仅手动交接。余量、额外费用和具体推理模型未证实。 |
 | Cursor | 使用单独的 cursor-agent 客户端读取登录与模型。Grok 的 Cursor 登录不能证明安装了独立客户端。只开放手动转交。[Cursor CLI](https://cursor.com/en-US/cli) |
 
 用量查询只代表该时刻可见的状态，不是平台的预扣或零费用承诺。没有购买点数、修改付款设置或读取浏览器登录凭据的代码。平台的可用模型、用量和计费规则会变化。工作区仅保留必要的账号摘要、连接参数、提问与回执，原应用的记录仍由各自平台管理。

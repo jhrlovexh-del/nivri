@@ -35,6 +35,7 @@ export const outside = (m?: Row) => !!(m?.host || m?.provider);
 
 const names: Record<string, string> = {
   codex: "ChatGPT · Codex",
+  claude: "Claude Code",
   antigravity: "Gemini · Antigravity",
   cursor: "Cursor",
   grok: "Grok Build",
@@ -53,6 +54,7 @@ export function origin(m: Row) {
       : label;
 }
 export function describeModel(m: Row) {
+  if (m.provider === "claude") return "Claude Code · 当前会话（手动交接）";
   return (
     m.model +
     " · " +
@@ -65,6 +67,8 @@ export function scopeHint(m?: Row) {
     return "可按次使用 ChatGPT 订阅，也可为团队设定本次上限。发送前核对账号和额度。";
   if (m?.provider === "freebuff")
     return "在 Freebuff 终端粘贴任务，把结果带回本项目。";
+  if (m?.provider === "claude")
+    return "请在 Claude Code 自行选模型。此处只登记手动交接，不自动发送任务。";
   if (m?.provider) return "未核实免费额度，仅支持预览和手动回填。";
   if (m?.host) return "外部接口仅接受逐次确认的公开问题。";
   return "";
@@ -73,28 +77,33 @@ export function scopeHint(m?: Row) {
 export function Quota({
   session,
   provider,
+  modelKey,
 }: {
   session: { space: string; token: string };
   provider: string;
+  modelKey?: string;
 }) {
-  const [note, setNote] = useState("");
+  const [receipt, setReceipt] = useState<Row | null>(null);
+  const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
   if (
-    !["codex", "grok", "antigravity", "cursor"].includes(provider) ||
+    !["codex", "grok", "antigravity", "cursor", "claude"].includes(provider) ||
     session.space !== "personal"
   )
     return null;
   async function check() {
     setPending(true);
-    setNote("");
+    setError("");
+    setReceipt(null);
     try {
       const result = await ownerRequest(session, {
         op: "subscription_status",
         provider,
+        ...(modelKey ? { model_key: modelKey } : {}),
       });
-      setNote(result.count + " 个模型。" + result.note);
+      setReceipt(result);
     } catch (e) {
-      setNote((e as Error).message);
+      setError((e as Error).message);
     } finally {
       setPending(false);
     }
@@ -107,9 +116,30 @@ export function Quota({
         disabled={pending}
         onClick={check}
       >
-        {pending ? "正在读取…" : "查看订阅用量"}
+        {pending
+          ? "正在读取…"
+          : provider === "claude"
+            ? "核对 Claude 登录方案"
+            : "查看订阅用量"}
       </button>{" "}
-      {note && <span role="status">{note}</span>}
+      {error && <span role="alert">{error}</span>}
+      {receipt && (
+        <div className="subscriptionFacts" role="status">
+          {receipt.login && <strong>{receipt.login}</strong>}
+          {receipt.mode && (
+            <span>
+              {receipt.mode === "scoped" ? "发送前须单独确认" : "仅手动交接"}
+            </span>
+          )}
+          {receipt.quota && <span>{receipt.quota}</span>}
+          <span>
+            {typeof receipt.count === "number"
+              ? receipt.count + " 个模型。"
+              : ""}
+            {receipt.note}
+          </span>
+        </div>
+      )}
     </div>
   );
 }
@@ -193,7 +223,9 @@ export function ModelSources({
         <>
           <div className="sourceIntro">
             <strong>{adding ? "选择模型来源" : "使用已有订阅"}</strong>
-            <small>点选后读取目录，不发送问题</small>
+            <small>
+              点选后由官方客户端核对登录或读取目录，可能联网，不发送问题。
+            </small>
           </div>
           <div className="sourceGrid">
             {Object.entries(s.providers ?? {}).map(([key, record]) => {
@@ -202,6 +234,7 @@ export function ModelSources({
                 (
                   {
                     codex: Waypoints,
+                    claude: Terminal,
                     antigravity: Orbit,
                     grok: Workflow,
                     freebuff: Terminal,
@@ -210,11 +243,13 @@ export function ModelSources({
               const detail =
                 key === "freebuff"
                   ? "交互终端"
-                  : key === "cursor" || key === "grok"
-                    ? "可能共用登录"
-                    : key === "codex"
-                      ? "ChatGPT 登录"
-                      : "Google 客户端";
+                  : key === "claude"
+                    ? "仅核对个人方案"
+                    : key === "cursor" || key === "grok"
+                      ? "可能共用登录"
+                      : key === "codex"
+                        ? "登录待核对"
+                        : "用量待核对";
               return (
                 <button
                   type="button"
@@ -230,8 +265,8 @@ export function ModelSources({
                       {pending === key
                         ? "读取中…"
                         : !item.installed
-                          ? "检查安装"
-                          : detail}
+                          ? "未检测到 · 重新检查"
+                          : "已安装 · " + detail}
                     </small>
                   </span>
                   {pending === key ? (
@@ -310,7 +345,14 @@ export function ModelSources({
           </select>
         </label>
       )}
-      {source && <Quota key={source} session={session} provider={source} />}
+      {source && (!chosen || chosen.provider === source) && (
+        <Quota
+          key={source + ":" + (chosen?.model_key ?? "")}
+          session={session}
+          provider={source}
+          modelKey={chosen?.model_key}
+        />
+      )}
       {chosen && scopeHint(chosen) && <small>{scopeHint(chosen)}</small>}
       {!personal && !catalog.length && !optional && (
         <p>先到团队设置登记本机服务。</p>

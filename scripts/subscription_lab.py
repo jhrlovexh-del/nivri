@@ -33,8 +33,8 @@ def add_manual(folder, source):
     from nivri.store import database, require
     from scripts.team_lab import bind
 
-    prefix = {"antigravity": "gemini-", "grok": "grok-"}.get(source)
-    require(prefix, "请选择 Gemini 或 Grok")
+    prefix = {"antigravity": "gemini-", "grok": "grok-", "claude": "claude-manual"}.get(source)
+    require(prefix, "请选择 Gemini、Claude 或 Grok")
     options = discover(dict(op="model_discover", provider=source))
     choice = next((item for item in options.values() if item.model.startswith(prefix)), None)
     require(choice, "未发现合适的模型")
@@ -52,7 +52,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=18754)
     parser.add_argument("--headless", action="store_true")
-    parser.add_argument("--add-manual", action="append", choices=("antigravity", "grok"), default=[])
+    parser.add_argument(
+        "--add-manual", action="append", choices=("antigravity", "grok", "claude"), default=[]
+    )
     args = parser.parse_args()
     for name in list(os.environ):
         if name.startswith("NIVRI_"):

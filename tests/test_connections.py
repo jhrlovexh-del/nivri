@@ -123,11 +123,12 @@ def test_account_import_preview_change_pause_and_expiry(tmp_path, monkeypatch):
     assert "工程" not in encode(preview()["messages"])
 
 
-def test_new_chat_is_atomic_and_manual_text_never_becomes_a_receipt(tmp_path):
+@pytest.mark.parametrize(("client", "slot"), [("freebuff", "Freebuff"), ("claude", "claude-manual")])
+def test_new_chat_is_atomic_and_manual_text_never_becomes_a_receipt(tmp_path, client, slot):
     db = tmp_path / "private.sqlite3"
     gate = OwnerChanges()
     rt = Runtime(None)
-    app = connections.AppModel("freebuff", "Freebuff", "manual")
+    app = connections.AppModel(client, slot, "manual")
     gate.directory.offer({app.key: app})
     with database(db) as s:
         team.setup(s)

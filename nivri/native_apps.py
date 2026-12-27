@@ -30,6 +30,30 @@ DENY = {
 }
 
 
+def _distinct(items):
+    output = dict(items)
+    if len(output) != len(items):
+        raise ProviderError("app_protocol")
+    return output
+
+
+def _bad_number(_):
+    raise ProviderError("app_protocol")
+
+
+def status_json(text):
+    """Refuse conflicting metadata and never return a raw status to the browser."""
+    if not isinstance(text, str) or not text.strip() or len(text) > 262144:
+        raise ProviderError("app_protocol")
+    try:
+        value = json.loads(text, object_pairs_hook=_distinct, parse_constant=_bad_number)
+    except (TypeError, ValueError, RecursionError):
+        raise ProviderError("app_protocol") from None
+    if type(value) is not dict:
+        raise ProviderError("app_protocol")
+    return value
+
+
 def executable(*names):
     paths = [p for p in os.get_exec_path() if os.path.isabs(p)]
     for name in names:
@@ -109,6 +133,22 @@ class Native:
         }
         if self.stopped.is_set():
             raise ProviderError("cancelled")
+        if getattr(self, "provider", None) == "claude":
+            allowed = {
+                "PATH",
+                "SYSTEMROOT",
+                "WINDIR",
+                "SYSTEMDRIVE",
+                "USERPROFILE",
+                "HOME",
+                "LOCALAPPDATA",
+                "APPDATA",
+                "TEMP",
+                "TMP",
+                "TMPDIR",
+                "PATHEXT",
+            }
+            env = {k: v for k, v in env.items() if k.upper() in allowed}
         with subprocess.Popen(
             [self.binary, *args],
             cwd=self.folder,
@@ -227,6 +267,36 @@ class Grok(Native):
             ],
             prompt.encode("utf8"),
         )
+
+
+class Claude(Native):
+    """One handoff slot. A sign-in report is neither model discovery nor quota data."""
+
+    LABEL = "Claude Code"
+    provider = "claude"
+    commands = ("claude",)
+    slot = "claude-manual"
+
+    def personal_plan(self):
+        if os.environ.get("CLAUDE_CONFIG_DIR") or os.environ.get("CLAUDE_SECURE_STORAGE_DIR"):
+            raise ProviderError("app_account")
+        info = status_json(self.invoke(["auth", "status", "--json"]))
+        if (
+            info.get("loggedIn") is not True
+            or info.get("authMethod") != "claude.ai"
+            or info.get("apiProvider", "firstParty") != "firstParty"
+            or info.get("apiKeySource") not in (None, "none")
+            or info.get("subscriptionType") not in ("pro", "max", "ultra")
+        ):
+            raise ProviderError("app_account")
+        return "Claude " + info["subscriptionType"].title()
+
+    def catalog(self):
+        self.personal_plan()
+        return "manual", [self.slot]
+
+    def answer(self, config, messages):
+        raise ProviderError("app_protocol")
 
 
 class Freebuff(Native):
