@@ -36,7 +36,7 @@ def signature(group):
 def records(run):
     if run.get("flow") == data.REUSE:
         return group_reuse.read(run)
-    return data.read(run["table"], *data.instruction(run["goal"]))
+    return data.read(run["table"], *data.instruction(run["goal"], run["table"]))
 
 
 def independent(s, p, source, sheet, *, before=None):

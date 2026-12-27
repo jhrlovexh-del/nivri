@@ -46,7 +46,7 @@ def history(s, p, key, target):
         if (
             origin(run)
             and run["project_id"] == p["id"]
-            and data.instruction(run["goal"]) == (key, target)
+            and data.instruction(run["goal"], run["table"]) == (key, target)
         ):
             yield run
 
@@ -83,7 +83,7 @@ def recover(s, old, end):
     )
     with group_runtime.edition(old):
         program = lab.make(study["rule"], tuple(study["header"]))
-        if old["flow"] == data.TRIALS:
+        if old["flow"] in data.TESTED:
             program = group_examples.compile_checked(program, study["trials"]["examples"])
     require(artifact["source"] == program.source and study["proof"] == program.proof, data.BAD)
     require(group_runtime.supported(program.source), group_runtime.OLD)
@@ -93,7 +93,7 @@ def recover(s, old, end):
         proof=program.proof,
         receipt=digest([old, end, artifact["hashes"]]),
         tests=len(program.checks),
-        member_tests=2 if old["flow"] == data.TRIALS else 0,
+        member_tests=2 if old["flow"] in data.TESTED else 0,
     )
     return program, source
 

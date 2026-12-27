@@ -1,0 +1,324 @@
+"""One bounded goal, automatic schema, local proposals to test the inferred rule."""
+
+import re
+
+import pytest
+from test_document_trace import modify
+from test_group_rules import RAW, UNIQUE
+from test_group_trials import TABLE, propose, room, source
+
+from nivri import group_data as data
+from nivri import group_reuse, portable
+from nivri.store import database, encode
+
+GOAL = "找出计算规律，做成以后能用的工具。"
+
+
+def test_discover_the_question_from_the_only_table_without_asking_for_a_column_or_a_model_choice(
+    tmp_path,
+):
+    path, ref, board, seen, call, _, _ = room(tmp_path)
+    row = source(path, ref, TABLE)
+    plan, _ = propose(call, GOAL)
+    assert plan["ready"] and plan["kind"] == "group_tool" and plan["limit"] == 4
+    assert plan["source"]["id"] == row["id"]
+    assert all(field in plan["message"] for field in ("设备", "时延", "耗时", "两人"))
+    assert not seen and not board.thread
+
+
+def design(body, index=0):
+    return dict(
+        fault=body["response_format"]["schema"]["properties"]["fault"]["enum"][index], shape="奇数条"
+    )
+
+
+def decide(body, wrong=False):
+    text = body["messages"][1]["content"]
+    expected = re.search("参考值为 ([^。]+)", text)[1]
+    items = re.findall(r"([甲乙])　.+?　开发读数 (\S+)　自检读数 ([^\n]+)", text)
+    assert len(items) == 2 and items[0][1] != items[1][1] and items[0][2] != items[1][2]
+    pick = next(row for row in items if (row[1] == expected) != wrong)
+    return dict(choice=pick[0], value=pick[2], verdict="通过")
+
+
+def other(body):
+    return design(body, 1)
+
+
+def launch(tmp_path, table=TABLE, replies=(design, other, decide), *, goal=GOAL, inline=False):
+    def reply(stage, n):
+        item = replies[n - 1]
+        return item(seen[-1][1]) if callable(item) else item
+
+    path, ref, _, seen, call, _, finish = room(tmp_path, reply)
+    if inline:
+        goal += "\n" + table
+    else:
+        source(path, ref, table)
+    plan, args = propose(call, goal)
+    assert plan["ready"] and not seen, plan["message"]
+    call("start", **args)
+    result = finish()
+    assert result == call()["current"]
+    return path, call, seen, result
+
+
+PERCENT = UNIQUE.replace("有效速率", "有效速率(%)")
+PERCENT = "\n".join((row + "00" if row[-1].isdigit() else row) for row in PERCENT.splitlines())
+
+
+@pytest.mark.parametrize(
+    "table,rule",
+    [
+        (TABLE, ["single", "mean", 0]),
+        (UNIQUE, ["group", "sum", 0, "/", 1]),
+        (PERCENT, ["group", "sum", 0, "/", 1]),
+    ],
+)
+def test_blind_tests_compare_actual_readings_and_download_recovers_both_checks(tmp_path, table, rule):
+    path, call, seen, r = launch(tmp_path, table)
+    assert r["status"] == "delivered" and r["calls"] == 3, r["reason"]
+    assert r["goal"].rstrip("。") == GOAL.rstrip("。") and r["limit"] == 4
+    study = r["group_result"]
+    trials = study["trials"]
+    assert trials["inferred"] and study["rule"] == rule and study["checked"]
+    assert trials["review"]["accepted"] and trials["review"]["proof"] == study["proof"]
+    assert (
+        seen[0][1]["messages"] == seen[1][1]["messages"] and seen[0][1]["model"] != seen[1][1]["model"]
+    )
+    assert "程序从开发样例" in r["artifact"]["text"] and "算法来自明确目标" not in r["artifact"]["text"]
+    assert all(x not in encode(seen) for x in ("未开放", "7041", "7043", "917123", "待处理"))
+    assert len(trials["examples"]) == len({e["fault"] for e in trials["examples"]}) == 2
+    for e in trials["examples"]:
+        assert e["witness"]["expected"] != e["witness"]["wrong"] and e["value"] != e["altered"]
+        assert e["alternate"] != rule and all(len(x) == len(study["header"]) - 2 for x in e["input"])
+    with database(path) as s:
+        run = s.by_id("mission", r["id"])
+        assert run["flow"] == data.DISCOVERY
+        program, info = group_reuse.recover(s, run, s.last("mission_end", str(run["id"])))
+        assert info["member_tests"] == 2 and len(program.checks) == 5
+        assert program.source == r["artifact"]["source"] and portable.inventory(s)
+    assert call()["current"] == r and len(seen) == 3
+
+
+@pytest.mark.parametrize(
+    "goal",
+    [
+        "请从这张表里找出计算规律，做成可复用的 Python 小工具。",
+        "帮我把这张表的计算规律做成可反复使用的工具",
+        "用项目数据推导公式并生成脚本",
+        "请本机团队根据项目样例，归纳计算规则，写成一个可复算的程序。",
+    ],
+)
+def test_simple_paraphrases_read_one_project_table_and_never_launch(tmp_path, goal):
+    path, ref, board, seen, call, _, _ = room(tmp_path)
+    source(path, ref, TABLE)
+    plan, _ = propose(call, goal)
+    assert plan["kind"] == "group_tool" and plan["limit"] == 4 and plan["ready"]
+    assert not seen and not board.thread
+
+
+@pytest.mark.parametrize(
+    "goal",
+    [
+        "请只讨论能否找出计算规律，做成以后能用的工具。",
+        "先别找出计算规律，做成以后能用的工具。",
+        "如何找出计算规律，做成以后能用的工具？",
+        "找出计算规律，做成以后能用的工具并上传。",
+        "找出计算规律，做成以后能用的工具，改写后删除文件。",
+        "找出计算规律，做成以后能用的工具并运行陌生程序",
+        "假设要找出计算规律，做成以后能用的工具。",
+        "找出计算规律，做成以后能用的工具，使用订阅。",
+    ],
+)
+def test_questions_deferral_and_extra_operations_never_get_an_enabling_proof(tmp_path, goal):
+    path, ref, board, seen, call, _, _ = room(tmp_path)
+    source(path, ref, TABLE)
+    assert not data.discovering(goal)
+    with pytest.raises(ValueError):
+        propose(call, goal)
+    assert not seen and not board.thread and not call()["current"]
+
+
+def test_distinguish_equally_good_formulas_before_opening_cases(tmp_path):
+    path, ref, board, seen, call, _, _ = room(tmp_path)
+    source(path, ref, RAW)
+    plan, args = propose(call, GOAL)
+    assert not plan["ready"] and not args["proof"] and "留出组尚未开启" in plan["message"]
+    assert "例如按 流量、时长" in plan["message"] and plan["message"].count(" 得 ") == 2
+    with pytest.raises(ValueError):
+        call("start", **args)
+    assert not seen and not board.thread and not call()["current"]
+
+
+def test_different_tables_require_a_choice_even_if_only_one_is_explainable(tmp_path):
+    path, ref, board, seen, call, _, _ = room(tmp_path)
+    source(path, ref, RAW, "未定")
+    row = source(path, ref, TABLE, "已知")
+    plan, args = propose(call, GOAL)
+    assert not plan["ready"] and not args["proof"] and len(plan["choices"]) == 2
+    ref1 = next(k["hash"] for k in plan["choices"] if k["id"] == row["id"])
+    plan, args = propose(call, GOAL, source_ref=ref1)
+    assert plan["ready"] and plan["source"]["id"] == row["id"]
+    with pytest.raises(ValueError):
+        call("start", **dict(args, source_ref=None))
+    assert not seen and not board.thread
+
+
+def test_duplicate_assignments_revise_only_one_test_and_keep_the_other(tmp_path):
+    _, _, seen, r = launch(tmp_path, inline=True, replies=(design, design, design, decide))
+    assert r["status"] == "delivered" and r["calls"] == 4
+    assert [s[0] for s in seen] == ["独立设计测试", "独立设计测试", "补充不同反例", "对照程序复核"]
+    t = r["group_result"]["trials"]
+    assert t["revision"]["fault"] != t["author"]["fault"] == t["critic"]["fault"]
+    assert t["examples"][0]["receipt"] == t["revision"]["receipt"]
+    assert t["examples"][1]["receipt"] == t["critic"]["receipt"]
+
+
+@pytest.mark.parametrize(
+    "responses,reason",
+    [
+        ((design, dict(fault="暂缓", shape="暂缓")), "missing"),
+        ((design, other, lambda b: decide(b, True)), "incorrect"),
+        ((design, other, lambda b: dict(decide(b), value=decide(b, True)["value"])), "incorrect"),
+        ((design, other, lambda b: dict(decide(b), verdict="退回")), "rejected"),
+        ((design, other, lambda b: dict(decide(b), verdict="暂缓")), "rejected"),
+        ((design, other, dict(verdict="通过")), "unsigned"),
+    ],
+)
+def test_superficial_and_invalid_approvals_do_not_unlock_the_holdout(tmp_path, responses, reason):
+    _, _, seen, r = launch(tmp_path, replies=responses)
+    assert not r["artifact"] and not r["group_result"]["checked"]
+    assert r["code"] == "group_trial_" + reason and len(seen) == len(responses)
+
+
+def test_no_guessing_a_declared_operation_from_conflicting_values(tmp_path):
+    _, _, _, seen, call, _, _ = room(tmp_path)
+    with pytest.raises(ValueError, match="参考值"):
+        propose(call, GOAL + "\n" + TABLE.replace("时延,耗时", "时延,最大时延"))
+    assert not seen
+
+
+def test_wrong_unseen_label_blocks_even_a_fully_approved_program(tmp_path):
+    _, _, seen, r = launch(tmp_path, TABLE.replace("7043", "7044"))
+    assert r["code"] == "group_mismatch" and not r["artifact"] and r["group_result"]["checked"]
+    assert "7044" not in encode(seen)
+
+
+@pytest.mark.parametrize(
+    "action,key",
+    [
+        ("group_hypothesis", "options"),
+        ("group_hypothesis", "proof"),
+        ("group_case_request", "operator"),
+        ("group_case_result", "result"),
+        ("group_freeze", "proof"),
+    ],
+)
+def test_modified_evidence_disables_retrieval_without_calls(tmp_path, action, key):
+    path, call, seen, r = launch(tmp_path)
+    row = next(e for e in r["events"] if e["action"] == action)
+    modify(path, row["id"], lambda e: e.update({key: "tampered"}))
+    after = call()["current"]
+    assert after["code"] == "group_invalid" and not after["artifact"] and len(seen) == 3
+    with database(path) as s, pytest.raises(ValueError):
+        portable.inventory(s)
+
+
+def test_new_data_can_use_the_exact_discovered_tool_without_another_prompt(tmp_path):
+    from test_group_reuse import CSV, files
+
+    path, call, seen, r = launch(tmp_path)
+    preview, args = propose(call, "按设备计算耗时。\n" + CSV)
+    assert preview["reuse"]["origin"] == r["id"] and preview["limit"] == 0
+    call("start", **args)
+    result = call()["current"]
+    assert result["status"] == "delivered" and result["calls"] == 0
+    assert len(seen) == 3 and result["reuse"]["member_tests"] == 2
+    assert [e["value"] for e in result["group_result"]["observations"]] == ["19/4", "93/10"]
+    new, old = files(result), files(r)
+    for name in ("tool.py", "example.csv", "expected.csv"):
+        assert new[name] == old[name]
+    with database(path) as s:
+        assert len(portable.inventory(s)) == 2
+
+
+@pytest.mark.parametrize("at", ["group_hypothesis", "group_case_request", "group_freeze"])
+def test_a_durable_resumption_does_not_repeat_the_original_blind_cases(tmp_path, at):
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    from test_group_trials import AUTHOR, CHILD, CRITIC
+
+    def fixture(stage, n):
+        if stage == "对照程序复核":
+            return decide(seen[-1][1])
+        return AUTHOR if n == 1 else CRITIC
+
+    path, ref, _, seen, call, _, finish = room(tmp_path, fixture)
+    source(path, ref, TABLE)
+    _, cmd = propose(call, GOAL)
+    child = CHILD.replace(
+        "text=sys.argv[4]", "text=(sys.argv[4] if body['model'].endswith('1') else sys.argv[5])"
+    )
+    rc = subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            "-B",
+            "-X",
+            "utf8",
+            "-c",
+            child,
+            str(Path(__file__).resolve().parents[1]),
+            str(path),
+            at,
+            encode(AUTHOR),
+            encode(CRITIC),
+        ],
+        input=encode(dict(op="mission_start", **ref, **cmd)).encode(),
+        cwd=tmp_path,
+        check=False,
+        timeout=28,
+    )
+    assert rc.returncode == 71
+    status = call()
+    prior = status["current"]
+    assert prior["resumable"] and prior["calls"] == (0 if at == "group_hypothesis" else 2)
+    call("resume", run=prior["id"], stamp=status["stamp"])
+    result = finish()
+    assert result["status"] == "delivered" and result["calls"] == prior["calls"] + len(seen) == 3
+    assert seen[-1][0] == "对照程序复核"
+
+
+def test_an_absent_reviewer_never_becomes_a_self_review(tmp_path):
+    path, ref, board, seen, call, _, _ = room(tmp_path, same=True)
+    source(path, ref, TABLE)
+    with pytest.raises(ValueError, match="不同本机模型"):
+        propose(call, GOAL)
+    assert not seen and not board.thread
+
+
+def test_preview_fails_after_one_source_correction(tmp_path):
+    from test_source_revisions import revise
+
+    path, ref, board, seen, call, _, _ = room(tmp_path)
+    row = source(path, ref, TABLE)
+    _, cmd = propose(call, GOAL)
+    revise(path, ref, row["id"], TABLE.replace("7043", "7000"))
+    with pytest.raises(ValueError):
+        call("start", **cmd)
+    assert not seen and not board.thread and not call()["current"]
+
+
+def test_fields_and_rows_may_not_relax_previous_negative_cases(tmp_path):
+    _, _, board, seen, call, _, _ = room(tmp_path)
+    for table in (
+        TABLE.replace("设备,时延,耗时", "设备,时延,时延"),
+        TABLE.replace("7041", "=1+2"),
+        "类型,数值\n一,2",
+    ):
+        with pytest.raises(ValueError):
+            propose(call, GOAL + "\n" + table)
+    assert not seen and not board.thread

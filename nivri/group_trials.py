@@ -3,6 +3,7 @@
 from fractions import Fraction as F
 
 from . import group_data as data
+from . import group_discovery as discovery
 from . import group_examples as examples
 from . import group_lab as lab
 from . import group_named as named
@@ -35,12 +36,18 @@ def plan(lead, reviewer):
     ]
 
 
-def propose(ctx, role, sheet, program, parents, part, avoid=None):
-    options = [name for name, rule in examples.FAULTS.items() if rule != program.rule and name != avoid]
+def propose(ctx, role, sheet, program, parents, part, avoid=None, *, rivals=None):
+    if rivals is None:
+        options = [
+            name for name, rule in examples.FAULTS.items() if rule != program.rule and name != avoid
+        ]
+        note = f"目标指定的运算是{program.name}。\n" + panel.dataset(sheet)
+    else:
+        options = [name for name in rivals if name != avoid]
+        note = discovery.task(sheet, {name: rivals[name] for name in options})
     form = mission_flow._object(
         fault=panel.CHOICE([*options, panel.HOLD]), shape=panel.CHOICE([*examples.SHAPES, panel.HOLD])
     )
-    note = f"目标指定的运算是{program.name}。\n" + panel.dataset(sheet)
     if avoid:
         note += f"\n已有一组可揭露「{avoid}」的反例。另选一种不同错误，不得重复。"
     note += (
@@ -55,18 +62,22 @@ def propose(ctx, role, sheet, program, parents, part, avoid=None):
         part,
         parents,
         4 - part,
-        assignment="为指定计算工具独立设计一项能揭露错误的测试。",
+        assignment="为待核算法独立设计一项能揭露错误的测试。"
+        if rivals is not None
+        else "为指定计算工具独立设计一项能揭露错误的测试。",
     )
     answer = panel.parse(reply, form)
     record = dict(role=role, receipt=reply["id"])
     if not answer or panel.HOLD in answer.values():
         return dict(record, reason=panel.HOLD if answer else panel.INVALID)
+    if rivals is not None:
+        record.update(rivals[answer["fault"]])
     return dict(record, **answer)
 
 
 def review(ctx, sheet, program, first, sealed):
-    alternate = examples.FAULTS[first["fault"]]
-    rival = rules.wording(alternate, sheet.fields, False)
+    alternate = examples.alternate(first)
+    rival = rules.wording(alternate, sheet.fields, sheet.percent)
     # Ordering depends only on the sealed material. Both traces have the same format.
     choices = [(program.name, first["value"]), (rival, first["altered"])]
     if int(program.proof[-1], 16) % 2:
@@ -75,8 +86,11 @@ def review(ctx, sheet, program, first, sealed):
     expected = next(k for k, v in options.items() if v[1] == first["value"])
     rows = tuple(tuple(map(F, row)) for row in first["input"])
     results = {first["value"], first["altered"]}
-    for rule in examples.FAULTS.values():
-        results.add(str(named.oracle(rule, rows)))
+    inferred = ctx.run["flow"] == data.DISCOVERY
+    for rule in rules.space(len(sheet.fields), sheet.percent) if inferred else examples.FAULTS.values():
+        result = rules.calculate(rule, rows, sheet.percent) if inferred else named.oracle(rule, rows)
+        if result is not None:
+            results.add(str(result))
         if len(results) >= 4:
             break
     form = mission_flow._object(
@@ -90,10 +104,14 @@ def review(ctx, sheet, program, first, sealed):
         f"程序 {program.proof[:12]} 与另一份计算式在主笔设计的输入上得到以下结果。\n"
         f"{sheet.fields[0]}原始读数　" + panel.records(first["input"]) + "\n" + traces
     )
+    instruction = "对照目标，选择唯一符合要求的实现。choice 填甲或乙，value 填它算得的结果。确认符合要求时 verdict 填通过，否则退回或暂缓。只回 JSON。"
+    if inferred:
+        packet = discovery.review_case(first, sheet, expected, options)
+        instruction = "找出开发读数与原表参考值相同的一项。choice 填甲或乙，value 填该项的自检读数。核对正确时 verdict 填通过，否则退回或暂缓。只回 JSON。"
     reply = ctx.ask(
         ctx.run["reviewer"],
         REVIEW,
-        "对照目标，选择唯一符合要求的实现。choice 填甲或乙，value 填它算得的结果。确认符合要求时 verdict 填通过，否则退回或暂缓。只回 JSON。",
+        instruction,
         packet,
         form,
         4,
@@ -122,7 +140,15 @@ def review(ctx, sheet, program, first, sealed):
 def paragraphs(t, calls):
     review = t["review"]
     lines = [f"算法来自明确目标。Nivri 合成实现，本机成员设计测试并复核。共 {calls} 次本机模型请求。"]
+    if t.get("inferred"):
+        lines[0] = (
+            f"程序从开发样例筛选唯一最简候选。本机成员选择两种误用并核对结果。共 {calls} 次本机模型请求。"
+        )
     for index, item in enumerate(t["examples"], 4):
+        if w := item.get("witness"):
+            lines.append(
+                f"开发组 {w['group']}　输入 {panel.records(w['rows'])}，原表参考 {w['expected']}。误用「{item['fault']}」得 {w['wrong']}。"
+            )
         lines.append(
             f"自检 g{index}　席位 {item['role']}，回件 #{item['receipt']} 选「{item['shape']}」。输入 {panel.records(item['input'])}，应得 {item['value']}。误用「{item['fault']}」会得 {item['altered']}。"
         )
@@ -143,10 +169,10 @@ def stop(study, reason, parents):
     return dict(study, state=reason, message=REASONS["group_" + reason]), None, parents
 
 
-def inspect(ctx, sheet, program, study, t, root):
+def inspect(ctx, sheet, program, study, t, root, *, rivals=None):
     run = ctx.run
-    a = t["author"] = propose(ctx, run["lead"], sheet, program, [root], 1)
-    b = t["critic"] = propose(ctx, run["reviewer"], sheet, program, [root], 2)
+    a = t["author"] = propose(ctx, run["lead"], sheet, program, [root], 1, rivals=rivals)
+    b = t["critic"] = propose(ctx, run["reviewer"], sheet, program, [root], 2, rivals=rivals)
     parents = [a["receipt"], b["receipt"]]
     if any(not note.get("fault") for note in (a, b)):
         return stop(study, "trial_missing", parents)
@@ -160,7 +186,7 @@ def inspect(ctx, sheet, program, study, t, root):
         )
         event = ctx.emit("group_return", parents=parents, reason=t["reason"], role=which["role"])
         revised = t["revision"] = propose(
-            ctx, which["role"], sheet, program, [event], 3, other["fault"]
+            ctx, which["role"], sheet, program, [event], 3, other["fault"], rivals=rivals
         )
         parents = [revised["receipt"]]
         if not revised.get("fault"):
@@ -211,13 +237,25 @@ def inspect(ctx, sheet, program, study, t, root):
 def execute(ctx, sheet):
     run = ctx.run
     rule = named.check(sheet)
-    require(rule and run["flow"] == data.TRIALS, data.BAD)
+    inferred = run["flow"] == data.DISCOVERY
+    require(inferred or rule and run["flow"] == data.TRIALS, data.BAD)
     graph = plan(run["lead"], run["reviewer"])
+    if inferred:
+        graph[0]["job"] = "识别列与分组，筛选开发组的唯一最简算法"
+        graph[5]["job"] = "核对开发参考与自检结果，独立选择实现"
     root = ctx.emit("group_plan", parents=[], input_hash=digest(run), graph=graph)
     study, program = lab.train(sheet)
     if not program:
         return study, None, [root]
-    require(rule == program.rule, data.BAD)
     t = dict(graph=graph, revision=None, examples=[], review=None)
-    study, body, parents = inspect(ctx, sheet, program, study, t, root)
+    rivals = None
+    if inferred:
+        discovery.validate(sheet, program)
+        rivals = discovery.rivals(sheet, program)
+        require(len(rivals) >= 2, data.BAD)
+        t.update(inferred=True)
+        root = ctx.emit("group_hypothesis", parents=[root], proof=program.proof, options=digest(rivals))
+    else:
+        require(rule == program.rule, data.BAD)
+    study, body, parents = inspect(ctx, sheet, program, study, t, root, rivals=rivals)
     return dict(study, trials=t), body, parents

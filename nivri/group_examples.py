@@ -33,10 +33,23 @@ def samples(shape, seed):
         yield tuple((F(value),) for value in seq)
 
 
+def specimens(shape, seed, width):
+    if width == 1:
+        yield from samples(shape, seed)
+        return
+    streams = [samples(shape, digest([seed, i])) for i in range(width)]
+    for columns in zip(*streams, strict=True):
+        yield tuple(tuple(row[0] for row in group) for group in zip(*columns, strict=True))
+
+
+def alternate(item):
+    return tuple(item["alternate"]) if "alternate" in item else FAULTS[item["fault"]]
+
+
 def design(choice, sheet, program, previous=None):
     if not choice.get("fault"):
         return None
-    mutant = FAULTS[choice["fault"]]
+    mutant = alternate(choice)
     require(mutant != program.rule and choice["shape"] in SHAPES, BAD)
     if previous and previous["fault"] == choice["fault"]:
         return None
@@ -47,12 +60,16 @@ def design(choice, sheet, program, previous=None):
     seed = digest(
         [program.proof, [c.fingerprint() for c in sheet.development], choice["shape"], choice["fault"]]
     )
-    for rows in samples(choice["shape"], seed):
+    for rows in specimens(choice["shape"], seed, len(sheet.fields)):
         if tuple(sorted(rows)) in avoid:
             continue
-        expected = named.oracle(program.rule, rows)
-        mistaken = named.oracle(mutant, rows)
-        if expected == mistaken:
+        if len(sheet.fields) == 1:
+            expected = named.oracle(program.rule, rows)
+            mistaken = named.oracle(mutant, rows)
+        else:
+            expected = rules.calculate(program.rule, rows, sheet.percent)
+            mistaken = rules.calculate(mutant, rows, sheet.percent)
+        if expected is None or mistaken is None or expected == mistaken:
             continue
         inputs = [[int(v) for v in r] for r in rows]
         return dict(**choice, input=inputs, value=str(expected), altered=str(mistaken))
@@ -68,10 +85,10 @@ def compile_checked(program, examples):
     checks = list(program.checks)
     for item in examples:
         rows = tuple(tuple(map(F, r)) for r in item["input"])
-        mutant = FAULTS[item["fault"]]
+        mutant = alternate(item)
         other = lab.make(mutant, program.header)
-        alternate = checker.predict(checker.parse(other.source, other.header), rows)
-        require(str(alternate) == item["altered"] != item["value"], BAD)
+        observed = checker.predict(checker.parse(other.source, other.header), rows)
+        require(str(observed) == item["altered"] != item["value"], BAD)
         checks.append((tuple(tuple(int(v) for v in r) for r in rows), item["value"]))
     source = compiler.render(program.header, program.rule, checks)
     code = checker.parse(source, program.header)

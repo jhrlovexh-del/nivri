@@ -29,6 +29,13 @@ def version(limit, previous=None):
     return data.ASSISTED if previous == data.ASSISTED else data.CONTRAST
 
 
+def protocol(goal, limit, previous=None):
+    if data.discovering(goal):
+        require(type(limit) is int and limit == data.TRIAL_BUDGET, BAD)
+        return data.DISCOVERY
+    return version(limit, previous)
+
+
 def plan(lead, reviewer):
     return [
         dict(job="封存留出并核对开发样例", role=None, after=[]),
@@ -157,7 +164,7 @@ def _execute(ctx):
     run = ctx.run
     lead, reviewer = run["lead"], run["reviewer"]
     require(
-        run["flow"] == version(run["limit"], run["flow"])
+        run["flow"] == protocol(run["goal"], run["limit"], run["flow"])
         and run["delivery"] == "group_tool"
         and data.teamed(run["goal"])
         and run["subscription"] is False
@@ -167,7 +174,7 @@ def _execute(ctx):
         BAD,
     )
     sheet = data.read(run["table"], *data.instruction(run["goal"]))
-    if run["flow"] == data.TRIALS:
+    if run["flow"] in data.TESTED:
         study, body, parents = group_trials.execute(ctx, sheet)
         return conclude(ctx, study, body, parents)
     graph = plan(lead, reviewer)
@@ -205,7 +212,7 @@ def historical(s, run):
     require(run["previous_tool"] == group_flow.fresh(s, project, sheet, before=run["id"]), BAD)
     chosen = missions.choose(project, seats)
     require(
-        run["flow"] == version(run["limit"], run["flow"])
+        run["flow"] == protocol(run["goal"], run["limit"], run["flow"])
         and chosen
         and chosen[0]["role"] == run["lead"]
         and chosen[1]["role"] == run["reviewer"]

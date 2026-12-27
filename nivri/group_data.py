@@ -16,9 +16,11 @@ TEAM_VERSION = "group-team/1"
 ASSISTED = "group-team/2"
 TRIALS = "group-team/3"
 CONTRAST = "group-team/4"
+DISCOVERY = "group-team/5"
+TESTED = (TRIALS, DISCOVERY)
 AIDED = (ASSISTED, CONTRAST)
 TRIAL_BUDGET = 4
-TEAM_VERSIONS = (TEAM_VERSION, ASSISTED, TRIALS, CONTRAST)
+TEAM_VERSIONS = (TEAM_VERSION, ASSISTED, TRIALS, CONTRAST, DISCOVERY)
 BUDGET = 5
 WITH_TOOL = 6
 START = r"(?:请|麻烦)?(?:帮我|给我|帮忙)?"
@@ -35,6 +37,15 @@ TARGET = FIELD + r"(?:%|\(%\))?"
 SAMPLE = r"(?:根据|从|利用|用|参考)(?:本次|当前|这些|已有|下面的?)?(?:项目中?的?)?(?:分组)?(?:样例|示例|样本|例子)(?:中|来)?[，,]?"
 CREATE = r"(?:写|编写|做|创建|生成|开发|研制)(?:出)?(?:一[个份段款])?(?:可复用的?)?"
 TOOL = r"(?:Python)?(?:小)?(?:工具|程序|脚本)"
+SUBJECT = r"(?:(?:本项目|这个项目|当前项目|项目|这张|这个|当前|所附|下面|这份)的?)?(?:分组)?(?:表格?|数据|样例|样本|示例)(?:中|里)?的?"
+FIND = r"(?:找出|发现|推导出?|归纳出?|总结出?|分析出?|弄清楚?)"
+REUSABLE = r"(?:一[个份款段])?(?:(?:(?:以后|今后)(?:也|还)?(?:可以|能|可)(?:继续|重复|反复)?用|可(?:重复使用|反复使用|复用|复算)|能(?:复用|反复用|重复用|复算))的?)?"
+DISCOVER = re.compile(
+    START + rf"(?:{TEAM})?(?:(?:从|根据|用|利用){SUBJECT}[，,]?)?"
+    rf"(?:{FIND}(?:{SUBJECT})?|把{SUBJECT})(?:分组)?(?:计算|统计)?(?:规律|公式|规则|方法)"
+    rf"[，,。]?(?:并且?|再|然后)?(?:把它|将它)?(?:做成|写成|变成|生成|做出|写出|开发出?){REUSABLE}{TOOL}[。.!！]?",
+    re.I,
+)
 PURPOSE = rf"按({FIELD})(?:分组)?(?:来)?(?:计算|求出|统计|汇总)({TARGET})"
 BORROW = r"(?:使用|用|借用|核验|验证)(?:已授权|已分享|借入)(?:的)?(?:分组)?方法[，,]?"
 USAGE = "可写「请根据项目样例，生成按测点计算有效速率的 Python 工具」。目标中的两列要和表头一致。"
@@ -67,9 +78,15 @@ class Sheet:
         return "%" in self.header[-1]
 
 
+def discovering(text):
+    return DISCOVER.fullmatch(re.sub(r"\s+", "", text)) is not None
+
+
 def requested(text):
-    return borrowing(text) or bool(
-        re.search(r"样例|示例|样本|例子", text) and re.search(TOOL, text, re.I)
+    return (
+        discovering(text)
+        or borrowing(text)
+        or bool(re.search(r"样例|示例|样本|例子", text) and re.search(TOOL, text, re.I))
     )
 
 
@@ -78,10 +95,22 @@ def borrowing(text):
 
 
 def teamed(text):
-    return bool(re.match(START + TEAM, re.sub(r"\s+", "", text)))
+    return discovering(text) or bool(re.match(START + TEAM, re.sub(r"\s+", "", text)))
 
 
-def instruction(text):
+def inferred_columns(table):
+    require(type(table) is str and 0 < len(table) <= 6000, MISSING)
+    try:
+        header = next(csv.reader(io.StringIO(table.removeprefix("\ufeff"), newline=""), strict=True))
+    except (csv.Error, StopIteration):
+        raise ValueError(MISSING) from None
+    require(3 <= len(header) <= 6, MISSING)
+    return header[0].strip(), header[-1].strip().replace("（", "(").replace("）", ")")
+
+
+def instruction(text, table=None):
+    if discovering(text):
+        return inferred_columns(table) if table is not None else (None, None)
     command = re.sub(r"\s+", "", text).replace("（", "(").replace("）", ")")
     start = START + (TEAM if teamed(text) else "")
     end = r"[。.!！]?"
@@ -125,6 +154,8 @@ def read(text, key, target, *, inputs_only=False):
     else:
         require(2 <= len(rows) <= 129 and 3 <= len(rows[0]) <= 6, MISSING)
     names = tuple(s.strip().replace("（", "(").replace("）", ")") for s in rows[0])
+    if key is target is None and not inputs_only:
+        key, target = inferred_columns(text)
     require(names[0] == key and names[-1] == target, "请核对首列分组名与末列目标名。" + USAGE)
     require(
         len({s.casefold() for s in names}) == len(names)

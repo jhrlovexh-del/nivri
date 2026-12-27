@@ -16,9 +16,21 @@ function TrialStudy({
   const v = trials.review;
   return (
     <div className="toolTeam" aria-label="反例设计" role="group">
-      <strong>按目标计算 · 成员设计反例</strong>
+      <strong>
+        {trials.inferred
+          ? "从开发组归纳 · 成员设计反例"
+          : "按目标计算 · 成员设计反例"}
+      </strong>
       <small>
-        委托已指定{study.formula}。Nivri 生成程序，两人分别检验不同错误。
+        {trials.inferred ? (
+          <>
+            程序从样例中选出「{study.formula}
+            」。两名成员选择要检验的错误和输入形态。输入按
+            {study.header.slice(1, -1).join("、")}排列。
+          </>
+        ) : (
+          <>委托已指定{study.formula}。Nivri 生成程序，两人分别检验不同错误。</>
+        )}
       </small>
       {trials.revision && (
         <p>
@@ -34,19 +46,38 @@ function TrialStudy({
             <small>
               自检 g{i + 4} · 回件 #{e.receipt}
             </small>
-            <small>输入 {e.input.flat().join("、")}</small>
+            <small>
+              输入{" "}
+              {e.input
+                .map((row: number[]) =>
+                  row.length > 1 ? "(" + row.join(", ") + ")" : row[0],
+                )
+                .join("、")}
+            </small>
           </div>
           <div>
             <strong>应得 {e.value}</strong>
             <small>
               误用「{e.fault}」会得 {e.altered}
             </small>
+            {e.witness && (
+              <small>
+                在 {e.witness.group} 也算错了，参考值 {e.witness.expected}
+                ，误算为 {e.witness.wrong}。
+              </small>
+            )}
           </div>
         </div>
       ))}
       {v && (
         <div className="selectionEvidence">
           <strong>{v.accepted ? "对照复核通过" : "对照复核未通过"}</strong>
+          {trials.inferred && (
+            <small>
+              依据 {trials.examples[0].witness.group} 的原表参考值{" "}
+              {trials.examples[0].witness.expected} 选择实现，再核对主笔自检。
+            </small>
+          )}
           <small>
             {by(v.role)} · 回件 #{v.receipt} · 程序 {v.proof.slice(0, 12)}
           </small>

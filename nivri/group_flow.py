@@ -24,6 +24,7 @@ def resolve(s, p, goal, csv, ref):
 
 def materials(s, p, key, target, csv, ref, *, headers=None):
     reuse = headers is not None
+    discovering = key is target is None and not reuse
     if csv:
         require(ref is None, data.STALE)
         return (data.read(csv, key, target, inputs_only=reuse), csv, None), None
@@ -44,6 +45,9 @@ def materials(s, p, key, target, csv, ref, *, headers=None):
         first = text.strip().removeprefix("\ufeff").split("\n", 1)[0].split(",")
         if reuse:
             if tuple(v.strip() for v in first) not in headers:
+                continue
+        elif discovering:
+            if len(first) < 3 or "\n" not in text.strip():
                 continue
         elif (
             len(first) < 2
@@ -67,6 +71,8 @@ def materials(s, p, key, target, csv, ref, *, headers=None):
             if reuse
             else "当前项目有多份同名列样例，请先指定一份。"
         )
+        if discovering:
+            ambiguity = "本项目有多张表，请指定要从哪一张归纳计算规律。"
         return None, dict(ready=False, message=ambiguity, choices=choices)
     if invalid:
         raise ValueError(invalid[0][1])
@@ -92,7 +98,7 @@ def fresh(s, p, sheet, *, before=None):
             known = group_reuse.read(run).pending
             require(not any(c.fingerprint() in reserved for c in known), REPEAT)
             continue
-        previous = data.read(run["table"], *data.instruction(run["goal"]))
+        previous = data.read(run["table"], *data.instruction(run["goal"], run["table"]))
         end = s.last("mission_end", str(last))
         opened = previous.development
         if not end or end.get("reason") not in (
@@ -142,6 +148,10 @@ def route(s, p, goal, csv, ref, stamp, *, chosen=None, cap=0):
         origin=citation["label"] if citation else "本次提供的样例",
         message=f"按{sheet.header[0]}分组。用 {len(sheet.development)} 组开发，封存最后 2 个有答案组独立核算。待算 {len(sheet.pending)} 组。仍有歧义会先请你补一组。通过后可下载 Python 源码。",
     )
+    if data.discovering(goal):
+        from . import group_discovery
+
+        return group_discovery.preview(sheet, chosen, cap, public, request)
     if data.teamed(goal):
         require(
             chosen

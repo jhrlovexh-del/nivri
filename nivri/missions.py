@@ -1139,8 +1139,8 @@ class Missions:
                         group_team.historical(s, prior)
                     src = prior if op == "mission_resume" else cmd
                     metadata = dict(
-                        flow=group_team.version(
-                            limit, prior["flow"] if op == "mission_resume" else None
+                        flow=group_team.protocol(
+                            src["goal"], limit, prior["flow"] if op == "mission_resume" else None
                         ),
                         delivery=group_flow.KIND,
                         local_seats=local,
