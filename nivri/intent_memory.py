@@ -192,7 +192,12 @@ class Guide:
             while len(self.pending) >= 16:
                 self.pending.pop(next(iter(self.pending)))
             self.pending[ticket] = (monotonic(), scope)
-            return dict(result, ticket=ticket, execution_hold=action_intent.execution_hold(goal))
+            return dict(
+                result,
+                ticket=ticket,
+                execution_hold=action_intent.execution_hold(goal),
+                local_only=action_intent.local_only(goal),
+            )
         require(
             op == "mission_label"
             and cmd["label"] in LABELS

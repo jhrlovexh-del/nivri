@@ -197,6 +197,11 @@ def _view(s, run, active, p):
             code = "unresolved"
         elif not writing_memory.live(s, run):
             code = "writing_paused"
+        elif lab:
+            try:
+                intent_memory.guard(s, p, run["goal"])
+            except ValueError:
+                code = "owner_hold"
         elif not lab and run.get("flow") == document_trace.VERSION and not run.get("subscription"):
             try:
                 document_trace.resumable(s, run, choose)
@@ -310,7 +315,7 @@ def _view(s, run, active, p):
             )
             and selection_live
             and status == "interrupted"
-            and code != "unresolved"
+            and code not in ("unresolved", "owner_hold", "writing_paused")
             and not active
             and (not table or not table_methods.stopped(s, run["id"]) and source_revisions.live(s, run))
             and (not run.get("lesson") or not s.last("lab_stop", str(run["lesson"]["origin"])))
@@ -400,6 +405,12 @@ class Run:
             or roster(s, p, self.board.runtime.config, subscribed=self.subscribed) != self.seats
         ):
             raise Halt("stale")
+        try:
+            intent_memory.guard(s, p, self.goal)
+            if self.subscribed:
+                action_intent.external_guard(self.goal)
+        except ValueError:
+            raise Halt("owner_hold") from None
         if self.subscribed:
             try:
                 engine.check_external_budget(s, p["key"])
@@ -721,6 +732,8 @@ class Missions:
             subscribed = "with_chatgpt" in cmd
             if subscribed:
                 require(cmd["with_chatgpt"] is True, "请选择来源")
+                if op in ("mission_start", "mission_preview"):
+                    action_intent.external_guard(cmd.get("goal"))
                 base = base | {"with_chatgpt"}
             seats = roster(s, p, self.runtime.config, subscribed=subscribed)
             chosen = choose(p, seats)
@@ -935,6 +948,15 @@ class Missions:
             if op == "mission_resume":
                 cmd = dict(cmd, goal=prior["goal"], limit=prior["limit"])
             fields(cmd, "goal")
+            # Validate the experiment's scope without executing anything. A concrete
+            # protocol still needs the same owner decision as every other workflow.
+            experiment = (
+                bpsk.protocol(cmd["goal"].strip())
+                if lab and not (table or selection or brief)
+                else None
+            )
+            if lab or op == "mission_resume":
+                intent_memory.guard(s, p, cmd["goal"].strip())
             limit = integer(cmd["limit"], 5, MAX_CALLS)
             if subscribed:
                 engine.check_external_budget(s, p["key"])
@@ -953,7 +975,6 @@ class Missions:
             run = Run(self, path, p, seats, chosen, cmd["goal"].strip(), limit)
             metadata = {}
             if not lab and op == "mission_resume":
-                intent_memory.guard(s, p, run.goal)
                 require(not brief_material.required(run.goal), brief_material.UNBOUND)
                 require(seats == document_trace.archived_seats(s, prior)[1], "成员或模型绑定已变化。")
                 events, _ = document_trace.resumable(s, prior, choose)
@@ -981,7 +1002,6 @@ class Missions:
             if lab:
                 local = lab_flow.roster(run.crew, run.reviewer)
                 if brief:
-                    intent_memory.guard(s, p, run.goal)
                     if op == "mission_resume":
                         brief_material.check(s, prior)
                         brief_flow.historical(s, prior)
@@ -995,7 +1015,6 @@ class Missions:
                     )
                 elif selection and op == "mission_resume":
                     require(selection_plan.live(s, prior), selection_plan.STALE)
-                    intent_memory.guard(s, p, run.goal)
                     selection_plan.verify(prior)
                     metadata = dict(
                         flow=selection_data.VERSION, delivery="selection", local_seats=local
@@ -1035,7 +1054,7 @@ class Missions:
                 else:
                     metadata = dict(
                         delivery="bpsk",
-                        protocol=bpsk.protocol(run.goal),
+                        protocol=experiment,
                         local_seats=local,
                         flow=lab_flow.VERSION,
                     )

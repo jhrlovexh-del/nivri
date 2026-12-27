@@ -6,7 +6,7 @@ import threading
 import time
 from datetime import datetime, timedelta
 
-from . import compatible, connections, model_center, profiles, references
+from . import action_intent, compatible, connections, model_center, profiles, references
 from .diagnostics import prepare as prepare_diagnostic
 from .evidence import COMPARISON, SOURCES_FIRST, annotate, comparison, notes
 from .inquiry import AUDIT_TASK, MATERIAL_HEADER, has_prompt_fragment
@@ -414,6 +414,8 @@ class Runtime:
                 app = "provider" in target
                 require(not subscribed or target.get("provider") == "codex", "此应用不支持直接订阅调用")
                 remote = "host" in target or app
+                if remote and d["op"] != "model_return":
+                    action_intent.external_guard(d["message"])
                 config = (
                     connections.AppModel if app else compatible.Endpoint if remote else LocalModel
                 )(**target)

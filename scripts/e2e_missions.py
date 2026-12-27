@@ -459,6 +459,22 @@ def main():
             kind.select_option("text")
             panel.get_by_text("只试判，不派工", exact=True).click()
             trial = panel.get_by_role("button", name="试判这句话")
+            observed = panel.get_by_role("region", name="试判结果")
+            field.fill("只用本机模型，等老师确认后再写活动总结")
+            trial.click()
+            expect(observed).to_contain_text("开工条件尚待确认")
+            expect(observed).to_contain_text("仅限本机处理")
+            for width in (1440, 390, 320):
+                page.set_viewport_size(dict(width=width, height=870))
+                observed.evaluate("e=>e.scrollIntoView({block:'center',behavior:'instant'})")
+                assert panel.evaluate("e=>e.scrollWidth<=e.clientWidth+1")
+                assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+                if out := os.environ.get("NIVRI_SCREENSHOTS"):
+                    page.screenshot(path=str(Path(out) / f"condition-{width}.png"))
+            field.fill("只讨论怎么拟宣传稿")
+            trial.click()
+            expect(observed).to_contain_text("只讨论")
+            assert not log
             confirm = panel.get_by_role("button", name="把判断记在本项目")
             for suffix in ("说明", "邀请"):
                 field.fill("想法先收着给学弟写一封暑期活动" + suffix)

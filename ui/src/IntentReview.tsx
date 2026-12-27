@@ -136,6 +136,9 @@ export function IntentReview({
               {names[current.decision]}”。
             </p>
           )}
+          {current.local_only && (
+            <p>仅限本机处理。已禁止本次目标使用外部模型和订阅。</p>
+          )}
           <p>
             {current.reason} 原规则判断为“{names[current.baseline]}”。
             {current.supports.length > 0 &&

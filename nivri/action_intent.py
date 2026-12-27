@@ -5,6 +5,7 @@ authorize switching providers or replaying an old action.
 """
 
 import re
+import unicodedata
 from dataclasses import dataclass
 
 from .store import require
@@ -41,17 +42,73 @@ def mask_quotes(goal):
     return _QUOTES.sub("〈引用〉", goal)
 
 
+# Quotation rules used for new decisions. Do not change the fingerprints of old examples.
+_INLINE = re.compile(r"\x60[^\x60\r\n]*\x60|(?<![a-zA-Z])'[^'\r\n]*'(?![a-zA-Z])")
+_SUSPEND = re.compile(
+    r"(?:(?:先|现在|暂时)?(?:不(?:要|能|必|用)?|禁止|别|勿)(?:急着|着急|立刻|马上|再|现在|直接)?"
+    r"(?:派工|安排执行|分配给|派给|交给团队|动手|开工|处理|落实|提交|启动|开始|下发|执行|运行))"
+    r"|(?:取消|撤回|停止|中止|终止|搁置)(?:这个|这项|本次|上个|该)(?:任务|委托|操作|请求|协作)"
+    r"|(?:我|我们|本人)(?:还|尚)?(?:没|没有|未)(?:批准|授权|同意|答应|决定|确认)"
+    r"|(?:没|未)(?:批|定|确认|签字|通过|授权)(?:准|好|完|下来)?(?:之前|以前|前)(?:先)?(?:不得|不要|不能|请勿|别)"
+    r"|(?:以后|过几天|回头|有空|明天|后天|今晚|晚些?点|下(?:个)?(?:周|星期|月)[一二三四五六日天]?)"
+    r"(?:再|才)(?:帮我|给我)?(?:写|生成|做|跑|出|安排|派|整理|处理|分析|计算|启动|开工|执行|说)"
+)
+# Require evidence that starting depends on an event, not simply an ordered work plan.
+_GATE = re.compile(
+    r"(?:只有|要是|若|如果|只在|除非)[^。；;！？!?]{1,60}?(?:才|方可|才能)(?:帮我|请|开始|可以|能|允许)?"
+    r"(?:写|生成|做|派|出|安排|整理|分析|执行|启动|处理|开工|计算|发给)"
+    r"|(?:^|[，,：:。；;])(?:请)?(?:等到?|待|收到|拿到|一旦|经|在)[^。；;！？!?]{1,45}?"
+    r"(?:批准|批下|签字|签收|定稿|到齐|齐全|齐了|确认|审核|回复|同意|许可|授权|通过|就绪|发话|说好|点头|答复)"
+    r"(?:了|来)?(?:以后|之后|之前|前|后|时|[，,])?(?:[，,])?(?:请|再|才|方可|才能|可以|以后|之后|之前|前|后|时|$)"
+    r"|(?:批准|批下来|签字|确认|签收|定稿|通过审批|审核通过|审批通过|收齐|到齐|齐全|到位|就绪|给出答复|收到回复)"
+    r"(?:了)?(?:之后|以后|之前|后|前)(?:[，,])?(?:才|再|方可|请|可以|才能|才能够)"
+)
+_TALK = re.compile(
+    r"(?:^|[，,。：:；;])(?:我|我们|请)?(?:暂时|目前|现在|先)?只(?:是)?(?:想|需要)?(?:讨论|聊|问问|咨询|了解|探讨)"
+    r"|(?:先聊聊?|先讨论一下|先谈谈)(?:思路|可行性|可能性|能否|怎么|如何)(?:[。！!]?$|[，,]先不)"
+    r"|(?:^|[，,：:。；;])(?:我|这)?(?:只|仅)?(?:是)?(?:举个例子|一个例子|做个假设|举例说明一下)[，,：:]"
+    r"|^(?:你觉得|能否说说|可否解释|能否讲讲|我想了解)"
+    r"|(?:怎么(?:写|做|算|办|安排|处理)|是否可行|行不行|合适吗|可不可以|能不能做)(?:比较好)?(?:啊|呢|吗)?[。!！]?$"
+)
+_WAIT_EN = re.compile(
+    r"\b(?:hold off\b|only (?:after|when)\b|wait (?:for|until)\b|not yet\b|do not start\b)", re.I
+)
+_ASK_EN = re.compile(r"^(?:could|can|would) you (?:explain|discuss|tell me)\b", re.I)
+_PRIVATE = re.compile(
+    r"(?:仅限?|只(?:能|限)?|限定|限于|必须)(?:在|用|使用|交给|通过)?(?:本地|本机|离线|这台电脑)"
+    r"|(?:禁止|不可|不得|不(?:要|能|用|允许|许|可|准)?|别|勿|无需)(?:向外|对外|给外部|自动)?"
+    r"(?:上传|上网|联网|外发|外传|发送到云|发送给第三方|(?:用|使用|调用|走|切换到|接入)?"
+    r"(?:云端|云服务|云模型|远程模型|外部模型|外部服务|第三方|订阅|chatgpt|gpt))"
+    r"|(?:本机|本地)(?:处理|运行|执行|模型)(?:即可|就好|就行|限定)"
+    r"|(?:localonly|offlineonly|ondeviceonly|do(?:not|n't)(?:upload|sendexternally)|noexternal(?:services|models))",
+    re.I,
+)
+
+
+def visible(goal):
+    return _INLINE.sub("〈引用〉", mask_quotes(unicodedata.normalize("NFKC", goal.strip())))
+
+
+def local_only(goal):
+    return bool(_PRIVATE.search(re.sub(r"[\s‐‑-]+", "", visible(goal))))
+
+
+def external_guard(goal):
+    require(type(goal) is str and goal.strip(), "请先核对本次目标")
+    require(not local_only(goal), "这次要求仅在本机处理，请改选本机模型。未连接外部服务。")
+
+
 # Whether the sentence names a task is distinct from whether the owner wants it run now.
 _DEFER = re.compile(
     r"(?:先|暂时|暂且|仅|只)(?:帮我|替我|给我)?(?:收着|存着|留着|记着|记下|存下|记一下|存一下|收好|记住|"
     r"做个记录|做个备忘|放一放|放着|搁着|保存起来|留个记录|放到待办|放进待办)"
     r"|(?:等我|待我)(?:通知|发话|说开始|回来|回复|点头|看完)|(?:以后|下次|过几天|回头|明天|有空)(?:再做|再执行|再开始|再写|再说)"
-    r"|(?:先不|暂时不用|不必|无需|别急着)(?:写|做|跑|发|开始|执行|分析|派工|安排)"
+    r"|(?:先不|暂时不用|不必|无需|别急着)(?:写|做|跑|发(?!布)|开始|执行|分析|派工|安排)"
 )
 
 
 def execution_hold(goal):
-    text = re.sub(r"\s+", "", mask_quotes(goal))
+    text = re.sub(r"\s+", "", visible(goal))
     if _DEFER.search(text):
         return "这条指令要求留存或稍后处理，未派工。需要留存时可写入笔记。"
     return ""
@@ -60,10 +117,21 @@ def execution_hold(goal):
 def inspect(goal):
     require(type(goal) is str and 0 < len(goal.strip()) <= 1000, "请写下具体目标。")
     # Quoted titles and examples in a requested document are not executable directives.
-    text = mask_quotes(goal.strip())
-    if _HOLD.search(text):
+    text = visible(goal)
+    clause = re.sub(r"\s+", "", text)
+    if _GATE.search(clause) or _WAIT_EN.search(text):
+        return Intent("hold", "开工条件尚待确认，未派工。条件满足后请更新本次目标。")
+    if _TALK.match(clause) and not _HOLD.search(text):
+        return Intent("consult", "本次只讨论，未派工。可以在「问成员」里继续。")
+    if _HOLD.search(text) or _SUSPEND.search(clause):
         return Intent("hold", "你提到了暂停或尚待确认，未开始协作。")
-    if _EXAMPLE.search(text) or _CONSULT.search(text) or text == "〈引用〉":
+    if (
+        _EXAMPLE.search(text)
+        or _CONSULT.search(text)
+        or _TALK.search(clause)
+        or _ASK_EN.search(text)
+        or text == "〈引用〉"
+    ):
         return Intent("consult", "这句话像提问或举例，未派工。可以在「问成员」里讨论。")
     compact = re.sub(r"[\s、，,。.!！:：;；]+", "", text)
     pos = 0
