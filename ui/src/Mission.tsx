@@ -899,7 +899,7 @@ export function Mission({
                   ...(selection && !subscribed
                     ? {
                         delivery: "selection",
-                        strategy: calculate ? "calculation" : "screened",
+                        strategy: calculate ? "calculation" : "witnessed",
                         table: csv,
                         option_ref: citation?.hash ?? null,
                       }

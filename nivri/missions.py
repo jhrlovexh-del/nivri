@@ -911,7 +911,9 @@ class Missions:
             table = cmd.get("delivery") == "table"
             selection = cmd.get("delivery") == "selection"
             linked = (
-                op == "mission_start" and selection and cmd.get("strategy") in ("linked", "screened")
+                op == "mission_start"
+                and selection
+                and cmd.get("strategy") in ("linked", "screened", "witnessed")
             )
             if op == "mission_start" and selection and "strategy" in cmd and not linked:
                 require(
@@ -1077,7 +1079,8 @@ class Missions:
                         cmd["table"],
                         cmd["option_ref"],
                         linked=linked,
-                        screened=cmd.get("strategy") == "screened",
+                        screened=cmd.get("strategy") in ("screened", "witnessed"),
+                        witness=cmd.get("strategy") == "witnessed",
                     )
                 elif table and op == "mission_resume":
                     require(source_revisions.live(s, prior), "引用的证据已更正或撤回。")

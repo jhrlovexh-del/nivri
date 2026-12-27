@@ -243,6 +243,7 @@ function Statement({ row, who }: { row: Row; who: string }) {
             </div>
           )}
           {row.reference && <p>原件　{row.reference}</p>}
+          {row.gap && <p>补证依据　{row.gap}</p>}
           {a?.pick && (
             <div>
               {row.accurate ? "原值相符" : "原值不符"} ·{" "}
@@ -256,6 +257,13 @@ function Statement({ row, who }: { row: Row; who: string }) {
             </p>
           )}
           {row.early && <strong>首轮主动提出了有原始依据的异议。</strong>}
+          {row.amendment && (
+            <p>
+              复查答复 #{row.amendment.response} ·{" "}
+              {row.amendment.value || "未给出有效更正"} ·{" "}
+              {row.amendment.corrected ? "已更正" : "仍有分歧"}
+            </p>
+          )}
           {row.problem && <p className="selectionIssue">{row.problem}</p>}
         </>
       )}
@@ -330,6 +338,9 @@ function Comparison({ entry }: { entry: Row }) {
             {check.strict ? "通过" : "未通过"}，不改写正式裁决。
           </p>
           <p>另查初选违反硬条件时，有没有成员在互看前主动引用原表指出问题。</p>
+          {entry.contract?.witness && !!check.open_questions?.length && (
+            <p>另行检查只看追问时的原答。程序提示后的更正单列。</p>
+          )}
           {!!check.reasons.length && (
             <ul>
               {check.reasons.map((r: string) => (
@@ -450,6 +461,19 @@ export function SelectionReport({
                 : "依据本次提供的原表"}
             </p>
           </div>
+          {s.lookup && (
+            <details open className="selectionLookup">
+              <summary>
+                追问原值核对{s.lookup.receipt && " · #" + s.lookup.receipt}
+              </summary>
+              <p>{s.lookup.label}</p>
+              {s.lookup.rows.map((line: string, i: number) => (
+                <div className="selectionEvidence" key={i}>
+                  {line}
+                </div>
+              ))}
+            </details>
+          )}
           {s.constraints && (
             <details open className="selectionConstraints">
               <summary>

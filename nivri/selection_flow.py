@@ -5,6 +5,7 @@ from . import selection_data as data
 from . import selection_direct as direct
 from . import selection_panel as panel
 from . import selection_plan as plans
+from . import selection_witnesses as witnesses
 from .store import digest, require
 
 LABELS = {
@@ -75,6 +76,10 @@ def report(run, task, truth, team):
                 "### 成员原答与复核",
             ]
         )
+    if team.get("witnesses"):
+        lines.extend(
+            [f"### 原件查表 #{team['lookup']}", witnesses.NOTICE, *witnesses.lines(team["witnesses"])]
+        )
     records = team["first"] + team["responses"] + [r for r in (team["revision"], team["review"]) if r]
     for record in sorted([*records, *team["questions"]], key=lambda r: r["id"]):
         if "target" in record:
@@ -99,6 +104,8 @@ def report(run, task, truth, team):
                 )
             if record["early"]:
                 line += "首轮主动给出足以否决初选的原始依据。"
+        if record.get("gap"):
+            line += record["gap"] + "。"
         lines.append(line + (record["problem"] or "结论与引用匹配。"))
     lines.append(
         f"共有 {truth['sources']} 个不同来源标记，不能由标签数推断来源互相独立。本机请求 {team['calls']} 次。本人尚未作决定。"
@@ -146,6 +153,7 @@ def explain(run, artifact):
     task = data.prepare(run["goal"], run["table"])
     return dict(
         constraints=selection_constraints.view(task, artifact),
+        lookup=witnesses.view(task, run, artifact["team"]),
         ruling=NOTICE if "ruling" in run and artifact["team"]["review"] else None,
         evidence=run["option_source"],
         original=task.material,

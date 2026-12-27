@@ -7,6 +7,7 @@ from . import (
     selection_constraints,
     selection_pairing,
     selection_ruling,
+    selection_witnesses,
     source_revisions,
 )
 from . import project_policy as policy
@@ -17,7 +18,7 @@ STALE = "用于选型的资料已撤回、更正或变更。请使用当前版�
 BUDGET = 8
 
 
-def plan(task, lead, reviewer):
+def plan(task, lead, reviewer, *, witness=False):
     catalog = {}
     nodes = []
 
@@ -61,9 +62,21 @@ def plan(task, lead, reviewer):
         ["reference", "change"],
         "有分歧时交叉质疑并分别答复",
     )
-    add("amend", ["respond"], "draft", "writer", ["witness"], "必要时按反例修订建议")
     add(
-        "review", ["amend"], "decision", "critic", ["different_model", "source"], "独立复核修订后的建议"
+        "amend",
+        ["respond"],
+        "draft",
+        "writer",
+        ["witness"],
+        "核对追问中的原值，必要时由主笔更正并修订" if witness else "必要时按反例修订建议",
+    )
+    add(
+        "review",
+        ["amend"],
+        "decision",
+        "critic",
+        ["different_model", "source"],
+        "复核人更正自己的错引并独立复核末稿" if witness else "独立复核修订后的建议",
     )
     add(
         "release",
@@ -127,10 +140,12 @@ def resolve(s, p, goal, table, ref):
     return task, table, citation
 
 
-def initial(s, p, seats, lead, reviewer, goal, limit, table, ref, *, linked=False, screened=False):
+def initial(
+    s, p, seats, lead, reviewer, goal, limit, table, ref, *, linked=False, screened=False, witness=False
+):
     require(limit == BUDGET, "请核对本轮上限，最多八次本机调用。")
     task, table, citation = resolve(s, p, goal, table, ref)
-    graph = plan(task, lead, reviewer)
+    graph = plan(task, lead, reviewer, witness=witness)
     pair = [next(m for m in seats if m["role"] == r) for r in (lead, reviewer)]
     require(
         pair[0]["port"] != pair[1]["port"]
@@ -151,6 +166,9 @@ def initial(s, p, seats, lead, reviewer, goal, limit, table, ref, *, linked=Fals
     if screened:
         require(linked, STALE)
         meta["screen"] = meta["pairing"]["screen"] = selection_constraints.VERSION
+    if witness:
+        require(screened, STALE)
+        meta["witness"] = meta["pairing"]["witness"] = selection_witnesses.VERSION
     return meta
 
 
@@ -180,6 +198,8 @@ def verify(run):
         STALE,
     )
     task = data.prepare(run["goal"], run["table"])
+    if "witness" in run:
+        require("screen" in run and run["witness"] == selection_witnesses.VERSION, STALE)
     if "screen" in run:
         require("ruling" in run and run["screen"] == selection_constraints.VERSION, STALE)
     if "ruling" in run:
@@ -192,7 +212,9 @@ def verify(run):
             expected["ruling"] = run["ruling"]
         if "screen" in run:
             expected["screen"] = run["screen"]
+        if "witness" in run:
+            expected["witness"] = run["witness"]
         require(digest(expected) == digest(run["pairing"]), selection_pairing.BAD)
-    graph = plan(task, lead, critic)
+    graph = plan(task, lead, critic, witness="witness" in run)
     require(digest(graph) == run["graph_hash"], STALE)
     return task, graph

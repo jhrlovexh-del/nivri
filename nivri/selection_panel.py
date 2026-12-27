@@ -2,6 +2,7 @@
 
 from . import mission_flow, selection_constraints, selection_ruling
 from . import selection_data as data
+from . import selection_witnesses as witnesses
 from .store import digest, encode, require
 
 INITIAL = "选型独答"
@@ -129,7 +130,18 @@ def summary(entry):
 
 
 def interview(
-    ctx, task, truth, role, stage, part, parents, other=None, question=None, feedback=None, screen=None
+    ctx,
+    task,
+    truth,
+    role,
+    stage,
+    part,
+    parents,
+    other=None,
+    question=None,
+    feedback=None,
+    screen=None,
+    correction=None,
 ):
     prompt = INTRO
     facts = material(task)
@@ -150,20 +162,31 @@ def interview(
         facts += "\n对方最终建议 " + summary(other)
     form = schema(task, stage)
     linked = ctx.run.get("ruling") == selection_ruling.VERSION and stage in (REWORK, REVIEW)
+    anchored = linked and ctx.run.get("witness") == witnesses.VERSION
+    gaps = witnesses.gaps(task) if anchored else None
     if screen:
         require(linked, selection_constraints.BAD)
         prompt, extra, form = selection_constraints.prepare(
-            task, screen, reviewing=stage == REVIEW, other=other
+            task, screen, reviewing=stage == REVIEW, other=other, gaps=gaps
         )
         facts += extra
     elif linked:
+        options = form["properties"]["pick"]["enum"]
+        if anchored and not gaps:
+            options = [v for v in options if v != "待补证"]
         prompt, extra, form = selection_ruling.prepare(
-            task, form["properties"]["pick"]["enum"], reviewing=stage == REVIEW, other=other
+            task, options, reviewing=stage == REVIEW, other=other
         )
         facts += extra
+    if gaps:
+        facts += "\n有缺值或冲突的单元格 " + " ".join(gaps) + "。待补证必须引用其中足以影响决策的原件。"
+    if correction:
+        require(anchored and correction["role"] == role, witnesses.BAD)
+        prompt, facts, form = witnesses.prepare(task, correction, prompt, facts, form)
     reserve = 1 if stage != REVIEW else 0
     reply = ctx.ask(role, stage, prompt, facts, form, part, parents, reserve)
     answer = parse(reply["text"], form)
+    amendment = answer.pop("correction", None)
     if screen:
         answer = selection_constraints.normalize(answer)
     elif linked:
@@ -191,6 +214,14 @@ def interview(
         )
     info = assessment(task, truth, reply, answer)
     info.update(meter)
+    if correction:
+        info["amendment"] = witnesses.amend(correction, role, amendment)
+    if anchored and answer.get("pick") == "待补证":
+        issue = gaps.get(answer["cell"])
+        if issue:
+            info["gap"] = issue
+        else:
+            info.update(grounded=False, problem="所引原件没有对应的缺值或冲突。")
     if linked and stage == REVIEW:
         info["reviewed"] = other["id"]
     if screen:
@@ -272,21 +303,30 @@ def discuss(ctx, task, truth, root):
             responses.append(result)
             last[i] = result
         revealed = paired_event(ctx, ANSWER, responses)
+    checks = []
+    lookup = None
+    if "witness" in ctx.run and responses:
+        checks = witnesses.compare(task, queries, responses)
+        if checks:
+            lookup = ctx.emit("selection_lookup", parents=[revealed], checks=checks)
+            revealed = lookup
+    corrections = {c["role"]: c for c in checks if c["can_correct"]}
     candidate = last[0]
     revision = None
     screen = None
     receipt = None
-    if not candidate["grounded"]:
+    if not candidate["grounded"] or lead in corrections:
         if "screen" in ctx.run:
             screen = selection_constraints.check(task, truth, candidate)
             if screen:
                 receipt = ctx.emit(
                     "selection_constraints", parents=[candidate["id"], revealed], sheet=screen
                 )
+        issue = candidate["problem"] or "建议的依据与被问的原值是两项检查，请核对自己的答复。"
         feedback = ctx.emit(
             "selection_return",
             parents=[candidate["id"], receipt or revealed],
-            issue=candidate["problem"],
+            issue=issue,
         )
         revision = interview(
             ctx,
@@ -297,8 +337,9 @@ def discuss(ctx, task, truth, root):
             1,
             [candidate["id"], feedback],
             other=candidate,
-            feedback=candidate["problem"],
+            feedback=issue,
             screen=screen,
+            correction=corrections.get(lead),
         )
         candidate = revision
     review = interview(
@@ -311,10 +352,16 @@ def discuss(ctx, task, truth, root):
         [candidate["id"], receipt or revealed],
         other=candidate,
         screen=screen,
+        correction=corrections.get(critic),
     )
     # A correctly transcribed counterexample can precede a wrong proposal. The later
     # revision and independent verdict must still pass both checks before approval.
     unresolved = len(queries) - sum(r["addressed"] for r in responses)
+    evidence = {}
+    if checks:
+        rows = witnesses.summarize(checks, revision, review)
+        evidence = dict(lookup=lookup, witnesses=rows, original_unanswered=unresolved)
+        unresolved -= sum(row["corrected"] for row in rows)
     approve = review["answer"].get("verdict") == "通过"
     supported = approve and candidate["grounded"] and review["grounded"] and not unresolved
     reason = (
@@ -340,6 +387,7 @@ def discuss(ctx, task, truth, root):
         unanswered=unresolved,
         reason=reason,
         calls=ctx.calls,
+        **evidence,
         **({"constraints": screen, "constraint_receipt": receipt} if screen else {}),
     ), decision
 

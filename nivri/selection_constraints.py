@@ -92,7 +92,7 @@ def lines(sheet):
     return rows
 
 
-def _choices(task, sheet):
+def _choices(task, sheet, gaps=None):
     """Every eligible row, tie, abstention and challenge. No unique option is injected."""
     normal = []
     other = []
@@ -103,19 +103,21 @@ def _choices(task, sheet):
         if fact["name"] == task.rank and name in sheet["options"]:
             normal.append(f"{name}｜{item}")
             other.append("并列｜" + item)
-        if fact["name"] in sheet["uncertain"].get(name, []):
+        if key in gaps if gaps is not None else fact["name"] in sheet["uncertain"].get(name, []):
             other.append("待补证｜" + item)
     for row in sheet["violations"]:
         key = row["cell"]
         item = f"{key}={task.facts[key]['raw']}"
         limited.append(f"{row['option']}｜{item}")
     anchor = limited[0].split("｜", 1)[1]
-    other.extend(["均不满足｜" + anchor, "待补证｜" + anchor])
+    other.append("均不满足｜" + anchor)
+    if gaps is None:
+        other.append("待补证｜" + anchor)
     return normal + other, limited
 
 
-def prepare(task, sheet, *, reviewing, other):
-    normal, excluded = _choices(task, sheet)
+def prepare(task, sheet, *, reviewing, other, gaps=None):
+    normal, excluded = _choices(task, sheet, gaps)
     requirement = f"从合格项中比较{task.rank}，取" + ("最高" if task.direction == 1 else "最低") + "。"
     if reviewing:
         name = "ruling"
@@ -134,6 +136,8 @@ def prepare(task, sheet, *, reviewing, other):
             "若质疑证据可保留异议，明确写异议｜原方案｜格号=原值。"
         )
     prompt = instruction + requirement + "缺件可能改变结果时选待补证。只输出 JSON。"
+    if gaps is not None and not gaps:
+        prompt = instruction + requirement + "原表未发现相关缺值或冲突。只输出 JSON。"
     form = mission_flow._object(**{name: dict(type="string", enum=choices)})
     facts = "\n本机约束核对\n" + "\n".join(lines(sheet)) + "\n可比原件 " + " ".join(normal)
     return prompt, facts, form

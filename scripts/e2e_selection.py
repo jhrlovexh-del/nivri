@@ -31,10 +31,17 @@ def response(name, stage, body):
     if stage == "选型追问":
         return dict(cell="R1C2", angle="约束")
     correct = dict(pick="乙", cell="R2C3", value="95")
+    mismatch = lead and "复查单" in body["messages"][-1]["content"]
     if stage == "选型答复":
-        return dict(dict(pick="甲", cell="R1C3", value="98") if lead else correct, askedValue="301")
+        return dict(
+            dict(pick="甲", cell="R1C3", value="98") if lead else correct,
+            askedValue="300" if mismatch else "301",
+        )
     assert (stage, lead) in [("选型返工", True), ("选型复核", False)]
     assert "301元 > 300元" in body["messages"][-1]["content"]
+    if mismatch:
+        assert "程序查表" in body["messages"][-1]["content"]
+        return dict(proposal="乙｜R2C3=95", correction="R1C2=301")
     return dict(proposal="乙｜R2C3=95") if lead else dict(ruling="通过｜乙｜R2C3=95")
 
 
@@ -199,6 +206,27 @@ def main():
             assert len(log) == 8 and not any(
                 "PRIVATE_COLUMN" in x or "mission_preview" in x for x in sent
             )
+            panel.get_by_role("button", name="写下新目标").click()
+            kind.select_option("selection")
+            goal.fill(GOAL)
+            panel.get_by_text("本次提供方案表", exact=True).click()
+            panel.get_by_label("本次方案表").fill(RAW.replace("账单A", "复查单"))
+            pair.check()
+            panel.get_by_role("button", name="核对方案").click()
+            witness = result.locator(".selectionLookup")
+            expect(witness).to_contain_text("与同列R2C2相同", timeout=20000)
+            expect(witness).to_contain_text("原值 301")
+            expect(witness).to_contain_text("在程序提示下已更正")
+            expect(result).to_contain_text("程序核算与成员复核一致")
+            expect(comparison).to_contain_text("另行检查未通过")
+            snap("lookup", witness)
+            with page.expect_download() as event:
+                result.get_by_role("button", name="下载当时的建议与原表").click()
+            report = event.value.path().read_text("utf-8-sig")
+            assert "原件查表" in report and "填写 300" in report and "选择 R1C2=301" in report
+            page.reload()
+            expect(witness).to_contain_text("在程序提示下已更正")
+            assert len(log) == 16
             assert not errors, errors
             browser.close()
     print(

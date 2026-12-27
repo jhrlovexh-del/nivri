@@ -262,7 +262,7 @@ def compile_route(s, p, stamp, cmd, chosen, maximum):
                 "双人独立选型需要两名不同的本机成员及模型。未调用订阅。",
             )
             require(cap >= selection_plan.BUDGET, "双人独立选型需要最多 8 次本机调用，本次上限不足。")
-            request.update(limit=selection_plan.BUDGET, strategy="screened")
+            request.update(limit=selection_plan.BUDGET, strategy="witnessed")
             title = "双人独立选型"
             message = "两名本机成员先独立作答，再交叉核对分歧，必要时返工。复核针对末稿，另按原表核算。"
     if kind == "calculation":

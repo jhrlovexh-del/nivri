@@ -116,7 +116,7 @@ def run_goal(
                         "delivery": "selection",
                         "table": table or "",
                         "option_ref": None,
-                        "strategy": "screened",
+                        "strategy": "witnessed",
                     }
                     if selection
                     else {"delivery": "table", "table": table, "share": share}
