@@ -4,7 +4,21 @@
 
 一个能让你创建、导入和管理 AI 成员的本地工作台。成员、模型和项目各自独立，换模型保留成员的身份、分工和历史。支持个人工作区和隔离演示。
 
-**0.156.0 · 本地开发候选版**　[25+6 进展](docs/progress.md) · [一句话找规律](docs/discover-tool.md) · [共同误判后返工](docs/group-contrast.md) · [跨项目借用](docs/method-transfer.md) · [复用工具](docs/tool-reuse.md) · [设计反例](docs/group-trials.md) · [复核计算器](docs/calculated-review.md) · [团队研发](docs/group-team.md) · [当前目标与更正](docs/project-purpose.md) · [分组工具](docs/group-tools.md) · [漏审处置](docs/selection-remedies.md) · [共同错选与复测](docs/selection-memory.md) · [追问原值核对](docs/selection-witnesses.md) · [按目标选择订阅](docs/one-goal-subscription.md) · [交付记录](docs/delivery-library.md) · [返工筛查](docs/selection-constraints.md) · [文稿范围](docs/writing-scope.md) · [复核裁决](docs/linked-review.md) · [选型对照](docs/selection-comparison.md) · [开工条件](docs/dispatch-conditions.md) · [写作经验](docs/writing-memory.md) · [任务回执](docs/mission-receipts.md) · [栏目接手](docs/writer-transfer.md) · [中断交付](docs/atomic-delivery.md) · [版本取材](docs/release-handover.md) · [交接简报](docs/project-briefing.md) · [原件勘误](docs/correction-impact.md) · [失败处置](docs/decision-diagnosis.md) · [跨环境恢复](docs/portable-delivery.md) · [逐栏交付](docs/section-editing.md) · [栏目编排](docs/section-planning.md) · [自动分工](docs/goal-routing.md) · [零调用选型](docs/selection-routing.md) · [方案选型与交叉质疑](docs/selection.md) · [从同答错误生成检查](docs/learned-checks.md) · [成员独答与对照](docs/blind-comparison.md) · [交付后独答](docs/independent-practice.md) · [试判与意图纠正](docs/intent-learning.md) · [分析本机表格](docs/goal-contract.md) · [更正和重审](docs/source-revisions.md) · [交付仿真实验](docs/local-experiment.md) · [接入已有订阅](docs/subscriptions.md) · [一个目标交给团队](docs/autonomous-team.md) · [Alma 源码与团队学习](docs/team-learning.md) · [产品定位和 31 项逐项差距](docs/product-review.md) · [愿景](VISION.md) · [验收](docs/acceptance.md) · [开发进度](STATUS.md) · [旧版迁移](docs/integration.md)
+**0.157.0 · 本地开发候选版**　[打开工作台](docs/desktop.md) · [一个目标交给团队](docs/autonomous-team.md) · [25+6 进展](docs/progress.md) · [验收](docs/acceptance.md)
+
+Windows 上双击 [Nivri.cmd](Nivri.cmd)。已登记的工作台会载入原有本机团队和只读交付清单。新安装先按下方步骤构建，未登记时打开隔离演示。启动不会自动向订阅服务发送任务。
+
+<details>
+<summary>按任务查用法和实现依据</summary>
+
+- **启动与分工**　[当前目标与更正](docs/project-purpose.md) · [开工条件](docs/dispatch-conditions.md) · [自动分工](docs/goal-routing.md) · [按目标选择订阅](docs/one-goal-subscription.md) · [任务回执](docs/mission-receipts.md) · [试判与意图纠正](docs/intent-learning.md) · [接入已有订阅](docs/subscriptions.md)
+- **数据与工具**　[一句话找规律](docs/discover-tool.md) · [共同误判后返工](docs/group-contrast.md) · [跨项目借用](docs/method-transfer.md) · [复用工具](docs/tool-reuse.md) · [设计反例](docs/group-trials.md) · [复核计算器](docs/calculated-review.md) · [团队研发](docs/group-team.md) · [分组工具](docs/group-tools.md) · [分析本机表格](docs/goal-contract.md) · [交付仿真实验](docs/local-experiment.md)
+- **文稿与交接**　[文稿范围](docs/writing-scope.md) · [写作经验](docs/writing-memory.md) · [栏目接手](docs/writer-transfer.md) · [版本取材](docs/release-handover.md) · [交接简报](docs/project-briefing.md) · [原件勘误](docs/correction-impact.md) · [逐栏交付](docs/section-editing.md) · [栏目编排](docs/section-planning.md)
+- **方案与复核**　[漏审处置](docs/selection-remedies.md) · [共同错选与复测](docs/selection-memory.md) · [追问原值核对](docs/selection-witnesses.md) · [返工筛查](docs/selection-constraints.md) · [复核裁决](docs/linked-review.md) · [选型对照](docs/selection-comparison.md) · [零调用选型](docs/selection-routing.md) · [方案选型与交叉质疑](docs/selection.md) · [从同答错误生成检查](docs/learned-checks.md) · [成员独答与对照](docs/blind-comparison.md) · [交付后独答](docs/independent-practice.md)
+- **交付与恢复**　[交付记录](docs/delivery-library.md) · [中断交付](docs/atomic-delivery.md) · [失败处置](docs/decision-diagnosis.md) · [跨环境恢复](docs/portable-delivery.md) · [更正和重审](docs/source-revisions.md) · [旧版迁移](docs/integration.md)
+- **设计与版本依据**　[Alma 源码与团队学习](docs/team-learning.md) · [产品定位和 31 项逐项差距](docs/product-review.md) · [愿景](VISION.md) · [开发进度](STATUS.md)
+
+</details>
 
 使用两种本机模型和本机已缓存的隔离镜像，可在「自主协作 → 交付类型 → BPSK 仿真实验」给一个目标，下载 [Python 代码、原始记录、计数、曲线和报告](docs/local-experiment.md)。实验区不使用订阅。
 
@@ -14,7 +28,7 @@
 
 在同一项目中给本机成员安排任务，选「要求单行 JSON 对象」并约定字段。已有两份不同的签收和一份退回时，Nivri 会尝试推导字段关系。它先在新回件上静默检验，等新正例和反例都对得上，派工预览里才会提供「加入自查并重新预览」。默认不附加。点回件下的「团队自查」可核对来源或暂停。出现反例会停止借用，独立复核和本人验收仍然必需。
 
-本机已构建的研究候选可双击 [Nivri-Research.cmd](Nivri-Research.cmd)，在 18743 打开单独的空白工作区。旧工作区继续使用原入口。仅当本人选择试迁移时，才用 `.venv\Scripts\python.exe scripts/research_preview.py --backup <导出的文件路径>` 在 18744 暂存，保留导出原件副本，不恢复旧授权。
+研究预览用 `.venv\Scripts\python.exe -I -B -X utf8 scripts/research_preview.py`，在 18743 打开单独的工作区。仅当本人选择试迁移时，才用 `.venv\Scripts\python.exe scripts/research_preview.py --backup <导出的文件路径>` 在 18744 暂存，保留导出原件副本，不恢复旧授权。
 
 在项目中添加带明确单位的约束和采样记录，展开“本机核对”查看原文、复算和裁决。表格试算可展开“查看方法沿革与独立检查”。
 
@@ -39,7 +53,7 @@ npm.cmd --prefix ui run build
 .venv\Scripts\python.exe -I -B -X utf8 scripts/open.py
 ```
 
-Windows 再次使用可双击 `Nivri.cmd`。macOS 或 Linux 把 npm.cmd 换成 npm，最后一行用 `.venv/bin/python -I -B -X utf8 scripts/open.py`。开发验证环境为 Windows。启动后打开 [本地工作台](http://127.0.0.1:7316/)。在服务所在终端按 Ctrl+C 停止。手动启动可用虚拟环境的 Python 运行 `nivri.py start --port 7316`。
+上面的命令启动[本地演示](http://127.0.0.1:7316/)。已登记的团队用 `Nivri.cmd` 打开，端口以登记为准。macOS 或 Linux 把 npm.cmd 换成 npm，最后一行用 `.venv/bin/python -I -B -X utf8 scripts/open.py`。开发验证环境为 Windows。在服务所在终端按 Ctrl+C 停止。手动启动可用虚拟环境的 Python 运行 `nivri.py start --port 7316`。
 
 1. 在演示工作区打开「无线感知 · 跨场景验证」。两个场景相差 23 个百分点，漏采会怎样影响结论？从正文点「质疑」，再从右侧返回原文。
 2. 打开「项目详情」查看验收依据。尝试让实施者签署独立复核，观察阻止原因。让独立成员复核后打开「收件箱」，查看哪一条已自动归档。点击归档记录可以查看对应的复核人或交付凭据。

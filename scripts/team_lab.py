@@ -236,7 +236,7 @@ def local_models(server, writer, reviewer, port, checks=None):
     ]
 
 
-def main():
+def main(argv=None):
     from nivri import delivery_sources
     from nivri.store import require
     from scripts import launcher_health
@@ -293,7 +293,7 @@ def main():
     )
     parser.add_argument("--revise", type=int, help="从相同目标和新 CSV 更正指定的已交付编号并复核。")
     parser.add_argument("--reason", help="更正的依据。与 --revise 和 --source-label 一起使用。")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     require(
         not args.member_exam
         or not (
@@ -370,7 +370,10 @@ def main():
             available(args.port)
         except OSError:
             # A bind failure never authorizes a new server, even if the listener disappears.
-            require(launcher_health.ready(args.port, folder), launcher_health.MISMATCH)
+            require(
+                launcher_health.ready(args.port, folder, registered=registered),
+                launcher_health.MISMATCH,
+            )
             running = True
     models = local_models(args.server, args.writer, args.reviewer, args.port, args.verify_files)
     if running:

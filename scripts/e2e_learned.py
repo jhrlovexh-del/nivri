@@ -109,6 +109,11 @@ def main():
             exam.locator("summary").first.click()
             if lost:
                 expect(exam).to_contain_text("本机计算超时")
+                expect(exam).to_contain_text(re.compile(r"生成规则耗时 \d+ 毫秒"))
+                expect(exam).not_to_contain_text("封存后验证耗时")
+                snap("fit-timeout", exam)
+                paragraph = exam.locator(".examFindings p").filter(has_text="生成规则耗时")
+                expect(paragraph).to_have_css("display", "block")
             for _ in range(0 if lost else 2):
                 button(exam, "核对本机成员和预算").click()
                 button(exam, "开始本机独答").click()

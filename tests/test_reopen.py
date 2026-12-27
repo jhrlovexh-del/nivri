@@ -30,7 +30,9 @@ def app(tmp_path, monkeypatch):
     index.write_bytes(b"<!doctype html><title>fixture</title>")
     monkeypatch.setattr(web, "DIST", dist)
     original_id = web.instance_id
-    monkeypatch.setattr(web, "instance_id", lambda root, dist=dist: original_id(root, dist))
+    monkeypatch.setattr(
+        web, "instance_id", lambda root, dist=dist, **kwargs: original_id(root, dist, **kwargs)
+    )
     writer, reviewer, server = [tmp_path / n for n in ("writer", "reviewer", "server")]
     for f in (writer, reviewer, server):
         f.write_bytes(f.name.encode())
@@ -240,6 +242,21 @@ def test_current_nivri_routes_supply_both_checks_and_another_installation_is_rej
     with pytest.raises(RuntimeError):
         app.invoke(launcher.main, "open")
     assert len(app.opened) == 2 and not app.served
+
+
+def test_reopen_requires_the_same_registered_delivery_list(app):
+    from dataclasses import replace
+
+    from nivri.delivery_sources import Source
+    from scripts.launcher_health import ready
+
+    item = Source(str(app.tmp_path / "old.db"), "team", 2, "已核对", "a" * 64)
+    app.mock.response["instance"] = web.instance_id(app.folder, app.dist, registered=(item,))
+    assert ready(7316, app.folder, registered=(item,))
+    for wrong in ((), (replace(item, original="b" * 64),), (replace(item, number=3),)):
+        with pytest.raises(RuntimeError):
+            ready(7316, app.folder, registered=wrong)
+    assert not app.opened and not app.served
 
 
 def test_only_a_cold_open_can_start_a_server_and_a_busy_port_cannot_trigger_migration(app, monkeypatch):

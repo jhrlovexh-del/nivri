@@ -88,6 +88,14 @@ export function LearnedCheck({
       {(!check.paused || !ok) && (
         <p>
           {failures[check.reason]}
+          {(check.phase === "fit" || check.phase === "verify") &&
+            Number.isSafeInteger(check.phase_ms) &&
+            check.phase_ms >= 0 && (
+              <span>
+                {check.phase === "fit" ? "生成规则" : "封存后验证"}耗时{" "}
+                {check.phase_ms} 毫秒。
+              </span>
+            )}
           {states[check.state]}
         </p>
       )}

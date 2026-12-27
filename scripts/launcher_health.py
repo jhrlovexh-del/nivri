@@ -14,7 +14,7 @@ def _unique(fields):
     return values
 
 
-def ready(port, folder, *, verify_page=True, connection=None):
+def ready(port, folder, *, verify_page=True, connection=None, registered=()):
     from nivri import __version__, web
 
     if not 1024 <= port <= 65535:
@@ -34,7 +34,10 @@ def ready(port, folder, *, verify_page=True, connection=None):
             raise RuntimeError(MISMATCH)
         data = json.loads(raw, object_pairs_hook=_unique)
         expected = dict(
-            app="nivri", ready=True, version=__version__, instance=web.instance_id(folder, web.DIST)
+            app="nivri",
+            ready=True,
+            version=__version__,
+            instance=web.instance_id(folder, web.DIST, registered=registered),
         )
         if data != expected or data["ready"] is not True:
             raise RuntimeError(MISMATCH)

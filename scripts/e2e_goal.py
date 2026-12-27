@@ -18,6 +18,20 @@ RAW = "站点,流量,时延\n北,122,3\n东,51,8\n南,4,5"
 OPTIONS = "方案,来源,费用(元),覆盖率(%)\n甲,记录A,301,97\n乙,记录B,299,94"
 
 
+def snapshots(page, prefix, panel=None, *, height=920):
+    def snap(label, node):
+        boundary = node if panel is None else panel
+        for width in (1440, 390, 320):
+            page.set_viewport_size(dict(width=width, height=height))
+            node.evaluate("e=>e.scrollIntoView({block:'start',behavior:'instant'})")
+            assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+            assert boundary.evaluate("e=>e.scrollWidth<=e.clientWidth+1")
+            if out := os.getenv("NIVRI_SCREENSHOTS"):
+                page.screenshot(path=str(Path(out) / f"{prefix}-{label}-{width}.png"))
+
+    return snap
+
+
 def attach(path, body, label):
     with database(path) as s:
         p = s.last("project", "local-team")
@@ -372,14 +386,7 @@ def group_case():
                 expect(panel.locator(".missionScope")).to_contain_text("从样例开发分组工具")
                 panel.get_by_role("button", name="生成并核对工具").click()
 
-            def snap(name, node):
-                for width in (1440, 390, 320):
-                    page.set_viewport_size(dict(width=width, height=920))
-                    node.evaluate("e=>e.scrollIntoView({block:'start',behavior:'instant'})")
-                    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
-                    assert panel.evaluate("e=>e.scrollWidth<=e.clientWidth+1")
-                    if out := os.getenv("NIVRI_SCREENSHOTS"):
-                        page.screenshot(path=str(Path(out) / f"tool-{name}-{width}.png"))
+            snap = snapshots(page, "tool", panel)
 
             submit(raw)
             result = panel.get_by_role("region", name="分组工具", exact=True)
@@ -448,14 +455,7 @@ def project_case():
             writer = panel.get_by_label("协作目标")
             context = panel.get_by_role("region", name="当前项目依据")
 
-            def snap(label, node):
-                for w in (1440, 390, 320):
-                    page.set_viewport_size(dict(width=w, height=890))
-                    node.evaluate("e=>e.scrollIntoView({block:'start',behavior:'instant'})")
-                    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
-                    assert node.evaluate("e=>e.scrollWidth<=e.clientWidth+1")
-                    if out := os.getenv("NIVRI_SCREENSHOTS"):
-                        page.screenshot(path=str(Path(out) / f"purpose-{label}-{w}.png"))
+            snap = snapshots(page, "purpose", height=890)
 
             writer.fill("看看这个项目的进度，争取最大限度改进。")
             expect(context).to_contain_text("求时延的平均值")
@@ -739,14 +739,7 @@ def transfer_case():
                 ).click()
                 panel.get_by_label("协作目标").fill(text)
 
-            def snap(tag, node):
-                for width in (1440, 390, 320):
-                    page.set_viewport_size(dict(width=width, height=920))
-                    node.evaluate("e=>e.scrollIntoView({block:'start',behavior:'instant'})")
-                    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
-                    assert panel.evaluate("e=>e.scrollWidth<=e.clientWidth+1")
-                    if out := os.getenv("NIVRI_SCREENSHOTS"):
-                        page.screenshot(path=str(Path(out) / f"transfer-{tag}-{width}.png"))
+            snap = snapshots(page, "transfer", panel)
 
             switch("设备周报")
             write(

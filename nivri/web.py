@@ -30,16 +30,19 @@ from .voice import Voice
 DIST = Path(__file__).resolve().parents[1] / "ui" / "dist"
 
 
-def instance_id(root, dist=DIST):
+def instance_id(root, dist=DIST, *, registered=()):
     """Distinguish local installations. This is not an authentication token."""
+    from dataclasses import asdict
+
     page = Path(dist) / "index.html"
-    return digest(
-        [
-            str(Path(root).resolve()),
-            str(page.resolve()),
-            page.read_text(encoding="utf-8") if page.is_file() else None,
-        ]
-    )
+    identity = [
+        str(Path(root).resolve()),
+        str(page.resolve()),
+        page.read_text(encoding="utf-8") if page.is_file() else None,
+    ]
+    if registered:
+        identity.append(digest([asdict(entry) for entry in registered]))
+    return digest(identity)
 
 
 def app_for(root, port=7316, dist=DIST, runtime=None, *, registered=()):
@@ -60,7 +63,7 @@ def app_for(root, port=7316, dist=DIST, runtime=None, *, registered=()):
             watches.close()
 
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifetime)
-    instance = instance_id(root, dist)
+    instance = instance_id(root, dist, registered=registered)
     folder = os.getenv("NIVRI_PUBLIC_POOL")
     release_view = (Path(root) / "work" / ".release-workspace").is_file()
     jobs = (
