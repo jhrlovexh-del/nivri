@@ -127,6 +127,7 @@ def restore_file(store, name):
             intent_memory,
             lab_lessons,
             quantity_lab,
+            selection_recall,
             study_cards,
             table_methods,
             writing_memory,
@@ -137,6 +138,7 @@ def restore_file(store, name):
         quantity_lab.on_restore(store)
         table_methods.on_restore(store)
         writing_memory.on_restore(store)
+        selection_recall.on_restore(store)
         intent_memory.on_restore(store)
         lab_lessons.on_restore(store)
         study_cards.on_restore(store)

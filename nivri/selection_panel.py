@@ -2,6 +2,7 @@
 
 from . import mission_flow, selection_constraints, selection_ruling
 from . import selection_data as data
+from . import selection_memory as memory
 from . import selection_witnesses as witnesses
 from .store import digest, encode, require
 
@@ -142,6 +143,7 @@ def interview(
     feedback=None,
     screen=None,
     correction=None,
+    counterexample=None,
 ):
     prompt = INTRO
     facts = material(task)
@@ -184,6 +186,9 @@ def interview(
         require(anchored and correction["role"] == role, witnesses.BAD)
         prompt, facts, form = witnesses.prepare(task, correction, prompt, facts, form)
     reserve = 1 if stage != REVIEW else 0
+    if counterexample:
+        require(stage in (QUERY, ANSWER), memory.STALE)
+        facts += "\n" + memory.clue(counterexample)
     reply = ctx.ask(role, stage, prompt, facts, form, part, parents, reserve)
     answer = parse(reply["text"], form)
     amendment = answer.pop("correction", None)
@@ -268,6 +273,14 @@ def discuss(ctx, task, truth, root):
     seats = (lead, critic)
     first = [interview(ctx, task, truth, n, INITIAL, i + 1, [root]) for i, n in enumerate(seats)]
     revealed = paired_event(ctx, INITIAL, first)
+    check = None
+    counterexample = None
+    if "crosscheck" in ctx.run:
+        check = memory.assess(ctx.run["crosscheck"], task, truth, first)
+        revealed = ctx.emit("selection_recurrence", parents=[revealed], review=check)
+        check = dict(check, receipt=revealed)
+        if check["given"]:
+            counterexample = check
     needs_cross = (
         not all(x["grounded"] for x in first)
         or bool(truth["issues"])
@@ -280,7 +293,15 @@ def discuss(ctx, task, truth, root):
     if needs_cross:
         queries = [
             interview(
-                ctx, task, truth, n, QUERY, i + 1, [revealed, first[1 - i]["id"]], other=first[1 - i]
+                ctx,
+                task,
+                truth,
+                n,
+                QUERY,
+                i + 1,
+                [revealed, first[1 - i]["id"]],
+                other=first[1 - i],
+                counterexample=counterexample,
             )
             for i, n in enumerate(seats)
         ]
@@ -299,6 +320,7 @@ def discuss(ctx, task, truth, root):
                 [opened, incoming["id"], first[i]["id"]],
                 other=first[i],
                 question=incoming,
+                counterexample=counterexample,
             )
             responses.append(result)
             last[i] = result
@@ -373,6 +395,8 @@ def discuss(ctx, task, truth, root):
         if unresolved
         else "different"
     )
+    if check:
+        evidence["crosscheck"] = memory.follow(check, responses, supported)
     decision = ctx.emit(
         "selection_check", parents=[candidate["id"], review["id"]], agreed=supported, reason=reason
     )

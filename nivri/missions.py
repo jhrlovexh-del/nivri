@@ -33,6 +33,7 @@ from . import (
     selection_pairing,
     selection_panel,
     selection_plan,
+    selection_recall,
     source_revisions,
     study_cards,
     table_direct,
@@ -69,6 +70,7 @@ OPS = (
     "mission_retract",
     "mission_forget_lesson",
     "mission_writer_memory",
+    "mission_selection_memory",
 )
 REASONS = {
     "writing_paused": "旧写作经验已暂停，不能再按这份分工继续。请重新核对目标。",
@@ -77,6 +79,7 @@ REASONS = {
     "brief_unverified": "引用或独立复核未通过。保留未决项，本次未交付。",
     "selection_mismatch": selection_flow.BAD,
     "selection_stale": selection_plan.STALE,
+    "selection_memory": selection_recall.STALE,
     "calculation_stale": "原表有了更新或已经撤回，旧核算不能用作当前结果。",
     "calculation_mismatch": table_direct.ERROR,
     "superseded": "来源已更正。旧结论暂停使用，修订需重新复核。",
@@ -199,6 +202,8 @@ def _view(s, run, active, p):
             code = "unresolved"
         elif not writing_memory.live(s, run):
             code = "writing_paused"
+        elif not selection_recall.live(s, run):
+            code = "selection_memory"
         elif lab:
             try:
                 intent_memory.guard(s, p, run["goal"])
@@ -318,7 +323,7 @@ def _view(s, run, active, p):
             )
             and selection_live
             and status == "interrupted"
-            and code not in ("unresolved", "owner_hold", "writing_paused")
+            and code not in ("unresolved", "owner_hold", "writing_paused", "selection_memory")
             and not active
             and (not table or not table_methods.stopped(s, run["id"]) and source_revisions.live(s, run))
             and (not run.get("lesson") or not s.last("lab_stop", str(run["lesson"]["origin"])))
@@ -383,6 +388,8 @@ class Run:
         latest = s.last("mission", self.p["key"])
         if latest and latest.get("delivery") == "selection" and not selection_plan.live(s, latest):
             raise Halt("selection_stale")
+        if latest and not selection_recall.live(s, latest):
+            raise Halt("selection_memory")
         if (
             self.lab
             and self.lab["delivery"] == "brief"
@@ -775,18 +782,20 @@ class Missions:
                 chosen = None
             prior = s.last("mission", p["key"])
             stamp = digest([p["id"], seats, prior and prior["id"], subscribed])
-            if op == "mission_writer_memory":
+            if op in ("mission_writer_memory", "mission_selection_memory"):
+                option = writing_memory if op == "mission_writer_memory" else selection_recall
                 require(
                     not subscribed
                     and chosen
                     and not self.active
                     and not self.runtime.active
                     and not self.runtime.mission_busy,
-                    writing_memory.STALE,
+                    option.STALE,
                 )
-                return writing_memory.preference(s, p, stamp, cmd, base, chosen, MAX_CALLS)
+                return option.preference(s, p, stamp, cmd, base, chosen, MAX_CALLS)
             automatic = op == "mission_start" and cmd.get("delivery") == "auto"
             assignment = None
+            crosscheck = None
             if op in calculation_changes.WRITE:
                 require(
                     not subscribed
@@ -804,6 +813,7 @@ class Missions:
                 if op == "mission_route":
                     return cmd
                 assignment = cmd.pop("writer_policy", None)
+                crosscheck = cmd.pop("crosscheck", None)
                 if cmd.get("delivery") == "calculation" or (
                     cmd.get("delivery") == "brief" and cmd["limit"] == 0
                 ):
@@ -1064,6 +1074,8 @@ class Missions:
                 elif selection and op == "mission_resume":
                     require(selection_plan.live(s, prior), selection_plan.STALE)
                     selection_plan.verify(prior)
+                    require(selection_recall.live(s, prior), selection_recall.STALE)
+                    selection_recall.validate(s, prior)
                     metadata = dict(
                         flow=selection_data.VERSION, delivery="selection", local_seats=local
                     )
@@ -1081,6 +1093,7 @@ class Missions:
                         linked=linked,
                         screened=cmd.get("strategy") in ("screened", "witnessed"),
                         witness=cmd.get("strategy") == "witnessed",
+                        crosscheck=crosscheck,
                     )
                 elif table and op == "mission_resume":
                     require(source_revisions.live(s, prior), "引用的证据已更正或撤回。")

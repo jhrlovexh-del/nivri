@@ -315,6 +315,9 @@ function Comparison({ entry }: { entry: Row }) {
       )}
       {check && (
         <>
+          {entry.crosscheck?.given && (
+            <p>两份首答先封存。交叉追问与答复看过程序提供的本轮反例。</p>
+          )}
           {entry.assistance && (
             <p>
               返工前已提供程序筛查 #{entry.assistance.receipt}
@@ -328,7 +331,11 @@ function Comparison({ entry }: { entry: Row }) {
             <dd>{shown(check.initial[0])}</dd>
             <dt>主笔末稿</dt>
             <dd>{shown(check.final)}</dd>
-            <dt>{entry.assistance ? "复核人的选择" : "复核人自答"}</dt>
+            <dt>
+              {entry.assistance || entry.crosscheck?.given
+                ? "复核人的选择"
+                : "复核人自答"}
+            </dt>
             <dd>{shown(check.reviewer)}</dd>
             <dt>对末稿的裁决</dt>
             <dd>{check.review_verdict || "未给出有效裁决"}</dd>
@@ -461,6 +468,21 @@ export function SelectionReport({
                 : "依据本次提供的原表"}
             </p>
           </div>
+          {s.crosscheck && (
+            <details open className="selectionMemory">
+              <summary>
+                {team.crosscheck.phase === "withdraw"
+                  ? "撤去提示后独答"
+                  : "共同错选复查"}{" "}
+                · #{team.crosscheck.receipt}
+              </summary>
+              {s.crosscheck.map((line: string, i: number) => (
+                <div key={i} className="selectionEvidence">
+                  {line}
+                </div>
+              ))}
+            </details>
+          )}
           {s.lookup && (
             <details open className="selectionLookup">
               <summary>

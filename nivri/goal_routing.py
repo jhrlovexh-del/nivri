@@ -12,6 +12,7 @@ from . import (
     section_planning,
     selection_data,
     selection_plan,
+    selection_recall,
     selection_ruling,
     source_revisions,
     table_plan,
@@ -276,6 +277,12 @@ def compile_route(s, p, stamp, cmd, chosen, maximum):
         origin=source.label if source else None,
         source=source.ref if source else None,
     )
+    if kind == "selection" and request["strategy"] == "witnessed":
+        study, view = selection_recall.choose(s, p, goal, source.table, chosen)
+        if study:
+            request["crosscheck"] = study
+        if view:
+            public["crosscheck"] = view
     if kind == "text" and (finding := failure_review.prior(s, p, goal, chosen)):
         public["history"] = finding
     if allow_changes:

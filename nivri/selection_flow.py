@@ -3,8 +3,10 @@
 from . import lab_flow
 from . import selection_data as data
 from . import selection_direct as direct
+from . import selection_memory as memory
 from . import selection_panel as panel
 from . import selection_plan as plans
+from . import selection_recall as recall
 from . import selection_witnesses as witnesses
 from .store import digest, require
 
@@ -76,6 +78,8 @@ def report(run, task, truth, team):
                 "### 成员原答与复核",
             ]
         )
+    if check := team.get("crosscheck"):
+        lines.extend([f"### 共同错误复查 #{check['receipt']}", *memory.lines(check)])
     if team.get("witnesses"):
         lines.extend(
             [f"### 原件查表 #{team['lookup']}", witnesses.NOTICE, *witnesses.lines(team["witnesses"])]
@@ -129,6 +133,12 @@ def execute(ctx):
 
 
 def verified(s, run, end):
+    recall.validate(s, run)
+    return replay_sealed(s, run, end)
+
+
+def replay_sealed(s, run, end):
+    """Reconstruct this run only. The caller verifies any preceding learning evidence."""
     if run["flow"] == direct.VERSION:
         return direct.verified(s, run, end, report)
     events = list(s.get("mission_event", str(run["id"])))
@@ -154,6 +164,9 @@ def explain(run, artifact):
     return dict(
         constraints=selection_constraints.view(task, artifact),
         lookup=witnesses.view(task, run, artifact["team"]),
+        crosscheck=memory.lines(artifact["team"]["crosscheck"])
+        if artifact["team"].get("crosscheck")
+        else None,
         ruling=NOTICE if "ruling" in run and artifact["team"]["review"] else None,
         evidence=run["option_source"],
         original=task.material,

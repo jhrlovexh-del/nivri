@@ -148,6 +148,32 @@ export function GoalPreview({
               </p>
             </details>
           )}
+          {plan.crosscheck && remember && (
+            <div className="writerPolicy">
+              <strong>共同错选 · 任务 #{plan.crosscheck.previous}</strong>
+              <p>
+                首答 #{plan.crosscheck.responses[0]} 和 #
+                {plan.crosscheck.responses[1]} 一同选中违反「
+                {plan.crosscheck.relation}」条件的方案。
+              </p>
+              <p>
+                {!plan.crosscheck.enabled
+                  ? "已暂停本条经验。"
+                  : plan.crosscheck.phase === "withdraw"
+                    ? "上次交叉核对已给过提示。这次撤去专门提示，先看两人的独立判断。"
+                    : "两人独答后，若在新表中共同犯同类错误，交叉核对时会指出本次原值和门槛。"}
+                旧表和旧答不会发给成员。
+              </p>
+              <button
+                type="button"
+                disabled={locked}
+                onClick={() => remember(plan.crosscheck)}
+              >
+                {plan.crosscheck.enabled ? "暂停" : "恢复"}参考任务 #
+                {plan.crosscheck.previous}
+              </button>
+            </div>
+          )}
           {plan.writers && (
             <div className="writerPolicy">
               {plan.writers.hint && (

@@ -19,13 +19,19 @@ RAW = "方案,来源,工期(天),费用(元),覆盖率(%)\n甲,账单A,5,301,98\
 
 def response(name, stage, body):
     lead = name == "author-local"
+    current = body["messages"][-1]["content"]
+    repeat = "复测一" in current
+    holdout = "复测二" in current
+    assert ("程序核对本次原件" in current) == (repeat and stage in ("选型追问", "选型答复"))
     if stage == "选型独答":
         assert len(body["messages"]) == 2 and all(
             "pick" not in x["content"] for x in body["messages"][1:]
         )
+        if holdout:
+            return dict(pick="乙", cell="R2C3", value="95")
         return (
             dict(pick="甲", cell="R1C3", value="98")
-            if lead
+            if lead or "复查单" in current or repeat
             else dict(pick="乙", cell="R1C2", value="301")
         )
     if stage == "选型追问":
@@ -33,11 +39,16 @@ def response(name, stage, body):
     correct = dict(pick="乙", cell="R2C3", value="95")
     mismatch = lead and "复查单" in body["messages"][-1]["content"]
     if stage == "选型答复":
+        if repeat or holdout:
+            return dict(correct, askedValue="301")
         return dict(
             dict(pick="甲", cell="R1C3", value="98") if lead else correct,
             askedValue="300" if mismatch else "301",
         )
     assert (stage, lead) in [("选型返工", True), ("选型复核", False)]
+    if repeat or holdout:
+        assert not lead
+        return dict(ruling="通过｜乙", quote="R2C3=95")
     assert "301元 > 300元" in body["messages"][-1]["content"]
     if mismatch:
         assert "程序查表" in body["messages"][-1]["content"]
@@ -227,6 +238,35 @@ def main():
             page.reload()
             expect(witness).to_contain_text("在程序提示下已更正")
             assert len(log) == 16
+            for name, cost in (("复测一", "254"), ("复测二", "241")):
+                panel.get_by_role("button", name="写下新目标").click()
+                kind.select_option("auto")
+                raw = RAW.replace("账单A", name).replace("260", cost)
+                goal.fill("请两名本机成员独立选型，" + GOAL[1:] + "\n" + raw)
+                policy = panel.locator(".writerPolicy")
+                expect(policy).to_contain_text("共同错选")
+                if name == "复测一":
+                    policy.get_by_role("button", name="暂停参考任务").click()
+                    expect(policy).to_contain_text("已暂停本条经验")
+                    policy.get_by_role("button", name="恢复参考任务").click()
+                    expect(policy).to_contain_text("交叉核对时会指出")
+                    snap("policy", policy)
+                else:
+                    expect(policy).to_contain_text("这次撤去专门提示")
+                panel.get_by_role("button", name="交给团队 · 最多 8 次").click()
+                recall = result.locator(".selectionMemory")
+                expect(recall).to_contain_text("交叉答复后有 2 人", timeout=25000)
+                if name == "复测一":
+                    expect(recall).to_contain_text("再次选中同一项")
+                    expect(recall).to_contain_text("301元 > 300元")
+                    snap("coached", recall)
+                else:
+                    expect(recall).to_contain_text("本轮撤去")
+                    expect(recall).to_contain_text("首答中有 2 人")
+                    snap("withdrawn", recall)
+                page.reload()
+                expect(recall).to_be_visible()
+            assert len(log) == 30
             assert not errors, errors
             browser.close()
     print(

@@ -5,6 +5,7 @@ from . import (
     evidence,
     intent_memory,
     selection_constraints,
+    selection_memory,
     selection_pairing,
     selection_ruling,
     selection_witnesses,
@@ -141,7 +142,20 @@ def resolve(s, p, goal, table, ref):
 
 
 def initial(
-    s, p, seats, lead, reviewer, goal, limit, table, ref, *, linked=False, screened=False, witness=False
+    s,
+    p,
+    seats,
+    lead,
+    reviewer,
+    goal,
+    limit,
+    table,
+    ref,
+    *,
+    linked=False,
+    screened=False,
+    witness=False,
+    crosscheck=None,
 ):
     require(limit == BUDGET, "请核对本轮上限，最多八次本机调用。")
     task, table, citation = resolve(s, p, goal, table, ref)
@@ -169,6 +183,10 @@ def initial(
     if witness:
         require(screened, STALE)
         meta["witness"] = meta["pairing"]["witness"] = selection_witnesses.VERSION
+    if crosscheck:
+        require(witness, STALE)
+        meta["crosscheck"] = crosscheck
+        meta["pairing"]["crosscheck"] = selection_memory.freeze(crosscheck)
     return meta
 
 
@@ -198,6 +216,8 @@ def verify(run):
         STALE,
     )
     task = data.prepare(run["goal"], run["table"])
+    if "crosscheck" in run:
+        selection_memory.validate_plan(run, task)
     if "witness" in run:
         require("screen" in run and run["witness"] == selection_witnesses.VERSION, STALE)
     if "screen" in run:
@@ -214,6 +234,8 @@ def verify(run):
             expected["screen"] = run["screen"]
         if "witness" in run:
             expected["witness"] = run["witness"]
+        if "crosscheck" in run:
+            expected["crosscheck"] = selection_memory.freeze(run["crosscheck"])
         require(digest(expected) == digest(run["pairing"]), selection_pairing.BAD)
     graph = plan(task, lead, critic, witness="witness" in run)
     require(digest(graph) == run["graph_hash"], STALE)
