@@ -214,23 +214,9 @@ def _evidence(s, p, previous, goal, chosen, brief, before):
 
 
 def advice(s, p, goal, chosen, *, before=None):
-    from . import document_trace as trace
+    from .writing_memory import choose
 
-    brief = plan.sections(goal)
-    if not brief or not (possible(chosen[2]) or host(brief)):
-        return None
-    try:
-        if before:
-            row = s.conn.execute(
-                "select max(id) from entries where kind='mission' and ref=? and id<?",
-                (p["key"], before),
-            ).fetchone()
-            previous = s.by_id("mission", row[0]) if row[0] else None
-        else:
-            previous = s.last("mission", p["key"])
-        return _evidence(s, p, previous, goal, chosen, brief, before)
-    except (*trace.ERRORS, trace.Gap, AttributeError, RecursionError):
-        return None
+    return choose(s, p, goal, chosen, before=before)[0]
 
 
 def validate(s, run, p, chosen):

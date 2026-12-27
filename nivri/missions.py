@@ -40,6 +40,7 @@ from . import (
     table_plan,
     team,
     terminal_delivery,
+    writing_memory,
 )
 from .mission_flow import MAX_CALLS, MAX_SECONDS, Halt
 from .roles import role_for
@@ -65,8 +66,10 @@ OPS = (
     "mission_resume",
     "mission_retract",
     "mission_forget_lesson",
+    "mission_writer_memory",
 )
 REASONS = {
+    "writing_paused": "旧写作经验已暂停，不能再按这份分工继续。请重新核对目标。",
     "brief_stale": "交接所用项目或原件已变，旧版已停止使用。",
     "brief_mismatch": brief_flow.BAD,
     "brief_unverified": "引用或独立复核未通过。保留未决项，本次未交付。",
@@ -192,6 +195,8 @@ def _view(s, run, active, p):
     if status == "interrupted":
         if document_trace.unresolved(events):
             code = "unresolved"
+        elif not writing_memory.live(s, run):
+            code = "writing_paused"
         elif not lab and run.get("flow") == document_trace.VERSION and not run.get("subscription"):
             try:
                 document_trace.resumable(s, run, choose)
@@ -369,6 +374,7 @@ class Run:
             or p["id"] != self.p["id"]
             or not latest
             or latest["id"] != self.number
+            or not writing_memory.live(s, latest)
             or (
                 self.lab
                 and self.lab.get("methods")
@@ -723,6 +729,16 @@ class Missions:
                 chosen = None
             prior = s.last("mission", p["key"])
             stamp = digest([p["id"], seats, prior and prior["id"], subscribed])
+            if op == "mission_writer_memory":
+                require(
+                    not subscribed
+                    and chosen
+                    and not self.active
+                    and not self.runtime.active
+                    and not self.runtime.mission_busy,
+                    writing_memory.STALE,
+                )
+                return writing_memory.preference(s, p, stamp, cmd, base, chosen, MAX_CALLS)
             automatic = op == "mission_start" and cmd.get("delivery") == "auto"
             assignment = None
             if op in calculation_changes.WRITE:

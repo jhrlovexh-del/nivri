@@ -802,6 +802,7 @@ export function Mission({
       );
       if (writes && op !== "defer_source") follow(result);
       if (op === "defer_source") navigate(current?.id ?? selected);
+      if (op === "writer_memory") load((n) => n + 1);
       if (op.startsWith("study_") || op === "selection_decide" || writes) {
         load((n) => n + 1);
         void refreshOwner().catch(() =>
@@ -813,7 +814,8 @@ export function Mission({
       if (writes && op !== "defer_source" && !(err instanceof OwnerRejection))
         unknownReceipt();
       warn((err as Error).message + " 请核对当前版本，未自动重发。");
-      if (writes || op === "selection_decide") load((n) => n + 1);
+      if (writes || op === "selection_decide" || op === "writer_memory")
+        load((n) => n + 1);
     } finally {
       setBusy(false);
     }
@@ -1317,6 +1319,17 @@ export function Mission({
             ) : automatic ? (
               <GoalPreview
                 {...preview}
+                remember={(memory) =>
+                  void sourceAction("writer_memory", {
+                    goal: goal.trim(),
+                    limit,
+                    source_ref: null,
+                    proof: preview.plan?.proof,
+                    stamp: info.stamp,
+                    previous: memory.previous,
+                    enabled: !memory.enabled,
+                  })
+                }
                 locked={sourceLocked}
                 hasGoal={!!goal.trim()}
               />

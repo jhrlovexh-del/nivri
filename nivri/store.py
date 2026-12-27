@@ -129,12 +129,14 @@ def restore_file(store, name):
             quantity_lab,
             study_cards,
             table_methods,
+            writing_memory,
         )
 
         result = _restore_file(store, name)
         evidence_lab.on_restore(store)
         quantity_lab.on_restore(store)
         table_methods.on_restore(store)
+        writing_memory.on_restore(store)
         intent_memory.on_restore(store)
         lab_lessons.on_restore(store)
         study_cards.on_restore(store)

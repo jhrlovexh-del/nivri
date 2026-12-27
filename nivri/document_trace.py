@@ -296,9 +296,12 @@ def verified(s, run, end, choose):
 
 
 def resumable(s, run, choose):
+    from .writing_memory import live
+
     require(
         run.get("flow") == VERSION
         and run.get("subscription") is False
+        and live(s, run)
         and not s.last("mission_end", str(run["id"])),
         "只可接续未完成的本机文稿。",
     )

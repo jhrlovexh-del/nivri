@@ -16,6 +16,7 @@ from . import (
     table_plan,
     table_replay,
     writer_transfer,
+    writing_memory,
 )
 from .store import digest, integer, require
 
@@ -255,10 +256,11 @@ def compile_route(s, p, stamp, cmd, chosen, maximum):
         public["history"] = finding
     if allow_changes:
         enabled = not cmd.get("keep_writers")
-        hint = writer_transfer.advice(s, p, goal, chosen) if enabled else None
+        hint, memory = writing_memory.choose(s, p, goal, chosen) if enabled else (None, None)
         request["writer_policy"] = dict(enabled=enabled, hint=hint)
         public["writers"] = dict(
             enabled=enabled,
+            memory=memory,
             hint=hint,
             reviewer=chosen[1]["role"],
             alternate=writer_transfer.possible(chosen[2]),

@@ -101,6 +101,7 @@ export function GoalPreview({
   plan,
   fixed,
   fix,
+  remember,
   source,
   choose,
   locked,
@@ -109,6 +110,7 @@ export function GoalPreview({
   plan?: Row;
   fixed?: boolean;
   fix?: (on: boolean) => void;
+  remember?: (memory: Row) => void;
   source: string | null;
   choose: (value?: string) => void;
   locked: boolean;
@@ -150,7 +152,7 @@ export function GoalPreview({
             <div className="writerPolicy">
               {plan.writers.hint && (
                 <p>
-                  根据任务 #{plan.writers.hint.previous} 的两份回件， 本次「
+                  根据任务 #{plan.writers.hint.previous} 的两份回件，本次「
                   {plan.writers.hint.label}」
                   {plan.writers.hint.to_role === plan.writers.hint.from_role
                     ? "由原执笔人同时提交台词和邀请原文。"
@@ -160,6 +162,30 @@ export function GoalPreview({
                       plan.writers.hint.to_role +
                       " 执笔。"}
                 </p>
+              )}
+              {plan.writers.memory && remember && (
+                <details key={plan.writers.memory.revision}>
+                  <summary>
+                    {plan.writers.memory.enabled
+                      ? plan.writers.memory.skipped
+                        ? "已跨过 " +
+                          plan.writers.memory.skipped +
+                          " 次其他任务"
+                        : "本次参考了上一项任务"
+                      : "已暂停参考任务 #" + plan.writers.memory.previous}
+                  </summary>
+                  <p>
+                    只在这个项目中参考同类栏目。不会将旧稿和评语发给成员，历史交付保持原样。
+                  </p>
+                  <button
+                    type="button"
+                    disabled={locked}
+                    onClick={() => remember(plan.writers.memory)}
+                  >
+                    {plan.writers.memory.enabled ? "暂停" : "恢复"}参考任务 #
+                    {plan.writers.memory.previous}
+                  </button>
+                </details>
               )}
               {!plan.writers.hint && !fixed && (
                 <p>
