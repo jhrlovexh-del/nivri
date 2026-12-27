@@ -259,10 +259,15 @@ def main():
                 if name == "复测一":
                     expect(recall).to_contain_text("再次选中同一项")
                     expect(recall).to_contain_text("301元 > 300元")
+                    expect(recall).to_contain_text("主笔（席位")
+                    expect(recall).to_contain_text("复核人（席位")
+                    expect(recall).to_contain_text("再次违反同类限制")
                     snap("coached", recall)
                 else:
                     expect(recall).to_contain_text("本轮撤去")
                     expect(recall).to_contain_text("首答中有 2 人")
+                    expect(recall).to_contain_text("上次提示后 #")
+                    expect(recall).to_contain_text("交叉后 #")
                     snap("withdrawn", recall)
                 page.reload()
                 expect(recall).to_be_visible()

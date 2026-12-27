@@ -143,17 +143,27 @@ def select(cases):
 
 def diagnose(s, run, artifact):
     """Use only the three verified, disjoint materials bound in the withdrawal receipt."""
+    if not artifact["team"].get("crosscheck", {}).get("repeat"):
+        return None
+    return withdrawal(s, run, artifact)[0]
+
+
+def withdrawal(s, run, artifact):
+    """Share the verified cue replies with the view, without repeating the replay."""
     from .selection_flow import replay_sealed
 
     group = run.get("crosscheck")
     if not group or group.get("phase") != memory.WITHDRAW:
-        return None
+        return None, {}
     state = artifact["team"].get("crosscheck", {})
-    if not state.get("repeat") or state.get("given"):
-        return None
+    if state.get("given"):
+        return None, {}
     require(len(group["links"]) == 2 and len(set([*group["seen"], group["new"]])) == 3, BAD)
     cases = []
+    assisted = {}
     for i, link in enumerate(group["links"]):
+        if i == 0 and not state.get("repeat"):
+            continue
         earlier = s.by_id("mission", link["run"])
         events = list(s.get("mission_event", str(link["run"])))
         end = s.last("mission_end", str(link["run"]))
@@ -169,10 +179,13 @@ def diagnose(s, run, artifact):
         evidence = replay_sealed(s, earlier, end)
         if i == 1:
             check = evidence["team"].get("crosscheck", {})
-            if not check.get("given") or check.get("after_supported") != 0:
-                return None
+            if not check.get("given"):
+                return None, {}
+            assisted = {r["role"]: r for r in evidence["team"]["responses"]}
+            if not state.get("repeat") or check.get("after_supported") != 0:
+                return None, assisted
         cases.append(observation(earlier, evidence))
-    return select([*cases, observation(run, artifact)])
+    return select([*cases, observation(run, artifact)]), assisted
 
 
 def policy(result):

@@ -3,6 +3,7 @@
 from . import lab_flow
 from . import selection_data as data
 from . import selection_direct as direct
+from . import selection_learning as learning
 from . import selection_memory as memory
 from . import selection_panel as panel
 from . import selection_plan as plans
@@ -164,14 +165,15 @@ def explain(run, artifact, s=None):
     from .selection_ruling import NOTICE
 
     task = data.prepare(run["goal"], run["table"])
+    remedy, assisted = remedies.withdrawal(s, run, artifact) if s is not None else (None, {})
+    if assisted and not recall.live(s, run):
+        assisted = {}
     return dict(
         trial=remedies.lines(artifact["team"]["trial"]) if artifact["team"].get("trial") else None,
-        remedy=remedies.present(remedies.diagnose(s, run, artifact)) if s is not None else None,
+        remedy=remedies.present(remedy),
         constraints=selection_constraints.view(task, artifact),
         lookup=witnesses.view(task, run, artifact["team"]),
-        crosscheck=memory.lines(artifact["team"]["crosscheck"])
-        if artifact["team"].get("crosscheck")
-        else None,
+        crosscheck=learning.lines(run, task, artifact, assisted),
         ruling=NOTICE if "ruling" in run and artifact["team"]["review"] else None,
         evidence=run["option_source"],
         original=task.material,
