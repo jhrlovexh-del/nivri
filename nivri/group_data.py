@@ -10,6 +10,10 @@ from . import table_replay
 from .store import digest, require
 
 VERSION = "group-tool/1"
+TEAM_VERSION = "group-team/1"
+BUDGET = 5
+START = r"(?:请|麻烦)?(?:帮我|给我|帮忙)?"
+TEAM = r"(?:让|由|组织|安排)?(?:两名本机成员|本机团队|本机两名成员)(?:一起|共同|协作)?"
 MISSING = "请在项目中提供分组样例，或在目标下一行贴 CSV。首列分组，末列是目标值，中间放 1 至 4 列数字。"
 STALE = "分组目标、原始样例或程序版本已变，请重新预览。"
 BAD = "无法核实分组工具的程序、留出结果或回执，已停止交付。"
@@ -57,9 +61,13 @@ def requested(text):
     return bool(re.search(r"样例|示例|样本|例子", text) and re.search(TOOL, text, re.I))
 
 
+def teamed(text):
+    return bool(re.match(START + TEAM, re.sub(r"\s+", "", text)))
+
+
 def instruction(text):
     command = re.sub(r"\s+", "", text).replace("（", "(").replace("）", ")")
-    start = r"(?:请|麻烦)?(?:帮我|给我|帮忙)?"
+    start = START + (TEAM if teamed(text) else "")
     end = r"[。.!！]?"
     for pattern in (
         rf"{SAMPLE}{CREATE}{PURPOSE}的{TOOL}",

@@ -146,6 +146,9 @@ export function GoalPreview({
           {plan.kind === "group_tool" && (
             <small>
               工具包含源码、使用说明、自检样例和本次分组结果。不会执行外部程序。
+              {plan.limit
+                ? "成员只能看到开发组、列名和新试算题。"
+                : "希望两人合作，可在目标开头写「请本机团队根据样例」。"}
             </small>
           )}
           {plan.history && (

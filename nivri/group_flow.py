@@ -62,11 +62,11 @@ def resolve(s, p, goal, csv, ref):
     return found[0], None
 
 
-def fresh(s, p, sheet):
+def fresh(s, p, sheet, *, before=None):
     reserved = {r.fingerprint() for r in sheet.reserved}
     last = None
     for run in s.get("mission", p["key"]):
-        if run.get("delivery") != KIND:
+        if run.get("delivery") != KIND or (before and run["id"] >= before):
             continue
         last = run["id"]
         previous = data.read(run["table"], *data.instruction(run["goal"]))
@@ -109,12 +109,29 @@ def route(s, p, goal, csv, ref, stamp, *, chosen=None, cap=0):
         origin=citation["label"] if citation else "本次提供的样例",
         message=f"按{sheet.header[0]}分组。用 {len(sheet.development)} 组开发，封存最后 2 个有答案组独立核算。待算 {len(sheet.pending)} 组。仍有歧义会先请你补一组。通过后可下载 Python 源码。",
     )
+    if data.teamed(goal):
+        require(
+            chosen
+            and not any(m.get("provider") for m in chosen[:2])
+            and chosen[0]["port"] != chosen[1]["port"]
+            and chosen[0]["model"].casefold() != chosen[1]["model"].casefold(),
+            "团队研发需要两名不同的本机成员和模型。仅用程序搜索可去掉「本机团队」。",
+        )
+        require(cap >= data.BUDGET, "团队研发最多需要 5 次本机调用，本次上限不足。")
+        request.update(limit=data.BUDGET)
+        public.update(
+            title="本机团队研发分组工具",
+            limit=data.BUDGET,
+            message=public["message"]
+            + " 两名成员各自提案，再核对反例、按需返工。复核人须另算一组新输入，答错或暂缓就不交付。",
+        )
     return public, request
 
 
 def derived(run):
     require(
         run["flow"] == data.VERSION
+        and not data.teamed(run["goal"])
         and run["delivery"] == KIND
         and run["subscription"] is False
         and integer(run["limit"], 0, 0) == 0
@@ -145,6 +162,10 @@ def derived(run):
 def verify_result(s, run, end):
     if run.get("citation"):
         source_revisions.original(s, run)
+    if run.get("flow") == data.TEAM_VERSION:
+        from . import group_team
+
+        return group_team.verify_result(s, run, end)
     trace, body, study, issue = derived(run)
     if not issue:
         meta = calculation_record.verify_entry(s, run, end, trace, data.BAD)

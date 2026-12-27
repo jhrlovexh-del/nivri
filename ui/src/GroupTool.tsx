@@ -2,6 +2,108 @@ import { Download } from "lucide-react";
 import type { Row } from "./types";
 import "./groupTool.css";
 
+function TeamStudy({ team, run, study }: { team: Row; run: Row; study: Row }) {
+  const entries: [string, Row | undefined][] = [
+    ["主笔首答", team.author],
+    ["独立首答", team.critic],
+    ["返工", team.revision],
+  ];
+  const critic = team.challenge;
+  const final = team.review;
+  const by = (row: Row) =>
+    run.events.find((e: Row) => e.id === row.receipt)?.name ??
+    "席位 " + row.role;
+  return (
+    <div className="toolTeam">
+      <strong>
+        {team.credit ? "算法来源 · " + team.credit : "尚未确定算法"}
+      </strong>
+      {entries.map(([title, item]) =>
+        item ? (
+          <div className="toolReading" key={title}>
+            <div>
+              {title}
+              <small>
+                {by(item)} · 回件 #{item.receipt}
+              </small>
+            </div>
+            <div>
+              <b>{item.formula}</b>
+              {item.errors.length ? (
+                <small>
+                  {item.errors[0].group} 算得 {item.errors[0].value}，应为{" "}
+                  {item.errors[0].expected}
+                </small>
+              ) : item.rule ? (
+                <small>符合开发样例</small>
+              ) : null}
+            </div>
+          </div>
+        ) : null,
+      )}
+      {critic && (
+        <div className="toolObjection">
+          复查原稿 · {critic.status}
+          <small>
+            {by(critic)} · 回件 #{critic.receipt}
+            {critic.value && critic.value !== critic.group ? (
+              <span>
+                　{critic.group} 算得 {critic.value}
+              </span>
+            ) : (
+              ""
+            )}
+          </small>
+        </div>
+      )}
+      {final && (
+        <div className="selectionEvidence">
+          <strong>{final.accepted ? "末稿试算通过" : "末稿未获放行"}</strong>
+          <small>
+            {by(final)} · 回件 #{final.receipt} · 程序{" "}
+            {final.proof.slice(0, 12)}
+          </small>
+          <p>
+            另算一组　
+            {final.input
+              .map((values: string[]) => "(" + values.join(", ") + ")")
+              .join("　")}
+          </p>
+          <p>
+            回答 {final.value ?? "缺失"}　程序算得 {final.expected}
+            <span className="toolVerdict">　意见「{final.verdict}」</span>
+          </p>
+          <small>
+            按 {study.header.slice(1, -1).join("、")} 排列。复核人在{" "}
+            {final.choices.length} 个结果和暂缓中选择。
+            {study.checked ? "采纳后另查留出组。" : "留出组未开启。"}
+          </small>
+        </div>
+      )}
+      <details>
+        <summary>分工与执行顺序</summary>
+        <ol>
+          {team.graph.map((step: Row, i: number) => (
+            <li key={i}>
+              {step.job} · {step.role ? "席位 " + step.role : "本机程序"}
+              {(i === 3 && !critic) ||
+              (i === 5 && !team.revision) ||
+              (i >= 6 && !final) ||
+              (i === 8 && !study.checked)
+                ? "（未执行）"
+                : ""}
+            </li>
+          ))}
+        </ol>
+        <small>
+          两份首答互不可见。G1
+          起按样例有答案组的首次出现顺序编号。新输入核对只验证本次选择。
+        </small>
+      </details>
+    </div>
+  );
+}
+
 function Evidence({ row }: { row: Row }) {
   const value = row.value ?? "分母为零";
   const mismatch = row.target !== null && row.target !== row.value;
@@ -36,6 +138,8 @@ export function GroupTool({
 }) {
   const r = run.group_result;
   const a = run.artifact;
+  const live = run.status === "running";
+  const current = run.events.at(-1)?.stage;
   const pending =
     r?.observations?.filter((row: Row) => row.stage === "待算") ?? [];
   const errors =
@@ -47,21 +151,31 @@ export function GroupTool({
     <section className="selectionResult groupTool" aria-label="分组工具">
       <div className="missionMeta" role="status">
         <strong>
-          {a
-            ? "工具已通过留出核对"
-            : run.status === "superseded"
-              ? "分组原件已更新"
-              : r?.question
-                ? "还需要一组样例"
-                : "尚未交付工具"}
+          {live
+            ? (current ?? "正在安排独立提案")
+            : a
+              ? "工具已通过留出核对"
+              : run.status === "superseded"
+                ? "分组原件已更新"
+                : r?.question
+                  ? "还需要一组样例"
+                  : "尚未交付工具"}
         </strong>
-        <span>本机生成 · 未调用模型</span>
+        <span>
+          {run.limit
+            ? "本机团队 · 已调用 " + run.calls + " / " + run.limit + " 次"
+            : "本机生成 · 未调用模型"}
+        </span>
       </div>
       <p>
         #{run.id}　{run.goal}
       </p>
       {!r ? (
-        <p>{run.reason}</p>
+        <p>
+          {live
+            ? "独立首答、交叉核查、按需返工。末稿另算一组新输入，通过后再开启留出组。"
+            : run.reason}
+        </p>
       ) : (
         <>
           {a && (
@@ -79,6 +193,7 @@ export function GroupTool({
             </div>
           )}
           {!a && <p>{r.message}</p>}
+          {r.team && <TeamStudy team={r.team} run={run} study={r} />}
           {errors.map((row: Row) => (
             <Evidence key={row.name} row={row} />
           ))}

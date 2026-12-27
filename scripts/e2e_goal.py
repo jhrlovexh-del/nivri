@@ -513,7 +513,86 @@ def project_case():
         print("Current goal, source impact, atomic updates and old versions 1440/390/320 OK")
 
 
+def group_research_case(ok):
+    """Two controlled local endpoints. Exercise both a veto and an approved return."""
+    import re
+    from fractions import Fraction
+    from statistics import mean
+
+    def response(name, stage, body):
+        assert not body["cache_prompt"] and "7163" not in str(body)
+        if stage == "算法独答":
+            return dict(algorithm="耗时的中位数" if name == "author-local" else "耗时的平均")
+        if stage == "开发反例":
+            return dict(group="G1", value="3")
+        if stage == "算法返工":
+            return dict(algorithm="耗时的平均")
+        assert stage == "程序复核"
+        fresh = body["messages"][1]["content"].split("另算一组输入　")[1].splitlines()[0]
+        value = mean(Fraction(v) for v in re.findall(r"\(([^()]+)\)", fresh))
+        return dict(value=str(value), verdict="通过" if ok else "退回")
+
+    log = []
+    with (
+        tempfile.TemporaryDirectory() as tmp,
+        local("author-local", log, writing=response) as a,
+        local("review-local", log, writing=response) as b,
+    ):
+        path = Path(tmp) / "personal.sqlite3"
+        initialize(path, [a, b])
+        attach(
+            path,
+            "站点,耗时,时长\n东,1,5\n东,3,\n东,11,\n西,2,3\n西,4,\n南,7,8\n南,9,\n北,7163,7164\n北,7165,\n中,1,8\n中,15,\n新,12,\n新,14,",
+            "演示样例",
+        )
+        with (
+            workbench(
+                Namespace(dist=ROOT / "ui/dist", server=None), a["port"], a["model"], home=tmp
+            ) as url,
+            sync_playwright() as pw,
+        ):
+            browser = pw.chromium.launch(channel="chrome", headless=True)
+            page = browser.new_page(reduced_motion="reduce")
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.goto(url + "?space=personal")
+            panel = page.get_by_role("region", name="自主协作", exact=True)
+            panel.get_by_label("协作目标").fill(
+                "请本机团队根据项目样例，生成按站点计算时长的 Python 工具。"
+            )
+            launch = panel.get_by_role("button", name="团队研发 · 最多 5 次")
+            expect(launch).to_be_enabled(timeout=15000)
+            assert not log
+            launch.click()
+            result = panel.get_by_role("region", name="分组工具", exact=True)
+            expect(result).to_contain_text("末稿试算通过" if ok else "末稿未获放行", timeout=25000)
+            expect(result).to_contain_text("复核人首答，主笔返工后也选中")
+            expect(result).to_contain_text("指出有效反例")
+            expect(result).not_to_contain_text("未调用模型")
+            expect(result.get_by_role("button", name="下载工具包")).to_have_count(int(ok))
+            for w in (1440, 390, 320):
+                page.set_viewport_size(dict(width=w, height=912))
+                result.locator(".toolTeam").evaluate(
+                    "e=>e.scrollIntoView({block:'start',behavior:'instant'})"
+                )
+                assert panel.evaluate("e=>e.scrollWidth<=e.clientWidth+1")
+                assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+                if out := os.getenv("NIVRI_SCREENSHOTS"):
+                    page.screenshot(path=str(Path(out) / f"team-tool-{int(ok)}-{w}.png"))
+            result.get_by_text("分工与执行顺序", exact=True).click()
+            expect(result).to_contain_text("核算反例")
+            page.reload()
+            expect(result).to_contain_text(
+                "工具已通过留出核对" if ok else "留出组未开启", timeout=15000
+            )
+            assert len(log) == 5 and not errors, (log, errors)
+            browser.close()
+    print("Local team tool review", ok, "reloaded, 1440/390/320 OK")
+
+
 if __name__ == "__main__":
     main()
     group_case()
     project_case()
+    group_research_case(False)
+    group_research_case(True)

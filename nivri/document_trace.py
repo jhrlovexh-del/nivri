@@ -30,7 +30,7 @@ def link(number, previous, kind, payload):
 
 
 def check_links(run, events):
-    if run.get("flow") != VERSION and run.get("delivery") != "brief":
+    if run.get("flow") != VERSION and run.get("delivery") not in ("brief", "group_tool"):
         return
     previous = None
     for row in events:

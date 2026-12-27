@@ -35,3 +35,26 @@
 .groupTool summary {
   cursor: pointer;
 }
+.toolTeam {
+  margin-block: 16px;
+  border-block: 1px solid var(--line);
+  padding: 14px 0 6px;
+}
+.toolTeam ol {
+  padding-inline-start: 1.4em;
+  line-height: 1.85;
+}
+.toolTeam .toolReading small {
+  text-align: inherit;
+}
+.toolTeam .toolObjection {
+  margin-block: 14px;
+}
+.toolTeam .toolObjection span,
+.toolTeam .toolVerdict {
+  display: inline-block;
+  max-width: 100%;
+}
+.toolTeam .selectionEvidence p {
+  font-variant-numeric: tabular-nums;
+}

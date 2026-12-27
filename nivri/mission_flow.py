@@ -570,6 +570,10 @@ def prompt(
         "引用返工",
         "交接复核",
         "按意见返工",
+        "算法独答",
+        "开发反例",
+        "算法返工",
+        "程序复核",
     ):
         body["cache_prompt"] = False
     return body

@@ -1519,7 +1519,9 @@ export function Mission({
                       ? preview.plan?.kind === "project_updates"
                         ? "按新原件整批复算"
                         : preview.plan?.kind === "group_tool"
-                          ? "生成并核对工具"
+                          ? zero
+                            ? "生成并核对工具"
+                            : "团队研发 · 最多 " + preview.plan.limit + " 次"
                           : preview.plan?.kind === "brief"
                             ? zero
                               ? "按原件对照"
