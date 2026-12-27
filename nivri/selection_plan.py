@@ -4,6 +4,7 @@ from . import (
     action_intent,
     evidence,
     intent_memory,
+    selection_constraints,
     selection_pairing,
     selection_ruling,
     source_revisions,
@@ -126,7 +127,7 @@ def resolve(s, p, goal, table, ref):
     return task, table, citation
 
 
-def initial(s, p, seats, lead, reviewer, goal, limit, table, ref, *, linked=False):
+def initial(s, p, seats, lead, reviewer, goal, limit, table, ref, *, linked=False, screened=False):
     require(limit == BUDGET, "请核对本轮上限，最多八次本机调用。")
     task, table, citation = resolve(s, p, goal, table, ref)
     graph = plan(task, lead, reviewer)
@@ -147,6 +148,9 @@ def initial(s, p, seats, lead, reviewer, goal, limit, table, ref, *, linked=Fals
     )
     if linked:
         meta["ruling"] = meta["pairing"]["ruling"] = selection_ruling.VERSION
+    if screened:
+        require(linked, STALE)
+        meta["screen"] = meta["pairing"]["screen"] = selection_constraints.VERSION
     return meta
 
 
@@ -176,6 +180,8 @@ def verify(run):
         STALE,
     )
     task = data.prepare(run["goal"], run["table"])
+    if "screen" in run:
+        require("ruling" in run and run["screen"] == selection_constraints.VERSION, STALE)
     if "ruling" in run:
         require(run["ruling"] == selection_ruling.VERSION and "pairing" in run, STALE)
     if "pairing" in run:
@@ -184,6 +190,8 @@ def verify(run):
         )
         if "ruling" in run:
             expected["ruling"] = run["ruling"]
+        if "screen" in run:
+            expected["screen"] = run["screen"]
         require(digest(expected) == digest(run["pairing"]), selection_pairing.BAD)
     graph = plan(task, lead, critic)
     require(digest(graph) == run["graph_hash"], STALE)

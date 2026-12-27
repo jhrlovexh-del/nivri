@@ -22,7 +22,7 @@ from . import (
 )
 from .store import digest, integer, require
 
-VERSION = "local-goal/9"
+VERSION = "local-goal/10"
 STALE = "目标、来源、项目版本或执行条件已变化。请重新查看本机分工。"
 UNSUPPORTED = "没有找到能核对这项交付的处理方式。请明确要写的文稿、选型限制、表格指标或 BPSK 实验条件。"
 MANY = "当前项目有多份资料符合目标。请指定其中一份，或在目标下一行直接附上本次表格。"
@@ -262,7 +262,7 @@ def compile_route(s, p, stamp, cmd, chosen, maximum):
                 "双人独立选型需要两名不同的本机成员及模型。未调用订阅。",
             )
             require(cap >= selection_plan.BUDGET, "双人独立选型需要最多 8 次本机调用，本次上限不足。")
-            request.update(limit=selection_plan.BUDGET, strategy="linked")
+            request.update(limit=selection_plan.BUDGET, strategy="screened")
             title = "双人独立选型"
             message = "两名本机成员先独立作答，再交叉核对分歧，必要时返工。复核针对末稿，另按原表核算。"
     if kind == "calculation":

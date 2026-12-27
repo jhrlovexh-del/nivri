@@ -64,6 +64,17 @@ def report(run, task, truth, team):
         from .selection_ruling import NOTICE
 
         lines.append(NOTICE)
+    if sheet := team.get("constraints"):
+        from . import selection_constraints
+
+        lines.extend(
+            [
+                f"### 程序筛查 #{team['constraint_receipt']} · 返工前 #{sheet['proposal']} 选择 {sheet['pick']}",
+                selection_constraints.NOTICE,
+                *selection_constraints.lines(sheet),
+                "### 成员原答与复核",
+            ]
+        )
     records = team["first"] + team["responses"] + [r for r in (team["revision"], team["review"]) if r]
     for record in sorted([*records, *team["questions"]], key=lambda r: r["id"]):
         if "target" in record:
@@ -77,6 +88,8 @@ def report(run, task, truth, team):
         if "reviewed" in record:
             line += f"复核末稿 #{record['reviewed']}。"
         if answer:
+            if answer.get("dissent"):
+                line += "保留对排除依据的异议。"
             line += f"选择 {answer['pick']}，引用 {answer['cell']}，填写 {answer['value']}。"
             if "verdict" in answer:
                 line += "复核意见为" + answer["verdict"] + "。"
@@ -127,10 +140,12 @@ def verified(s, run, end):
 
 def explain(run, artifact):
     """Display only after verifying the sealed artifact. No parsing of rendered Markdown."""
+    from . import selection_constraints
     from .selection_ruling import NOTICE
 
     task = data.prepare(run["goal"], run["table"])
     return dict(
+        constraints=selection_constraints.view(task, artifact),
         ruling=NOTICE if "ruling" in run and artifact["team"]["review"] else None,
         evidence=run["option_source"],
         original=task.material,

@@ -1,6 +1,6 @@
 """Same evidence before reveal, then addressable questions. Only controlled facts cross seats."""
 
-from . import mission_flow, selection_ruling
+from . import mission_flow, selection_constraints, selection_ruling
 from . import selection_data as data
 from .store import digest, encode, require
 
@@ -128,7 +128,9 @@ def summary(entry):
     return encode({k: entry["answer"].get(k) for k in FIELDS})
 
 
-def interview(ctx, task, truth, role, stage, part, parents, other=None, question=None, feedback=None):
+def interview(
+    ctx, task, truth, role, stage, part, parents, other=None, question=None, feedback=None, screen=None
+):
     prompt = INTRO
     facts = material(task)
     if stage == QUERY:
@@ -148,7 +150,13 @@ def interview(ctx, task, truth, role, stage, part, parents, other=None, question
         facts += "\n对方最终建议 " + summary(other)
     form = schema(task, stage)
     linked = ctx.run.get("ruling") == selection_ruling.VERSION and stage in (REWORK, REVIEW)
-    if linked:
+    if screen:
+        require(linked, selection_constraints.BAD)
+        prompt, extra, form = selection_constraints.prepare(
+            task, screen, reviewing=stage == REVIEW, other=other
+        )
+        facts += extra
+    elif linked:
         prompt, extra, form = selection_ruling.prepare(
             task, form["properties"]["pick"]["enum"], reviewing=stage == REVIEW, other=other
         )
@@ -156,7 +164,9 @@ def interview(ctx, task, truth, role, stage, part, parents, other=None, question
     reserve = 1 if stage != REVIEW else 0
     reply = ctx.ask(role, stage, prompt, facts, form, part, parents, reserve)
     answer = parse(reply["text"], form)
-    if linked:
+    if screen:
+        answer = selection_constraints.normalize(answer)
+    elif linked:
         answer = selection_ruling.normalize(answer)
     # Include metering in the delivery seal, never in the participants' messages.
     meter = {}
@@ -183,6 +193,8 @@ def interview(ctx, task, truth, role, stage, part, parents, other=None, question
     info.update(meter)
     if linked and stage == REVIEW:
         info["reviewed"] = other["id"]
+    if screen:
+        info["assisted"] = screen["proof"]
     if stage == ANSWER:
         field = task.facts[question["answer"]["cell"]]
         info.update(
@@ -262,9 +274,19 @@ def discuss(ctx, task, truth, root):
         revealed = paired_event(ctx, ANSWER, responses)
     candidate = last[0]
     revision = None
+    screen = None
+    receipt = None
     if not candidate["grounded"]:
+        if "screen" in ctx.run:
+            screen = selection_constraints.check(task, truth, candidate)
+            if screen:
+                receipt = ctx.emit(
+                    "selection_constraints", parents=[candidate["id"], revealed], sheet=screen
+                )
         feedback = ctx.emit(
-            "selection_return", parents=[candidate["id"], revealed], issue=candidate["problem"]
+            "selection_return",
+            parents=[candidate["id"], receipt or revealed],
+            issue=candidate["problem"],
         )
         revision = interview(
             ctx,
@@ -276,10 +298,19 @@ def discuss(ctx, task, truth, root):
             [candidate["id"], feedback],
             other=candidate,
             feedback=candidate["problem"],
+            screen=screen,
         )
         candidate = revision
     review = interview(
-        ctx, task, truth, critic, REVIEW, 2, [candidate["id"], revealed], other=candidate
+        ctx,
+        task,
+        truth,
+        critic,
+        REVIEW,
+        2,
+        [candidate["id"], receipt or revealed],
+        other=candidate,
+        screen=screen,
     )
     # A correctly transcribed counterexample can precede a wrong proposal. The later
     # revision and independent verdict must still pass both checks before approval.
@@ -309,6 +340,7 @@ def discuss(ctx, task, truth, root):
         unanswered=unresolved,
         reason=reason,
         calls=ctx.calls,
+        **({"constraints": screen, "constraint_receipt": receipt} if screen else {}),
     ), decision
 
 

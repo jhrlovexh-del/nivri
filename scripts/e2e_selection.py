@@ -34,8 +34,8 @@ def response(name, stage, body):
     if stage == "选型答复":
         return dict(dict(pick="甲", cell="R1C3", value="98") if lead else correct, askedValue="301")
     assert (stage, lead) in [("选型返工", True), ("选型复核", False)]
-    assert "quote" in body["response_format"]["schema"]["properties"]
-    return dict(pick="乙", quote="R2C3=95") if lead else dict(ruling="通过｜乙", quote="R2C3=95")
+    assert "301元 > 300元" in body["messages"][-1]["content"]
+    return dict(proposal="乙｜R2C3=95") if lead else dict(ruling="通过｜乙｜R2C3=95")
 
 
 def evidence(path):
@@ -142,9 +142,15 @@ def main():
             expect(result).to_contain_text("由程序配对格号与原值")
             expect(result).to_contain_text("候选清单")
             expect(result).to_contain_text("1 条有依据的异议")
+            screen = result.locator(".selectionConstraints")
+            expect(screen).to_contain_text("301元 > 300元")
+            expect(screen).to_contain_text("返工时的程序筛查")
+            expect(screen).to_contain_text("乙、丙")
+            snap("screen", screen)
             comparison = result.locator(".selectionPair")
             comparison.locator("summary").click()
             expect(comparison).to_contain_text("事先约定")
+            expect(comparison).to_contain_text("末稿和复核用过提示")
             expect(comparison).to_contain_text("末稿已纠正")
             expect(comparison).to_contain_text("另行检查通过")
             snap("comparison", comparison)

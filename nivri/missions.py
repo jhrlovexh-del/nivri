@@ -874,7 +874,9 @@ class Missions:
                 return dict(stopped=True)
             table = cmd.get("delivery") == "table"
             selection = cmd.get("delivery") == "selection"
-            linked = op == "mission_start" and selection and cmd.get("strategy") == "linked"
+            linked = (
+                op == "mission_start" and selection and cmd.get("strategy") in ("linked", "screened")
+            )
             if op == "mission_start" and selection and "strategy" in cmd and not linked:
                 require(
                     not subscribed
@@ -1036,6 +1038,7 @@ class Missions:
                         cmd["table"],
                         cmd["option_ref"],
                         linked=linked,
+                        screened=cmd.get("strategy") == "screened",
                     )
                 elif table and op == "mission_resume":
                     require(source_revisions.live(s, prior), "引用的证据已更正或撤回。")

@@ -227,6 +227,7 @@ function Statement({ row, who }: { row: Row; who: string }) {
       <small>
         #{row.id} · {who} · {query ? "选型追问" : row.stage}
         {row.reviewed && " · 复核末稿 #" + row.reviewed}
+        {row.assisted && " · 已看程序筛查"}
       </small>
       {query ? (
         <div>
@@ -236,9 +237,9 @@ function Statement({ row, who }: { row: Row; who: string }) {
         <>
           {a?.pick && (
             <div>
-              <strong>{a.pick}</strong>　
-              {a.verdict && "复核意见为" + a.verdict + "。"}引用 {a.cell}，填写{" "}
-              {a.value}。
+              <strong>{a.pick}</strong>　{a.dissent && "保留异议。"}
+              {a.verdict && "复核意见为" + a.verdict + "。"}引用 {a.cell}，
+              {row.assisted ? "选取原值" : "填写"} {a.value}。
             </div>
           )}
           {row.reference && <p>原件　{row.reference}</p>}
@@ -306,6 +307,12 @@ function Comparison({ entry }: { entry: Row }) {
       )}
       {check && (
         <>
+          {entry.assistance && (
+            <p>
+              返工前已提供程序筛查 #{entry.assistance.receipt}
+              ，末稿和复核用过提示。
+            </p>
+          )}
           <dl>
             <dt>本机核算</dt>
             <dd>{entry.zero.decision} · 无模型调用</dd>
@@ -313,7 +320,7 @@ function Comparison({ entry }: { entry: Row }) {
             <dd>{shown(check.initial[0])}</dd>
             <dt>主笔末稿</dt>
             <dd>{shown(check.final)}</dd>
-            <dt>复核人自答</dt>
+            <dt>{entry.assistance ? "复核人的选择" : "复核人自答"}</dt>
             <dd>{shown(check.reviewer)}</dd>
             <dt>对末稿的裁决</dt>
             <dd>{check.review_verdict || "未给出有效裁决"}</dd>
@@ -443,6 +450,22 @@ export function SelectionReport({
                 : "依据本次提供的原表"}
             </p>
           </div>
+          {s.constraints && (
+            <details open className="selectionConstraints">
+              <summary>
+                {s.constraints.applied
+                  ? "返工时的程序筛查"
+                  : "事后复查超限依据"}{" "}
+                · #{s.constraints.proposal} {s.constraints.pick}
+              </summary>
+              <p>{s.constraints.label}</p>
+              {s.constraints.rows.map((line: string, i: number) => (
+                <div className="selectionEvidence" key={i}>
+                  {line}
+                </div>
+              ))}
+            </details>
+          )}
           <details open>
             <summary>逐项核算与排除依据</summary>
             {s.basis.slice(1).map((line: string, i: number) =>

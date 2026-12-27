@@ -205,6 +205,15 @@ def report(run, events, artifact, status):
                 changed=team["approved"] != alternative["strict"],
                 finding=_finding(alternative),
             )
+            if sheet := team.get("constraints"):
+                entry["assistance"] = dict(
+                    receipt=team["constraint_receipt"],
+                    proof=sheet["proof"],
+                    before=sheet["proposal"],
+                    excluded=sheet["rejected"],
+                    replies=[team["revision"]["id"], team["review"]["id"]],
+                    unassisted=[row["id"] for row in team["first"]],
+                )
         else:
             require(reference["decision"] == "均不满足" and costs["requests"] == 0, BAD)
             entry["finding"] = "原表已排除所有选项，未派出成员。"

@@ -21,10 +21,19 @@ def linked(path, revision=GOOD, verdict=PASS, **opts):
     def infer(body, control):
         stage = body["messages"][0]["content"].split("】")[0][1:]
         form = body["response_format"]["schema"]
-        if stage not in (panel.REWORK, panel.REVIEW) or "quote" not in form["properties"]:
+        constrained = set(form["properties"]) in ({"proposal"}, {"ruling"})
+        if stage not in (panel.REWORK, panel.REVIEW) or (
+            "quote" not in form["properties"] and not constrained
+        ):
             return old(body, control)
         log.append((stage, body))
         reply = revision if stage == panel.REWORK else verdict
+        if constrained and revision is GOOD and verdict is PASS:
+            reply = (
+                dict(proposal="乙｜R2C3=95")
+                if stage == panel.REWORK
+                else dict(ruling="通过｜乙｜R2C3=95")
+            )
         return dict(
             finish="stop",
             reported_model=body["model"],
@@ -65,9 +74,11 @@ def test_request_is_scoped_and_pinned_before_dispatch(tmp_path):
     assert log[0][1]["messages"] == log[1][1]["messages"]
     for _, body in log[:6]:
         assert "引用备选" not in encode(body) and "ruling" not in encode(body)
+    assert run["screen"] == run["pairing"]["screen"]
     for _, body in log[6:]:
-        choices = body["response_format"]["schema"]["properties"]["quote"]["enum"]
-        assert len(choices) == 9 and "R2C3=95" in choices and "R2C3=98" not in choices
+        choices = next(iter(body["response_format"]["schema"]["properties"].values()))["enum"]
+        assert any(c.endswith("乙｜R2C3=95") for c in choices)
+        assert not any("R2C3=98" in c for c in choices)
     for change in [
         dict(ruling="future"),
         dict(pairing={}),
@@ -75,9 +86,19 @@ def test_request_is_scoped_and_pinned_before_dispatch(tmp_path):
     ]:
         with pytest.raises(ValueError):
             selection_plan.verify(dict(run, **change))
-    for key in ("pairing", "ruling"):
+    for key in ("pairing", "ruling", "screen"):
         with pytest.raises(ValueError):
             selection_plan.verify({k: v for k, v in run.items() if k != key})
+
+
+def test_all_original_nine_quotes_remain_in_legacy_linked_protocol(tmp_path):
+    _, log, _, start, finish = linked(tmp_path)
+    start(strategy="linked")
+    assert finish()["artifact"]["team"]["approved"]
+    assert len(log) == 8
+    for _, body in log[6:]:
+        choices = body["response_format"]["schema"]["properties"]["quote"]["enum"]
+        assert len(choices) == 9 and "R2C3=95" in choices and "R2C3=98" not in choices
 
 
 @pytest.mark.parametrize(
