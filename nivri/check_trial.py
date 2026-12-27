@@ -3,10 +3,12 @@
 import secrets
 import subprocess
 from dataclasses import dataclass
+from time import monotonic_ns
 
 from . import blind_cases as bc
 from . import blind_followup as followup
 from . import blind_report as report
+from . import check_batches as batch
 from . import check_search as search
 from .store import database, digest, integer, require
 
@@ -14,6 +16,7 @@ OPS = ("mission_check_pause", "mission_check_allow", "mission_check_build")
 STALE = "证据、绑定或检查版本已变化，不沿用本次试用。"
 STOP = "该轮已经完成或不符合本机检查条件。不会重发考题。"
 ERRORS = (*report.ERRORS, OSError, RecursionError)
+WORKER_FAILURES = ("timeout", "worker", "invalid_output")
 
 
 @dataclass(frozen=True)
@@ -130,6 +133,13 @@ def chain(s, basis):
             and data["ticket"] == (ticket and ticket["seal"]),
             STALE,
         )
+        if "reason" in data or "phase_ms" in data:
+            require(
+                ticket
+                and data["outcome"] == "failed"
+                and data["reason"] in (*WORKER_FAILURES, "execution"),
+                STALE,
+            )
         if data["outcome"] == "scored":
             score = data["score"]
             require(
@@ -142,8 +152,16 @@ def chain(s, basis):
                 STALE,
             )
         else:
-            require(data["outcome"] in ("declined", "failed"), STALE)
+            require(data["outcome"] in ("declined", "failed") and data["score"] is None, STALE)
     return locked, ticket, result
+
+
+def failure_details(record, phase):
+    # Older records did not time the phase. The database stamp marks transaction start.
+    info = dict(reason=record["reason"])
+    if "phase_ms" in record:
+        info.update(phase=phase, phase_ms=integer(record["phase_ms"]))
+    return info
 
 
 def state(s, p, board):
@@ -157,19 +175,21 @@ def state(s, p, board):
         if not locked:
             interrupted = s.last("check_wait", basis.key)
             if interrupted and interrupted["project_id"] == p["id"]:
-                return dict(view, state="interrupted", reason=interrupted["reason"])
+                require(interrupted["reason"] in (*WORKER_FAILURES, "input"), STALE)
+                return dict(view, state="interrupted", **failure_details(interrupted, "fit"))
             return dict(view, state="available")
         code = locked["data"]
         view.update(
             asked=len(code["examples"]),
             before=code["before"],
             after=code["after"],
-            stamp=locked["seal"],
         )
         if not result:
             return dict(view, state="interrupted")
         data = result["data"]
         if data["outcome"] != "scored":
+            if "reason" in data:
+                view.update(failure_details(data, "verify"))
             return dict(view, state=data["outcome"])
         score = data["score"]
         view.update(total=score["total"], passed=score["total"] - len(score["failed"]))
@@ -178,7 +198,7 @@ def state(s, p, board):
         retired = s.last("check_retire", locked["seal"])
         if retired:
             return dict(view, state="retired", reason=retired["reason"])
-        view.update(program=code["program"], examples=code["examples"])
+        view.update(stamp=locked["seal"], program=code["program"], examples=code["examples"])
         return dict(view, state="ready")
     except ERRORS:
         return dict(view, state="blocked")
@@ -192,13 +212,25 @@ def check_context(s, key, expected, board, run):
     return p, basis
 
 
-def conclude(s, basis, lock, ticket, outcome, score=None):
-    record(
-        s,
-        "check_result",
-        basis.key,
-        dict(lock=lock["seal"], ticket=ticket and ticket["seal"], outcome=outcome, score=score),
-    )
+def failure(reason, start=None):
+    data = dict(reason=reason)
+    if start is not None:
+        data["phase_ms"] = (monotonic_ns() - start) // 1_000_000
+    return data
+
+
+def conclude(s, basis, lock, ticket, outcome, score=None, *, error=None):
+    data = dict(lock=lock["seal"], ticket=ticket and ticket["seal"], outcome=outcome, score=score)
+    if error:
+        data.update(error)
+    record(s, "check_result", basis.key, data)
+
+
+def wait_for_owner(s, project, key, reason, start=None):
+    # Before a lock exists only the owner can request another local attempt.
+    old = s.last("check_wait", key)
+    if (not old or old["reason"] != reason) and s.last("blind_end", key):
+        s.put("check_wait", key, project_id=project["id"], **failure(reason, start))
 
 
 def build(path, board, key, expected, run):
@@ -208,7 +240,16 @@ def build(path, board, key, expected, run):
         lock, ticket, verdict = chain(s, basis)
         require(not verdict, STOP)
         if not lock:
-            code = search.learn(basis.cases, exclusions(s, basis), basis.source)
+            used = exclusions(s, basis)
+            start = monotonic_ns()
+            try:
+                code = search.learn(basis.cases, used, basis.source)
+            except (*ERRORS, subprocess.SubprocessError) as exc:
+                reason = batch.failure_reason(exc, None)
+                if reason is None:
+                    raise
+                wait_for_owner(s, p, basis.key, reason, start)
+                return state(s, p, board)
             lock = record(s, "check_lock", basis.key, code)
         if lock["data"]["state"] != "unique":
             conclude(s, basis, lock, None, "declined")
@@ -237,27 +278,21 @@ def build(path, board, key, expected, run):
         used = exclusions(s, basis, ticket["id"])
         require(ticket["ids"] == [bc.identity(c) for c in search.unseen(ticket["seed"], used)], STALE)
         code = lock["data"]
+        start = monotonic_ns()
         try:
             score = search.judge(code, digest(code), ticket["seed"], used)
-        except ERRORS:
-            conclude(s, basis, lock, ticket, "failed")
+        except (*ERRORS, subprocess.SubprocessError) as exc:
+            # A failed draw stays spent. Keep the category, never argv, samples or stderr.
+            error = failure(batch.failure_reason(exc, "execution"), start)
+            conclude(s, basis, lock, ticket, "failed", error=error)
         else:
             conclude(s, basis, lock, ticket, "scored", score)
         return state(s, p, board)
 
 
 def note_interruption(path, project, run, error):
-    cause = error.__cause__ or error
-    reason = (
-        "timeout"
-        if isinstance(cause, subprocess.TimeoutExpired)
-        else "worker"
-        if isinstance(cause, (subprocess.SubprocessError, OSError))
-        else "input"
-    )
     with database(path) as s:
-        if not s.last("check_wait", str(run)) and s.last("blind_end", str(run)):
-            s.put("check_wait", str(run), project_id=project["id"], reason=reason)
+        wait_for_owner(s, project, str(run), batch.failure_reason(error, "input"))
 
 
 def after_seal(path, board, project, run):

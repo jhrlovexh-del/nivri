@@ -5,7 +5,7 @@ import subprocess
 from unittest.mock import patch
 
 import pytest
-from test_check_application import TASK, perform, setup
+from test_check_application import TASK, perform, ready_check, setup
 from test_check_batches import program as program
 from test_document_trace import modify
 from test_goal_routing import propose
@@ -59,7 +59,7 @@ def test_a_timeout_is_distinct_but_still_stops_use_in_both_projects(tmp_path, wh
     _, act, run, other, _, exam, _, bodies = setup(tmp_path)
     run()
     run()
-    act("lend", project=other["id"], stamp=exam()["check"]["stamp"])
+    act("lend", project=other["id"], stamp=ready_check(exam)["stamp"])
     baseline = perform(act, TASK, other, method=False)["current"]
     before = len(bodies)
 

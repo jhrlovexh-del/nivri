@@ -29,6 +29,14 @@ def setup(tmp_path):
     return path, act, run, other, spare, exam, controls, bodies
 
 
+def ready_check(exam):
+    check = exam()["check"]
+    assert check["state"] == "ready", {
+        key: check.get(key) for key in ("state", "reason", "phase", "phase_ms")
+    }
+    return check
+
+
 def perform(act, data, target=None, method=True):
     plan = act("preview", target, **data)
     choice = plan["methods"][0]["token"] if method else None
@@ -57,7 +65,7 @@ def test_target_must_be_selected_explicitly_and_withdrawal_invalidates_previews(
     path, act, run, other, spare, exam, controls, bodies = setup(tmp_path)
     run()
     run()
-    ready = exam()["check"]
+    ready = ready_check(exam)
     assert not act("preview", other, **TASK)["methods"]
     assert act("preview", **TASK)["methods"]
     owner = perform(act, TASK)
@@ -95,7 +103,7 @@ def test_regression_stops_method_in_both_projects_and_does_not_override_independ
     path, act, run, other, spare, exam, controls, bodies = setup(tmp_path)
     run()
     run()
-    ready = exam()["check"]
+    ready = ready_check(exam)
     act("lend", project=other["id"], stamp=ready["stamp"])
     baseline = perform(act, TASK, method=False)
     original = batch.run
@@ -120,7 +128,7 @@ def test_restore_keeps_results_but_never_lends_a_method_or_accepts_forged_data(t
     path, act, run, other, spare, exam, controls, bodies = setup(tmp_path)
     run()
     run()
-    act("lend", project=other["id"], stamp=exam()["check"]["stamp"])
+    act("lend", project=other["id"], stamp=ready_check(exam)["stamp"])
     receipt = perform(act, CALL, other)["current"]
     with database(path) as s:
         export_file(s, tmp_path / "sealed.jsonl")
