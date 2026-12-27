@@ -4,18 +4,18 @@
 
 一个能让你创建、导入和管理 AI 成员的本地工作台。成员、模型和项目各自独立，换模型保留成员的身份、分工和历史。支持个人工作区和隔离演示。
 
-**0.157.0 · 本地开发候选版**　[打开工作台](docs/desktop.md) · [一个目标交给团队](docs/autonomous-team.md) · [25+6 进展](docs/progress.md) · [验收](docs/acceptance.md)
+**0.158.0 · 本地开发候选版**　[打开工作台](docs/desktop.md) · [一个目标交给团队](docs/autonomous-team.md) · [25+6 进展](docs/progress.md) · [验收](docs/acceptance.md)
 
 Windows 上双击 [Nivri.cmd](Nivri.cmd)。已登记的工作台会载入原有本机团队和只读交付清单。新安装先按下方步骤构建，未登记时打开隔离演示。启动不会自动向订阅服务发送任务。
 
 <details>
 <summary>按任务查用法和实现依据</summary>
 
-- **启动与分工**　[当前目标与更正](docs/project-purpose.md) · [开工条件](docs/dispatch-conditions.md) · [自动分工](docs/goal-routing.md) · [按目标选择订阅](docs/one-goal-subscription.md) · [任务回执](docs/mission-receipts.md) · [试判与意图纠正](docs/intent-learning.md) · [接入已有订阅](docs/subscriptions.md)
-- **数据与工具**　[一句话找规律](docs/discover-tool.md) · [共同误判后返工](docs/group-contrast.md) · [跨项目借用](docs/method-transfer.md) · [复用工具](docs/tool-reuse.md) · [设计反例](docs/group-trials.md) · [复核计算器](docs/calculated-review.md) · [团队研发](docs/group-team.md) · [分组工具](docs/group-tools.md) · [分析本机表格](docs/goal-contract.md) · [交付仿真实验](docs/local-experiment.md)
-- **文稿与交接**　[文稿范围](docs/writing-scope.md) · [写作经验](docs/writing-memory.md) · [栏目接手](docs/writer-transfer.md) · [版本取材](docs/release-handover.md) · [交接简报](docs/project-briefing.md) · [原件勘误](docs/correction-impact.md) · [逐栏交付](docs/section-editing.md) · [栏目编排](docs/section-planning.md)
+- **启动与分工**　[当前目标与更正](docs/project-purpose.md) · [开工条件](docs/dispatch-conditions.md) · [自动分工](docs/goal-routing.md) · [按成员职责分稿](docs/team-fit.md) · [换绑和刷新](docs/seat-refresh.md) · [按目标选择订阅](docs/one-goal-subscription.md) · [任务回执](docs/mission-receipts.md) · [试判与意图纠正](docs/intent-learning.md) · [接入已有订阅](docs/subscriptions.md)
+- **数据与工具**　[一句话找规律](docs/discover-tool.md) · [共同误判后返工](docs/group-contrast.md) · [从交付记录复验新表](docs/library-transfer.md) · [跨项目借用](docs/method-transfer.md) · [复用工具](docs/tool-reuse.md) · [设计反例](docs/group-trials.md) · [复核计算器](docs/calculated-review.md) · [团队研发](docs/group-team.md) · [分组工具](docs/group-tools.md) · [分析本机表格](docs/goal-contract.md) · [交付仿真实验](docs/local-experiment.md)
+- **文稿与交接**　[文稿范围](docs/writing-scope.md) · [只给提示](docs/guidance-only.md) · [项目推进后交付](docs/document-scope.md) · [写作经验](docs/writing-memory.md) · [栏目接手](docs/writer-transfer.md) · [版本取材](docs/release-handover.md) · [交接简报](docs/project-briefing.md) · [原件勘误](docs/correction-impact.md) · [逐栏交付](docs/section-editing.md) · [栏目编排](docs/section-planning.md)
 - **方案与复核**　[漏审处置](docs/selection-remedies.md) · [共同错选与复测](docs/selection-memory.md) · [追问原值核对](docs/selection-witnesses.md) · [返工筛查](docs/selection-constraints.md) · [复核裁决](docs/linked-review.md) · [选型对照](docs/selection-comparison.md) · [零调用选型](docs/selection-routing.md) · [方案选型与交叉质疑](docs/selection.md) · [从同答错误生成检查](docs/learned-checks.md) · [成员独答与对照](docs/blind-comparison.md) · [交付后独答](docs/independent-practice.md)
-- **交付与恢复**　[交付记录](docs/delivery-library.md) · [中断交付](docs/atomic-delivery.md) · [失败处置](docs/decision-diagnosis.md) · [跨环境恢复](docs/portable-delivery.md) · [更正和重审](docs/source-revisions.md) · [旧版迁移](docs/integration.md)
+- **交付与恢复**　[交付记录](docs/delivery-library.md) · [同名版本的证据](docs/memory-epoch.md) · [中断交付](docs/atomic-delivery.md) · [失败处置](docs/decision-diagnosis.md) · [跨环境恢复](docs/portable-delivery.md) · [更正和重审](docs/source-revisions.md) · [旧版迁移](docs/integration.md)
 - **设计与版本依据**　[Alma 源码与团队学习](docs/team-learning.md) · [产品定位和 31 项逐项差距](docs/product-review.md) · [愿景](VISION.md) · [开发进度](STATUS.md)
 
 </details>
@@ -179,7 +179,7 @@ python nivri.py forge PROJECT --expected ID --library --probe RUN
 .venv\Scripts\python.exe -I -B -X utf8 scripts/check_recording.py
 .venv\Scripts\ruff.exe check nivri.py nivri scripts tests
 .venv\Scripts\ruff.exe format --check nivri.py nivri scripts tests
-ui\node_modules\.bin\prettier.cmd --check ui/src/main.tsx ui/src/DeliveryLibrary.tsx ui/src/deliveryLibrary.css ui/src/ModelSources.tsx ui/src/FileWitness.tsx ui/src/QuantityLab.tsx ui/src/quantity.css ui/src/Handoff.tsx ui/src/ReviewTrace.tsx ui/src/Profiles.tsx ui/src/profiles.css ui/src/Owner.tsx ui/src/owner.css ui/src/activityLabels.ts ui/src/Model.tsx ui/src/model.css ui/src/handoff.css ui/src/SkillCheck.tsx ui/src/Growth.tsx ui/src/EvidenceLab.tsx ui/src/Discovery.tsx ui/src/evidence-lab.css ui/src/types.ts ui/src/ProjectWork.tsx ui/src/projectWork.css ui/src/Diagnostics.tsx ui/src/Judgment.tsx ui/src/References.tsx ui/src/Verification.tsx ui/src/Mission.tsx ui/src/IntentReview.tsx ui/src/SourceReview.tsx ui/src/ProjectPractice.tsx ui/src/BlindExam.tsx ui/src/mission.css
+ui\node_modules\.bin\prettier.cmd --check ui/src/main.tsx ui/src/TaskModels.tsx ui/src/DeliveryTransfer.tsx ui/src/GroupTool.tsx ui/src/groupTool.css ui/src/DeliveryLibrary.tsx ui/src/deliveryLibrary.css ui/src/ModelSources.tsx ui/src/FileWitness.tsx ui/src/QuantityLab.tsx ui/src/quantity.css ui/src/Handoff.tsx ui/src/ReviewTrace.tsx ui/src/Profiles.tsx ui/src/profiles.css ui/src/Owner.tsx ui/src/owner.css ui/src/activityLabels.ts ui/src/Model.tsx ui/src/model.css ui/src/handoff.css ui/src/SkillCheck.tsx ui/src/Growth.tsx ui/src/EvidenceLab.tsx ui/src/Discovery.tsx ui/src/evidence-lab.css ui/src/types.ts ui/src/ProjectWork.tsx ui/src/projectWork.css ui/src/Diagnostics.tsx ui/src/Judgment.tsx ui/src/References.tsx ui/src/Verification.tsx ui/src/Mission.tsx ui/src/IntentReview.tsx ui/src/SourceReview.tsx ui/src/ProjectPractice.tsx ui/src/BlindExam.tsx ui/src/mission.css
 python -X utf8 scripts/e2e.py
 python -X utf8 scripts/e2e_model.py
 python -X utf8 scripts/e2e_owner.py
@@ -195,6 +195,7 @@ python -X utf8 scripts/e2e_evolution.py
 python -X utf8 scripts/e2e_profiles.py
 python -X utf8 scripts/e2e_knowledge.py
 python -X utf8 scripts/e2e_missions.py
+python -X utf8 scripts/e2e_seat_refresh.py
 python -X utf8 scripts/e2e_table.py
 python -X utf8 scripts/e2e_learned.py
 python -X utf8 scripts/e2e_selection.py
