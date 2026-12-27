@@ -1,6 +1,6 @@
 """Source snapshots, assignment boundaries and dependency checks for one recommendation."""
 
-from . import action_intent, evidence, intent_memory, source_revisions
+from . import action_intent, evidence, intent_memory, selection_pairing, source_revisions
 from . import project_policy as policy
 from . import selection_data as data
 from .store import digest, encode, require
@@ -135,6 +135,7 @@ def initial(s, p, seats, lead, reviewer, goal, limit, table, ref):
         table=table,
         local_seats=seats,
         option_source=citation,
+        pairing=selection_pairing.contract(task, table, citation, pair, limit),
         graph_hash=digest(graph),
     )
 
@@ -165,6 +166,11 @@ def verify(run):
         STALE,
     )
     task = data.prepare(run["goal"], run["table"])
+    if "pairing" in run:
+        expected = selection_pairing.contract(
+            task, run["table"], run["option_source"], [by_id[lead], by_id[critic]], BUDGET
+        )
+        require(digest(expected) == digest(run["pairing"]), selection_pairing.BAD)
     graph = plan(task, lead, critic)
     require(digest(graph) == run["graph_hash"], STALE)
     return task, graph

@@ -114,6 +114,11 @@ export function SelectionInput({
           </span>
         </label>
       )}
+      {pair && (
+        <p>
+          开工前固定原表、主笔和上限。完成后对照首答和末稿，第二套检查不增加请求，也不会更改正式决定。
+        </p>
+      )}
       {!pair && (
         <p>
           只在本机按条件筛选、逐对复算，列出值得复测的边界。无需模型，不会把计算结果当作成员意见。
@@ -256,6 +261,103 @@ function Statement({ row, who }: { row: Row; who: string }) {
   );
 }
 
+function Comparison({ entry }: { entry: Row }) {
+  const e = entry.effort;
+  if (!e) return <p role="alert">对照记录不完整，无法判断协作效果。</p>;
+  const check = entry.comparison;
+  const shown = (record: Row) =>
+    (record.pick || "未按约定作答") +
+    (record.cell ? " · " + record.cell : "") +
+    (record.supported
+      ? "，有原表依据"
+      : record.correct
+        ? "，引文未通过"
+        : "，选择未通过");
+  const give = () => {
+    const a = document.createElement("a");
+    const url = URL.createObjectURL(
+      new Blob([JSON.stringify(entry, null, 2) + "\n"], {
+        type: "application/json",
+      }),
+    );
+    a.href = url;
+    a.download = "selection-comparison-" + entry.run + ".json";
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  return (
+    <details
+      className="selectionPair"
+      open={check?.misapproval || entry.changed}
+    >
+      <summary>
+        协作对照 ·{" "}
+        {entry.proof
+          ? entry.commitment
+            ? "事先约定"
+            : "事后复查"
+          : "仅保留投入"}
+      </summary>
+      {entry.finding && (
+        <p>
+          <strong>{entry.finding}</strong>
+        </p>
+      )}
+      {check && (
+        <>
+          <dl>
+            <dt>本机核算</dt>
+            <dd>{entry.zero.decision} · 无模型调用</dd>
+            <dt>主笔首答</dt>
+            <dd>{shown(check.initial[0])}</dd>
+            <dt>主笔末稿</dt>
+            <dd>{shown(check.final)}</dd>
+            <dt>复核人自答</dt>
+            <dd>{shown(check.reviewer)}</dd>
+            <dt>对末稿的裁决</dt>
+            <dd>{check.review_verdict || "未给出有效裁决"}</dd>
+          </dl>
+          <p>
+            正式复核{entry.official ? "通过" : "未通过"}。另行检查
+            {check.strict ? "通过" : "未通过"}，不改写正式裁决。
+          </p>
+          <p>另查初选违反硬条件时，有没有成员在互看前主动引用原表指出问题。</p>
+          {!!check.reasons.length && (
+            <ul>
+              {check.reasons.map((r: string) => (
+                <li key={r}>{r}</li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+      <p>
+        记录 {e.requests} 次请求，收到 {e.replies} 份回件
+        {e.reply_ms != null &&
+          e.replies > 0 &&
+          "，回件用时合计 " + (e.reply_ms / 1000).toFixed(3) + " 秒"}
+        。{e.missing.length > 0 ? "未确认的请求也计入上限。" : ""}
+        {e.prompt_tokens != null && e.completion_tokens != null
+          ? "输入 " +
+            e.prompt_tokens +
+            "、输出 " +
+            e.completion_tokens +
+            " 个词元。"
+          : "词元用量未报全。"}
+      </p>
+      <p>
+        首答属于本轮工作。没有独立的整轮用时、人时和费用对照，不能据此推算提速。
+      </p>
+      {entry.proof && (
+        <button type="button" onClick={give}>
+          <Download size={14} />
+          下载本轮对照
+        </button>
+      )}
+    </details>
+  );
+}
+
 export function SelectionReport({
   run,
   locked,
@@ -323,6 +425,9 @@ export function SelectionReport({
               ? "成对作答期间，各自的答复保持隔离。"
               : "请先核对本机记录。")}
         </p>
+      )}
+      {run.pairing && run.status !== "running" && (
+        <Comparison entry={run.pairing} />
       )}
       {a && s && (
         <>

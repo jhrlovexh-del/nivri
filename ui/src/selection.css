@@ -1,3 +1,31 @@
+.selectionPair {
+  overflow-wrap: anywhere;
+  margin: 10px 0;
+}
+.selectionPair dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  margin: 10px 0;
+  gap: 4px 12px;
+}
+.selectionPair dt {
+  color: var(--muted);
+}
+.selectionPair dd {
+  margin: 0;
+}
+.selectionPair ul {
+  padding-inline-start: 1.4em;
+}
+@media (max-width: 460px) {
+  .selectionPair dl {
+    display: block;
+  }
+  .selectionPair dt {
+    margin-top: 6px;
+  }
+}
+
 .briefReport,
 .briefExtracts {
   overflow-wrap: anywhere;

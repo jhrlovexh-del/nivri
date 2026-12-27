@@ -150,6 +150,12 @@ def interview(ctx, task, truth, role, stage, part, parents, other=None, question
     reserve = 1 if stage != REVIEW else 0
     reply = ctx.ask(role, stage, prompt, facts, form, part, parents, reserve)
     answer = parse(reply["text"], form)
+    # Include metering in the delivery seal, never in the participants' messages.
+    meter = {}
+    if "pairing" in ctx.run:
+        from .selection_pairing import capture
+
+        meter["meter"] = capture(reply)
     if stage == QUERY:
         question_text = ""
         if answer:
@@ -163,8 +169,10 @@ def interview(ctx, task, truth, role, stage, part, parents, other=None, question
             about=other["id"],
             answer=answer,
             text=question_text,
+            **meter,
         )
     info = assessment(task, truth, reply, answer)
+    info.update(meter)
     if stage == ANSWER:
         field = task.facts[question["answer"]["cell"]]
         info.update(

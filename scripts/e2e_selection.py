@@ -8,6 +8,7 @@ from pathlib import Path
 from e2e_missions import ROOT, initialize, local, workbench
 from playwright.sync_api import expect, sync_playwright
 
+from nivri import pairing_audit
 from nivri.connections import AppModel
 from nivri.store import database
 from scripts.team_lab import bind
@@ -134,6 +135,18 @@ def main():
             expect(result).to_contain_text("建议选择 乙")
             expect(result).to_contain_text("候选清单")
             expect(result).to_contain_text("1 条有依据的异议")
+            comparison = result.locator(".selectionPair")
+            comparison.locator("summary").click()
+            expect(comparison).to_contain_text("事先约定")
+            expect(comparison).to_contain_text("末稿已纠正")
+            expect(comparison).to_contain_text("另行检查通过")
+            snap("comparison", comparison)
+            with page.expect_download() as file_event:
+                comparison.get_by_role("button", name="下载本轮对照").click()
+            compared = pairing_audit.project(path, "local-team", file_event.value.path())
+            assert compared["download_matches"] and compared["known_requests"] == 8
+            assert compared["planned_pairs"] == 1
+            comparison.locator("summary").click()
             assert len(log) == 8 and log[-2:] == [
                 ("选型返工", "author-local"),
                 ("选型复核", "review-local"),

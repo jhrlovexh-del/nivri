@@ -124,7 +124,15 @@ def run(argv=None):
     audit_close.add_argument("runs", type=int, nargs="+")
     audit_close.add_argument("--downloads", type=Path, nargs="+", help="按编号顺序提供各份落盘原件")
     audit_close.add_argument("--save", type=Path, help="另存一份重建文件，仅支持单份有效交付，禁止覆盖")
+    pairs = sub.add_parser("audit-selection", help="只读核对项目内全部双人选型记录，包含未完成任务")
+    pairs.add_argument("database", type=Path)
+    pairs.add_argument("project")
+    pairs.add_argument("--download", type=Path, help="将下载的本轮对照与原始回件核对")
     args = p.parse_args(argv)
+    if args.cmd == "audit-selection":
+        from .pairing_audit import project
+
+        return project(args.database, args.project, args.download)
     if args.cmd == "audit-closure":
         from .terminal_audit import audit
 
