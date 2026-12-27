@@ -27,6 +27,7 @@ from . import (
     intent_memory,
     lab_flow,
     lab_lessons,
+    library_transfer,
     mission_flow,
     profiles,
     project_purpose,
@@ -61,6 +62,7 @@ OPS = (
     *check_trial.OPS,
     *check_application.OPS,
     *group_grants.OPS,
+    *library_transfer.OPS,
     calculation_changes.PREVIEW,
     *calculation_changes.WRITE,
     *selection_owner.OPS,
@@ -243,7 +245,7 @@ def _view(s, run, active, p):
                     status, code, artifact, group_result = "superseded", "group_runtime", None, None
                 elif artifact and group_reuse.origin(run):
                     reuse_state = dict(reusable=group_reuse.enabled(s, run))
-                elif artifact:
+                elif artifact and "reuse" in run:
                     reuse_state = dict(reuse=run["reuse"])
             elif developing and status == "interrupted":
                 group_team.historical(s, run)
@@ -720,9 +722,11 @@ class Run:
 class Missions:
     """The web owner controls one bounded autonomous run, not a remote agent account."""
 
-    def __init__(self, runtime, *, directory=None):
+    def __init__(self, runtime, *, directory=None, registered=()):
         self.runtime = runtime
         self.directory = directory
+        self.registered = tuple(registered)
+        self.library_preview = None
         self.lock = threading.Lock()
         self.active = None
         self.thread = None
@@ -794,6 +798,8 @@ class Missions:
                 return source_revisions.read(s, p, cmd, base)
             if op in group_grants.OPS:
                 return group_grants.action(s, p, self, cmd, base)
+            if op in library_transfer.OPS:
+                return library_transfer.action(s, path, p, self, cmd, base)
             if op == calculation_changes.PREVIEW:
                 return calculation_changes.preview(s, p, cmd, base)
             if op in study_cards.OPS:

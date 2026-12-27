@@ -194,6 +194,10 @@ def derived(run, *, store=None):
             from . import group_transfer
 
             return group_transfer.derived(store, run)
+        if run.get("flow") == data.LIBRARY:
+            from . import library_transfer
+
+            return library_transfer.derived(store, run)
         return _derived(run)
 
 
@@ -277,6 +281,12 @@ def start(s, p, cmd):
         from . import group_reuse
 
         return group_reuse.start(s, p, cmd)
+    run, _ = record(s, p, cmd, flow=data.LOAN if "transfer" in cmd else data.VERSION)
+    return dict(run=run["id"])
+
+
+def record(s, p, cmd, *, flow):
+    """Commit a local check and return its verified observations to the caller."""
     t = time.perf_counter()
     integer(cmd["limit"], 0, 0)
     entry = s.put(
@@ -295,7 +305,7 @@ def start(s, p, cmd):
         stamp=cmd["stamp"],
         subscription=False,
         delivery=KIND,
-        flow=data.LOAN if "transfer" in cmd else data.VERSION,
+        flow=flow,
         **({"transfer": cmd["transfer"]} if "transfer" in cmd else {}),
         compiler=group_runtime.CURRENT,
     )
@@ -316,5 +326,5 @@ def start(s, p, cmd):
         end = s.last("mission_end", key)
     else:
         end = calculation_record.append(s, run, trace, t)
-    verify_result(s, run, end)
-    return dict(run=run["id"])
+    _, study = verify_result(s, run, end)
+    return run, study

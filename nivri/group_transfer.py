@@ -39,21 +39,23 @@ def records(run):
     return data.read(run["table"], *data.instruction(run["goal"], run["table"]))
 
 
-def independent(s, p, source, sheet, *, before=None):
+def independent(s, p, source, sheet, *, before=None, check_pending=False, duplicate=REPEAT):
     # No held-out values reach selection. Fingerprints are derived from inputs alone.
     new = [signature(group) for group in sheet.development + sheet.reserved]
-    require(len(set(new)) == len(new), REPEAT)
+    if check_pending:
+        new.extend(signature(group) for group in sheet.pending)
+    require(len(set(new)) == len(new), duplicate)
 
     def used(task):
         old = records(task)
         return {signature(c) for c in old.development + old.reserved + old.pending}
 
-    known = used(source)
+    known = used(source) if source is not None else set()
     for task in s.get("mission", p["key"]):
         if task.get("delivery") != group_flow.KIND or (before and task["id"] >= before):
             continue
         known.update(used(task))
-    require(known.isdisjoint(new), REPEAT)
+    require(known.isdisjoint(new), duplicate)
 
 
 def grant_for(s, run):
@@ -80,7 +82,7 @@ def live(s, run):
 def rejected(s, p, header, rule, *, before=None):
     for task in s.get("mission", p["key"]):
         if (
-            task.get("flow") != data.LOAN
+            task.get("flow") not in (data.LOAN, data.LIBRARY)
             or task["project_id"] != p["id"]
             or (before and task["id"] >= before)
         ):
@@ -199,6 +201,11 @@ def derived(s, run):
     require(group_flow.fresh(s, p, sheet, before=run["id"]) == run["previous_tool"], data.BAD)
     require(not rejected(s, p, sheet.header, rule, before=run["id"]), VETO)
     independent(s, p, source, sheet, before=run["id"])
+    return evaluate(run, sheet, rule)
+
+
+def evaluate(run, sheet, rule):
+    """Recompile and judge only after a particular loan has been validated."""
     proof = compare(sheet.fields, sheet.percent, sheet.development, rule)
     program = lab.make(rule, sheet.header)
     study = dict(

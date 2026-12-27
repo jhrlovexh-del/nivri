@@ -12,6 +12,7 @@ from .store import digest, require
 VERSION = "group-tool/1"
 REUSE = "group-use/1"
 LOAN = "group-transfer/1"
+LIBRARY = "library-transfer/1"
 TEAM_VERSION = "group-team/1"
 ASSISTED = "group-team/2"
 TRIALS = "group-team/3"

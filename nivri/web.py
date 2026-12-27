@@ -52,7 +52,7 @@ def app_for(root, port=7316, dist=DIST, runtime=None, *, registered=()):
     from .release_watch import Watches
 
     watches = Watches()
-    missions = Missions(runtime, directory=connections.Directory())
+    missions = Missions(runtime, directory=connections.Directory(), registered=registered)
 
     @asynccontextmanager
     async def lifetime(app):

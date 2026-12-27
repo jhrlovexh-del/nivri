@@ -172,6 +172,17 @@ def action(home, cmd, *, registered=(), active=None):
             if op == "delivery_open":
                 opened = dict(row=row, text=artifact["text"])
                 run = s.by_id("mission", number)
+                if source and run.get("delivery") == "group_tool":
+                    from . import library_transfer
+
+                    try:
+                        if library_transfer.eligible(s, run) and not library_transfer.same(path, home):
+                            from . import group_transfer
+
+                            sheet = group_transfer.records(run)
+                            opened["offer"] = dict(fields=len(sheet.fields), percent=sheet.percent)
+                    except ERRORS:
+                        pass  # A historical download never depends on a new loan.
                 if run.get("crosscheck", {}).get("phase") == "withdraw":
                     from . import selection_remedies
 
