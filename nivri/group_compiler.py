@@ -3,6 +3,7 @@
 from importlib.resources import files
 
 from . import group_rules as rules
+from . import group_runtime
 from .store import require
 
 PAIR = {"+": "add", "-": "difference", "*": "multiply", "/": "divide"}
@@ -50,4 +51,4 @@ def render(header, rule, checks):
             line = sections.pop(flag)
         output.append(line)
     require(not sections, rules.INVALID)
-    return "\n".join(output) + "\n"
+    return group_runtime.complete("\n".join(output) + "\n", formula)

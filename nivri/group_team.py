@@ -1,6 +1,6 @@
 """One autonomous team run, from two blind proposals to a reviewed Python tool."""
 
-from . import document_trace, lab_flow, source_revisions
+from . import document_trace, group_runtime, lab_flow, source_revisions
 from . import group_calculator as calculator
 from . import group_data as data
 from . import group_lab as lab
@@ -136,6 +136,11 @@ def freeze(ctx, sheet, team, parents):
 
 
 def execute(ctx):
+    with group_runtime.edition(ctx.run):
+        return _execute(ctx)
+
+
+def _execute(ctx):
     run = ctx.run
     lead, reviewer = run["lead"], run["reviewer"]
     require(

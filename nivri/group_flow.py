@@ -2,7 +2,7 @@
 
 import time
 
-from . import calculation_record, evidence, source_revisions
+from . import calculation_record, evidence, group_runtime, source_revisions
 from . import group_data as data
 from . import group_lab as lab
 from .store import digest, integer, require
@@ -13,6 +13,7 @@ REPEAT = "该组已经作为开发样例或开启过的检验使用。请补充�
 REASONS = {"group_" + k: v for k, v in lab.ISSUES.items()} | {
     "group_changed": CHANGED,
     "group_invalid": data.BAD,
+    "group_runtime": group_runtime.OLD,
 }
 
 
@@ -99,6 +100,7 @@ def route(s, p, goal, csv, ref, stamp, *, chosen=None, cap=0):
         table=table,
         citation=citation,
         previous_tool=epoch,
+        compiler=group_runtime.CURRENT,
     )
     public = dict(
         ready=True,
@@ -136,6 +138,11 @@ def route(s, p, goal, csv, ref, stamp, *, chosen=None, cap=0):
 
 
 def derived(run):
+    with group_runtime.edition(run):
+        return _derived(run)
+
+
+def _derived(run):
     require(
         run["flow"] == data.VERSION
         and not data.teamed(run["goal"])
@@ -225,6 +232,7 @@ def start(s, p, cmd):
         subscription=False,
         delivery=KIND,
         flow=data.VERSION,
+        compiler=group_runtime.CURRENT,
     )
     run = s.by_id("mission", entry["id"])
     require(source_revisions.live(s, run), CHANGED)
