@@ -143,16 +143,55 @@ def same_scope(s, p, revision):
     return bool(p)
 
 
-def route(s, person):
-    last = s.last("binding", str(person["number"]))
+def _latest(s, kind, key, before):
+    """The last event in the same append-only stream, strictly before dispatch."""
+    if before is None:
+        return s.last(kind, key)
+    number = s.conn.execute(
+        "select max(id) from entries where kind=? and ref=? and id<?", (kind, key, before)
+    ).fetchone()[0]
+    return s.by_id(kind, number) if number else None
+
+
+def route(s, person, *, before=None):
+    role = str(person["number"])
+    last = _latest(s, "binding", role, before)
     if not last:
         return dict(mode="off" if person.get("managed") else "legacy", id=0)
     if last["mode"] != "off":
-        p = s.last("project", last["project"])
+        p = _latest(s, "project", last["project"], before)
+        if before is not None:
+            require(
+                _latest(s, "member", role, before) == person
+                and not _latest(s, "profile_undo", role, before),
+                "成员版本已变化",
+            )
         if last["member_id"] != person["id"] or not same_scope(s, p, last["project_id"]):
             return dict(mode="off", id=last["id"], outdated=True)
         return dict(last, scope_revision=last["project_id"], project_id=p["id"])
     return last
+
+
+def bound_revision(s, binding, *, before=None):
+    """Check registration at binding and activation at dispatch independently."""
+    from .store import digest
+
+    target = binding["target"]
+    app = "provider" in target
+    key = ("app-" if app else "") + digest(target)
+    kind = "app_target" if app else "local_target"
+    stale = "模型或绑定版本已变化，请重新核对"
+
+    def revision(cutoff):
+        row = _latest(s, kind, key, cutoff)
+        if not row:
+            require(not app, stale)  # A configured local default can have no catalog entry.
+            return 0
+        require(row.get("paused") is False and row.get("target") == target, stale)
+        return row["id"]
+
+    require(binding.get("model_revision") == revision(binding["id"]), stale)
+    return revision(before)
 
 
 def _unused(s, person):
@@ -387,8 +426,8 @@ def apply(s, op, view):
     return s.put("binding", str(view["role"]), previous=view["before"]["id"], **data)
 
 
-def scoped(s, person, p):
-    binding = route(s, person)
+def scoped(s, person, p, *, before=None):
+    binding = route(s, person, before=before)
     mode = binding["mode"]
     if mode == "legacy":
         return binding

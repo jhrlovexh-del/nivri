@@ -631,7 +631,11 @@ def resolve_member(s, m, p, config, d, *, interactive=False):
     if route["mode"] == "legacy":
         config = model_center.resolve(s, config, digest(config.info()))
     binding = profiles.authorize(s, m, p, config=config)
-    binding["binding_revision"] = model_center.revision(s, config)
+    binding["binding_revision"] = (
+        profiles.bound_revision(s, route)
+        if route["mode"] == "model" and "host" not in route["target"]
+        else model_center.revision(s, config)
+    )
     if "once" in d:
         require(
             route["mode"] == "model" and not {"memory_ids", "revisit", "inquiry"} & d.keys(),
@@ -641,6 +645,8 @@ def resolve_member(s, m, p, config, d, *, interactive=False):
         resolver = model_center.interactive if interactive else model_center.resolve
         config = resolver(s, default, d["once"])
         binding["temporary"] = True
-    binding["model_revision"] = model_center.revision(s, config)
+    binding["model_revision"] = (
+        model_center.revision(s, config) if "once" in d else binding["binding_revision"]
+    )
     binding["model_target"] = config.info()
     return config, binding

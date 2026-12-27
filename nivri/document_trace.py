@@ -3,7 +3,7 @@
 from collections import deque
 from math import isfinite
 
-from . import connections, group_data, mission_flow, section_planning, task_models
+from . import connections, group_data, mission_flow, profiles, section_planning, task_models
 from .roles import role_for
 from .store import clean, digest, integer, require
 
@@ -52,17 +52,13 @@ def archived_seats(s, run):
     seats = []
     for seat in run["roster"]:
         member = s.by_id("member", seat["member"])
-        binding = s.by_id("binding", seat["binding"])
+        require(member and member["number"] == seat["role"], MISMATCH)
+        binding = profiles.scoped(s, member, p, before=run["id"])
         require(
-            member
-            and binding
-            and member["number"] == seat["role"]
-            and member["id"] == binding["member_id"]
+            binding["id"] == seat["binding"]
             and member["id"] < binding["id"] < run["id"]
             and binding["mode"] == "model"
-            and binding["project"] == p["key"]
-            and binding["project_id"] == p["id"]
-            and binding["model_revision"] == seat["revision"],
+            and profiles.bound_revision(s, binding, before=run["id"]) == seat["revision"],
             MISMATCH,
         )
         target = binding["target"]
@@ -70,12 +66,6 @@ def archived_seats(s, run):
         require(
             "host" not in target and (not app or app == "codex" and run.get("subscription")), MISMATCH
         )
-        if seat["revision"]:
-            rev = s.by_id("app_target" if app else "local_target", seat["revision"])
-            require(
-                rev and not rev["paused"] and rev["target"] == target and rev["id"] <= binding["id"],
-                MISMATCH,
-            )
         lens = member["lens"]
         seats.append(
             dict(
