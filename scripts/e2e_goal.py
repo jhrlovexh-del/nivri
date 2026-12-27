@@ -592,6 +592,11 @@ def group_research_case(ok, *, specified=False, contrast=False, discovery=False)
             expect(launch).to_be_enabled(timeout=15000)
             if discovery:
                 expect(panel).to_contain_text("用耗时解释末列时长")
+                panel.get_by_text("本次可用成员与调用上限", exact=True).click()
+                cap = panel.get_by_label("最多调用", exact=True)
+                cap.select_option("4")
+                expect(cap).to_have_value("4")
+                expect(launch).to_be_enabled(timeout=15000)
             assert not log
             launch.click()
             result = panel.get_by_role("region", name="分组工具", exact=True)

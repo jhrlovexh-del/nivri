@@ -649,6 +649,7 @@ export function Mission({
   const [goal, setGoal] = useState("");
   const drafts = useRef<Record<string, string>>({});
   const [limit, setLimit] = useState(12);
+  const [fourOnly, setFourOnly] = useState(false);
   const [busy, setBusy] = useState(false);
   const [warning, warn] = useState("");
   const [selected, select] = useState(0);
@@ -683,9 +684,9 @@ export function Mission({
       : {};
   const subscribed = !!info?.with_chatgpt;
   const publicTask = useChat && subscribed && delivery === "public";
-  const cap = publicTask ? 4 : limit;
   const samples = publicTask ? { public_samples: csv } : {};
   const automatic = delivery === "auto" && !useChat && !subscribed;
+  const cap = publicTask || (automatic && fourOnly) ? 4 : limit;
   const draftAvailable = !!(info?.enabled || (info?.can_compute && composing));
   const preview = useGoalPreview({
     active: automatic && draftAvailable && !running && (!current || composing),
@@ -693,7 +694,7 @@ export function Mission({
     space,
     token,
     goal,
-    limit,
+    limit: cap,
     stamp: info?.stamp,
     revision: refresh,
   });
@@ -1495,14 +1496,21 @@ export function Mission({
                     disabled={busy || selection || publicTask}
                     onChange={(e) => {
                       approve(undefined);
-                      setLimit(Number(e.target.value));
+                      const next = Number(e.target.value);
+                      setFourOnly(next === 4);
+                      if (next !== 4) setLimit(next);
                     }}
                   >
                     {(publicTask
                       ? [4]
                       : selection
                         ? [8]
-                        : [5, 7, 8, 9, 12]
+                        : automatic &&
+                            (fourOnly ||
+                              (preview.plan?.kind === "group_tool" &&
+                                preview.plan.limit === 4))
+                          ? [4, 5, 7, 8, 9, 12]
+                          : [5, 7, 8, 9, 12]
                     ).map((v) => (
                       <option key={v} value={v}>
                         {v} 次

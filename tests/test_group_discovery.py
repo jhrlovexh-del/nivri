@@ -32,6 +32,25 @@ def design(body, index=0):
     )
 
 
+def test_exact_four_call_authority_is_enough_and_never_spills_to_other_work(tmp_path):
+    path, ref, board, seen, call, _, _ = room(tmp_path)
+    source(path, ref, TABLE)
+    plan, args = propose(call, GOAL, limit=4)
+    assert plan["ready"] and plan["limit"] == args["limit"] == 4
+    for value in (True, 3, 4.0):
+        with pytest.raises(ValueError):
+            propose(call, GOAL, limit=value)
+    for other in (
+        "请生成一篇读书会短文。",
+        "请本机团队根据项目样例，生成按设备计算耗时的 Python 工具。",
+    ):
+        with pytest.raises(ValueError):
+            propose(call, other, limit=4)
+    with pytest.raises(ValueError):
+        call("start", **dict(args, limit=5))
+    assert not seen and board.thread is None and not call()["current"]
+
+
 def decide(body, wrong=False):
     text = body["messages"][1]["content"]
     expected = re.search("参考值为 ([^。]+)", text)[1]

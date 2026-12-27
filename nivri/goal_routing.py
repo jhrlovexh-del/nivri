@@ -210,11 +210,15 @@ def table_input(s, p, kind, goal, csv, ref):
 
 def compile_route(s, p, stamp, cmd, chosen, maximum, *, inner=False):
     require(p["mode"] != "core" and stamp == cmd["stamp"], STALE)
-    cap = integer(cmd["limit"], 5, maximum)
+    cap = integer(cmd["limit"], group_data.TRIAL_BUDGET, maximum)
     ref = cmd["source_ref"]
     require(ref is None or type(ref) is str and re.fullmatch("[0-9a-f]{64}", ref), STALE)
     goal, csv = inputs(cmd["goal"])
     kind = identify(s, p, goal, csv)
+    require(
+        cap >= 5 or (kind == group_flow.KIND and group_data.teamed(goal)),
+        "四次上限仅适用于团队设计测试的分组工具。请重新选择本次调用上限。",
+    )
     if kind == project_purpose.KIND:
         require(not inner, project_purpose.MISSING)
         return project_purpose.plan(s, p, cmd, stamp, chosen, maximum, compile_route)
