@@ -50,6 +50,7 @@ def test_databases_with_colliding_ids_and_one_time_scoped_review(tmp_path):
     assert count(dst) == n
     answer = call("run", permit=plan["permit"])
     assert answer["status"] == "delivered" and answer["row"]["slot"] == 0
+    assert "新 32" in answer["message"] and "917123" not in answer["message"]
     ref = dict(key=args["key"], expected=args["expected"])
     result = board.command(dst, dict(op="mission_status", **ref))["current"]
     assert result["calls"] == 0 and result["status"] == "delivered" and not result.get("reusable")

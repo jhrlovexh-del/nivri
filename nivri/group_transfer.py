@@ -220,6 +220,12 @@ def evaluate(run, sheet, rule):
         formula=program.name,
         proof=program.proof,
     )
+    if run["flow"] == data.LIBRARY:
+        study["history"].append(
+            dict(
+                formula=f"来源核对摘要 {run['transfer']['receipt'][:12]}。保留运算规则，按新表重建{program.name}。"
+            )
+        )
     study = lab.judge(sheet, study, program)
     body = None
     if study["state"] == "passed":

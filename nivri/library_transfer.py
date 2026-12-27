@@ -64,7 +64,10 @@ def _independent(s, p, original, sheet, *, before=None):
 
 def _outcome(study):
     if study["state"] == "passed":
-        return "已在本项目独立验证并交付。本次授权已用完。"
+        pending = [r for r in study["observations"] if r["target"] is None]
+        shown = "、".join(f"{item['name']} {item['reading']}" for item in pending[:4])
+        more = f"等 {len(pending)} 组" if len(pending) > 4 else ""
+        return f"{study['header'][-1]}为{shown}{more}。两组留出均通过。本次授权已用完。"
     for item in study["observations"]:
         if item["value"] is None:
             return f"「{item['name']}」组无法计算。{study['message']}"

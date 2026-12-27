@@ -263,7 +263,7 @@ export default function DeliveryLibrary({
                           <Download />
                           {busy
                             ? "核对中…"
-                            : "下载 " +
+                            : (details.offer ? "下载原件 " : "下载 ") +
                               row.filename.split(".").pop().toUpperCase()}
                         </button>
                       </div>
