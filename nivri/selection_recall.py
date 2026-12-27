@@ -3,6 +3,7 @@
 from . import selection_data as data
 from . import selection_memory as memory
 from . import selection_plan
+from . import selection_remedies as remedies
 from .mission_flow import Halt
 from .store import digest, integer, require
 
@@ -61,7 +62,8 @@ def _previous(s, p, current, before):
 def _find(s, p, task, lead, reviewer, seats, before, depth):
     from .selection_flow import replay_sealed
 
-    require(depth <= 1, STALE)
+    require(depth <= 2, STALE)
+    remedy = None
     current = memory.sample(task)
     prior = _previous(s, p, current, before)
     if (
@@ -89,7 +91,9 @@ def _find(s, p, task, lead, reviewer, seats, before, depth):
         seen = [memory.sample(old)]
     else:
         earlier = prior["crosscheck"]
-        if depth or earlier["phase"] != memory.REMIND or not team.get("crosscheck", {}).get("given"):
+        if depth >= 2 or earlier["phase"] == memory.CONTRAST:
+            return None, None
+        if earlier["phase"] == memory.REMIND and not team.get("crosscheck", {}).get("given"):
             return None, None
         validate(s, prior, depth=depth + 1)
         relation = earlier["relation"]
@@ -97,7 +101,15 @@ def _find(s, p, task, lead, reviewer, seats, before, depth):
         responses = earlier["responses"]
         links = [*earlier["links"], link]
         seen = [*earlier["seen"], memory.sample(old)]
-        phase = memory.WITHDRAW
+        if earlier["phase"] == memory.WITHDRAW:
+            if depth:
+                return None, None
+            remedy = remedies.diagnose(s, prior, previous)
+            if not remedy or task.direction not in remedy["directions"]:
+                return None, None
+            phase = memory.CONTRAST
+        else:
+            phase = memory.WITHDRAW
     if (
         relation not in {v[0] for v in task.limits.values()}
         or data.certified(task)["decision"] == "均不满足"
@@ -119,6 +131,8 @@ def _find(s, p, task, lead, reviewer, seats, before, depth):
         relation=relation,
         responses=responses,
     )
+    if remedy:
+        state["method"] = "、".join(remedies.LABELS[k] for k in remedy["methods"])
     if not state["enabled"]:
         return None, state
     study = dict(
@@ -133,6 +147,8 @@ def _find(s, p, task, lead, reviewer, seats, before, depth):
         new=current,
         scope=digest([p["id"], lead, reviewer, seats]),
     )
+    if remedy:
+        study["policy"] = remedies.policy(remedy)
     return study, state
 
 

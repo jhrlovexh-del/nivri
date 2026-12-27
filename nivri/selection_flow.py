@@ -7,6 +7,7 @@ from . import selection_memory as memory
 from . import selection_panel as panel
 from . import selection_plan as plans
 from . import selection_recall as recall
+from . import selection_remedies as remedies
 from . import selection_witnesses as witnesses
 from .store import digest, require
 
@@ -80,6 +81,8 @@ def report(run, task, truth, team):
         )
     if check := team.get("crosscheck"):
         lines.extend([f"### 共同错误复查 #{check['receipt']}", *memory.lines(check)])
+    if trial := team.get("trial"):
+        lines.extend([f"### 复核前的原件对照 #{trial['receipt']}", *remedies.lines(trial)])
     if team.get("witnesses"):
         lines.extend(
             [f"### 原件查表 #{team['lookup']}", witnesses.NOTICE, *witnesses.lines(team["witnesses"])]
@@ -155,13 +158,15 @@ def replay_sealed(s, run, end):
     return dict(artifact, **body)
 
 
-def explain(run, artifact):
+def explain(run, artifact, s=None):
     """Display only after verifying the sealed artifact. No parsing of rendered Markdown."""
     from . import selection_constraints
     from .selection_ruling import NOTICE
 
     task = data.prepare(run["goal"], run["table"])
     return dict(
+        trial=remedies.lines(artifact["team"]["trial"]) if artifact["team"].get("trial") else None,
+        remedy=remedies.present(remedies.diagnose(s, run, artifact)) if s is not None else None,
         constraints=selection_constraints.view(task, artifact),
         lookup=witnesses.view(task, run, artifact["team"]),
         crosscheck=memory.lines(artifact["team"]["crosscheck"])

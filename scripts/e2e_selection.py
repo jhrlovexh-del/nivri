@@ -351,6 +351,104 @@ def unbound():
         print("Zero-call calculation, no configuration, changed boundary, reload, 1440/390/320 OK")
 
 
+def remedies():
+    """Fresh synthetic project. Four separate requests, each of which may cost eight calls."""
+    log = []
+    active = [0]
+
+    def reply(name, stage, body):
+        current = body["messages"][-1]["content"]
+        assert ("复核前的原件对照" in current) == (active[0] == 3 and stage == "选型复核")
+        assert ("程序核对本次原件" in current) == (active[0] == 1 and stage in ("选型追问", "选型答复"))
+        bad = dict(pick="甲", cell="R1C3", value="98")
+        if stage == "选型独答":
+            return bad
+        if stage == "选型追问":
+            return dict(cell="R1C2", angle="约束")
+        if stage == "选型答复":
+            return dict(bad, askedValue="301")
+        draft = "乙｜R2C3=95" if active[0] == 2 else "丙｜R3C3=88"
+        if stage == "选型返工":
+            assert name == "author-local"
+            return dict(proposal=draft)
+        assert name == "review-local" and stage == "选型复核"
+        return dict(ruling="退回｜乙｜R2C3=95" if active[0] == 3 else "通过｜" + draft)
+
+    with (
+        tempfile.TemporaryDirectory() as tmp,
+        local("author-local", log, selection_reply=reply) as writer,
+        local("review-local", log, selection_reply=reply) as reviewer,
+    ):
+        path = Path(tmp) / "personal.sqlite3"
+        initialize(path, [writer, reviewer])
+        with (
+            workbench(
+                Namespace(dist=ROOT / "ui/dist", server=None), writer["port"], writer["model"], home=tmp
+            ) as url,
+            sync_playwright() as pw,
+        ):
+            browser = pw.chromium.launch(channel="chrome", headless=True)
+            page = browser.new_page(reduced_motion="reduce")
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.goto(url + "?space=personal")
+            panel = page.get_by_role("region", name="自主协作", exact=True)
+            expect(panel.get_by_label("本次来源")).to_have_value("local", timeout=15000)
+            result = panel.get_by_role("region", name="选型结果")
+            policy = panel.locator(".writerPolicy")
+
+            def snap(label, node):
+                for w in (1440, 390, 320):
+                    page.set_viewport_size(dict(width=w, height=855))
+                    node.evaluate("e=>e.scrollIntoView({block:'start',behavior:'instant'})")
+                    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+                    assert node.evaluate("e=>e.scrollWidth<=e.clientWidth+1")
+                    if out := os.getenv("NIVRI_SCREENSHOTS"):
+                        page.screenshot(path=str(Path(out) / f"remedy-{label}-{w}.png"))
+
+            for i in range(4):
+                active[0] = i
+                if i:
+                    panel.get_by_role("button", name="写下新目标").click()
+                panel.get_by_label("交付类型").select_option("auto")
+                raw = RAW.replace("260,88", f"{260 + i},88").replace("账单A", f"资料{260 + i}")
+                panel.get_by_label("协作目标").fill("请两名本机成员独立选型，" + GOAL[1:] + "\n" + raw)
+                if i == 3:
+                    expect(policy).to_contain_text("对照合格选项")
+                    policy.get_by_role("button", name="暂停参考任务").click()
+                    expect(policy).to_contain_text("已暂停本条经验")
+                    policy.get_by_role("button", name="恢复参考任务").click()
+                    expect(policy).to_contain_text("只在复核前提供")
+                    snap("plan", policy)
+                panel.get_by_role("button", name="交给团队 · 最多 8 次").click()
+                expect(result).to_contain_text("建议选择 乙", timeout=25000)
+                assert len(log) == 8 * (i + 1)
+                if i == 2:
+                    note = result.locator(".reviewLesson")
+                    note.locator("summary").click()
+                    expect(note).to_contain_text("识别 2/2 次漏审")
+                    expect(note).to_contain_text("未提出异议")
+                    snap("study", note)
+                elif i == 3:
+                    trial = result.locator(".selectionTrial")
+                    expect(trial).to_contain_text("复核人退回末稿")
+                    expect(result.locator(".selectionMemory")).to_contain_text("交叉核对时未提示")
+                    expect(trial).to_contain_text("R2C3")
+                    snap("decision", trial)
+                    page.reload()
+                    expect(trial).to_contain_text("复核人退回末稿")
+                    with page.expect_download() as event:
+                        result.get_by_role("button", name="下载当时的建议与原表").click()
+                    report = event.value.path().read_text("utf-8-sig")
+                    assert "复核前的原件对照" in report and "复核人退回" in report
+            assert len(log) == 32 and not errors, errors
+            browser.close()
+            print(
+                "Remedies UI: compare before review, pause, withdraw, reload, download, 1440/390/320 OK"
+            )
+
+
 if __name__ == "__main__":
     unbound()
     main()
+    remedies()

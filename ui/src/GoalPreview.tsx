@@ -159,9 +159,13 @@ export function GoalPreview({
               <p>
                 {!plan.crosscheck.enabled
                   ? "已暂停本条经验。"
-                  : plan.crosscheck.phase === "withdraw"
-                    ? "上次交叉核对已给过提示。这次撤去专门提示，先看两人的独立判断。"
-                    : "两人独答后，若在新表中共同犯同类错误，交叉核对时会指出本次原值和门槛。"}
+                  : plan.crosscheck.phase === "contrast"
+                    ? "两次漏审后本轮试用「" +
+                      plan.crosscheck.method +
+                      "」。两人仍先独答，只在复核前提供能推翻末稿的证据。不增加调用。"
+                    : plan.crosscheck.phase === "withdraw"
+                      ? "上次交叉核对已给过提示。这次撤去专门提示，先看两人的独立判断。"
+                      : "两人独答后，若在新表中共同犯同类错误，交叉核对时会指出本次原值和门槛。"}
                 旧表和旧答不会发给成员。
               </p>
               <button

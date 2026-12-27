@@ -290,7 +290,7 @@ def _view(s, run, active, p):
         artifact=artifact,
         citation=citation,
         decisions=decisions,
-        selection=selection_flow.explain(run, artifact) if selection and artifact else None,
+        selection=selection_flow.explain(run, artifact, s) if selection and artifact else None,
         pairing=selection_pairing.report(run, events, artifact, status) if selection else None,
         limit=run["limit"],
         old=run["project_id"] != p["id"],

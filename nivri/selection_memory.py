@@ -7,6 +7,7 @@ VERSION = "selection-memory/1"
 STALE = "选型经验、成员、旧证据或本次方案已变化，请重新预览。"
 REMIND = "remind"
 WITHDRAW = "withdraw"
+CONTRAST = "contrast"
 
 
 def sample(task):
@@ -40,7 +41,9 @@ def freeze(study):
         phase=study["phase"],
         source=study["origin"],
         relation=study["relation"],
-        method="same_ineligible_after_blind_reveal",
+        method="pre_review_challenge"
+        if study["phase"] == CONTRAST
+        else "same_ineligible_after_blind_reveal",
         basis=digest(study),
     )
 
@@ -50,7 +53,8 @@ def validate_plan(run, task):
     require(
         "witness" in run
         and m["version"] == VERSION
-        and m["phase"] in (REMIND, WITHDRAW)
+        and m["phase"] in (REMIND, WITHDRAW, CONTRAST)
+        and ("policy" in m) == (m["phase"] == CONTRAST)
         and type(m["origin"]) is int
         and 0 < m["origin"] < run["id"]
         and m["scope"] == digest([run["project_id"], run["lead"], run["reviewer"], run["local_seats"]])
@@ -119,6 +123,8 @@ def lines(check):
         rows.append(exhibit(check) + "这项提示只在交叉核对时给出。")
     elif check["phase"] == WITHDRAW:
         rows.append("本轮撤去上次交叉核对时的专门提示。后续常规返工不算独立答题。")
+    elif check["phase"] == CONTRAST:
+        rows.append("交叉核对时未提示。末稿提交后，另查复核前的原件对照。")
     else:
         rows.append("本轮未触发专门提示。")
     if check["after_supported"] is not None:

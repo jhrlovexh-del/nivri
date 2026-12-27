@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Download } from "lucide-react";
+import { ReviewLesson } from "./ReviewLesson";
 import type { Row } from "./types";
 import "./selection.css";
 
@@ -324,6 +325,9 @@ function Comparison({ entry }: { entry: Row }) {
               ，末稿和复核用过提示。
             </p>
           )}
+          {entry.trial?.given && (
+            <p>终审前已提供本表的对照证据，复核使用了程序提示。</p>
+          )}
           <dl>
             <dt>本机核算</dt>
             <dd>{entry.zero.decision} · 无模型调用</dd>
@@ -332,7 +336,7 @@ function Comparison({ entry }: { entry: Row }) {
             <dt>主笔末稿</dt>
             <dd>{shown(check.final)}</dd>
             <dt>
-              {entry.assistance || entry.crosscheck?.given
+              {entry.assistance || entry.crosscheck?.given || entry.trial?.given
                 ? "复核人的选择"
                 : "复核人自答"}
             </dt>
@@ -468,6 +472,17 @@ export function SelectionReport({
                 : "依据本次提供的原表"}
             </p>
           </div>
+          {s.remedy && <ReviewLesson data={s.remedy} />}
+          {s.trial && (
+            <details open className="selectionTrial">
+              <summary>复核前的原件对照 · #{team.trial.receipt}</summary>
+              {s.trial.map((line: string, i: number) => (
+                <div key={i} className="selectionEvidence">
+                  {line}
+                </div>
+              ))}
+            </details>
+          )}
           {s.crosscheck && (
             <details open className="selectionMemory">
               <summary>

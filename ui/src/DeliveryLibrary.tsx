@@ -8,6 +8,7 @@ import {
   RefreshCw,
   Search,
 } from "lucide-react";
+import { ReviewLesson } from "./ReviewLesson";
 import type { Row } from "./types";
 import "./deliveryLibrary.css";
 
@@ -54,6 +55,7 @@ export default function DeliveryLibrary({ token }: { token: string }) {
   const [query, search] = useState("");
   const [open, show] = useState<string>();
   const [article, setArticle] = useState<string>();
+  const [remedy, setRemedy] = useState<Row>();
   const [error, warn] = useState("");
   const [busy, setBusy] = useState(false);
   const seq = useRef(0);
@@ -61,6 +63,7 @@ export default function DeliveryLibrary({ token }: { token: string }) {
     ++seq.current;
     show(undefined);
     setArticle(undefined);
+    setRemedy(undefined);
     setBusy(false);
     warn("");
   }
@@ -112,11 +115,13 @@ export default function DeliveryLibrary({ token }: { token: string }) {
       } else {
         if (result.row.check !== row.check) throw Error("记录已变化");
         setArticle(result.text);
+        setRemedy(result.remedy);
       }
     } catch {
       if (id === seq.current) {
         show(undefined);
         setArticle(undefined);
+        setRemedy(undefined);
         setRows((rows) =>
           rows?.map((x) =>
             x.check === row.check
@@ -261,6 +266,7 @@ export default function DeliveryLibrary({ token }: { token: string }) {
                               row.filename.split(".").pop().toUpperCase()}
                         </button>
                       </div>
+                      {remedy && <ReviewLesson data={remedy} archive />}
                       <pre tabIndex={0}>{article}</pre>
                     </>
                   ) : (

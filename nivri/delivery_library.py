@@ -160,7 +160,21 @@ def action(home, cmd, *, registered=(), active=None):
             row, artifact = _row(s, slot, source, number, active)
             require(artifact and row["ready"] and row["check"] == cmd["check"], CHANGED)
             if op == "delivery_open":
-                return dict(row=row, text=artifact["text"])
+                opened = dict(row=row, text=artifact["text"])
+                run = s.by_id("mission", number)
+                if run.get("crosscheck", {}).get("phase") == "withdraw":
+                    from . import selection_remedies
+
+                    # Cross-run details require a separate pin for each contributing document.
+                    allowed = {(r.database, r.project, r.number, r.original) for r in registered}
+                    if source is None or all(
+                        (source.database, source.project, link["run"], link["seal"]) in allowed
+                        for link in run["crosscheck"]["links"]
+                    ):
+                        report = selection_remedies.diagnose(s, run, artifact)
+                        if report:
+                            opened["remedy"] = selection_remedies.present(report)
+                return opened
             data = (
                 base64.b64decode(artifact["archive"], validate=True)
                 if row["filename"].endswith(".zip")

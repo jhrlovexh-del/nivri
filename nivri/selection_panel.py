@@ -3,6 +3,7 @@
 from . import mission_flow, selection_constraints, selection_ruling
 from . import selection_data as data
 from . import selection_memory as memory
+from . import selection_remedies as remedies
 from . import selection_witnesses as witnesses
 from .store import digest, encode, require
 
@@ -144,6 +145,7 @@ def interview(
     screen=None,
     correction=None,
     counterexample=None,
+    challenge=None,
 ):
     prompt = INTRO
     facts = material(task)
@@ -189,6 +191,10 @@ def interview(
     if counterexample:
         require(stage in (QUERY, ANSWER), memory.STALE)
         facts += "\n" + memory.clue(counterexample)
+    if challenge and challenge["evidence"]:
+        require(stage == REVIEW and challenge["draft"] == other["id"], remedies.BAD)
+        facts += "\n复核前的原件对照\n" + "\n".join(row["text"] for row in challenge["evidence"])
+        prompt += "若原件对照能推翻末稿，请退回并独立选择有依据的方案。"
     reply = ctx.ask(role, stage, prompt, facts, form, part, parents, reserve)
     answer = parse(reply["text"], form)
     amendment = answer.pop("correction", None)
@@ -364,6 +370,14 @@ def discuss(ctx, task, truth, root):
             correction=corrections.get(lead),
         )
         candidate = revision
+    challenge = None
+    context = receipt or revealed
+    if check and check["phase"] == memory.CONTRAST:
+        challenge = remedies.challenge(task, truth, ctx.run["crosscheck"], candidate)
+        context = ctx.emit(
+            "selection_challenge", parents=[candidate["id"], context], challenge=challenge
+        )
+        challenge = dict(challenge, receipt=context)
     review = interview(
         ctx,
         task,
@@ -371,10 +385,11 @@ def discuss(ctx, task, truth, root):
         critic,
         REVIEW,
         2,
-        [candidate["id"], receipt or revealed],
+        [candidate["id"], context],
         other=candidate,
         screen=screen,
         correction=corrections.get(critic),
+        challenge=challenge,
     )
     # A correctly transcribed counterexample can precede a wrong proposal. The later
     # revision and independent verdict must still pass both checks before approval.
@@ -397,6 +412,8 @@ def discuss(ctx, task, truth, root):
     )
     if check:
         evidence["crosscheck"] = memory.follow(check, responses, supported)
+    if challenge:
+        evidence["trial"] = remedies.conclude(challenge, review, candidate)
     decision = ctx.emit(
         "selection_check", parents=[candidate["id"], review["id"]], agreed=supported, reason=reason
     )

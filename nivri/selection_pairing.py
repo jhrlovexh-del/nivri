@@ -207,6 +207,8 @@ def report(run, events, artifact, status):
             )
             if study := team.get("crosscheck"):
                 entry["crosscheck"] = study
+            if trial := team.get("trial"):
+                entry["trial"] = trial
             if sheet := team.get("constraints"):
                 entry["assistance"] = dict(
                     receipt=team["constraint_receipt"],
