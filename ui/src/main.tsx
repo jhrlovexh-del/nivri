@@ -3294,7 +3294,12 @@ function App() {
       case 11:
         return hasLibrary ? (
           <React.Suspense fallback={<p role="status">正在打开交付记录…</p>}>
-            <DeliveryLibrary token={data.token} />
+            <DeliveryLibrary
+              key={data.token}
+              token={data.token}
+              projects={ps}
+              onRecord={refresh}
+            />
           </React.Suspense>
         ) : null;
       case 0:

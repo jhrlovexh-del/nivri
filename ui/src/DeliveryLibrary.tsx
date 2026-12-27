@@ -9,6 +9,8 @@ import {
   Search,
 } from "lucide-react";
 import { ReviewLesson } from "./ReviewLesson";
+import { ownerRequest } from "./Owner";
+import { DeliveryTransfer } from "./DeliveryTransfer";
 import type { Row } from "./types";
 import "./deliveryLibrary.css";
 
@@ -24,18 +26,11 @@ function attention(row: Row) {
   return !row.ready || row.needs_review;
 }
 
-async function request(token: string, op: string, row?: Row) {
+function request(token: string, op: string, row?: Row) {
   const payload = row
     ? { op, slot: row.slot, number: row.number, check: row.check }
     : { op };
-  const res = await fetch("/api/personal", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "x-nivri": token },
-    body: JSON.stringify(payload),
-  });
-  const json = await res.json();
-  if (!res.ok) throw Error(json.error || "原件无法核验。");
-  return json.result;
+  return ownerRequest({ space: "personal", token }, payload);
 }
 
 async function verifiedFile(data: Row, expected: string) {
@@ -49,21 +44,28 @@ async function verifiedFile(data: Row, expected: string) {
   return new Blob([bytes], { type: "application/octet-stream" });
 }
 
-export default function DeliveryLibrary({ token }: { token: string }) {
+export default function DeliveryLibrary({
+  token,
+  projects,
+  onRecord,
+}: {
+  token: string;
+  projects: Row[];
+  onRecord: () => void;
+}) {
   const [rows, setRows] = useState<Row[]>();
   const [filter, select] = useState(0);
   const [query, search] = useState("");
   const [open, show] = useState<string>();
-  const [article, setArticle] = useState<string>();
-  const [remedy, setRemedy] = useState<Row>();
+  const [details, setDetails] = useState<Row>();
   const [error, warn] = useState("");
   const [busy, setBusy] = useState(false);
+  const [running, setRunning] = useState(false);
   const seq = useRef(0);
   function clear() {
     ++seq.current;
     show(undefined);
-    setArticle(undefined);
-    setRemedy(undefined);
+    setDetails(undefined);
     setBusy(false);
     warn("");
   }
@@ -92,7 +94,7 @@ export default function DeliveryLibrary({ token }: { token: string }) {
     const closing = open === row.check && !download;
     if (!download) clear();
     if (closing) return;
-    show(row.check);
+    if (!download) show(row.check);
     const id = ++seq.current;
     setBusy(true);
     warn("");
@@ -114,14 +116,12 @@ export default function DeliveryLibrary({ token }: { token: string }) {
         window.setTimeout(() => URL.revokeObjectURL(url), 30000);
       } else {
         if (result.row.check !== row.check) throw Error("记录已变化");
-        setArticle(result.text);
-        setRemedy(result.remedy);
+        setDetails(result);
       }
     } catch {
       if (id === seq.current) {
         show(undefined);
-        setArticle(undefined);
-        setRemedy(undefined);
+        setDetails(undefined);
         setRows((rows) =>
           rows?.map((x) =>
             x.check === row.check
@@ -153,7 +153,7 @@ export default function DeliveryLibrary({ token }: { token: string }) {
             type="search"
             aria-label="查找交付"
             placeholder="查找标题、类型或任务编号"
-            disabled={!rows}
+            disabled={!rows || running}
             value={query}
             onChange={(e) => {
               clear();
@@ -163,7 +163,7 @@ export default function DeliveryLibrary({ token }: { token: string }) {
         </div>
         <button
           className="small"
-          disabled={!rows}
+          disabled={!rows || running}
           onClick={() => void refresh()}
         >
           <RefreshCw size={15} />
@@ -174,7 +174,7 @@ export default function DeliveryLibrary({ token }: { token: string }) {
         {filterNames.map((name, i) => (
           <button
             key={i}
-            disabled={!rows}
+            disabled={!rows || running}
             aria-pressed={filter === i}
             onClick={() => {
               clear();
@@ -241,6 +241,7 @@ export default function DeliveryLibrary({ token }: { token: string }) {
                   <button
                     className="small dlOpen"
                     aria-expanded={expanded}
+                    disabled={running}
                     onClick={() => void view(row)}
                   >
                     {expanded ? "收起" : "查看成果"}
@@ -250,13 +251,13 @@ export default function DeliveryLibrary({ token }: { token: string }) {
               </div>
               {expanded && (
                 <section className="dlReading" aria-label="交付原件">
-                  {article !== undefined ? (
+                  {details ? (
                     <>
                       <div className="dlActions">
                         <span>已按原件重新核对</span>
                         <button
                           className="primary"
-                          disabled={busy}
+                          disabled={busy || running}
                           onClick={() => void view(row, true)}
                         >
                           <Download />
@@ -266,8 +267,26 @@ export default function DeliveryLibrary({ token }: { token: string }) {
                               row.filename.split(".").pop().toUpperCase()}
                         </button>
                       </div>
-                      {remedy && <ReviewLesson data={remedy} archive />}
-                      <pre tabIndex={0}>{article}</pre>
+                      {details.remedy && (
+                        <ReviewLesson data={details.remedy} archive />
+                      )}
+                      {row.slot > 0 && details.offer && (
+                        <DeliveryTransfer
+                          token={token}
+                          source={row}
+                          offer={details.offer}
+                          projects={projects}
+                          busy={busy}
+                          running={running}
+                          onRunning={setRunning}
+                          onDownload={(target) => void view(target, true)}
+                          onRecord={(target) => {
+                            setRows((rows) => [target, ...(rows ?? [])]);
+                            onRecord();
+                          }}
+                        />
+                      )}
+                      <pre tabIndex={0}>{details.text}</pre>
                     </>
                   ) : (
                     <p role="status">正在核对这次交付…</p>
