@@ -4,7 +4,7 @@
 
 一个能让你创建、导入和管理 AI 成员的本地工作台。成员、模型和项目各自独立，换模型保留成员的身份、分工和历史。支持个人工作区和隔离演示。
 
-**0.140.0 · 本地开发候选版**　[返工筛查](docs/selection-constraints.md) · [文稿范围](docs/writing-scope.md) · [复核裁决](docs/linked-review.md) · [选型对照](docs/selection-comparison.md) · [开工条件](docs/dispatch-conditions.md) · [写作经验](docs/writing-memory.md) · [任务回执](docs/mission-receipts.md) · [栏目接手](docs/writer-transfer.md) · [中断交付](docs/atomic-delivery.md) · [版本取材](docs/release-handover.md) · [交接简报](docs/project-briefing.md) · [原件勘误](docs/correction-impact.md) · [失败处置](docs/decision-diagnosis.md) · [跨环境恢复](docs/portable-delivery.md) · [逐栏交付](docs/section-editing.md) · [栏目编排](docs/section-planning.md) · [自动分工](docs/goal-routing.md) · [零调用选型](docs/selection-routing.md) · [方案选型与交叉质疑](docs/selection.md) · [从同答错误生成检查](docs/learned-checks.md) · [成员独答与对照](docs/blind-comparison.md) · [交付后独答](docs/independent-practice.md) · [试判与意图纠正](docs/intent-learning.md) · [分析本机表格](docs/goal-contract.md) · [更正和重审](docs/source-revisions.md) · [交付仿真实验](docs/local-experiment.md) · [接入已有订阅](docs/subscriptions.md) · [一个目标交给团队](docs/autonomous-team.md) · [Alma 源码与团队学习](docs/team-learning.md) · [产品定位和 31 项逐项差距](docs/product-review.md) · [愿景](VISION.md) · [验收](docs/acceptance.md) · [开发进度](STATUS.md) · [旧版迁移](docs/integration.md)
+**0.141.0 · 本地开发候选版**　[交付记录](docs/delivery-library.md) · [返工筛查](docs/selection-constraints.md) · [文稿范围](docs/writing-scope.md) · [复核裁决](docs/linked-review.md) · [选型对照](docs/selection-comparison.md) · [开工条件](docs/dispatch-conditions.md) · [写作经验](docs/writing-memory.md) · [任务回执](docs/mission-receipts.md) · [栏目接手](docs/writer-transfer.md) · [中断交付](docs/atomic-delivery.md) · [版本取材](docs/release-handover.md) · [交接简报](docs/project-briefing.md) · [原件勘误](docs/correction-impact.md) · [失败处置](docs/decision-diagnosis.md) · [跨环境恢复](docs/portable-delivery.md) · [逐栏交付](docs/section-editing.md) · [栏目编排](docs/section-planning.md) · [自动分工](docs/goal-routing.md) · [零调用选型](docs/selection-routing.md) · [方案选型与交叉质疑](docs/selection.md) · [从同答错误生成检查](docs/learned-checks.md) · [成员独答与对照](docs/blind-comparison.md) · [交付后独答](docs/independent-practice.md) · [试判与意图纠正](docs/intent-learning.md) · [分析本机表格](docs/goal-contract.md) · [更正和重审](docs/source-revisions.md) · [交付仿真实验](docs/local-experiment.md) · [接入已有订阅](docs/subscriptions.md) · [一个目标交给团队](docs/autonomous-team.md) · [Alma 源码与团队学习](docs/team-learning.md) · [产品定位和 31 项逐项差距](docs/product-review.md) · [愿景](VISION.md) · [验收](docs/acceptance.md) · [开发进度](STATUS.md) · [旧版迁移](docs/integration.md)
 
 使用两种本机模型和本机已缓存的隔离镜像，可在「自主协作 → 交付类型 → BPSK 仿真实验」给一个目标，下载 [Python 代码、原始记录、计数、曲线和报告](docs/local-experiment.md)。实验区不使用订阅。
 
@@ -165,7 +165,7 @@ python nivri.py forge PROJECT --expected ID --library --probe RUN
 .venv\Scripts\python.exe -I -B -X utf8 scripts/check_recording.py
 .venv\Scripts\ruff.exe check nivri.py nivri scripts tests
 .venv\Scripts\ruff.exe format --check nivri.py nivri scripts tests
-ui\node_modules\.bin\prettier.cmd --check ui/src/main.tsx ui/src/ModelSources.tsx ui/src/FileWitness.tsx ui/src/QuantityLab.tsx ui/src/quantity.css ui/src/Handoff.tsx ui/src/ReviewTrace.tsx ui/src/Profiles.tsx ui/src/profiles.css ui/src/Owner.tsx ui/src/owner.css ui/src/activityLabels.ts ui/src/Model.tsx ui/src/model.css ui/src/handoff.css ui/src/SkillCheck.tsx ui/src/Growth.tsx ui/src/EvidenceLab.tsx ui/src/Discovery.tsx ui/src/evidence-lab.css ui/src/types.ts ui/src/ProjectWork.tsx ui/src/projectWork.css ui/src/Diagnostics.tsx ui/src/Judgment.tsx ui/src/References.tsx ui/src/Verification.tsx ui/src/Mission.tsx ui/src/IntentReview.tsx ui/src/SourceReview.tsx ui/src/ProjectPractice.tsx ui/src/BlindExam.tsx ui/src/mission.css
+ui\node_modules\.bin\prettier.cmd --check ui/src/main.tsx ui/src/DeliveryLibrary.tsx ui/src/deliveryLibrary.css ui/src/ModelSources.tsx ui/src/FileWitness.tsx ui/src/QuantityLab.tsx ui/src/quantity.css ui/src/Handoff.tsx ui/src/ReviewTrace.tsx ui/src/Profiles.tsx ui/src/profiles.css ui/src/Owner.tsx ui/src/owner.css ui/src/activityLabels.ts ui/src/Model.tsx ui/src/model.css ui/src/handoff.css ui/src/SkillCheck.tsx ui/src/Growth.tsx ui/src/EvidenceLab.tsx ui/src/Discovery.tsx ui/src/evidence-lab.css ui/src/types.ts ui/src/ProjectWork.tsx ui/src/projectWork.css ui/src/Diagnostics.tsx ui/src/Judgment.tsx ui/src/References.tsx ui/src/Verification.tsx ui/src/Mission.tsx ui/src/IntentReview.tsx ui/src/SourceReview.tsx ui/src/ProjectPractice.tsx ui/src/BlindExam.tsx ui/src/mission.css
 python -X utf8 scripts/e2e.py
 python -X utf8 scripts/e2e_model.py
 python -X utf8 scripts/e2e_owner.py
@@ -184,6 +184,7 @@ python -X utf8 scripts/e2e_missions.py
 python -X utf8 scripts/e2e_table.py
 python -X utf8 scripts/e2e_learned.py
 python -X utf8 scripts/e2e_selection.py
+python -X utf8 scripts/e2e_library.py
 python -X utf8 scripts/e2e_goal.py
 python -X utf8 scripts/e2e_subscriptions.py
 ```

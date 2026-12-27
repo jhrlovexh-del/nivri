@@ -20,10 +20,11 @@ def endpoint(app, marker, timeout=40):
     raise TimeoutError("Browser test server did not signal readiness")
 
 
-def main(home, dist, marker):
+def main(home, dist, marker, deliveries=None):
     import uvicorn
 
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from nivri import delivery_sources
     from nivri.web import app_for
 
     class TestServer(uvicorn.Server):
@@ -37,7 +38,7 @@ def main(home, dist, marker):
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
         port = listener.getsockname()[1]
-        app = app_for(home, port, dist)
+        app = app_for(home, port, dist, registered=delivery_sources.load(deliveries))
         config = uvicorn.Config(app, host="127.0.0.1", port=port, log_level="error")
         TestServer(config).run(sockets=[listener])
 

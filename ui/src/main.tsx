@@ -13,6 +13,7 @@ import {
   SquarePen,
   HardDrive,
   FolderOpen,
+  Files,
   CircleDashed,
   Inbox,
   MessagesSquare,
@@ -98,6 +99,7 @@ type View = {
   action?: string;
   onSubmit?: (x: Row, isOpen: () => boolean) => Promise<void>;
 };
+const DeliveryLibrary = React.lazy(() => import("./DeliveryLibrary"));
 const pages = [
   ["工作区", LayoutDashboard, "汇总团队进展，处理需要你判断的事。"],
   [
@@ -122,6 +124,7 @@ const pages = [
   ],
   ["团队设置", Settings2, "路线、探索比例和复盘周期。所有记录保存在当前电脑。"],
   ["收件箱", Bell, "复核和交付后自动归档，保留每一轮的依据。"],
+  ["交付记录", Files, "按原件核对。查看和下载不会重启任务，也不会沿用授权。"],
 ] as const;
 const colors = [
   "#be782c",
@@ -3285,8 +3288,15 @@ function App() {
       )}
     </>
   );
+  const hasLibrary = space === "personal" && !s.release_view;
   const render = () => {
     switch (page) {
+      case 11:
+        return hasLibrary ? (
+          <React.Suspense fallback={<p role="status">正在打开交付记录…</p>}>
+            <DeliveryLibrary token={data.token} />
+          </React.Suspense>
+        ) : null;
       case 0:
         return null;
       case 1:
@@ -3944,7 +3954,9 @@ function App() {
     })),
     ...ps.map((x) => ({ t: x.title, f: () => openTab(x.key) })),
     ...tasks.map((x) => ({ t: x.message, f: () => openTask(x) })),
-    ...pages.map(([x], i) => ({ t: x, f: () => go(i) })),
+    ...pages
+      .slice(0, hasLibrary ? pages.length : 11)
+      .map(([x], i) => ({ t: x, f: () => go(i) })),
   ].filter((x) => x.t.toLowerCase().includes(q.toLowerCase()));
   return (
     <div
@@ -4011,6 +4023,15 @@ function App() {
             <Inbox />
             收件箱<em>{tasks.length}</em>
           </button>
+          {hasLibrary && (
+            <button
+              className={page === 11 ? "pick" : ""}
+              onClick={() => go(11)}
+            >
+              <Files />
+              交付记录
+            </button>
+          )}
           <button className={page === 3 ? "pick" : ""} onClick={() => go(3)}>
             <MessagesSquare />
             圆桌讨论
@@ -4251,12 +4272,13 @@ function App() {
                     <h1>{pages[page][0]}</h1>
                     <p>{pages[page][2]}</p>
                   </div>
-                  {button(
-                    slot[page][0],
-                    !ms.length && ![1, 9].includes(page)
-                      ? newMember
-                      : slot[page][1],
-                  )}
+                  {page !== 11 &&
+                    button(
+                      slot[page][0],
+                      !ms.length && ![1, 9].includes(page)
+                        ? newMember
+                        : slot[page][1],
+                    )}
                 </div>
                 {err && <p className="error">{err}</p>}
                 {render()}

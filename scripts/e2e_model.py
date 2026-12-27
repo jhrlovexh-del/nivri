@@ -100,6 +100,7 @@ def workbench(args, port, model, *, home=None):
                 str(tmp),
                 str(args.dist.resolve()),
                 str(marker),
+                *([str(args.deliveries.resolve())] if getattr(args, "deliveries", None) else []),
             ],
             cwd=ROOT,
             env={

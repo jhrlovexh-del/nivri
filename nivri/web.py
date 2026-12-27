@@ -12,7 +12,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__, compatible, connections
+from . import __version__, compatible, connections, delivery_library
 from .clock_ranges import sheet
 from .demo import seed
 from .engine import MODEL_OPS, Runtime, runs
@@ -42,7 +42,7 @@ def instance_id(root, dist=DIST):
     )
 
 
-def app_for(root, port=7316, dist=DIST, runtime=None):
+def app_for(root, port=7316, dist=DIST, runtime=None, *, registered=()):
     runtime = runtime if runtime is not None else Runtime(LocalModel.configured())
     from contextlib import asynccontextmanager
 
@@ -71,6 +71,7 @@ def app_for(root, port=7316, dist=DIST, runtime=None):
     lock = threading.Lock()
     owner = OwnerChanges(runtime.config)
     discovering = threading.Lock()
+    reviewing = threading.Lock()
     researching = threading.Lock()
     providers = connections.available()
     voice = Voice(os.getenv("NIVRI_ASR_DIR") if not release_view else None)
@@ -107,6 +108,16 @@ def app_for(root, port=7316, dist=DIST, runtime=None):
         if space not in ("personal", "demo"):
             return JSONResponse({"error": "无此工作区"}, 404)
         try:
+            if isinstance(cmd, dict) and cmd.get("op") in delivery_library.OPS:
+                if space != "personal" or release_view:
+                    raise ValueError("交付记录仅限个人工作区。")
+                with reviewing:
+                    active = missions.active
+                    return {
+                        "result": delivery_library.action(
+                            root, cmd, registered=registered, active=getattr(active, "number", None)
+                        )
+                    }
             if isinstance(cmd, dict) and str(cmd.get("op")).startswith("voice_"):
                 if space != "personal":
                     raise ValueError("仅个人区使用本机转写")
@@ -274,7 +285,14 @@ def app_for(root, port=7316, dist=DIST, runtime=None):
             return JSONResponse({"error": "JSON 格式错误"}, 422)
         if isinstance(cmd, dict) and (
             cmd.get("op")
-            in ("forge_launch", "forge_promote", "model_discover", "subscription_status", *MISSION_OPS)
+            in (
+                "forge_launch",
+                "forge_promote",
+                "model_discover",
+                "subscription_status",
+                *MISSION_OPS,
+                *delivery_library.OPS,
+            )
             or str(cmd.get("op")).startswith("voice_")
         ):
             from starlette.concurrency import run_in_threadpool
@@ -287,7 +305,7 @@ def app_for(root, port=7316, dist=DIST, runtime=None):
     return app
 
 
-def serve_local(root, port, open_browser, *, personal=False):
+def serve_local(root, port, open_browser, *, personal=False, registered=()):
     import uvicorn
 
     if not (DIST / "index.html").is_file():
@@ -303,6 +321,10 @@ def serve_local(root, port, open_browser, *, personal=False):
                 threading.Thread(target=webbrowser.open, args=(url,), daemon=True).start()
 
     config = uvicorn.Config(
-        app_for(root, port), host="127.0.0.1", port=port, access_log=False, proxy_headers=False
+        app_for(root, port, registered=registered),
+        host="127.0.0.1",
+        port=port,
+        access_log=False,
+        proxy_headers=False,
     )
     LocalServer(config).run()

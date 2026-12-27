@@ -212,7 +212,28 @@ def run_exam(path):
         board.close()
 
 
+def local_models(server, writer, reviewer, port, checks=None):
+    from nivri.store import require
+
+    def sha(path):
+        with path.open("rb") as stream:
+            return hashlib.file_digest(stream, "sha256").hexdigest()
+
+    keys = [sha(writer), sha(reviewer)]
+    if checks is not None:
+        require(
+            [sha(server), *keys] == [s.lower() for s in checks],
+            "本机程序或权重与登记版本不同，未启动。",
+        )
+    require(keys[0][:12] != keys[1][:12], "复核请使用不同权重")
+    return [
+        dict(model="gguf-" + key[:12], port=port - 2 + i, tokens=840, timeout=150)
+        for i, key in enumerate(keys)
+    ]
+
+
 def main():
+    from nivri import delivery_sources
     from nivri.store import require
     from scripts.local_model import available, launch, stop
 
@@ -222,6 +243,18 @@ def main():
     parser.add_argument("--reviewer", type=Path, required=True)
     parser.add_argument("--port", type=int, default=18753)
     parser.add_argument("--headless", action="store_true")
+    parser.add_argument(
+        "--verify-files",
+        nargs=3,
+        metavar=("SERVER_HASH", "WRITER_HASH", "REVIEWER_HASH"),
+        help="在启动前核对本机程序、主笔和复核权重的 SHA-256。",
+    )
+    parser.add_argument(
+        "--workspace",
+        type=Path,
+        help="为本机交互团队指定独立的存储目录。已有目录必须匹配这组本机模型。",
+    )
+    parser.add_argument("--deliveries", type=Path, help="只读登记的本机交付清单。不能据此重启旧任务。")
     parser.add_argument(
         "--selection",
         action="store_true",
@@ -283,6 +316,8 @@ def main():
         "仅选择一个项目类型。",
     )
     require(not args.share_methods or (args.table and args.run), "仅表格命令行任务可用方法借用选项。")
+    require(not args.deliveries or not args.run, "交付清单仅供查看。")
+    registered = delivery_sources.load(args.deliveries)
     data = None
     if args.run and not args.member_exam:
         text = sys.stdin.read(16001)
@@ -308,7 +343,23 @@ def main():
             del os.environ[k]
     if not args.run:
         available(args.port)
+    models = local_models(args.server, args.writer, args.reviewer, args.port, args.verify_files)
     folder = ROOT / "local" / ("team-cli" if args.run else "team-workspace")
+    if args.workspace:
+        require(
+            not any((args.run, args.experiment, args.table, args.member_exam, args.selection)),
+            "请在独立的交互团队中指定工作区。",
+        )
+        require(not str(args.workspace).startswith(("//", "\\\\")), "工作区仅支持本机目录。")
+        folder = args.workspace.resolve()
+        require(not str(folder).startswith(("//", "\\\\")), "工作区仅支持本机目录。")
+        folder.mkdir(exist_ok=True, parents=True)
+        existing = folder / "personal.sqlite3"
+        if existing.exists():
+            from nivri.portable import snapshot
+
+            with snapshot(existing) as old:
+                require(old.last("team_lab", "local"), "已有资料不属于此独立团队。")
     if args.experiment:
         folder = ROOT / "local" / "experiment-team"
     if args.table:
@@ -318,14 +369,6 @@ def main():
     if args.selection:
         folder = ROOT / "local" / "selection-team"
     path = folder / "personal.sqlite3"
-    models = []
-    for i, weights in enumerate((args.writer, args.reviewer)):
-        with weights.open("rb") as f:
-            fingerprint = hashlib.file_digest(f, "sha256").hexdigest()
-        models.append(
-            dict(model="gguf-" + fingerprint[:12], port=args.port - 2 + i, tokens=840, timeout=150)
-        )
-    require(models[0]["model"] != models[1]["model"], "复核请使用不同权重")
     with ExitStack() as stack:
         for weights, m in zip((args.writer, args.reviewer), models, strict=True):
             proc = launch(args.server, weights, m["port"], m["model"], 4, low_memory=True)
@@ -351,7 +394,10 @@ def main():
         else:
             from nivri.web import serve_local
 
-            serve_local(folder, args.port, not args.headless, personal=True)
+            try:
+                serve_local(folder, args.port, not args.headless, personal=True, registered=registered)
+            except KeyboardInterrupt:
+                print("本机工作区已关闭。", flush=True)
 
 
 if __name__ == "__main__":

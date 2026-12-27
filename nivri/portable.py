@@ -63,6 +63,11 @@ def contents(kind, artifact):
 
 
 def _item(s, run, events, end):
+    return inspect_item(s, run, events, end)[0]
+
+
+def inspect_item(s, run, events, end):
+    """Verify once. Return the live view only when that exact edition is deliverable."""
     key = run["key"]
     project = s.last("project", key)
     ref = s.by_id("project", run["project_id"])
@@ -76,11 +81,11 @@ def _item(s, run, events, end):
         id=number, kind=kind, calls=calls, events=len(events), source=digest([run, events, end])
     )
     if end is None:
-        return dict(item, state="unfinished")
+        return dict(item, state="unfinished"), None
     require(end["id"] > number, MISMATCH)
     if end["status"] == "blocked":
         require(not end.get("artifact") and end.get("reason"), MISMATCH)
-        return dict(item, state="blocked")
+        return dict(item, state="blocked"), None
     require(end["status"] == "delivered" and not end.get("reason") and end.get("artifact"), MISMATCH)
     view = missions._view(s, run, None, project)
     state = view["status"]
@@ -97,7 +102,9 @@ def _item(s, run, events, end):
         artifact = verifier.verified(s, run, end)
     else:
         require(state == "delivered" and artifact, MISMATCH)
-    return dict(item, state=state, files=contents(kind, artifact))
+    return dict(
+        item, state=state, files=contents(kind, artifact)
+    ), view if state == "delivered" else None
 
 
 def inventory(s):
