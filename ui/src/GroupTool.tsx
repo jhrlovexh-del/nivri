@@ -72,11 +72,17 @@ function TrialStudy({
       {v && (
         <div className="selectionEvidence">
           <strong>{v.accepted ? "对照复核通过" : "对照复核未通过"}</strong>
-          {trials.inferred && (
+          {v.comparison ? (
             <small>
-              依据 {trials.examples[0].witness.group} 的原表参考值{" "}
-              {trials.examples[0].witness.expected} 选择实现，再核对主笔自检。
+              本机逐组复算了两份程序。复核人看过对照结果，再选择算法并核对自检读数。
             </small>
+          ) : (
+            trials.inferred && (
+              <small>
+                依据 {trials.examples[0].witness.group} 的原表参考值{" "}
+                {trials.examples[0].witness.expected} 选择实现，再核对主笔自检。
+              </small>
+            )
           )}
           <small>
             {by(v.role)} · 回件 #{v.receipt} · 程序 {v.proof.slice(0, 12)}
@@ -84,7 +90,17 @@ function TrialStudy({
           {Object.entries(v.traces as Record<string, string[]>).map(
             ([key, entry]) => (
               <p key={key}>
-                {key}　{entry[0]}　算得 {entry[1]}
+                {key}　{entry[0]}　自检读数 {entry[1]}
+                {v.comparison?.[key] && (
+                  <small>
+                    开发组 {v.comparison[key].matched}/{v.comparison[key].total}{" "}
+                    组相符。
+                    {trials.examples[0].witness.group} 算得{" "}
+                    {v.comparison[key].development}， 参考值{" "}
+                    {trials.examples[0].witness.expected}，相差{" "}
+                    {v.comparison[key].delta}。
+                  </small>
+                )}
               </p>
             ),
           )}
@@ -93,6 +109,13 @@ function TrialStudy({
             {v.verdict}」
           </p>
           <small>
+            {v.comparison && !v.accepted && v.verdict === "通过" && (
+              <b>
+                {v.choice !== v.expected
+                  ? "通过意见与开发组证据冲突。"
+                  : "算法选对了，但回答与该算法的自检读数不符。"}
+              </b>
+            )}
             按主笔的测试，符合要求的是{v.expected}，结果为 {v.result}。
             {study.checked ? "之后另查留出组。" : "留出组未开启。"}
           </small>

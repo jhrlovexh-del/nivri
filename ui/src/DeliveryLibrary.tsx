@@ -139,7 +139,14 @@ export default function DeliveryLibrary({
   const selected = rows?.filter((row) => {
     if ((filter === 1 && !row.ready) || (filter === 2 && !attention(row)))
       return false;
-    return [row.title, row.kind, row.route, row.outcome, "#" + row.number]
+    return [
+      row.title,
+      row.kind,
+      row.route,
+      row.outcome,
+      row.state === "blocked" ? row.diagnosis : "",
+      "#" + row.number,
+    ]
       .join(" ")
       .toLowerCase()
       .includes(query.trim().toLowerCase());
@@ -218,6 +225,9 @@ export default function DeliveryLibrary({
                   <h2>{row.title}</h2>
                   <div className={attention(row) ? "dlNotice" : "dlState"}>
                     {row.ready ? row.outcome : states[row.state]}
+                    {row.state === "blocked" &&
+                      row.diagnosis &&
+                      " · " + row.diagnosis}
                   </div>
                   {row.route && (
                     <div className="dlMeasure">

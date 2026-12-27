@@ -7,8 +7,8 @@ from test_document_trace import modify
 from test_group_rules import RAW, UNIQUE
 from test_group_trials import TABLE, propose, room, source
 
+from nivri import delivery_library, group_reuse, group_trials, portable
 from nivri import group_data as data
-from nivri import group_reuse, portable
 from nivri.store import database, encode
 
 GOAL = "找出计算规律，做成以后能用的工具。"
@@ -260,6 +260,16 @@ def test_superficial_and_invalid_approvals_do_not_unlock_the_holdout(tmp_path, r
     _, _, seen, r = launch(tmp_path, replies=responses)
     assert not r["artifact"] and not r["group_result"]["checked"]
     assert r["code"] == "group_trial_" + reason and len(seen) == len(responses)
+    (row,) = delivery_library.action(tmp_path, {"op": "delivery_list"})["rows"]
+    assert row["diagnosis"] == group_trials.REASONS[r["code"]]
+    assert not row["ready"] and not row["outcome"] and "filename" not in row
+    assert "7043" not in encode(row) and "review" not in row and "comparison" not in row
+    for op in ("delivery_open", "delivery_download"):
+        with pytest.raises(ValueError):
+            delivery_library.action(
+                tmp_path, dict(op=op, **{k: row[k] for k in ("slot", "number", "check")})
+            )
+    assert len(seen) == len(responses)
 
 
 def test_no_guessing_a_declared_operation_from_conflicting_values(tmp_path):
@@ -273,6 +283,8 @@ def test_wrong_unseen_label_blocks_even_a_fully_approved_program(tmp_path):
     _, _, seen, r = launch(tmp_path, TABLE.replace("7043", "7044"))
     assert r["code"] == "group_mismatch" and not r["artifact"] and r["group_result"]["checked"]
     assert "7044" not in encode(seen)
+    (row,) = delivery_library.action(tmp_path, {"op": "delivery_list"})["rows"]
+    assert "没有通过留出核对" in row["diagnosis"] and "7044" not in encode(row)
 
 
 @pytest.mark.parametrize(

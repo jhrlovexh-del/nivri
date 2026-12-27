@@ -8,7 +8,7 @@ import zipfile
 from pathlib import Path
 
 from . import delivery_sources as sources
-from . import portable
+from . import group_lab, group_team, portable
 from .mission_flow import Halt
 from .store import digest, require
 
@@ -109,6 +109,15 @@ def _row(s, slot, source, number, active):
         outcome=_outcome(kind, view, calls) if ready else None,
     )
     if not ready:
+        # Only use an audited reason from a replayed decision. An interrupted
+        # transport may supply its own reason, never display that on the shelf.
+        if state == "blocked" and kind == "group_tool":
+            code = end["reason"]
+            notice = group_team.REASONS.get(code)
+            if code.startswith("group_"):
+                notice = notice or group_lab.ISSUES.get(code.removeprefix("group_"))
+            if notice:
+                row["diagnosis"] = notice
         return row, None
     row["needs_review"] = bool(
         kind == "selection" and calls and not view["artifact"]["team"]["approved"]
