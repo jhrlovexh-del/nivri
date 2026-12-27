@@ -1,6 +1,6 @@
 """One autonomous team run, from two blind proposals to a reviewed Python tool."""
 
-from . import document_trace, group_runtime, group_trials, lab_flow, source_revisions
+from . import document_trace, group_contrast, group_runtime, group_trials, lab_flow, source_revisions
 from . import group_calculator as calculator
 from . import group_data as data
 from . import group_lab as lab
@@ -10,6 +10,7 @@ from .store import digest, integer, require
 VERSIONS = data.TEAM_VERSIONS
 BAD = data.BAD
 REASONS = {
+    "group_unchanged": "主笔看过开发反例后，仍未选出符合参考值的算法。已停止返工，未开启留出组。",
     **group_trials.REASONS,
     "group_declined": "没有收到可执行的复核算法。未打开留出组。",
     "group_different": "复核人再次选择了另一种算法，试算不能作为该程序的复核。未打开留出组。",
@@ -20,14 +21,12 @@ REASONS = {
 }
 
 
-def version(limit):
+def version(limit, previous=None):
     if type(limit) is int and limit == data.TRIAL_BUDGET:
         return data.TRIALS
-    return (
-        data.ASSISTED
-        if integer(limit, data.BUDGET, data.WITH_TOOL) == data.WITH_TOOL
-        else data.TEAM_VERSION
-    )
+    if integer(limit, data.BUDGET, data.WITH_TOOL) == data.BUDGET:
+        return data.TEAM_VERSION
+    return data.ASSISTED if previous == data.ASSISTED else data.CONTRAST
 
 
 def plan(lead, reviewer):
@@ -78,6 +77,11 @@ def report(team, calls):
         rows.append(
             f"质疑核对　回件 #{c['receipt']}　{c['status']}　{c['group']}　{c['value'] or '无数值'}"
         )
+    if team.get("contrasts"):
+        rows[0] = (
+            f"本机模型调用 {calls} 次。两份首答均被推翻。程序提出候选，主笔和复核人在程序对照中改选。"
+        )
+        rows.extend(group_contrast.describe(c) for c in team["contrasts"])
     if calculation := team.get("calculation"):
         rows.append(calculator.explanation(calculation))
     rows.extend(
@@ -98,12 +102,18 @@ def freeze(ctx, sheet, team, parents):
         return study, None, parents
     if author["rule"] != study["rule"]:
         feedback = panel.correction(author, critic)
-        if ctx.run["flow"] == data.ASSISTED and critic["rule"]:
+        if ctx.run["flow"] in data.AIDED and critic["rule"]:
             feedback += f"同事首答不符合的开发组有 {len(critic['errors'])} 个。\n"
         event = ctx.emit("group_return", parents=parents, feedback=digest(feedback))
-        revision = panel.propose(ctx, sheet, author["role"], 4, [event], feedback)
+        if ctx.run["flow"] == data.CONTRAST and author["errors"] and critic["errors"]:
+            team["contrasts"] = []
+            revision = group_contrast.select(ctx, sheet, program, team, [event])
+        else:
+            revision = panel.propose(ctx, sheet, author["role"], 4, [event], feedback)
         team["revision"] = revision
         parents = [revision["receipt"]]
+        if team.get("contrasts") and revision["rule"] != study["rule"]:
+            return dict(study, state="unchanged", message=REASONS["group_unchanged"]), None, parents
     team["credit"] = credit(team, study["rule"])
     proposals = [author, critic, team["revision"]]
     test = panel.probe(sheet, program, proposals)
@@ -115,7 +125,7 @@ def freeze(ctx, sheet, team, parents):
         challenge=digest(test),
     )
     calculation = None
-    if ctx.run["flow"] == data.ASSISTED:
+    if ctx.run["flow"] in data.AIDED:
         calculation, sealed = calculator.run(ctx, sheet, program, test, team, sealed)
         team["calculation"] = calculation
         if not calculation["matches"]:
@@ -147,7 +157,7 @@ def _execute(ctx):
     run = ctx.run
     lead, reviewer = run["lead"], run["reviewer"]
     require(
-        run["flow"] == version(run["limit"])
+        run["flow"] == version(run["limit"], run["flow"])
         and run["delivery"] == "group_tool"
         and data.teamed(run["goal"])
         and run["subscription"] is False
@@ -161,8 +171,10 @@ def _execute(ctx):
         study, body, parents = group_trials.execute(ctx, sheet)
         return conclude(ctx, study, body, parents)
     graph = plan(lead, reviewer)
-    if run["flow"] == data.ASSISTED:
+    if run["flow"] in data.AIDED:
         graph[7]["job"] = "指定独立计算器，核对试算与程序"
+    if run["flow"] == data.CONTRAST:
+        graph[5]["job"] = "按需返工一次，两份首答均错时核对数值对照"
     root = ctx.emit("group_plan", parents=[], graph=graph, input_hash=digest(run))
     author = panel.propose(ctx, sheet, lead, 1, [root])
     critic = panel.propose(ctx, sheet, reviewer, 2, [root])
@@ -193,7 +205,7 @@ def historical(s, run):
     require(run["previous_tool"] == group_flow.fresh(s, project, sheet, before=run["id"]), BAD)
     chosen = missions.choose(project, seats)
     require(
-        run["flow"] == version(run["limit"])
+        run["flow"] == version(run["limit"], run["flow"])
         and chosen
         and chosen[0]["role"] == run["lead"]
         and chosen[1]["role"] == run["reviewer"]

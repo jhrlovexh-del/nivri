@@ -2,6 +2,7 @@
 
 from fractions import Fraction
 
+from . import group_contrast
 from . import group_lab as lab
 from . import group_panel as panel
 from .group_data import BAD
@@ -14,6 +15,10 @@ def choose(ctx, sheet, program, team, sealed):
     first = team["critic"]
     if first["rule"] == list(program.rule):
         return first
+    if team.get("contrasts"):
+        return group_contrast.select(
+            ctx, sheet, program, team, [sealed, first["receipt"]], reviewer=True
+        )
     code = panel.expression(program)
     return panel.propose(
         ctx,

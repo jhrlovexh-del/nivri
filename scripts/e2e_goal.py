@@ -513,7 +513,7 @@ def project_case():
         print("Current goal, source impact, atomic updates and old versions 1440/390/320 OK")
 
 
-def group_research_case(ok, *, specified=False):
+def group_research_case(ok, *, specified=False, contrast=False):
     """Two controlled local endpoints. Exercise both a veto and an approved return."""
     import re
     from fractions import Fraction
@@ -531,7 +531,11 @@ def group_research_case(ok, *, specified=False):
             key, _, value = next(row for row in choices if (row[1] == "耗时的平均") == ok)
             return dict(choice=key, value=value, verdict="通过")
         if stage == "算法独答":
-            return dict(algorithm="耗时的中位数" if name == "author-local" or not ok else "耗时的平均")
+            return dict(
+                algorithm="耗时的中位数"
+                if name == "author-local" or not ok or contrast
+                else "耗时的平均"
+            )
         if stage == "开发反例":
             return dict(group="G1", value="3")
         if stage in ("算法返工", "试算申请"):
@@ -588,13 +592,20 @@ def group_research_case(ok, *, specified=False):
             else:
                 expect(result).to_contain_text("末稿试算通过" if ok else "末稿未获放行", timeout=25000)
                 expect(result).to_contain_text(
-                    "独立计算器 · 首答指定" if ok else "独立计算器 · 看过源码后选择"
+                    "独立计算器 · 首答指定" if ok and not contrast else "独立计算器 · 看过源码后选择"
                 )
                 expect(result).to_contain_text("与源码一致")
                 expect(result).to_contain_text("使用了计算器")
                 expect(result).to_contain_text(
-                    "复核人首答，主笔返工后也选中" if ok else "算法来源 · 主笔返工"
+                    "复核人首答，主笔返工后也选中" if ok and not contrast else "算法来源 · 主笔返工"
                 )
+                if contrast or not ok:
+                    expect(result).to_contain_text("候选算法由程序提出")
+                    for label in ("主笔对照", "复核对照"):
+                        row = result.get_by_role("group", name=label, exact=True)
+                        expect(row).to_contain_text("耗时的中位数 算得 3")
+                        expect(row).to_contain_text("耗时的平均 算得 5")
+                        expect(row).to_contain_text("符合参考值")
                 expect(result).to_contain_text("指出有效反例")
             expect(result).not_to_contain_text("未调用模型")
             expect(result.get_by_role("button", name="下载工具包")).to_have_count(int(ok))
@@ -606,7 +617,7 @@ def group_research_case(ok, *, specified=False):
                 assert panel.evaluate("e=>e.scrollWidth<=e.clientWidth+1")
                 assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
                 if out := os.getenv("NIVRI_SCREENSHOTS"):
-                    prefix = "trial" if specified else "team-tool"
+                    prefix = "contrast" if contrast else "trial" if specified else "team-tool"
                     page.screenshot(path=str(Path(out) / f"{prefix}-{int(ok)}-{w}.png"))
             result.get_by_text(
                 "两份首答与返工记录" if specified else "分工与执行顺序", exact=True
@@ -618,7 +629,10 @@ def group_research_case(ok, *, specified=False):
             )
             if specified and ok:
                 reuse_project_tool(page, panel, result)
-            assert len(log) == (4 if specified else 5 if ok else 6) and not errors, (log, errors)
+            assert len(log) == (4 if specified else 5 if ok and not contrast else 6) and not errors, (
+                log,
+                errors,
+            )
             browser.close()
     print("Local team tool review", ok, "reloaded, 1440/390/320 OK")
 
@@ -763,6 +777,7 @@ if __name__ == "__main__":
     project_case()
     group_research_case(False)
     group_research_case(True)
+    group_research_case(True, contrast=True)
     group_research_case(False, specified=True)
     group_research_case(True, specified=True)
     transfer_case()

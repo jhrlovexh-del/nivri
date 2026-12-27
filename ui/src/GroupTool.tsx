@@ -101,6 +101,9 @@ function TeamStudy({ team, run, study }: { team: Row; run: Row; study: Row }) {
     <div className="toolTeam">
       <strong>
         {team.credit ? "算法来源 · " + team.credit : "尚未确定算法"}
+        {team.contrasts && (
+          <small>两份首答均被推翻。候选算法由程序提出。</small>
+        )}
       </strong>
       {entries.map(([title, item]) =>
         item ? (
@@ -140,6 +143,39 @@ function TeamStudy({ team, run, study }: { team: Row; run: Row; study: Row }) {
           </small>
         </div>
       )}
+      {team.contrasts?.map((c: Row, index: number) => (
+        <div
+          key={c.receipt}
+          className="selectionEvidence"
+          role="group"
+          aria-label={index ? "复核对照" : "主笔对照"}
+        >
+          <strong>
+            {index ? "复核人" : "主笔"}核对 · {c.group} 参考值 {c.expected}
+          </strong>
+          <small>
+            首答 #{c.choice} · 程序对照 #{c.request} → 回件 #{c.receipt}
+          </small>
+          <p>
+            {c.inputs
+              .map((row: string[]) => "(" + row.join(", ") + ")")
+              .join("　")}
+          </p>
+          {c.readings.map((item: Row) => (
+            <small key={item.formula}>
+              {item.formula} 算得 {item.value}
+            </small>
+          ))}
+          <p>
+            <span>
+              回件 #{c.selection}　<b>{c.selected}</b>{" "}
+              <span className="toolVerdict">
+                · {c.matched ? "符合参考值" : "未确认"}
+              </span>
+            </span>
+          </p>
+        </div>
+      ))}
       {calc && (
         <div className="selectionEvidence">
           <strong>

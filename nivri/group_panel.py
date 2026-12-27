@@ -8,7 +8,7 @@ from . import group_checker as checker
 from . import group_lab as lab
 from . import group_rules as rules
 from . import mission_flow, selection_panel
-from .group_data import ASSISTED, BAD
+from .group_data import AIDED, BAD
 from .store import require
 
 BLIND = "算法独答"
@@ -87,7 +87,7 @@ def propose(ctx, sheet, role, part, parents, feedback="", *, calculator=False):
     instruction = "独立归纳所有样例的共同算法，选择能逐组得出正确结果的最简单算法。"
     if feedback:
         instruction = "根据复查意见重新推导算法。保证每一组都符合。"
-    if ctx.run["flow"] == ASSISTED and part == 2:
+    if ctx.run["flow"] in AIDED and part == 2:
         instruction += "你的首答同时指定独立计算器的试算算法。"
     if calculator:
         instruction = "为冻结的计算式指定独立计算器的运算。按输入顺序从 c0 开始编号。无法确定可暂缓。"
@@ -145,7 +145,7 @@ def challenge(ctx, sheet, author, critic):
     )
     instruction = "核对主笔算法。指出一个与样例不符的 group 并把该算法算出的结果填入 value。全都符合时两项都写未发现。可暂缓。只回 JSON。"
     packet = dataset(sheet) + "\n主笔原稿　" + author["formula"]
-    if ctx.run["flow"] == ASSISTED:
+    if ctx.run["flow"] in AIDED:
         packet += "\n" + readings(author, sheet)
         instruction = "对照原稿读数和参考值。指出一个数值不同的 group，value 必须填写该组的原稿读数。若全都一致两项写未发现。可暂缓。只回 JSON。"
     reply = ctx.ask(

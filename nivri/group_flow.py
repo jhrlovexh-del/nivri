@@ -169,7 +169,7 @@ def route(s, p, goal, csv, ref, stamp, *, chosen=None, cap=0):
             message=public["message"]
             + " 两名成员各自提案，再核对反例、按需返工。"
             + (
-                "复核人先选算法，由独立计算器试算。必要时多问一次算法，再核对末稿。"
+                "两份首答都被反例推翻时，两名成员分别看计算结果再选。复核人指定独立计算器试算，再核对末稿。"
                 if limit == data.WITH_TOOL
                 else "按五次上限，复核人独立试算，不使用辅助计算器。"
             )
