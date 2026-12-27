@@ -39,6 +39,7 @@ from . import (
     table_flow,
     table_methods,
     table_plan,
+    task_models,
     team,
     terminal_delivery,
     writing_memory,
@@ -335,6 +336,7 @@ class Run:
         self.seats = seats
         self.lead, self.reviewer, self.crew = team_choice
         self.subscribed = any(x.get("provider") for x in seats)
+        self.model_pair = None
         self.goal = goal
         self.limit = limit
         self.started = time.monotonic()
@@ -362,6 +364,17 @@ class Run:
             raise Halt("deadline")
         if self.calls + n > self.limit:
             raise Halt("budget")
+
+    def current_roster(self, s, p):
+        local = roster(
+            s, p, self.board.runtime.config, subscribed=self.subscribed and self.model_pair is None
+        )
+        if self.model_pair is None:
+            return local
+        try:
+            return task_models.apply(s, local, choose(p, local), self.model_pair)
+        except ValueError:
+            raise Halt("stale") from None
 
     def check(self, s):
         self.reserve(0)
@@ -404,7 +417,8 @@ class Run:
                 and stop.get("trial") != self.number
             )
             or s.last("mission_end", str(self.number))
-            or roster(s, p, self.board.runtime.config, subscribed=self.subscribed) != self.seats
+            or self.current_roster(s, p) != self.seats
+            or latest.get("model_pair") != self.model_pair
         ):
             raise Halt("stale")
         try:
@@ -650,8 +664,9 @@ class Run:
 class Missions:
     """The web owner controls one bounded autonomous run, not a remote agent account."""
 
-    def __init__(self, runtime):
+    def __init__(self, runtime, *, directory=None):
         self.runtime = runtime
+        self.directory = directory
         self.lock = threading.Lock()
         self.active = None
         self.thread = None
@@ -696,10 +711,14 @@ class Missions:
                 if op in check_trial.OPS:
                     return check_trial.command(path, self, cmd, base)
                 out = self._command(path, cmd, op, base)
+                catalog = self.directory
         if op == "mission_preview":
             models, fingerprint = out
             result = connections.check_subscription(models)
             with self.lock:
+                if "model_pair" in cmd:
+                    require(self.directory is catalog, "模型目录已更换，请重新选择。")
+                    task_models.select(catalog, cmd["model_pair"])
                 permit = secrets.token_hex(24)
                 self.grant = (fingerprint, permit, time.monotonic())
             return dict(**result, permit=permit)
@@ -737,7 +756,19 @@ class Missions:
                 if op in ("mission_start", "mission_preview"):
                     action_intent.external_guard(cmd.get("goal"))
                 base = base | {"with_chatgpt"}
-            seats = roster(s, p, self.runtime.config, subscribed=subscribed)
+            pair = None
+            if "model_pair" in cmd:
+                require(
+                    subscribed
+                    and op in ("mission_status", "mission_preview", "mission_start")
+                    and "delivery" not in cmd,
+                    "本次模型选择只适用于订阅文稿。",
+                )
+                pair = task_models.select(self.directory, cmd["model_pair"])
+                base = base | {"model_pair"}
+            seats = roster(s, p, self.runtime.config, subscribed=subscribed and pair is None)
+            if pair is not None:
+                seats = task_models.apply(s, seats, choose(p, seats), pair)
             chosen = choose(p, seats)
             apps = [a for a in seats if a.get("provider") == "codex"]
             if subscribed and (not apps or len({a["account"] for a in apps}) != 1):
@@ -819,8 +850,13 @@ class Missions:
                     current=_view(s, selected, active, p) if selected else None,
                     seats=[{k: v for k, v in a.items() if k != "account"} for a in seats],
                     with_chatgpt=subscribed,
+                    can_select_pair=self.directory is not None
+                    and bool(
+                        pair
+                        or (chosen if not subscribed else choose(p, roster(s, p, self.runtime.config)))
+                    ),
                     has_chatgpt=bool(apps)
-                    if subscribed
+                    if subscribed and not pair
                     else any(
                         a.get("provider") for a in roster(s, p, self.runtime.config, subscribed=True)
                     ),
@@ -980,6 +1016,7 @@ class Missions:
                 )
                 self.grant = None
             run = Run(self, path, p, seats, chosen, cmd["goal"].strip(), limit)
+            run.model_pair = pair
             metadata = {}
             if not lab and op == "mission_resume":
                 require(not brief_material.required(run.goal), brief_material.UNBOUND)
@@ -995,6 +1032,8 @@ class Missions:
                 run.reserve(0)
             elif not lab:
                 metadata = dict(delivery="text", flow=document_trace.VERSION)
+                if pair:
+                    metadata["model_pair"] = pair
                 if automatic:
                     protocol = (
                         section_planning.BOUNDED

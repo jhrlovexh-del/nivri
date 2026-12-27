@@ -294,6 +294,23 @@
 .missionSource small {
   display: block;
 }
+.taskModels {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.taskModels button {
+  justify-self: start;
+}
+.taskModels select,
+.missionSource select {
+  min-width: 0;
+  max-width: 100%;
+}
+.taskModels small {
+  line-height: 1.6;
+}
 .missionBar strong,
 .mission button {
   display: inline-flex;

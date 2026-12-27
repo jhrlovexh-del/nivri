@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowRight, Download, Square, UsersRound } from "lucide-react";
 import { ownerRequest, OwnerRejection } from "./Owner";
 import { IntentReview } from "./IntentReview";
+import { TaskModels } from "./TaskModels";
 import { ProjectPractice } from "./ProjectPractice";
 import { BlindExam } from "./BlindExam";
 import { Measurement } from "./Measurement";
@@ -650,6 +651,9 @@ export function Mission({
   const [refresh, load] = useState(0);
   const [composing, compose] = useState(false);
   const [useChat, setUseChat] = useState(false);
+  const [taskModels, setTaskModels] = useState<string[]>();
+  const picking = taskModels !== undefined;
+  const awaitingChoice = picking && taskModels.length !== 2;
   const [delivery, setDelivery] = useState("auto");
   const [csv, setCsv] = useState("");
   const [citation, cite] = useState<Row>();
@@ -667,7 +671,10 @@ export function Mission({
   const running = current?.status === "running";
   const serial = useRef(0);
   const ref = { key: project.key, expected: project.id };
-  const source = useChat ? { with_chatgpt: true } : {};
+  const source =
+    useChat && !awaitingChoice
+      ? { with_chatgpt: true, ...(picking ? { model_pair: taskModels } : {}) }
+      : {};
   const subscribed = !!info?.with_chatgpt;
   const automatic = delivery === "auto" && !useChat && !subscribed;
   const draftAvailable = !!(info?.enabled || (info?.can_compute && composing));
@@ -697,6 +704,12 @@ export function Mission({
   }
   const signed = JSON.stringify([info?.stamp, goal.trim(), limit, subscribed]);
   const reviewed = !!grant && grant.signed === signed;
+  function resetTemporary() {
+    if (!picking) return;
+    switchDraft(false, "auto");
+    setTaskModels(undefined);
+    setUseChat(false);
+  }
   useEffect(() => {
     if (missing) return;
     let timer: number | undefined;
@@ -755,12 +768,14 @@ export function Mission({
     missing,
     refresh,
     useChat,
+    taskModels,
     models.map((m) => m.model_key).join(","),
   ]);
   const sourceLocked =
     busy || refreshing || !!info?.busy || subscribed || useChat;
   function navigate(id: number) {
     serial.current++;
+    resetTemporary();
     setInfo(undefined);
     select(id);
     compose(false);
@@ -952,6 +967,7 @@ export function Mission({
               onClick={() => {
                 setMissing(false);
                 setReadError("");
+                resetTemporary();
                 setRefreshing(true);
                 if (missing) warn("上次提交结果未知，请核对目标和任务编号。");
                 load((n) => n + 1);
@@ -1117,32 +1133,59 @@ export function Mission({
             ))}
           </div>
         )}
-      {info?.has_chatgpt && !running && (!current || composing) && (
-        <div className="missionSource">
-          <label>
-            本次来源{" "}
-            <select
-              aria-label="本次来源"
-              disabled={busy || refreshing || !!info.examining}
-              value={useChat ? "codex" : "local"}
-              onChange={(e) => {
-                setRefreshing(true);
-                switchDraft(
-                  e.target.value === "codex",
-                  e.target.value === "codex" ? "text" : "auto",
-                );
-                setUseChat(e.target.value === "codex");
-              }}
-            >
-              <option value="local">仅本机模型</option>
-              <option value="codex">包含 ChatGPT 订阅</option>
-            </select>
-          </label>
-          {subscribed && (
-            <small>通过 Codex 使用当前登录，由同一账号的不同会话协作。</small>
-          )}
-        </div>
-      )}
+      {info &&
+        (info.has_chatgpt || info.can_select_pair || picking) &&
+        !running &&
+        (!current || composing) && (
+          <div className="missionSource">
+            <label>
+              本次来源{" "}
+              <select
+                aria-label="本次来源"
+                disabled={busy || refreshing || !!info.examining}
+                value={picking ? "temporary" : useChat ? "codex" : "local"}
+                onChange={(e) => {
+                  const mode = e.target.value;
+                  serial.current++;
+                  setRefreshing(true);
+                  switchDraft(
+                    mode !== "local",
+                    mode !== "local" ? "text" : "auto",
+                  );
+                  setUseChat(mode !== "local");
+                  setTaskModels(mode === "temporary" ? [] : undefined);
+                  if (mode === "temporary") setLimit((v) => Math.min(8, v));
+                }}
+              >
+                <option value="local">仅本机模型</option>
+                {info.has_chatgpt && (
+                  <option value="codex">包含 ChatGPT 订阅</option>
+                )}
+                {(info.can_select_pair || picking) && (
+                  <option value="temporary">仅本次用 ChatGPT</option>
+                )}
+              </select>
+            </label>
+            {picking && (
+              <TaskModels
+                space={space}
+                token={token}
+                value={taskModels}
+                locked={busy || refreshing || !!info.busy}
+                choose={(keys) => {
+                  serial.current++;
+                  approve(undefined);
+                  setRefreshing(true);
+                  warn("");
+                  setTaskModels(keys);
+                }}
+              />
+            )}
+            {subscribed && useChat && !awaitingChoice && (
+              <small>通过 Codex 使用当前登录，由同一账号的不同会话协作。</small>
+            )}
+          </div>
+        )}
       {offerCalculation}
       {info && !info.enabled && !calculate && !(automatic && composing) && (
         <p>
@@ -1166,6 +1209,8 @@ export function Mission({
           />
         )}
       {info &&
+        !awaitingChoice &&
+        (!picking || subscribed) &&
         (info.enabled ||
           (offlineOnly && (selection || automatic) && composing)) &&
         (!current || composing) &&
@@ -1380,7 +1425,7 @@ export function Mission({
                       setLimit(Number(e.target.value));
                     }}
                   >
-                    {(selection ? [8] : [5, 7, 9, 12]).map((v) => (
+                    {(selection ? [8] : [5, 7, 8, 9, 12]).map((v) => (
                       <option key={v} value={v}>
                         {v} 次
                       </option>
@@ -1411,7 +1456,13 @@ export function Mission({
             )}
             <div className="missionActions">
               {current && (
-                <button disabled={busy} onClick={() => compose(false)}>
+                <button
+                  disabled={busy}
+                  onClick={() => {
+                    resetTemporary();
+                    compose(false);
+                  }}
+                >
                   返回记录
                 </button>
               )}

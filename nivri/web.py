@@ -49,7 +49,7 @@ def app_for(root, port=7316, dist=DIST, runtime=None, *, registered=()):
     from .release_watch import Watches
 
     watches = Watches()
-    missions = Missions(runtime)
+    missions = Missions(runtime, directory=connections.Directory())
 
     @asynccontextmanager
     async def lifetime(app):
@@ -143,6 +143,31 @@ def app_for(root, port=7316, dist=DIST, runtime=None, *, registered=()):
                 and ("subscription_ack" in cmd or cmd.get("op") == "model_discover")
             ):
                 raise ValueError("只读工作区不能连接订阅")
+            if isinstance(cmd, dict) and cmd.get("op") == "mission_catalog":
+                if space != "personal" or release_view or set(cmd) != {"op"}:
+                    raise ValueError("仅在个人开发工作区读取本次 ChatGPT 目录。")
+                if not discovering.acquire(blocking=False):
+                    raise ValueError("正在读取模型目录")
+                try:
+                    options = connections.discover(dict(op="model_discover", provider="codex"))
+                    with missions.lock, database(Path(root) / "personal.sqlite3") as s:
+                        paused = connections.connected(s, paused=True)
+                        visible = {
+                            k: m
+                            for k, m in options.items()
+                            if k not in paused
+                            and isinstance(m, connections.AppModel)
+                            and m.provider == "codex"
+                            and m.model.startswith("gpt-")
+                        }
+                        missions.grant = None
+                        missions.directory = connections.Directory()
+                        missions.directory.offer(visible)
+                        return {
+                            "result": [dict(model_key=k, model=m.model) for k, m in visible.items()]
+                        }
+                finally:
+                    discovering.release()
             if isinstance(cmd, dict) and cmd.get("op") == "model_discover":
                 if space != "personal":
                     raise ValueError("仅能在个人区连接应用")
@@ -289,6 +314,7 @@ def app_for(root, port=7316, dist=DIST, runtime=None, *, registered=()):
                 "forge_launch",
                 "forge_promote",
                 "model_discover",
+                "mission_catalog",
                 "subscription_status",
                 *MISSION_OPS,
                 *delivery_library.OPS,
