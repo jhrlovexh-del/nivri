@@ -128,8 +128,17 @@ export function IntentReview({
       {current && (
         <section aria-label="试判结果" className="intentAnswer">
           <strong>
-            {current.execution_hold ? "暂缓处理" : names[current.decision]}
+            {current.execution_hold
+              ? "暂缓处理"
+              : current.needs_project
+                ? "有推进意图，需核对项目对象"
+                : names[current.decision]}
           </strong>
+          {current.needs_project && (
+            <p>
+              先在本机自动分工中查看项目目标、已有成果和未结工作。试判没有派工。
+            </p>
+          )}
           {current.execution_hold && (
             <p>
               {current.execution_hold} 单看句子中的任务，预测为“

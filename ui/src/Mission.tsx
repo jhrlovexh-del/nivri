@@ -10,6 +10,7 @@ import { SelectionInput, SelectionReport } from "./Selection";
 import { useGoalPreview, GoalPreview, CalculationReport } from "./GoalPreview";
 import { BriefReport } from "./BriefReport";
 import { GroupTool } from "./GroupTool";
+import { UpdateReceipt } from "./ProjectDirection";
 import { SourcePicker, SourceReview, SourceNotices } from "./SourceReview";
 import type { Row } from "./types";
 import "./mission.css";
@@ -1373,6 +1374,11 @@ export function Mission({
             ) : automatic ? (
               <GoalPreview
                 {...preview}
+                follow={(text) => {
+                  approve(undefined);
+                  warn("");
+                  setGoal(text);
+                }}
                 remember={(memory) =>
                   void sourceAction(
                     memory.kind === "selection"
@@ -1510,22 +1516,26 @@ export function Mission({
                         ? "确认外发 · 最多 " + limit + " 次"
                         : "检查 ChatGPT 额度"
                     : automatic
-                      ? preview.plan?.kind === "group_tool"
-                        ? "生成并核对工具"
-                        : preview.plan?.kind === "brief"
-                          ? zero
-                            ? "按原件对照"
-                            : "团队核对 · 最多 " + preview.plan.limit + " 次"
-                          : zero
-                            ? "按原件核算"
-                            : preview.plan?.kind === "bpsk"
-                              ? "运行本机实验 · 最多 " + limit + " 次"
-                              : preview.plan?.kind === "text" ||
-                                  preview.plan?.kind === "selection"
-                                ? "交给团队 · 最多 " +
-                                  preview.plan.limit +
-                                  " 次"
-                                : "等待明确目标"
+                      ? preview.plan?.kind === "project_updates"
+                        ? "按新原件整批复算"
+                        : preview.plan?.kind === "group_tool"
+                          ? "生成并核对工具"
+                          : preview.plan?.kind === "brief"
+                            ? zero
+                              ? "按原件对照"
+                              : "团队核对 · 最多 " + preview.plan.limit + " 次"
+                            : zero
+                              ? "按原件核算"
+                              : preview.plan?.kind === "bpsk"
+                                ? "运行本机实验 · 最多 " + limit + " 次"
+                                : preview.plan?.kind === "text" ||
+                                    preview.plan?.kind === "selection"
+                                  ? "交给团队 · 最多 " +
+                                    preview.plan.limit +
+                                    " 次"
+                                  : preview.plan?.kind === "project_direction"
+                                    ? "仅查看项目"
+                                    : "等待明确目标"
                       : selection
                         ? calculate
                           ? "核算方案 · 不调用模型"
@@ -1542,6 +1552,14 @@ export function Mission({
         )}
       {current && (!composing || running) && (
         <>
+          {!!info?.project_updates?.length && (
+            <UpdateReceipt
+              rows={info.project_updates}
+              current={current.id}
+              select={navigate}
+              locked={sourceLocked}
+            />
+          )}
           {current.delivery === "group_tool" ? (
             <GroupTool
               run={current}

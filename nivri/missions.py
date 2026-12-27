@@ -25,6 +25,7 @@ from . import (
     lab_lessons,
     mission_flow,
     profiles,
+    project_purpose,
     provider,
     section_planning,
     selection_data,
@@ -768,6 +769,10 @@ class Missions:
                 return result
             if op in ("mission_start", "mission_preview") and "delivery" not in cmd:
                 intent_memory.guard(s, p, cmd["goal"])
+                require(
+                    not goal_routing.directional(cmd["goal"]),
+                    "先在本机自动分工中核对项目对象，未调用模型。",
+                )
                 require(not brief_material.required(cmd["goal"]), brief_material.UNBOUND)
             subscribed = "with_chatgpt" in cmd
             if subscribed:
@@ -826,6 +831,12 @@ class Missions:
                     return cmd
                 assignment = cmd.pop("writer_policy", None)
                 crosscheck = cmd.pop("crosscheck", None)
+                if cmd.get("delivery") == project_purpose.BATCH:
+                    require(
+                        not self.active and not self.runtime.active and not self.runtime.mission_busy,
+                        "已有本机任务运行中",
+                    )
+                    return project_purpose.apply(s, p, cmd, base)
                 if cmd.get("delivery") == group_flow.KIND:
                     require(
                         not self.active and not self.runtime.active and not self.runtime.mission_busy,
@@ -867,6 +878,7 @@ class Missions:
                     ),
                     corrections=source_revisions.alerts(s, p, history)
                     + calculation_changes.alerts(s, p, history),
+                    project_updates=project_purpose.receipt(s, p, selected),
                     study_due=[
                         dict(run=item["run"], stage=item["stage"], kind=item["kind"])
                         for item in study_cards.summaries(s, p)

@@ -1,0 +1,37 @@
+.projectDirection {
+  font-size: 13px;
+  line-height: 1.7;
+  padding: 12px 0;
+  overflow-wrap: anywhere;
+  min-width: 0;
+  border-top: 1px solid var(--line);
+}
+.projectDirection small {
+  display: block;
+  line-height: 1.65;
+  opacity: 0.88;
+  margin: 4px 0;
+}
+.projectDirection summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.projectDirection button {
+  margin: 8px 6px 0 0;
+  max-width: 100%;
+  height: auto;
+  white-space: normal;
+}
+.directionPair {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.directionPair > div:last-child {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.directionPair button[aria-pressed="true"] {
+  opacity: 1;
+  font-weight: 600;
+}

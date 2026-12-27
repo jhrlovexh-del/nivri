@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Download } from "lucide-react";
 import { ownerRequest } from "./Owner";
 import type { Row } from "./types";
+import { ProjectDirection } from "./ProjectDirection";
 
 type Context = {
   active: boolean;
@@ -106,6 +107,7 @@ export function GoalPreview({
   choose,
   locked,
   hasGoal,
+  follow,
 }: {
   plan?: Row;
   fixed?: boolean;
@@ -115,6 +117,7 @@ export function GoalPreview({
   choose: (value?: string) => void;
   locked: boolean;
   hasGoal: boolean;
+  follow: (text: string) => void;
 }) {
   return (
     <div className="missionScope" aria-live="polite">
@@ -133,6 +136,13 @@ export function GoalPreview({
             </strong>
           )}
           <p>{plan.message}</p>
+          {plan.context && (
+            <ProjectDirection
+              context={plan.context}
+              follow={follow}
+              locked={locked}
+            />
+          )}
           {plan.kind === "group_tool" && (
             <small>
               工具包含源码、使用说明、自检样例和本次分组结果。不会执行外部程序。

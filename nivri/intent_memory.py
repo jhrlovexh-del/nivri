@@ -196,6 +196,13 @@ class Guide:
         result, f = report(s, p, goal)
         scope = digest([str(path), p["id"], goal, result])
         if check:
+            from . import goal_routing
+
+            project_direction = (
+                result["decision"] == "specified"
+                and not action_intent.execution_hold(goal)
+                and goal_routing.directional(goal)
+            )
             ticket = secrets.token_hex(24)
             while len(self.pending) >= 16:
                 self.pending.pop(next(iter(self.pending)))
@@ -203,6 +210,7 @@ class Guide:
             return dict(
                 result,
                 ticket=ticket,
+                **({"needs_project": True} if project_direction else {}),
                 execution_hold=action_intent.execution_hold(goal),
                 local_only=action_intent.local_only(goal),
             )

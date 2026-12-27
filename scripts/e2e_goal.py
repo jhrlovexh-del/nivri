@@ -413,6 +413,107 @@ def group_case():
         print("Group program UI: distinguishing example, exact source, ZIP, no calls, 1440/390/320 OK")
 
 
+def project_case():
+    from nivri.service import execute
+    from nivri.team import setup
+
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "personal.sqlite3"
+        with database(path) as s:
+            setup(s, ["记录"])
+            project = execute(
+                s,
+                dict(
+                    op="project",
+                    key="reading",
+                    version="v1",
+                    title="测量记录",
+                    role=1,
+                    goal="求时延的平均值",
+                ),
+            )
+            ref = dict(key="reading", expected=project["id"])
+            old = execute(s, dict(op="note", **ref, kind="evidence", role=1, message=RAW))
+        with (
+            workbench(Namespace(dist=ROOT / "ui/dist", server=None), 18682, "unused", home=tmp) as url,
+            sync_playwright() as pw,
+        ):
+            browser = pw.chromium.launch(channel="chrome", headless=True)
+            page = browser.new_page(reduced_motion="reduce")
+            errors = []
+            page.on("pageerror", lambda exc: errors.append(str(exc)))
+            page.goto(url + "?space=personal")
+            page.get_by_role("button", name="写下本机目标").click()
+            panel = page.get_by_role("region", name="自主协作", exact=True)
+            writer = panel.get_by_label("协作目标")
+            context = panel.get_by_role("region", name="当前项目依据")
+
+            def snap(label, node):
+                for w in (1440, 390, 320):
+                    page.set_viewport_size(dict(width=w, height=890))
+                    node.evaluate("e=>e.scrollIntoView({block:'start',behavior:'instant'})")
+                    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+                    assert node.evaluate("e=>e.scrollWidth<=e.clientWidth+1")
+                    if out := os.getenv("NIVRI_SCREENSHOTS"):
+                        page.screenshot(path=str(Path(out) / f"purpose-{label}-{w}.png"))
+
+            writer.fill("看看这个项目的进度，争取最大限度改进。")
+            expect(context).to_contain_text("求时延的平均值")
+            snap("inspect", context)
+            context.get_by_role("button", name="预览项目目标的分工").click()
+            expect(writer).to_have_value("按当前项目目标继续交付")
+            button = panel.get_by_role("button", name="按原件核算")
+            expect(button).to_be_enabled()
+            with database(path) as s:
+                assert not list(s.get("mission"))
+            button.click()
+            result = panel.get_by_role("region", name="表格核算结果")
+            expect(result).to_contain_text("本机表格核算完成")
+            panel.get_by_role("button", name="写下新目标").click()
+            writer.fill("求时延的最小值")
+            button.click()
+            expect(result).to_contain_text("求时延的最小值")
+            with database(path) as s:
+                execute(
+                    s,
+                    dict(
+                        op="revise_evidence",
+                        **ref,
+                        role=1,
+                        replaces=old["id"],
+                        message=RAW.replace("122,3", "122,6"),
+                        source="测量装置",
+                        why="补录原值",
+                    ),
+                )
+            page.reload()
+            panel.get_by_role("button", name="写下新目标").click()
+            writer.fill("梳理本项目现有目标和差距")
+            expect(context.locator(".selectionEvidence")).to_have_count(2)
+            context.get_by_role("button", name="预览整批复算").click()
+            batch = panel.get_by_role("button", name="按新原件整批复算")
+            expect(batch).to_be_enabled()
+            snap("impact", context)
+            batch.click()
+            log = panel.get_by_label("本批复算")
+            expect(log.locator(".directionPair")).to_have_count(2)
+            expect(result).to_contain_text("本机表格核算完成")
+            snap("outcome", log)
+            page.reload()
+            expect(log.locator(".directionPair")).to_have_count(2)
+            log.get_by_role("button", name="新结果").first.click()
+            expect(result).to_contain_text("求时延的平均值")
+            log.get_by_role("button", name="原任务").first.click()
+            expect(result).to_contain_text("原表已更新")
+            assert not errors, errors
+            browser.close()
+        with database(path) as s:
+            assert len(list(s.get("mission"))) == 4 and len(list(s.get("project_updates"))) == 1
+            assert not any(r.get("limit") for r in s.get("mission"))
+        print("Current goal, source impact, atomic updates and old versions 1440/390/320 OK")
+
+
 if __name__ == "__main__":
     main()
     group_case()
+    project_case()

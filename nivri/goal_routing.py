@@ -11,6 +11,7 @@ from . import (
     group_data,
     group_flow,
     intent_memory,
+    project_purpose,
     section_planning,
     selection_data,
     selection_plan,
@@ -75,6 +76,27 @@ def inputs(text):
     return text.strip(), ""
 
 
+_METRICS = "|".join(map(re.escape, sorted(table_replay.ALIASES, key=len, reverse=True)))
+_METRIC = re.compile(
+    r"(?<=[\w)|%])(?:" + _METRICS + r")(?=$|[.,，;；。\n]|和|及|与|、|并求|的[\w]{1,24}$)"
+)
+
+
+def directional(goal):
+    text = re.sub(r"\s+", "", action_intent.visible(goal))
+    if not project_purpose.mode(goal):
+        return False
+    if (DOCUMENT.search(text) or ACTION.search(text)) and GENRE.search(text):
+        return False
+    if project_purpose.mode(goal) in ("update", "deliver"):
+        return True
+    if brief_material.required(goal) or MODULATION.search(text) or group_data.requested(text):
+        return False
+    if "方案" in text and (CHOICE.search(text) or "找出" in text):
+        return False
+    return not re.search(r"(?<=[\w)|%])(?:" + _METRICS + r")(?=$|[.,，;；。\n]|和|及|与|、|并求)", text)
+
+
 def identify(s, p, goal, csv):
     intent = action_intent.inspect(goal)
     require(intent.kind == "specified", intent.reason)
@@ -93,6 +115,9 @@ def identify(s, p, goal, csv):
     executable = writing_scope.notice_text(plain) if document else plain
     require(not NONCOMMAND.search(executable), "可能是提问、暂缓或条件尚未确定，未派工。")
     require(not limits or document, INSTRUCTION)
+    if project_purpose.mode(goal) in ("update", "deliver"):
+        require(not csv, "项目核对不接收未指定用途的表格。")
+        return project_purpose.KIND
     if brief_material.required(goal):
         require(not csv, brief_material.UNBOUND)
         brief_material.instruction(goal)
@@ -116,7 +141,12 @@ def identify(s, p, goal, csv):
         return group_flow.KIND
     if "方案" in plain and (CHOICE.search(plain) or "找出" in plain):
         return "selection"
-    if csv or any(term in plain for term in table_replay.ALIASES):
+    if directional(goal):
+        if _METRIC.search(plain) and (csv or existing(s, p, "calculation", goal)):
+            return "calculation"
+        require(not csv, "项目核对不接收未指定用途的表格。")
+        return project_purpose.KIND
+    if csv or _METRIC.search(plain):
         return "calculation"
     raise ValueError(UNSUPPORTED)
 
@@ -175,13 +205,16 @@ def table_input(s, p, kind, goal, csv, ref):
     return source, None
 
 
-def compile_route(s, p, stamp, cmd, chosen, maximum):
+def compile_route(s, p, stamp, cmd, chosen, maximum, *, inner=False):
     require(p["mode"] != "core" and stamp == cmd["stamp"], STALE)
     cap = integer(cmd["limit"], 5, maximum)
     ref = cmd["source_ref"]
     require(ref is None or type(ref) is str and re.fullmatch("[0-9a-f]{64}", ref), STALE)
     goal, csv = inputs(cmd["goal"])
     kind = identify(s, p, goal, csv)
+    if kind == project_purpose.KIND:
+        require(not inner, project_purpose.MISSING)
+        return project_purpose.plan(s, p, cmd, stamp, chosen, maximum, compile_route)
     allow_changes = (
         kind == "text"
         and chosen
