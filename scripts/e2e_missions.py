@@ -34,10 +34,10 @@ def local(name, log, *, selection_reply=None, writing=None):
             log.append((stage, name))
             finish = "stop"
             brief_stage = stage in ("原件独答", "交接复核", "引用返工", "按意见返工")
-            if stage in ("算法独答", "开发反例", "算法返工", "程序复核"):
+            if stage in ("算法独答", "开发反例", "算法返工", "试算申请", "程序复核"):
                 assert writing and (
                     stage == "算法独答"
-                    or (name == "review-local") == (stage in ("开发反例", "程序复核"))
+                    or (name == "review-local") == (stage in ("开发反例", "试算申请", "程序复核"))
                 )
             elif not brief_stage and stage != "独立作答" and not stage.startswith("选型"):
                 assert (stage in ("复核", "实验复核", "核对数据", "盲核分子")) == (

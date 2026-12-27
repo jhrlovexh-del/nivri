@@ -196,7 +196,7 @@ def _view(s, run, active, p):
     table = run.get("delivery") == "table"
     selection = run.get("delivery") == "selection"
     brief = run.get("delivery") == "brief"
-    developing = run.get("flow") == group_team.VERSION
+    developing = run.get("flow") in group_team.VERSIONS
     lab = run.get("delivery") in ("bpsk", "table", "selection", "brief") or developing
     selection_live = not selection or selection_plan.live(s, run)
     decisions = []
@@ -339,7 +339,7 @@ def _view(s, run, active, p):
                     table_plan.VERSION,
                     selection_data.VERSION,
                     brief_material.VERSION,
-                    group_team.VERSION,
+                    *group_team.VERSIONS,
                 )
             )
             and selection_live
@@ -1002,7 +1002,7 @@ class Missions:
                     and prior
                     and (
                         prior.get("delivery") in ("bpsk", "table", "selection", "brief")
-                        or prior.get("flow") == group_team.VERSION
+                        or prior.get("flow") in group_team.VERSIONS
                         or prior.get("flow") == document_trace.VERSION
                     )
                     and prior.get("subscription") is False
@@ -1011,7 +1011,7 @@ class Missions:
                     and not s.last("mission_end", str(prior["id"])),
                     "只能接续本项目最近中断的本机任务",
                 )
-                developing = prior.get("flow") == group_team.VERSION
+                developing = prior.get("flow") in group_team.VERSIONS
                 lab = prior.get("delivery") in ("bpsk", "table", "selection", "brief") or developing
                 brief = prior.get("delivery") == "brief"
                 table = prior.get("delivery") == "table"
@@ -1123,7 +1123,7 @@ class Missions:
                         group_team.historical(s, prior)
                     src = prior if op == "mission_resume" else cmd
                     metadata = dict(
-                        flow=group_team.VERSION,
+                        flow=group_team.version(limit),
                         delivery=group_flow.KIND,
                         local_seats=local,
                         table=src["table"],

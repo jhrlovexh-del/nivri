@@ -50,16 +50,16 @@ def review(body):
     return dict(value=str(mean(values)), verdict="通过")
 
 
-def run(tmp_path, replies=(WRONG, RIGHT, HIT, RIGHT, review), table=TABLE):
+def run(tmp_path, replies=(WRONG, RIGHT, HIT, RIGHT, review), table=TABLE, *, limit=5):
     def answer(stage, n):
         answer = replies[n - 1]
         return answer(seen[-1][1]) if callable(answer) else answer
 
     path, ref, board, seen, call, _, finish = room(tmp_path, answer)
     entry = source(path, ref, table)
-    plan, cmd = propose(call, GOAL)
+    plan, cmd = propose(call, GOAL, limit=limit)
     assert plan["ready"] and plan["source"]["id"] == entry["id"]
-    assert plan["limit"] == 5 and not seen
+    assert plan["limit"] == limit and not seen
     launch = call("start", **cmd)
     result = finish()
     assert result["id"] == launch["run"]
@@ -199,7 +199,17 @@ def test_local_only_preview_permissions_and_limit(tmp_path):
         propose(same, goal)
 
 
-@pytest.mark.parametrize("at", ["request", "response", "group_freeze", "group_decision"])
+@pytest.mark.parametrize(
+    "at",
+    [
+        "request",
+        "response",
+        "group_freeze",
+        "group_math_request",
+        "group_math_result",
+        "group_decision",
+    ],
+)
 def test_interruption_resumes_only_missing_actions(tmp_path, at):
     def answer(stage, n):
         if stage == panel.REVIEW:

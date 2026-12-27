@@ -10,6 +10,7 @@ function TeamStudy({ team, run, study }: { team: Row; run: Row; study: Row }) {
   ];
   const critic = team.challenge;
   const final = team.review;
+  const calc = team.calculation;
   const by = (row: Row) =>
     run.events.find((e: Row) => e.id === row.receipt)?.name ??
     "席位 " + row.role;
@@ -56,6 +57,29 @@ function TeamStudy({ team, run, study }: { team: Row; run: Row; study: Row }) {
           </small>
         </div>
       )}
+      {calc && (
+        <div className="selectionEvidence">
+          <strong>
+            独立计算器 · {calc.independent ? "首答指定" : "看过源码后选择"}
+          </strong>
+          <small>
+            复核选择 #{calc.selection}　{calc.formula}
+          </small>
+          {calc.receipt ? (
+            <>
+              <p>
+                试算结果　<b>{calc.value ?? "无定义"}</b>
+              </p>
+              <small>
+                请求 #{calc.request} → 回件 #{calc.receipt} ·{" "}
+                {calc.matches ? "与源码一致" : "与程序不符"}
+              </small>
+            </>
+          ) : (
+            <small>没有可执行的算法，未派给计算器。</small>
+          )}
+        </div>
+      )}
       {final && (
         <div className="selectionEvidence">
           <strong>{final.accepted ? "末稿试算通过" : "末稿未获放行"}</strong>
@@ -76,6 +100,7 @@ function TeamStudy({ team, run, study }: { team: Row; run: Row; study: Row }) {
           <small>
             按 {study.header.slice(1, -1).join("、")} 排列。复核人在{" "}
             {final.choices.length} 个结果和暂缓中选择。
+            {calc && "使用了计算器。"}
             {study.checked ? "采纳后另查留出组。" : "留出组未开启。"}
           </small>
         </div>
@@ -88,7 +113,7 @@ function TeamStudy({ team, run, study }: { team: Row; run: Row; study: Row }) {
               {step.job} · {step.role ? "席位 " + step.role : "本机程序"}
               {(i === 3 && !critic) ||
               (i === 5 && !team.revision) ||
-              (i >= 6 && !final) ||
+              (i >= 6 && !final && !calc) ||
               (i === 8 && !study.checked)
                 ? "（未执行）"
                 : ""}

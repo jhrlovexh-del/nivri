@@ -522,10 +522,10 @@ def group_research_case(ok):
     def response(name, stage, body):
         assert not body["cache_prompt"] and "7163" not in str(body)
         if stage == "算法独答":
-            return dict(algorithm="耗时的中位数" if name == "author-local" else "耗时的平均")
+            return dict(algorithm="耗时的中位数" if name == "author-local" or not ok else "耗时的平均")
         if stage == "开发反例":
             return dict(group="G1", value="3")
-        if stage == "算法返工":
+        if stage in ("算法返工", "试算申请"):
             return dict(algorithm="耗时的平均")
         assert stage == "程序复核"
         fresh = body["messages"][1]["content"].split("另算一组输入　")[1].splitlines()[0]
@@ -560,13 +560,20 @@ def group_research_case(ok):
             panel.get_by_label("协作目标").fill(
                 "请本机团队根据项目样例，生成按站点计算时长的 Python 工具。"
             )
-            launch = panel.get_by_role("button", name="团队研发 · 最多 5 次")
+            launch = panel.get_by_role("button", name="团队研发 · 最多 6 次")
             expect(launch).to_be_enabled(timeout=15000)
             assert not log
             launch.click()
             result = panel.get_by_role("region", name="分组工具", exact=True)
             expect(result).to_contain_text("末稿试算通过" if ok else "末稿未获放行", timeout=25000)
-            expect(result).to_contain_text("复核人首答，主笔返工后也选中")
+            expect(result).to_contain_text(
+                "独立计算器 · 首答指定" if ok else "独立计算器 · 看过源码后选择"
+            )
+            expect(result).to_contain_text("与源码一致")
+            expect(result).to_contain_text("使用了计算器")
+            expect(result).to_contain_text(
+                "复核人首答，主笔返工后也选中" if ok else "算法来源 · 主笔返工"
+            )
             expect(result).to_contain_text("指出有效反例")
             expect(result).not_to_contain_text("未调用模型")
             expect(result.get_by_role("button", name="下载工具包")).to_have_count(int(ok))
@@ -585,7 +592,7 @@ def group_research_case(ok):
             expect(result).to_contain_text(
                 "工具已通过留出核对" if ok else "留出组未开启", timeout=15000
             )
-            assert len(log) == 5 and not errors, (log, errors)
+            assert len(log) == (5 if ok else 6) and not errors, (log, errors)
             browser.close()
     print("Local team tool review", ok, "reloaded, 1440/390/320 OK")
 

@@ -8,7 +8,7 @@ from . import group_checker as checker
 from . import group_lab as lab
 from . import group_rules as rules
 from . import mission_flow, selection_panel
-from .group_data import BAD
+from .group_data import ASSISTED, BAD
 from .store import require
 
 BLIND = "算法独答"
@@ -76,17 +76,27 @@ def inspect(sheet, rule):
     return program, sorted(errors, key=lambda e: e["size"])
 
 
-def propose(ctx, sheet, role, part, parents, feedback=""):
+def expression(program):
+    return "return " + ast.get_source_segment(
+        program.source, checker.parse(program.source, program.header)
+    )
+
+
+def propose(ctx, sheet, role, part, parents, feedback="", *, calculator=False):
     menu, schema = forms(sheet.fields, sheet.percent)
     instruction = "独立归纳所有样例的共同算法，选择能逐组得出正确结果的最简单算法。"
     if feedback:
         instruction = "根据复查意见重新推导算法。保证每一组都符合。"
+    if ctx.run["flow"] == ASSISTED and part == 2:
+        instruction += "你的首答同时指定独立计算器的试算算法。"
+    if calculator:
+        instruction = "为冻结的计算式指定独立计算器的运算。按输入顺序从 c0 开始编号。无法确定可暂缓。"
     if len(sheet.fields) > 1:
         instruction += "left 填 X 对应列名，right 填 Y 对应列名。无该变量填—。"
     choices = "、".join(schema["properties"]["algorithm"]["enum"])
     reply = ctx.ask(
         role,
-        REVISE if feedback else BLIND,
+        "试算申请" if calculator else REVISE if feedback else BLIND,
         instruction + " algorithm 选算法或暂缓。只回一个 JSON。",
         dataset(sheet) + "\n" + feedback + "可选算法　" + choices,
         schema,
@@ -113,6 +123,18 @@ def propose(ctx, sheet, role, part, parents, feedback=""):
     return dict(identity, formula=program.name, rule=list(rule), proof=program.proof, errors=errors)
 
 
+def readings(author, sheet):
+    """Keep evidence and computed values distinct. Never rely on a generated group name."""
+    rule = tuple(author["rule"])
+    require(rule in rules.space(len(sheet.fields), sheet.percent), BAD)
+    result = ["原稿的实际读数和原表参考值"]
+    for i, c in enumerate(sheet.development, 1):
+        actual = rules.calculate(rule, c.rows, sheet.percent)
+        predicted = str(actual) if actual is not None else "无定义"
+        result.append(f"G{i}　原稿读数 {predicted}　参考值 {c.value}")
+    return "\n".join(result)
+
+
 def challenge(ctx, sheet, author, critic):
     if not author["rule"]:
         return None
@@ -121,11 +143,16 @@ def challenge(ctx, sheet, author, critic):
     schema = mission_flow._object(
         group=CHOICE([*labels, NONE, HOLD]), value=CHOICE([*sorted(values), NONE, HOLD])
     )
+    instruction = "核对主笔算法。指出一个与样例不符的 group 并把该算法算出的结果填入 value。全都符合时两项都写未发现。可暂缓。只回 JSON。"
+    packet = dataset(sheet) + "\n主笔原稿　" + author["formula"]
+    if ctx.run["flow"] == ASSISTED:
+        packet += "\n" + readings(author, sheet)
+        instruction = "对照原稿读数和参考值。指出一个数值不同的 group，value 必须填写该组的原稿读数。若全都一致两项写未发现。可暂缓。只回 JSON。"
     reply = ctx.ask(
         critic["role"],
         CHALLENGE,
-        "核对主笔算法。指出一个与样例不符的 group 并把该算法算出的结果填入 value。全都符合时两项都写未发现。可暂缓。只回 JSON。",
-        dataset(sheet) + "\n主笔原稿　" + author["formula"],
+        instruction,
+        packet,
         schema,
         3,
         [author["receipt"], critic["receipt"]],
@@ -201,31 +228,44 @@ def probe(sheet, program, proposals):
     raise ValueError(BAD)
 
 
-def review(ctx, sheet, program, test, parent):
+def review(ctx, sheet, program, test, parent, *, calculation=None):
     schema = mission_flow._object(
         value=CHOICE([*test["choices"], HOLD]), verdict=CHOICE(["通过", "退回", HOLD])
     )
-    expression = "return " + ast.get_source_segment(
-        program.source, checker.parse(program.source, program.header)
-    )
+    formula = expression(program)
     columns = "，".join(f"c{i} 为 {field}" for i, field in enumerate(sheet.fields))
     material = (
         dataset(sheet)
-        + f"\n待审程序 {program.proof[:12]}\n{columns}。\n{expression}\n算法　{program.name}。\n另算一组输入　"
+        + f"\n待审程序 {program.proof[:12]}\n{columns}。\n{formula}\n算法　{program.name}。\n另算一组输入　"
         + records(test["input"])
-        + "\n结果候选　"
-        + "、".join(test["choices"])
     )
+    instruction = "独立执行待审程序的计算。value 只填另算一组输入的计算结果。程序满足开发样例和目标才可给通过，否则退回。无法确认可暂缓。只回 JSON。"
+    task = "独立复核程序并算出新输入的结果。"
+    if calculation:
+        require(
+            calculation["matches"]
+            and calculation["proof"] == program.proof
+            and calculation["input"] == test["input"]
+            and calculation["receipt"] == parent
+            and calculation["role"] == ctx.run["reviewer"]
+            and calculation["value"] == test["expected"],
+            BAD,
+        )
+        material += f"\n独立计算器已执行你指定的{calculation['formula']}。\n本组试算结果　{calculation['value']}"
+        instruction = "复查源码、开发样例和独立计算器给出的试算结果。value 填核实后的本组试算结果。全部相符才可通过，否则退回或暂缓。只回 JSON。"
+        task = "根据本人的试算申请核对待审程序。"
+    else:
+        material += "\n结果候选　" + "、".join(test["choices"])
     reply = ctx.ask(
         ctx.run["reviewer"],
         REVIEW,
-        "独立执行待审程序的计算。value 只填另算一组输入的计算结果。程序满足开发样例和目标才可给通过，否则退回。无法确认可暂缓。只回 JSON。",
+        instruction,
         material,
         schema,
-        5,
+        6 if calculation else 5,
         [parent],
         0,
-        assignment="独立复核程序并算出新输入的结果。",
+        assignment=task,
     )
     answer = parse(reply, schema)
     value = answer.get("value")

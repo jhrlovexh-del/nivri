@@ -1,18 +1,30 @@
 """One autonomous team run, from two blind proposals to a reviewed Python tool."""
 
 from . import document_trace, lab_flow, source_revisions
+from . import group_calculator as calculator
 from . import group_data as data
 from . import group_lab as lab
 from . import group_panel as panel
 from .store import digest, integer, require
 
-VERSION = data.TEAM_VERSION
+VERSIONS = data.TEAM_VERSIONS
 BAD = data.BAD
 REASONS = {
+    "group_declined": "没有收到可执行的复核算法。未打开留出组。",
+    "group_different": "复核人再次选择了另一种算法，试算不能作为该程序的复核。未打开留出组。",
+    "group_inconsistent": "独立计算器和程序源码试算不符，已停止复核。未打开留出组。",
     "group_returned": "复核人退回或暂缓了这份程序，未打开留出组。",
     "group_wrong": "复核人的新输入结果与源码不符，未打开留出组。",
     "group_unsigned": "没有可核实的末稿复核，未打开留出组。",
 }
+
+
+def version(limit):
+    return (
+        data.ASSISTED
+        if integer(limit, data.BUDGET, data.WITH_TOOL) == data.WITH_TOOL
+        else data.TEAM_VERSION
+    )
 
 
 def plan(lead, reviewer):
@@ -63,6 +75,8 @@ def report(team, calls):
         rows.append(
             f"质疑核对　回件 #{c['receipt']}　{c['status']}　{c['group']}　{c['value'] or '无数值'}"
         )
+    if calculation := team.get("calculation"):
+        rows.append(calculator.explanation(calculation))
     rows.extend(
         [
             f"末稿复核　回件 #{review['receipt']}　程序 {review['proof'][:12]}　{review['verdict']}。",
@@ -81,6 +95,8 @@ def freeze(ctx, sheet, team, parents):
         return study, None, parents
     if author["rule"] != study["rule"]:
         feedback = panel.correction(author, critic)
+        if ctx.run["flow"] == data.ASSISTED and critic["rule"]:
+            feedback += f"同事首答不符合的开发组有 {len(critic['errors'])} 个。\n"
         event = ctx.emit("group_return", parents=parents, feedback=digest(feedback))
         revision = panel.propose(ctx, sheet, author["role"], 4, [event], feedback)
         team["revision"] = revision
@@ -95,7 +111,14 @@ def freeze(ctx, sheet, team, parents):
         proposals=digest(proposals),
         challenge=digest(test),
     )
-    verdict = team["review"] = panel.review(ctx, sheet, program, test, sealed)
+    calculation = None
+    if ctx.run["flow"] == data.ASSISTED:
+        calculation, sealed = calculator.run(ctx, sheet, program, test, team, sealed)
+        team["calculation"] = calculation
+        if not calculation["matches"]:
+            state = calculation["state"]
+            return dict(study, state=state, message=REASONS["group_" + state]), None, [sealed]
+    verdict = team["review"] = panel.review(ctx, sheet, program, test, sealed, calculation=calculation)
     if not verdict["accepted"]:
         state = (
             "unsigned"
@@ -116,11 +139,10 @@ def execute(ctx):
     run = ctx.run
     lead, reviewer = run["lead"], run["reviewer"]
     require(
-        run["flow"] == VERSION
+        run["flow"] == version(run["limit"])
         and run["delivery"] == "group_tool"
         and data.teamed(run["goal"])
         and run["subscription"] is False
-        and integer(run["limit"], data.BUDGET, data.BUDGET)
         and lead != reviewer
         and ctx.seats[lead]["port"] != ctx.seats[reviewer]["port"]
         and ctx.seats[lead]["model"].casefold() != ctx.seats[reviewer]["model"].casefold(),
@@ -128,6 +150,8 @@ def execute(ctx):
     )
     sheet = data.read(run["table"], *data.instruction(run["goal"]))
     graph = plan(lead, reviewer)
+    if run["flow"] == data.ASSISTED:
+        graph[7]["job"] = "指定独立计算器，核对试算与程序"
     root = ctx.emit("group_plan", parents=[], graph=graph, input_hash=digest(run))
     author = panel.propose(ctx, sheet, lead, 1, [root])
     critic = panel.propose(ctx, sheet, reviewer, 2, [root])
@@ -153,7 +177,7 @@ def historical(s, run):
     require(run["previous_tool"] == group_flow.fresh(s, project, sheet, before=run["id"]), BAD)
     chosen = missions.choose(project, seats)
     require(
-        run["flow"] == VERSION
+        run["flow"] == version(run["limit"])
         and chosen
         and chosen[0]["role"] == run["lead"]
         and chosen[1]["role"] == run["reviewer"]

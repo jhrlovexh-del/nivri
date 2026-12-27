@@ -118,12 +118,19 @@ def route(s, p, goal, csv, ref, stamp, *, chosen=None, cap=0):
             "团队研发需要两名不同的本机成员和模型。仅用程序搜索可去掉「本机团队」。",
         )
         require(cap >= data.BUDGET, "团队研发最多需要 5 次本机调用，本次上限不足。")
-        request.update(limit=data.BUDGET)
+        limit = data.WITH_TOOL if cap >= data.WITH_TOOL else data.BUDGET
+        request.update(limit=limit)
         public.update(
             title="本机团队研发分组工具",
-            limit=data.BUDGET,
+            limit=limit,
             message=public["message"]
-            + " 两名成员各自提案，再核对反例、按需返工。复核人须另算一组新输入，答错或暂缓就不交付。",
+            + " 两名成员各自提案，再核对反例、按需返工。"
+            + (
+                "复核人先选算法，由独立计算器试算。必要时多问一次算法，再核对末稿。"
+                if limit == data.WITH_TOOL
+                else "按五次上限，复核人独立试算，不使用辅助计算器。"
+            )
+            + "答错或暂缓就不交付。",
         )
     return public, request
 
@@ -162,7 +169,7 @@ def derived(run):
 def verify_result(s, run, end):
     if run.get("citation"):
         source_revisions.original(s, run)
-    if run.get("flow") == data.TEAM_VERSION:
+    if run.get("flow") in data.TEAM_VERSIONS:
         from . import group_team
 
         return group_team.verify_result(s, run, end)

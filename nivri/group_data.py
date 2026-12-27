@@ -11,7 +11,10 @@ from .store import digest, require
 
 VERSION = "group-tool/1"
 TEAM_VERSION = "group-team/1"
+ASSISTED = "group-team/2"
+TEAM_VERSIONS = (TEAM_VERSION, ASSISTED)
 BUDGET = 5
+WITH_TOOL = 6
 START = r"(?:请|麻烦)?(?:帮我|给我|帮忙)?"
 TEAM = r"(?:让|由|组织|安排)?(?:两名本机成员|本机团队|本机两名成员)(?:一起|共同|协作)?"
 MISSING = "请在项目中提供分组样例，或在目标下一行贴 CSV。首列分组，末列是目标值，中间放 1 至 4 列数字。"
