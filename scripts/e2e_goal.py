@@ -616,9 +616,56 @@ def group_research_case(ok, *, specified=False):
             expect(result).to_contain_text(
                 "工具已通过留出核对" if ok else "留出组未开启", timeout=15000
             )
+            if specified and ok:
+                reuse_project_tool(page, panel, result)
             assert len(log) == (4 if specified else 5 if ok else 6) and not errors, (log, errors)
             browser.close()
     print("Local team tool review", ok, "reloaded, 1440/390/320 OK")
+
+
+def reuse_project_tool(page, panel, result):
+    import zipfile
+
+    def download():
+        with page.expect_download() as event:
+            result.get_by_role("button", name="下载工具包").click()
+        with zipfile.ZipFile(event.value.path()) as z:
+            return z.read("tool.py"), z.read("results.csv")
+
+    original, initial = download()
+    panel.get_by_role("button", name="填入新数据", exact=True).click()
+    draft = panel.get_by_label("协作目标")
+    template = "请用项目工具，按站点计算平均耗时。\n站点,耗时\n"
+    expect(draft).to_have_value(template)
+    draft.fill(template + "大桥,5\n大桥,12\n广场,8")
+    launch = panel.get_by_role("button", name="用原程序计算", exact=True)
+    expect(launch).to_be_enabled(timeout=18000)
+    launch.click()
+    expect(result).to_contain_text("已用原程序计算", timeout=20000)
+    expect(result).to_contain_text("含成员设计的两组测试")
+    expect(result).to_contain_text("没有独立参考值")
+    expect(result).to_contain_text("8.5（17/2）")
+    expect(result).to_contain_text("新输入")
+    expect(result).not_to_contain_text("待算")
+    expect(result).not_to_contain_text("工具已通过留出核对")
+    code, answers = download()
+    assert code == original and answers != initial
+    assert answers.decode() == "站点,平均耗时\n大桥,17/2\n广场,8\n"
+    for w in (1440, 390, 320):
+        page.set_viewport_size(dict(width=w, height=912))
+        result.evaluate("e=>e.scrollIntoView({block:'start',behavior:'instant'})")
+        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+        assert panel.evaluate("e=>e.scrollWidth<=e.clientWidth+1")
+        if out := os.getenv("NIVRI_SCREENSHOTS"):
+            page.screenshot(path=str(Path(out) / f"reuse-{w}.png"))
+    page.reload()
+    expect(result).to_contain_text("已用原程序计算", timeout=15000)
+    panel.get_by_role("button", name="查看来源任务").click()
+    expect(result).to_contain_text("工具已通过留出核对")
+    panel.get_by_role("button", name="停用此版工具").click()
+    expect(panel).to_contain_text("此版已停用")
+    expect(panel.get_by_role("button", name="填入新数据")).to_have_count(0)
+    assert download() == (original, initial)
 
 
 if __name__ == "__main__":

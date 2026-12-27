@@ -10,6 +10,7 @@ from . import table_replay
 from .store import digest, require
 
 VERSION = "group-tool/1"
+REUSE = "group-use/1"
 TEAM_VERSION = "group-team/1"
 ASSISTED = "group-team/2"
 TRIALS = "group-team/3"
@@ -92,13 +93,22 @@ def number(raw, line):
     return Fraction(raw)
 
 
-def read(text, key, target):
+def read(text, key, target, *, inputs_only=False):
     require(type(text) is str and 0 < len(text) <= 6000, MISSING)
     try:
         rows = list(csv.reader(io.StringIO(text.removeprefix("\ufeff"), newline=""), strict=True))
     except csv.Error:
         raise ValueError("分组样例的 CSV 引号或分隔符有误。") from None
-    require(2 <= len(rows) <= 129 and 3 <= len(rows[0]) <= 6, MISSING)
+    if inputs_only:
+        require(
+            2 <= len(rows) <= 129 and 2 <= len(rows[0]) <= 5,
+            "请提供分组列和一至四个输入列，至多 128 行数据，不含目标列。",
+        )
+        rows[0].append(target)
+        for row in rows[1:]:
+            row.append("")
+    else:
+        require(2 <= len(rows) <= 129 and 3 <= len(rows[0]) <= 6, MISSING)
     names = tuple(s.strip().replace("（", "(").replace("）", ")") for s in rows[0])
     require(names[0] == key and names[-1] == target, "请核对首列分组名与末列目标名。" + USAGE)
     require(
@@ -137,5 +147,8 @@ def read(text, key, target):
         require(fp not in seen, "有改名或换序的相同组。请用不同的有答案样例核对。")
         seen.add(fp)
         training.append(case)
+    if inputs_only:
+        require(not training and pending, BAD)
+        return Sheet(names, (), (), tuple(pending))
     require(len(training) >= 5, "至少需要 5 个不同的有答案组，每组末列填一次。最后两组用于留出核对。")
     return Sheet(names, tuple(training[:-2]), tuple(training[-2:]), tuple(pending))

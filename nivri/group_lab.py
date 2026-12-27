@@ -120,11 +120,6 @@ def bundle(study, program, number, *, review=None):
     require(study["state"] == "passed" and study["proof"] == program.proof, BAD)
     key, *fields, target = program.header
     answers = [[r["name"], r["value"]] for r in study["observations"]]
-    example = []
-    output = []
-    for i, (inputs, want) in enumerate(program.checks, 1):
-        example.extend([[f"g{i}", *row] for row in inputs])
-        output.append([f"g{i}", want])
     doc = [
         f"# 按{key}计算{target}",
         "",
@@ -168,6 +163,16 @@ def bundle(study, program, number, *, review=None):
             "results.csv 包含本次各组结果与分组名称。分享程序时只需要 tool.py，源码内含列名和合成自检样例。",
         ]
     )
+    return package(program, answers, doc)
+
+
+def package(program, answers, doc):
+    key, *fields, target = program.header
+    example = []
+    output = []
+    for i, (inputs, want) in enumerate(program.checks, 1):
+        example.extend([[f"g{i}", *row] for row in inputs])
+        output.append([f"g{i}", want])
     files = {
         "tool.py": program.source,
         "example.csv": rows_text([key, *fields], example),

@@ -18,6 +18,7 @@ from . import (
     brief_flow,
     experiment_numbers,
     group_flow,
+    group_reuse,
     missions,
     selection_flow,
     table_direct,
@@ -179,6 +180,10 @@ def isolated(s):
     for key in {r["key"] for r in s.get("blind_plan")}:
         require((s.last("check_mode", key) or {}).get("paused") is True, OFFLINE)
     require(all((r["key"], r["id"]) in stopped for r in s.get("intent_label")), OFFLINE)
+    require(
+        all(s.last("method_stop", str(r["id"])) for r in s.get("mission") if group_reuse.origin(r)),
+        OFFLINE,
+    )
 
 
 def _report(rows, checksum, expected=None):

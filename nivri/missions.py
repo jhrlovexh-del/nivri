@@ -20,6 +20,7 @@ from . import (
     failure_review,
     goal_routing,
     group_flow,
+    group_reuse,
     group_runtime,
     group_team,
     intent_memory,
@@ -194,6 +195,7 @@ def _view(s, run, active, p):
     artifact = None
     citation = None
     group_result = None
+    reuse_state = {}
     table = run.get("delivery") == "table"
     selection = run.get("delivery") == "selection"
     brief = run.get("delivery") == "brief"
@@ -230,12 +232,16 @@ def _view(s, run, active, p):
                     code = "owner_hold"
     if run.get("delivery") == group_flow.KIND:
         try:
-            if p["id"] != run["project_id"] or not source_revisions.live(s, run):
+            if p["id"] != run["project_id"] or not group_reuse.live(s, run):
                 status, code = "superseded", "group_changed"
             elif end:
                 artifact, group_result = group_flow.verify_result(s, run, end)
                 if artifact and not group_runtime.supported(artifact["source"]):
                     status, code, artifact, group_result = "superseded", "group_runtime", None, None
+                elif artifact and group_reuse.origin(run):
+                    reuse_state = dict(reusable=group_reuse.enabled(s, run))
+                elif artifact:
+                    reuse_state = dict(reuse=run["reuse"])
             elif developing and status == "interrupted":
                 group_team.historical(s, run)
         except source_revisions.ERRORS:
@@ -312,6 +318,7 @@ def _view(s, run, active, p):
         decisions=decisions,
         selection=selection_flow.explain(run, artifact, s) if selection and artifact else None,
         **({"group_result": group_result} if group_result else {}),
+        **reuse_state,
         pairing=selection_pairing.report(run, events, artifact, status) if selection else None,
         limit=run["limit"],
         old=run["project_id"] != p["id"],
@@ -966,11 +973,13 @@ class Missions:
                     old
                     and old["key"] == p["key"]
                     and old["project_id"] == p["id"]
-                    and table_methods.available(s, old),
+                    and (table_methods.available(s, old) or group_reuse.enabled(s, old)),
                     "本项目没有这份已分享的方法。",
                 )
                 end = s.last("mission_end", str(old["id"]))
                 require(end and end["status"] == "delivered", "没有可停止分享的交付。")
+                if group_reuse.origin(old):
+                    group_reuse.recover(s, old, end)
                 s.put("method_stop", str(old["id"]), project_id=p["id"])
                 return dict(stopped=True)
             table = cmd.get("delivery") == "table"

@@ -19,9 +19,14 @@ REASONS = {"group_" + k: v for k, v in lab.ISSUES.items()} | {
 
 def resolve(s, p, goal, csv, ref):
     key, target = data.instruction(goal)
+    return materials(s, p, key, target, csv, ref)
+
+
+def materials(s, p, key, target, csv, ref, *, headers=None):
+    reuse = headers is not None
     if csv:
         require(ref is None, data.STALE)
-        return (data.read(csv, key, target), csv, None), None
+        return (data.read(csv, key, target, inputs_only=reuse), csv, None), None
     found = []
     invalid = []
     for item in reversed(evidence.notes(s, p["key"]).values()):
@@ -37,7 +42,10 @@ def resolve(s, p, goal, csv, ref):
             continue
         text = original["message"]
         first = text.strip().removeprefix("\ufeff").split("\n", 1)[0].split(",")
-        if (
+        if reuse:
+            if tuple(v.strip() for v in first) not in headers:
+                continue
+        elif (
             len(first) < 2
             or first[0].strip() != key
             or first[-1].strip().replace("（", "(").replace("）", ")") != target
@@ -47,19 +55,27 @@ def resolve(s, p, goal, csv, ref):
         if ref and source["hash"] != ref:
             continue
         try:
-            sheet = data.read(text, key, target)
+            sheet = data.read(text, key, target, inputs_only=reuse)
         except ValueError as exc:
             invalid.append((source, str(exc)))
         else:
             found.append((sheet, text, source))
     if len(found) + len(invalid) > 1:
         choices = [x[2] for x in found] + [r[0] for r in invalid]
-        return None, dict(
-            ready=False, message="当前项目有多份同名列样例，请先指定一份。", choices=choices
+        ambiguity = (
+            "当前项目有多份输入符合工具，请先指定一份。"
+            if reuse
+            else "当前项目有多份同名列样例，请先指定一份。"
         )
+        return None, dict(ready=False, message=ambiguity, choices=choices)
     if invalid:
         raise ValueError(invalid[0][1])
-    require(found, data.STALE if ref else data.MISSING)
+    need = (
+        "请在目标下一行贴新数据，表头为 " + " 或 ".join(",".join(h) for h in sorted(headers))
+        if reuse
+        else data.MISSING
+    )
+    require(found, data.STALE if ref else need)
     return found[0], None
 
 
@@ -70,6 +86,12 @@ def fresh(s, p, sheet, *, before=None):
         if run.get("delivery") != KIND or (before and run["id"] >= before):
             continue
         last = run["id"]
+        if run.get("flow") == data.REUSE:
+            from . import group_reuse
+
+            known = group_reuse.read(run).pending
+            require(not any(c.fingerprint() in reserved for c in known), REPEAT)
+            continue
         previous = data.read(run["table"], *data.instruction(run["goal"]))
         end = s.last("mission_end", str(last))
         opened = previous.development
@@ -79,6 +101,10 @@ def fresh(s, p, sheet, *, before=None):
             "group_unexplained",
         ):
             opened += previous.reserved
+        if before is None and end and end["status"] == "delivered":
+            # New proposals may not label an answer we already supplied as a blind test.
+            # Historical replay keeps the independence rule of the original edition.
+            opened += previous.pending
         require(not any(c.fingerprint() in reserved for c in opened), REPEAT)
     return last
 
@@ -187,6 +213,10 @@ def _derived(run):
 def verify_result(s, run, end):
     if run.get("citation"):
         source_revisions.original(s, run)
+    if run.get("flow") == data.REUSE:
+        from . import group_reuse
+
+        return group_reuse.verify_result(s, run, end)
     if run.get("flow") in data.TEAM_VERSIONS:
         from . import group_team
 
@@ -224,6 +254,10 @@ def verified(s, run, end):
 
 
 def start(s, p, cmd):
+    if "reuse" in cmd:
+        from . import group_reuse
+
+        return group_reuse.start(s, p, cmd)
     t = time.perf_counter()
     integer(cmd["limit"], 0, 0)
     entry = s.put(

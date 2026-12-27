@@ -10,6 +10,7 @@ from . import (
     failure_review,
     group_data,
     group_flow,
+    group_reuse,
     intent_memory,
     project_purpose,
     section_planning,
@@ -139,6 +140,8 @@ def identify(s, p, goal, csv):
     if group_data.requested(plain):
         group_data.instruction(goal)
         return group_flow.KIND
+    if group_reuse.requested(s, p, goal):
+        return group_flow.KIND
     if "方案" in plain and (CHOICE.search(plain) or "找出" in plain):
         return "selection"
     if directional(goal):
@@ -226,7 +229,10 @@ def compile_route(s, p, stamp, cmd, chosen, maximum, *, inner=False):
     if "keep_writers" in cmd:
         require(allow_changes and cmd["keep_writers"] is True, STALE)
     if kind == group_flow.KIND:
-        public, request = group_flow.route(s, p, goal, csv, ref, stamp, chosen=chosen, cap=cap)
+        if group_reuse.instruction(goal):
+            public, request = group_reuse.route(s, p, goal, csv, ref, stamp)
+        else:
+            public, request = group_flow.route(s, p, goal, csv, ref, stamp, chosen=chosen, cap=cap)
         if request:
             public["proof"] = digest(
                 [VERSION, group_data.VERSION, cmd["goal"], ref, cap, request, public]

@@ -846,7 +846,12 @@ export function Mission({
     }
   }
   async function retract() {
-    if (busy || !info || !(current?.sharing || current?.teaches)) return;
+    if (
+      busy ||
+      !info ||
+      !(current?.sharing || current?.teaches || current?.reusable)
+    )
+      return;
     setBusy(true);
     warn("");
     try {
@@ -1519,9 +1524,11 @@ export function Mission({
                       ? preview.plan?.kind === "project_updates"
                         ? "按新原件整批复算"
                         : preview.plan?.kind === "group_tool"
-                          ? zero
-                            ? "生成并核对工具"
-                            : "团队研发 · 最多 " + preview.plan.limit + " 次"
+                          ? preview.plan.reuse
+                            ? "用原程序计算"
+                            : zero
+                              ? "生成并核对工具"
+                              : "团队研发 · 最多 " + preview.plan.limit + " 次"
                           : preview.plan?.kind === "brief"
                             ? zero
                               ? "按原件对照"
@@ -1625,6 +1632,53 @@ export function Mission({
               <span>本项目可在新实验检验这次反例。</span>
               <button disabled={busy || info.busy} onClick={retract}>
                 停用实验反例
+              </button>
+            </div>
+          )}
+          {current.reusable !== undefined && info.can_compute && !useChat && (
+            <div className="missionActions">
+              {current.reusable ? (
+                <>
+                  <span>同项目可直接算新数据。停用后保留既有结果。</span>
+                  <button
+                    disabled={
+                      sourceLocked ||
+                      !!goal.trim() ||
+                      !!drafts.current.auto?.trim()
+                    }
+                    onClick={() => {
+                      const header = current.group_result.header;
+                      switchDraft(false, "auto");
+                      setGoal(
+                        "请用项目工具，按" +
+                          header[0] +
+                          "计算" +
+                          header.at(-1) +
+                          "。\n" +
+                          header.slice(0, -1).join(",") +
+                          "\n",
+                      );
+                      compose(true);
+                    }}
+                  >
+                    填入新数据
+                  </button>
+                  <button disabled={sourceLocked} onClick={retract}>
+                    停用此版工具
+                  </button>
+                </>
+              ) : (
+                <span>此版已停用，既有交付仍可核对。</span>
+              )}
+            </div>
+          )}
+          {current.reuse && !subscribed && !useChat && (
+            <div className="missionActions">
+              <button
+                disabled={sourceLocked}
+                onClick={() => navigate(current.reuse.origin)}
+              >
+                查看来源任务 #{current.reuse.origin}
               </button>
             </div>
           )}

@@ -213,7 +213,7 @@ function TeamStudy({ team, run, study }: { team: Row; run: Row; study: Row }) {
 }
 
 function Evidence({ row }: { row: Row }) {
-  const value = row.value ?? "分母为零";
+  const value = row.reading ?? row.value ?? "分母为零";
   const mismatch = row.target !== null && row.target !== row.value;
   return (
     <div className="toolReading">
@@ -249,7 +249,7 @@ export function GroupTool({
   const live = run.status === "running";
   const current = run.events.at(-1)?.stage;
   const pending =
-    r?.observations?.filter((row: Row) => row.stage === "待算") ?? [];
+    r?.observations?.filter((row: Row) => row.target === null) ?? [];
   const errors =
     r?.observations?.filter(
       (row: Row) =>
@@ -263,7 +263,9 @@ export function GroupTool({
             ? (current ??
               (run.limit === 4 ? "正在核对两份测试" : "正在安排独立提案"))
             : a
-              ? "工具已通过留出核对"
+              ? run.reuse
+                ? "已用原程序计算"
+                : "工具已通过留出核对"
               : run.status === "superseded"
                 ? run.code === "group_runtime"
                   ? "历史工具依赖不完整"
@@ -275,7 +277,9 @@ export function GroupTool({
         <span>
           {run.limit
             ? "本机团队 · 已调用 " + run.calls + " / " + run.limit + " 次"
-            : "本机生成 · 未调用模型"}
+            : run.reuse
+              ? "本机复用 · 未调用模型"
+              : "本机生成 · 未调用模型"}
         </span>
       </div>
       <p>
@@ -299,10 +303,21 @@ export function GroupTool({
               <div>
                 <strong>{r.formula}</strong>
               </div>
-              <small>
-                用 {r.development} 组开发，通过 {r.reserved}{" "}
-                组留出核对。仅验证了本表，尚未验证跨项目适用性。
-              </small>
+              {run.reuse ? (
+                <>
+                  <small>
+                    来自任务 #{run.reuse.origin} · 程序 {r.proof.slice(0, 12)} ·
+                    沿用 {run.reuse.tests} 组自检
+                    {run.reuse.member_tests ? "，含成员设计的两组测试" : ""}
+                  </small>
+                  <p>{r.message}</p>
+                </>
+              ) : (
+                <small>
+                  用 {r.development} 组开发，通过 {r.reserved}{" "}
+                  组留出核对。仅验证了本表，尚未验证跨项目适用性。
+                </small>
+              )}
             </div>
           )}
           {!a && <p>{r.message}</p>}

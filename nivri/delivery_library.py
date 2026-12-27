@@ -51,6 +51,8 @@ def _error(slot, source, number):
 
 def _outcome(kind, view, calls):
     if kind == "group_tool":
+        if view.get("reuse"):
+            return "复用已核验程序，未提供新参考值"
         return "程序已通过留出组核对"
     if not calls:
         return "本机程序核算"
@@ -96,7 +98,10 @@ def _row(s, slot, source, number, active):
         kind=KINDS[kind],
         calls=calls,
         replies=replies,
-        reworks=sum(e["action"] in ("return", "selection_return", "brief_return") for e in events),
+        reworks=sum(
+            e["action"] in ("return", "selection_return", "brief_return", "group_return")
+            for e in events
+        ),
         seconds=round(seconds, 2) if seconds is not None else None,
         route="未调用模型" if not calls else "订阅记录" if run.get("subscription") else "本机端点",
         outcome=_outcome(kind, view, calls) if ready else None,

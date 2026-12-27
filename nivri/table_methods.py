@@ -30,8 +30,12 @@ def stopped(s, run_id):
 
 def on_restore(s):
     """An offline backup cannot attest to subsequent withdrawals on the original host."""
+    from . import group_reuse
+
     for run in s.get("mission"):
-        if run.get("delivery") == "table" and run.get("share") is True and not stopped(s, run["id"]):
+        if (
+            run.get("delivery") == "table" and run.get("share") is True or group_reuse.origin(run)
+        ) and not stopped(s, run["id"]):
             s.put("method_stop", str(run["id"]), project_id=run["project_id"], reason="restore")
 
 
