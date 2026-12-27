@@ -826,20 +826,20 @@ class Missions:
                     return cmd
                 assignment = cmd.pop("writer_policy", None)
                 crosscheck = cmd.pop("crosscheck", None)
-            if cmd.get("delivery") == group_flow.KIND:
-                require(
-                    not self.active and not self.runtime.active and not self.runtime.mission_busy,
-                    "已有本机任务运行中",
-                )
-                return group_flow.start(s, p, cmd)
-            if cmd.get("delivery") == "calculation" or (
-                cmd.get("delivery") == "brief" and cmd["limit"] == 0
-            ):
-                require(
-                    not self.active and not self.runtime.active and not self.runtime.mission_busy,
-                    "已有本机任务运行中",
-                )
-                return (brief_flow if cmd["delivery"] == "brief" else table_direct).start(s, p, cmd)
+                if cmd.get("delivery") == group_flow.KIND:
+                    require(
+                        not self.active and not self.runtime.active and not self.runtime.mission_busy,
+                        "已有本机任务运行中",
+                    )
+                    return group_flow.start(s, p, cmd)
+                if cmd.get("delivery") == "calculation" or (
+                    cmd.get("delivery") == "brief" and cmd["limit"] == 0
+                ):
+                    require(
+                        not self.active and not self.runtime.active and not self.runtime.mission_busy,
+                        "已有本机任务运行中",
+                    )
+                    return (brief_flow if cmd["delivery"] == "brief" else table_direct).start(s, p, cmd)
             transition = {}
             if op in source_revisions.WRITE:
                 require(

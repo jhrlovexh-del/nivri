@@ -63,6 +63,34 @@ def test_project_alone_supplies_material_and_downloaded_program_is_usable(tmp_pa
         assert portable.inventory(s)[0]["state"] == "superseded"
 
 
+@pytest.mark.parametrize("delivery", ["group_tool", "calculation", "brief"])
+def test_compiled_commands_must_come_from_this_preview(tmp_path, delivery):
+    from nivri import goal_routing
+
+    db, board, ref, call, _ = room(tmp_path)
+    stamp = call()["stamp"]
+    with database(db) as s:
+        p = s.last("project", ref["key"])
+        _, private = goal_routing.compile_route(
+            s,
+            p,
+            stamp,
+            dict(goal=GOAL + "\n" + UNIQUE, source_ref=None, stamp=stamp, limit=8),
+            None,
+            12,
+        )
+    forged = {k: v for k, v in private.items() if k not in ("op", "key", "expected")}
+    if delivery == "calculation":
+        forged = dict(
+            goal="求耗时的合计", table="项目,耗时\n甲,3\n乙,4", citation=None, limit=0, stamp=stamp
+        )
+    elif delivery == "brief":
+        forged = dict(goal="请根据项目证据写交接简报", material={}, limit=0, stamp=stamp)
+    with pytest.raises(ValueError):
+        call("start", **dict(forged, delivery=delivery))
+    assert not board.thread and not call()["history"]
+
+
 def test_no_authority_to_switch_records_or_use_direct_delivery(tmp_path):
     db, board, ref, call, _ = room(tmp_path, bound=True)
     old = source(db, ref, UNIQUE)
