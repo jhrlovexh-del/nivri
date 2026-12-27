@@ -2,16 +2,17 @@ import { useEffect, useRef, useState } from "react";
 import { ownerRequest } from "./Owner";
 
 type Choice = { model_key: string; model: string };
+export type TaskSelection = { keys: string[]; options: Choice[] };
 type Props = {
   space: string;
   token: string;
-  value: string[];
+  selection: TaskSelection;
   locked: boolean;
-  choose: (keys: string[]) => void;
+  choose: (selection: TaskSelection) => void;
 };
 
-export function TaskModels({ space, token, value, locked, choose }: Props) {
-  const [options, setOptions] = useState<Choice[]>([]);
+export function TaskModels({ space, token, selection, locked, choose }: Props) {
+  const { keys: value, options } = selection;
   const [problem, showProblem] = useState("");
   const [reading, setReading] = useState(false);
   const guard = useRef(false);
@@ -26,9 +27,8 @@ export function TaskModels({ space, token, value, locked, choose }: Props) {
     if (guard.current || locked) return;
     guard.current = true;
     setReading(true);
-    setOptions([]);
     showProblem("");
-    if (value.length) choose([]);
+    if (value.length) choose({ keys: [], options: [] });
     try {
       const rows: Choice[] = await ownerRequest(
         { space, token },
@@ -45,8 +45,10 @@ export function TaskModels({ space, token, value, locked, choose }: Props) {
         throw new Error(
           "至少需要两个不同的 GPT 模型。请核对 Codex 登录、可用目录与停用状态。",
         );
-      setOptions(models);
-      choose(models.slice(0, 2).map((m) => m.model_key));
+      choose({
+        keys: models.slice(0, 2).map((m) => m.model_key),
+        options: models,
+      });
     } catch (error) {
       showProblem((error as Error).message + " 尚未发送目标。");
     } finally {
@@ -81,7 +83,7 @@ export function TaskModels({ space, token, value, locked, choose }: Props) {
                   const keys = [...value];
                   if (e.target.value === keys[1 - i]) keys[1 - i] = keys[i];
                   keys[i] = e.target.value;
-                  choose(keys);
+                  choose({ keys, options });
                 }}
               >
                 {options.map((m) => (

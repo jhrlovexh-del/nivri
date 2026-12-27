@@ -1162,6 +1162,7 @@ function Thread({
                   space={space}
                   token={token}
                   project={p}
+                  members={ms}
                   models={targetsOf(s)}
                 />
               </React.Suspense>

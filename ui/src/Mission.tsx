@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowRight, Download, Square, UsersRound } from "lucide-react";
 import { ownerRequest, OwnerRejection } from "./Owner";
 import { IntentReview } from "./IntentReview";
-import { TaskModels } from "./TaskModels";
+import { TaskModels, type TaskSelection } from "./TaskModels";
 import { ProjectPractice } from "./ProjectPractice";
 import { BlindExam } from "./BlindExam";
 import { Measurement } from "./Measurement";
@@ -21,6 +21,7 @@ type Props = {
   space: string;
   token: string;
   project: Row;
+  members: Row[];
   models: Row[];
   refreshOwner: () => Promise<Row | undefined>;
 };
@@ -642,10 +643,28 @@ export function Mission({
   space,
   token,
   project,
+  members,
   models,
   refreshOwner,
 }: Props) {
-  const [info, setInfo] = useState<Row>();
+  // Keep the editor mounted. A cached team is usable only for the same project bindings.
+  const roster = JSON.stringify(
+    members
+      .filter(
+        ({ binding }) =>
+          binding?.mode === "model" &&
+          binding.project === project.key &&
+          binding.project_id === project.id,
+      )
+      .map(({ number, id, binding }) => [
+        number,
+        id,
+        binding.id,
+        binding.model_revision,
+      ]),
+  );
+  const [snapshot, setSnapshot] = useState<{ roster: string; info: Row }>();
+  const info = snapshot?.roster === roster ? snapshot.info : undefined;
   const [goal, setGoal] = useState("");
   const drafts = useRef<Record<string, string>>({});
   const [limit, setLimit] = useState(12);
@@ -658,9 +677,10 @@ export function Mission({
   const [refresh, load] = useState(0);
   const [composing, compose] = useState(false);
   const [useChat, setUseChat] = useState(false);
-  const [taskModels, setTaskModels] = useState<string[]>();
-  const picking = taskModels !== undefined;
-  const awaitingChoice = picking && taskModels.length !== 2;
+  const [taskChoice, setTaskChoice] = useState<TaskSelection>();
+  const taskModels = taskChoice?.keys;
+  const picking = taskChoice !== undefined;
+  const awaitingChoice = picking && taskChoice.keys.length !== 2;
   const [delivery, setDelivery] = useState("auto");
   const [csv, setCsv] = useState("");
   const [citation, cite] = useState<Row>();
@@ -718,6 +738,7 @@ export function Mission({
     warn("");
   }
   const signed = JSON.stringify([
+    roster,
     info?.stamp,
     goal.trim(),
     cap,
@@ -729,9 +750,12 @@ export function Mission({
   function resetTemporary() {
     if (!picking) return;
     switchDraft(false, "auto");
-    setTaskModels(undefined);
+    setTaskChoice(undefined);
     setUseChat(false);
   }
+  useEffect(() => {
+    approve(undefined);
+  }, [roster]);
   useEffect(() => {
     if (missing) return;
     let timer: number | undefined;
@@ -754,7 +778,8 @@ export function Mission({
             !value?.history?.some((r: Row) => r.id === selected))
         )
           throw new OwnerRejection("任务编号不符。");
-        setInfo(value);
+        setSnapshot({ roster, info: value });
+        setReadError("");
         setRefreshing(false);
         const initial = initialSource.current;
         initialSource.current = false;
@@ -767,7 +792,7 @@ export function Mission({
       } catch (err) {
         if (serial.current === generation) {
           setRefreshing(false);
-          setInfo(undefined);
+          setSnapshot(undefined);
           setReadError(
             "进度读取失败。" +
               (err instanceof OwnerRejection
@@ -786,6 +811,7 @@ export function Mission({
     space,
     token,
     project.id,
+    roster,
     selected,
     missing,
     refresh,
@@ -798,7 +824,7 @@ export function Mission({
   function navigate(id: number) {
     serial.current++;
     resetTemporary();
-    setInfo(undefined);
+    setSnapshot(undefined);
     select(id);
     compose(false);
     approve(undefined);
@@ -893,7 +919,7 @@ export function Mission({
     if (busy || !info) return;
     setBusy(true);
     warn("");
-    serial.current++;
+    const generation = ++serial.current;
     const previewOnly = !stop && !resume && subscribed && !reviewed;
     try {
       if (previewOnly) {
@@ -909,7 +935,7 @@ export function Mission({
             limit: cap,
           },
         );
-        approve({ ...data, signed });
+        if (serial.current === generation) approve({ ...data, signed });
         return;
       }
       const result = await ownerRequest(
@@ -971,13 +997,14 @@ export function Mission({
         setShare(false);
       }
     } catch (err) {
+      if (previewOnly && serial.current !== generation) return;
       approve(undefined);
       if (!stop && !previewOnly && !(err instanceof OwnerRejection))
         unknownReceipt();
       warn((err as Error).message + " 请先核对进度，未自动重发。");
     } finally {
       setBusy(false);
-      load((n) => n + 1);
+      if (!previewOnly || serial.current === generation) load((n) => n + 1);
     }
   }
   if (missing || readError || (!info && (selected || refreshing))) {
@@ -1188,7 +1215,11 @@ export function Mission({
                     mode !== "local" ? "text" : "auto",
                   );
                   setUseChat(mode !== "local");
-                  setTaskModels(mode === "temporary" ? [] : undefined);
+                  setTaskChoice(
+                    mode === "temporary"
+                      ? { keys: [], options: [] }
+                      : undefined,
+                  );
                   if (mode === "temporary") setLimit((v) => Math.min(8, v));
                 }}
               >
@@ -1205,14 +1236,14 @@ export function Mission({
               <TaskModels
                 space={space}
                 token={token}
-                value={taskModels}
+                selection={taskChoice}
                 locked={busy || refreshing || !!info.busy}
-                choose={(keys) => {
+                choose={(choice) => {
                   serial.current++;
                   approve(undefined);
                   setRefreshing(true);
                   warn("");
-                  setTaskModels(keys);
+                  setTaskChoice(choice);
                 }}
               />
             )}
