@@ -278,3 +278,17 @@ def test_an_earlier_success_cannot_replace_a_failed_refresh(room, monkeypatch):
     with pytest.raises(ValueError, match="重新核对"):
         w.cmd("start", **old)
     assert not w.sent
+
+
+def test_same_project_use_retains_both_member_tests_without_subscription_calls(room):
+    from nivri import group_reuse
+
+    w = room
+    done = w.finish()
+    delivered = done["artifact"]
+    with database(w.path) as s:
+        run = s.by_id("mission", done["id"])
+        program, details = group_reuse.recover(s, run, s.last("mission_end", str(done["id"])))
+    assert program.source == delivered["source"] and len(program.checks) == 5
+    assert details["tests"] == 5 and details["member_tests"] == 2
+    assert len(w.sent) == 3
