@@ -29,6 +29,47 @@ def test_hidden_release_and_return_to_same_version():
     assert plan(rows, list("abcde")) == {"cases": list("abcde"), "missing": []}
 
 
+def test_reviewed_second_parent_precedes_next_version_without_other_branch_commits(monkeypatch):
+    merge, fix = migration_plan.TRIALS_BASE, migration_plan.CALCULATED_BASE
+    first = ["root", "base", "trial", merge, "tip"]
+    graph = {merge: ["trial", fix], fix: ["base"], "trial": ["base"]}
+
+    def parents(*args):
+        commit = args[-1]
+        return (" ".join([commit, *graph[commit]]), 0)
+
+    monkeypatch.setattr(migration_plan, "git", parents)
+    assert migration_plan.include_reviewed_fix(first[:3]) == first[:3]
+    result = migration_plan.include_reviewed_fix(first)
+    assert result == ["root", "base", fix, "trial", merge, "tip"]
+    assert first == ["root", "base", "trial", merge, "tip"]
+    assert (
+        plan(
+            list(
+                zip(
+                    result,
+                    ["0.148.0", "0.149.0", "0.149.0", "0.150.0", "0.150.0", "0.151.0"],
+                    strict=True,
+                )
+            ),
+            ["root", "base", fix, merge],
+        )["missing"]
+        == []
+    )
+    for key, changed in (
+        (fix, ["unreviewed"]),
+        (merge, ["trial"]),
+        (merge, [fix, "trial"]),
+        ("trial", ["root"]),
+    ):
+        old, graph[key] = graph[key], changed
+        with pytest.raises(ValueError, match="Unexpected trial"):
+            migration_plan.include_reviewed_fix(first)
+        graph[key] = old
+    with pytest.raises(ValueError, match="Unexpected trial"):
+        migration_plan.include_reviewed_fix(result)
+
+
 @pytest.mark.parametrize("pins", [[], ["b"], ["a", "x"], ["a", "b", "b"], ["a", "c", "b"]])
 def test_refuse_ambiguous_approvals(pins):
     with pytest.raises(ValueError):

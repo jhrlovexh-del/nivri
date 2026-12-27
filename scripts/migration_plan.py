@@ -199,10 +199,35 @@ def release_path(root, head):
     return archive + current[1:]
 
 
+def include_reviewed_fix(chain):
+    """Keep the pinned 0.149 runtime fix, a sibling of the original 0.150 trial."""
+    if TRIALS_BASE not in chain:
+        return chain
+    # Do not walk arbitrary merged branches. Both reviewed commits must have
+    # the same single parent and the exact release merge must join them.
+    index = chain.index(TRIALS_BASE)
+    if index < 2 or CALCULATED_BASE in chain:
+        raise ValueError("Unexpected trial history")
+    parent, trial = chain[index - 2 : index]
+    for commit, expected in (
+        (TRIALS_BASE, [trial, CALCULATED_BASE]),
+        (trial, [parent]),
+        (CALCULATED_BASE, [parent]),
+    ):
+        lineage = git("rev-list", "--parents", "-1", commit)[0].split()
+        if lineage != [commit, *expected]:
+            raise ValueError("Unexpected trial history")
+    return [*chain[: index - 1], CALCULATED_BASE, *chain[index - 1 :]]
+
+
 def discover(extra=EXTRA):
     *approved, head = revisions()
-    chain = release_path(approved[0], head)
-    ordered = sorted([*approved, *extra], key=chain.index)
+    chain = include_reviewed_fix(release_path(approved[0], head))
+    positions = {sha: i for i, sha in enumerate(chain)}
+    unknown = set(approved).union(extra).difference(positions)
+    if unknown:
+        raise ValueError(f"Missing approved migration revisions: {sorted(unknown)}")
+    ordered = sorted([*approved, *extra], key=positions.__getitem__)
     if [sha for sha in ordered if sha in approved] != approved:
         raise ValueError("Integration order changed")
     return challenge(list(zip(chain, versions(chain), strict=True)), ordered)
