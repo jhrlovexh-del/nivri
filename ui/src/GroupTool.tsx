@@ -108,8 +108,16 @@ function TrialStudy({
             ),
           )}
           <p>
-            选择 {v.choice ?? "缺失"}　回答 {v.value ?? "缺失"}　意见「
-            {v.verdict}」
+            {v.record && v.record !== "暂缓" ? (
+              "复核人原样引用「" + v.record + "」"
+            ) : v.record === "暂缓" ? (
+              "暂缓选择"
+            ) : (
+              <>
+                选择 {v.choice ?? "缺失"}　回答 {v.value ?? "缺失"}
+              </>
+            )}
+            {"　"}意见「{v.verdict}」
           </p>
           <small>
             {v.comparison && !v.accepted && v.verdict === "通过" && (

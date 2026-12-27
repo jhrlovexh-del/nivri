@@ -60,7 +60,19 @@ def decide(body, wrong=False):
     reply = dict(choice=pick[0], value=pick[2], verdict="通过")
     schema = body["response_format"]["schema"]
     if "a_fit" in schema["properties"]:
-        assert schema["required"] == ["a_fit", "b_fit", "choice", "value", "verdict"]
+        direct = "record" in schema["properties"]
+        assert schema["required"] == [
+            "a_fit",
+            "b_fit",
+            *(["record"] if direct else ["choice", "value"]),
+            "verdict",
+        ]
+        if direct:
+            quotes = [s for s in text.splitlines() if "　开发读数 " in s and "　自检读数 " in s]
+            assert len(quotes) == 2 and schema["properties"]["record"]["enum"] == [*quotes, "暂缓"]
+            selected = next(s for s in quotes if s.startswith(pick[0] + "　"))
+            assert selected.endswith("　自检读数 " + pick[2])
+            reply = dict(record=selected, verdict="通过")
         assert all(
             schema["properties"][field]["enum"] == ["相符", "不符", "暂缓"]
             for field in ("a_fit", "b_fit")
@@ -118,6 +130,10 @@ def test_blind_tests_compare_actual_readings_and_download_recovers_both_checks(t
     report = trials["review"]
     assert not report["disputed"] and report["judgments"][report["choice"]] == "相符"
     assert "逐项判断" in r["artifact"]["text"]
+    assert (
+        report["record"] in r["artifact"]["text"]
+        and report["record"] in seen[-1][1]["messages"][1]["content"]
+    )
     assert report["comparison"][report["choice"]]["delta"] == "0"
     assert "本机独立复算" in r["artifact"]["text"]
     assert (
@@ -186,7 +202,7 @@ def test_new_review_recomputes_both_readings_and_is_invariant_to_label_order():
             discovery.paired(dict(first, value="9999"), sheet, program, alt, options)
 
 
-@pytest.mark.parametrize("previous", [data.DISCOVERY_V1, data.DISCOVERY_V2])
+@pytest.mark.parametrize("previous", [data.DISCOVERY_V1, data.DISCOVERY_V2, data.DISCOVERY_V3])
 def test_old_discovery_replays_without_upgrading_prompts_or_recontacting_members(
     tmp_path, monkeypatch, previous
 ):
@@ -199,10 +215,15 @@ def test_old_discovery_replays_without_upgrading_prompts_or_recontacting_members
     assert current(GOAL, 4) == data.DISCOVERY
     assert current(GOAL, 4, previous) == previous
     report = result["group_result"]["trials"]["review"]
-    assert ("comparison" in report) == (previous == data.DISCOVERY_V2)
+    assert ("comparison" in report) == (previous != data.DISCOVERY_V1)
     assert ("组相符" in encode(seen)) == (previous == data.DISCOVERY_V2)
-    assert result["status"] == "delivered" and "a_fit" not in encode(seen)
-    assert "judgments" not in report and "逐项判断" not in result["artifact"]["text"]
+    assert result["status"] == "delivered" and "record" not in report
+    assert (
+        ("a_fit" in encode(seen))
+        == ("judgments" in report)
+        == ("逐项判断" in result["artifact"]["text"])
+        == (previous == data.DISCOVERY_V3)
+    )
     before = list(seen)
     assert call()["current"] == result and seen == before
     with database(path) as s:
@@ -266,12 +287,44 @@ def test_duplicate_assignments_revise_only_one_test_and_keep_the_other(tmp_path)
     assert t["examples"][1]["receipt"] == t["critic"]["receipt"]
 
 
+def mixed(body):
+    # Both judgments and the choice are correct. The readback belongs to the other trace.
+    reply = decide(body)
+    rival = decide(body, True)
+    if "record" in reply:
+        prefix, sep, _ = reply["record"].rpartition("　自检读数 ")
+        reply["record"] = prefix + sep + rival["record"].rpartition(sep)[2]
+    else:
+        reply["value"] = rival["value"]
+    return reply
+
+
+def test_old_split_record_can_still_be_diagnosed_but_not_reapproved(tmp_path, monkeypatch):
+    from nivri import group_team
+
+    with monkeypatch.context() as mock:
+        mock.setattr(group_team, "protocol", lambda *args, **kwargs: data.DISCOVERY_V3)
+        _, call, seen, result = launch(tmp_path, replies=(design, design, other, mixed))
+    assert result["code"] == "group_trial_incorrect" and not result["artifact"]
+    report = result["group_result"]["trials"]["review"]
+    assert (
+        not report["disputed"]
+        and report["choice"] == report["expected"]
+        and report["value"] != report["result"]
+    )
+    assert not result["group_result"]["checked"] and call()["current"] == result and len(seen) == 4
+
+
 @pytest.mark.parametrize(
     "responses,reason",
     [
         ((design, dict(fault="暂缓", shape="暂缓")), "missing"),
         ((design, other, lambda b: decide(b, True)), "incorrect"),
-        ((design, other, lambda b: dict(decide(b), value=decide(b, True)["value"])), "incorrect"),
+        ((design, other, mixed), "unsigned"),
+        ((design, other, lambda b: dict(decide(b), record="暂缓")), "incorrect"),
+        ((design, other, lambda b: dict(decide(b), record=decide(b)["record"][0])), "unsigned"),
+        ((design, other, lambda b: dict(decide(b), record=decide(b)["record"] + "0")), "unsigned"),
+        ((design, other, lambda b: dict(decide(b), value="0")), "unsigned"),
         ((design, other, lambda b: dict(decide(b), verdict="退回")), "rejected"),
         ((design, other, lambda b: dict(decide(b), verdict="暂缓")), "rejected"),
         ((design, other, dict(verdict="通过")), "unsigned"),

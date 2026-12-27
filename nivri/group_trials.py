@@ -110,7 +110,8 @@ def review(ctx, sheet, program, first, sealed):
     )
     instruction = "对照目标，选择唯一符合要求的实现。choice 填甲或乙，value 填它算得的结果。确认符合要求时 verdict 填通过，否则退回或暂缓。只回 JSON。"
     evidence = {}
-    separate = ctx.run["flow"] == data.DISCOVERY
+    quoted = ctx.run["flow"] == data.DISCOVERY
+    separate = quoted or ctx.run["flow"] == data.DISCOVERY_V3
     if separate or ctx.run["flow"] == data.DISCOVERY_V2:
         packet, comparison = discovery.paired(
             first, sheet, program, alternate, options, separate=separate
@@ -135,6 +136,23 @@ def review(ctx, sheet, program, first, sealed):
             "a_fit 判断甲，b_fit 判断乙。choice 选唯一相符的一项，value 填所选项的自检读数。"
             "确认无误时 verdict 填通过，有疑问就退回或暂缓。只回 JSON。"
         )
+    if quoted:
+        fields = form["properties"]
+        records = [
+            discovery.citation(key, name, comparison[key]["development"], reading)
+            for key, (name, reading) in options.items()
+        ]
+        form = mission_flow._object(
+            a_fit=fields["a_fit"],
+            b_fit=fields["b_fit"],
+            record=panel.CHOICE([*records, panel.HOLD]),
+            verdict=fields["verdict"],
+        )
+        instruction = (
+            "分别核对甲和乙。全部组吻合且差距为零填相符，否则填不符，不确定填暂缓。"
+            "a_fit 判断甲，b_fit 判断乙。record 原样引用唯一相符的整行计算记录，保留算法、开发读数和自检读数。"
+            "确认无误时 verdict 填通过，有疑问就退回或暂缓。只回 JSON。"
+        )
     reply = ctx.ask(
         ctx.run["reviewer"],
         REVIEW,
@@ -150,6 +168,13 @@ def review(ctx, sheet, program, first, sealed):
     label = answer.get("choice")
     value = answer.get("value")
     verdict = answer.get("verdict", panel.INVALID)
+    if quoted:
+        # Only a literal, schema-checked quotation can supply these values.
+        # Never infer the reading from the chosen label, judgments or expected result.
+        record = evidence["record"] = answer.get("record")
+        if record and record != panel.HOLD:
+            label = record.partition("　")[0]
+            value = record.rpartition("　自检读数 ")[2]
     if separate:
         evidence.update(discovery.individual_checks(evidence["comparison"], answer))
     return dict(
@@ -202,6 +227,8 @@ def paragraphs(t, calls):
             )
             + "。复核人看到两边的复算结果，不计作独立心算。"
         )
+    if record := review.get("record"):
+        lines.append(f"复核人签认的原始记录　{record}")
     if judgments := review.get("judgments"):
         lines.append(
             f"逐项判断　复核人认为甲{judgments['甲']}，乙{judgments['乙']}。两项均与开发组复算一致。"

@@ -48,7 +48,7 @@ def preview(sheet, chosen, cap, public, request):
         title="从表格找规律并生成工具",
         limit=data.TRIAL_BUDGET,
         message=setup
-        + "程序筛选可行计算。两人各设计一项测试，重复时补做一次。复核和留出都通过才交付 Python 工具。",
+        + "程序筛选可行计算。两人各设计一项测试，重复时补做一次。复核人要逐项判断并选中含自检读数的完整记录。复核和留出都通过才交付 Python 工具。",
     )
     request.update(limit=data.TRIAL_BUDGET)
     return public, request
@@ -131,6 +131,10 @@ def review_case(first, sheet, answer, choices):
     )
 
 
+def citation(key, name, value, reading):
+    return f"{key}　{name}　开发读数 {value}　自检读数 {reading}"
+
+
 def paired(first, sheet, program, alternate, choices, *, separate=False):
     """Recompute both traces from executable expressions using development rows only."""
     sample = first["witness"]
@@ -173,7 +177,7 @@ def paired(first, sheet, program, alternate, choices, *, separate=False):
             field = "a_fit" if key == "甲" else "b_fit"
             lines.extend(
                 [
-                    f"{key}　{name}　开发读数 {value}　自检读数 {reading}",
+                    citation(key, name, value, reading),
                     f"{field} 核对 {key}　参考 {case.value}，读数 {value}，差距 {delta}，吻合组数 {hits}/{total}。",
                 ]
             )
