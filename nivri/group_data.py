@@ -11,6 +11,7 @@ from .store import digest, require
 
 VERSION = "group-tool/1"
 REUSE = "group-use/1"
+LOAN = "group-transfer/1"
 TEAM_VERSION = "group-team/1"
 ASSISTED = "group-team/2"
 TRIALS = "group-team/3"
@@ -33,6 +34,7 @@ SAMPLE = r"(?:根据|从|利用|用|参考)(?:本次|当前|这些|已有|下面
 CREATE = r"(?:写|编写|做|创建|生成|开发|研制)(?:出)?(?:一[个份段款])?(?:可复用的?)?"
 TOOL = r"(?:Python)?(?:小)?(?:工具|程序|脚本)"
 PURPOSE = rf"按({FIELD})(?:分组)?(?:来)?(?:计算|求出|统计|汇总)({TARGET})"
+BORROW = r"(?:使用|用|借用|核验|验证)(?:已授权|已分享|借入)(?:的)?(?:分组)?方法[，,]?"
 USAGE = "可写「请根据项目样例，生成按测点计算有效速率的 Python 工具」。目标中的两列要和表头一致。"
 
 
@@ -64,7 +66,13 @@ class Sheet:
 
 
 def requested(text):
-    return bool(re.search(r"样例|示例|样本|例子", text) and re.search(TOOL, text, re.I))
+    return borrowing(text) or bool(
+        re.search(r"样例|示例|样本|例子", text) and re.search(TOOL, text, re.I)
+    )
+
+
+def borrowing(text):
+    return bool(re.match(START + BORROW, re.sub(r"\s+", "", text)))
 
 
 def teamed(text):
@@ -75,6 +83,11 @@ def instruction(text):
     command = re.sub(r"\s+", "", text).replace("（", "(").replace("）", ")")
     start = START + (TEAM if teamed(text) else "")
     end = r"[。.!！]?"
+    if borrowing(text):
+        found = re.fullmatch(START + BORROW + PURPOSE + end, command)
+        require(found, "请只写一项核验目标，例如「请用已授权方法，按区域计算上界」。")
+        key, target = found.groups()
+        return key.removesuffix("分组"), target
     for pattern in (
         rf"{SAMPLE}{CREATE}{PURPOSE}的{TOOL}",
         rf"{SAMPLE}{CREATE}{TOOL}[，,]?(?:用于|来)?{PURPOSE}",

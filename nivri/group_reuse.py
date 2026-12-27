@@ -36,6 +36,7 @@ def instruction(text):
 def origin(run):
     return run.get("delivery") == group_flow.KIND and run.get("flow") in (
         data.VERSION,
+        data.LOAN,
         *data.TEAM_VERSIONS,
     )
 
@@ -63,7 +64,13 @@ def requested(s, p, text):
 
 
 def enabled(s, old):
-    return origin(old) and not table_methods.stopped(s, old["id"]) and source_revisions.live(s, old)
+    if not origin(old) or table_methods.stopped(s, old["id"]) or not source_revisions.live(s, old):
+        return False
+    if old["flow"] == data.LOAN:
+        from . import group_transfer
+
+        return group_transfer.available(s, old)
+    return True
 
 
 def recover(s, old, end):
@@ -158,7 +165,12 @@ def parent(s, run):
 def live(s, run):
     if not source_revisions.live(s, run):
         return False
-    return run.get("flow") != data.REUSE or source_revisions.live(s, parent(s, run))
+    tool = parent(s, run) if run.get("flow") == data.REUSE else run
+    if tool.get("flow") == data.LOAN:
+        from . import group_transfer
+
+        return source_revisions.live(s, tool) and group_transfer.live(s, tool)
+    return source_revisions.live(s, tool)
 
 
 def reading(value):
@@ -236,6 +248,10 @@ def derived(s, run):
         data.BAD,
     )
     old = parent(s, run)
+    if old.get("flow") == data.LOAN:
+        from . import group_transfer
+
+        require(group_transfer.permitted_before(s, old, run["id"]), data.BAD)
     end = s.last("mission_end", str(old["id"]))
     require(end and old["id"] < end["id"] < run["id"], data.BAD)
     require(not any(e["id"] < run["id"] for e in s.get("method_stop", str(old["id"]))), data.BAD)

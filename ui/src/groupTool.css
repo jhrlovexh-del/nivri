@@ -58,3 +58,24 @@
 .toolTeam .selectionEvidence p {
   font-variant-numeric: tabular-nums;
 }
+.toolScope {
+  padding-block: 12px;
+  margin-block: 8px;
+  line-height: 1.65;
+  border-block: 1px solid var(--line);
+}
+.toolScope select {
+  min-width: 0;
+  max-width: 100%;
+  flex: 1 1 200px;
+  padding: 8px;
+  color: inherit;
+  background: inherit;
+  font: inherit;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.toolScope .missionActions span {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}

@@ -220,7 +220,8 @@ function Evidence({ row }: { row: Row }) {
       <div>
         <strong>{row.name}</strong>
         <small>
-          {row.stage} · 第 {row.lines.join("、")} 行
+          {row.stage === "待算" && row.value !== null ? "新输入" : row.stage} ·
+          第 {row.lines.join("、")} 行
         </small>
       </div>
       <div>
@@ -265,7 +266,9 @@ export function GroupTool({
             : a
               ? run.reuse
                 ? "已用原程序计算"
-                : "工具已通过留出核对"
+                : r?.transfer
+                  ? "借入方法已通过本项目核验"
+                  : "工具已通过留出核对"
               : run.status === "superseded"
                 ? run.code === "group_runtime"
                   ? "历史工具依赖不完整"
@@ -312,6 +315,12 @@ export function GroupTool({
                   </small>
                   <p>{r.message}</p>
                 </>
+              ) : r.transfer ? (
+                <small>
+                  借入计算规则，按本表重新生成程序。{r.transfer.tested}{" "}
+                  组用于筛选，另有 {r.transfer.reserved} 组通过独立核对。
+                  仅适用于本项目当前口径，不转借给其他项目。
+                </small>
               ) : (
                 <small>
                   用 {r.development} 组开发，通过 {r.reserved}{" "}

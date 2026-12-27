@@ -116,7 +116,7 @@ def rows_text(header, rows):
     return ",".join(header) + "\n" + "".join(",".join(map(str, row)) + "\n" for row in rows)
 
 
-def bundle(study, program, number, *, review=None):
+def bundle(study, program, number, *, review=None, selection=None):
     require(study["state"] == "passed" and study["proof"] == program.proof, BAD)
     key, *fields, target = program.header
     answers = [[r["name"], r["value"]] for r in study["observations"]]
@@ -127,7 +127,7 @@ def bundle(study, program, number, *, review=None):
         "",
         f"计算方法　{program.name}",
         f"原表共 {study['development']} 个开发组和 {study['reserved']} 个留出组。待算 {study['pending']} 组没有独立参考值。",
-        f"从 {study['count']} 条可表达的规则中按复杂度选择。较复杂的其他解释仍可能存在。",
+        selection or f"从 {study['count']} 条可表达的规则中按复杂度选择。较复杂的其他解释仍可能存在。",
         "仅使用有理数，遇到零分母即停止。未做舍入、单位换算、缺失填充或剔除异常值。",
         review or "本机程序生成并复算，没有调用模型。留出组来自同表，不能证明对其他项目有效。",
         "",

@@ -20,6 +20,7 @@ from . import (
     failure_review,
     goal_routing,
     group_flow,
+    group_grants,
     group_reuse,
     group_runtime,
     group_team,
@@ -58,6 +59,7 @@ OPS = (
     *blind_session.OPS,
     *check_trial.OPS,
     *check_application.OPS,
+    *group_grants.OPS,
     calculation_changes.PREVIEW,
     *calculation_changes.WRITE,
     *selection_owner.OPS,
@@ -782,6 +784,8 @@ class Missions:
             require(p and p["id"] == integer(cmd["expected"], 1), "项目已更新，请刷新")
             if op in source_revisions.READ:
                 return source_revisions.read(s, p, cmd, base)
+            if op in group_grants.OPS:
+                return group_grants.action(s, p, self, cmd, base)
             if op == calculation_changes.PREVIEW:
                 return calculation_changes.preview(s, p, cmd, base)
             if op in study_cards.OPS:

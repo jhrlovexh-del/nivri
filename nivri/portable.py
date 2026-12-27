@@ -177,6 +177,7 @@ def isolated(s):
                 )
     stopped = {(r["key"], r["receipt"]) for r in s.get("intent_stop")}
     require(all(s.last("check_revoked", str(g["id"])) for g in s.get("check_grant")), OFFLINE)
+    require(all(s.last("tool_revoked", str(g["id"])) for g in s.get("tool_grant")), OFFLINE)
     for key in {r["key"] for r in s.get("blind_plan")}:
         require((s.last("check_mode", key) or {}).get("paused") is True, OFFLINE)
     require(all((r["key"], r["id"]) in stopped for r in s.get("intent_label")), OFFLINE)

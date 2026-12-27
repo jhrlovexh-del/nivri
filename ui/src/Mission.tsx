@@ -10,6 +10,7 @@ import { SelectionInput, SelectionReport } from "./Selection";
 import { useGoalPreview, GoalPreview, CalculationReport } from "./GoalPreview";
 import { BriefReport } from "./BriefReport";
 import { GroupTool } from "./GroupTool";
+import { ToolScope } from "./ToolScope";
 import { UpdateReceipt } from "./ProjectDirection";
 import { SourcePicker, SourceReview, SourceNotices } from "./SourceReview";
 import type { Row } from "./types";
@@ -1526,9 +1527,13 @@ export function Mission({
                         : preview.plan?.kind === "group_tool"
                           ? preview.plan.reuse
                             ? "用原程序计算"
-                            : zero
-                              ? "生成并核对工具"
-                              : "团队研发 · 最多 " + preview.plan.limit + " 次"
+                            : preview.plan.transfer
+                              ? "核验借入方法"
+                              : zero
+                                ? "生成并核对工具"
+                                : "团队研发 · 最多 " +
+                                  preview.plan.limit +
+                                  " 次"
                           : preview.plan?.kind === "brief"
                             ? zero
                               ? "按原件对照"
@@ -1672,6 +1677,17 @@ export function Mission({
               )}
             </div>
           )}
+          {current.reusable &&
+            !current.group_result?.transfer &&
+            info.can_compute &&
+            !useChat && (
+              <ToolScope
+                key={current.id}
+                run={current.id}
+                locked={sourceLocked}
+                request={sourceAction}
+              />
+            )}
           {current.reuse && !subscribed && !useChat && (
             <div className="missionActions">
               <button

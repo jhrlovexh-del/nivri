@@ -668,6 +668,95 @@ def reuse_project_tool(page, panel, result):
     assert download() == (original, initial)
 
 
+def transfer_case():
+    from nivri.service import execute
+    from nivri.team import setup
+
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "personal.sqlite3"
+        with database(path) as s:
+            setup(s, ["记录"])
+            for key, title in (("orig", "设备周报"), ("dest", "新观测项目")):
+                project = execute(
+                    s,
+                    dict(op="project", key=key, role=1, title=title, goal="核验独立资料", version="v1"),
+                )
+        with (
+            workbench(Namespace(dist=ROOT / "ui/dist", server=None), 18682, "unused", home=tmp) as url,
+            sync_playwright() as pw,
+        ):
+            browser = pw.chromium.launch(channel="chrome", headless=True)
+            page = browser.new_page(reduced_motion="reduce", viewport=dict(width=1440, height=940))
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.goto(url + "?space=personal")
+            panel = page.get_by_role("region", name="自主协作", exact=True)
+
+            def switch(name):
+                page.set_viewport_size(dict(width=1440, height=940))
+                page.locator(".rail button").filter(has_text=name).first.click()
+
+            def write(text):
+                page.get_by_role("region", name="本机核对", exact=True).get_by_role(
+                    "button", name="写下本机目标"
+                ).click()
+                panel.get_by_label("协作目标").fill(text)
+
+            def snap(tag, node):
+                for width in (1440, 390, 320):
+                    page.set_viewport_size(dict(width=width, height=920))
+                    node.evaluate("e=>e.scrollIntoView({block:'start',behavior:'instant'})")
+                    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+                    assert panel.evaluate("e=>e.scrollWidth<=e.clientWidth+1")
+                    if out := os.getenv("NIVRI_SCREENSHOTS"):
+                        page.screenshot(path=str(Path(out) / f"transfer-{tag}-{width}.png"))
+
+            switch("设备周报")
+            write(
+                "请根据样例，生成按设备计算平均耗时的 Python 工具。\n设备,耗时,平均耗时\n东,1,5\n东,3,\n东,11,\n西,2,3\n西,4,\n南,7,8\n南,9,\n北,7163,7164\n北,7165,\n中,1,8\n中,15,"
+            )
+            panel.get_by_role("button", name="生成并核对工具").click()
+            result = panel.get_by_role("region", name="分组工具", exact=True)
+            expect(result).to_contain_text("工具已通过留出核对")
+            scope = panel.locator(".toolScope")
+            scope.locator("summary").click()
+            scope.get_by_label("接收项目与版本").select_option(str(project["id"]))
+            scope.get_by_role("button", name="只借出计算规则").click()
+            expect(scope.get_by_role("button", name="撤销借用")).to_be_enabled()
+            snap("grant", scope)
+            switch("新观测项目")
+            write(
+                "请用已授权方法，按区域计算基准值。\n区域,高度m,基准值\n北,13,16\n北,18,\n北,17,\n南,11,17\n南,23,\n东,49,41\n东,30,\n东,44,\n西,58,59\n西,60,\n中,77,76\n中,73,\n中,78,\n新,25,\n新,39,"
+            )
+            preview = panel.locator(".missionScope")
+            expect(preview).to_contain_text("在本项目验证借入方法")
+            expect(preview).not_to_contain_text("7163")
+            panel.get_by_role("button", name="核验借入方法").click()
+            expect(result).to_contain_text("借入方法已通过本项目核验")
+            expect(result).to_contain_text("新输入")
+            expect(result).not_to_contain_text("待算")
+            expect(result).to_contain_text("32")
+            expect(result).not_to_contain_text("设备")
+            expect(scope).to_have_count(0)
+            snap("result", result)
+            switch("设备周报")
+            if not scope.evaluate("e=>e.open"):
+                scope.locator("summary").click()
+            scope.get_by_role("button", name="撤销借用").click()
+            expect(scope).to_contain_text("已撤销")
+            switch("新观测项目")
+            expect(panel).to_contain_text("此版已停用")
+            expect(result.get_by_role("button", name="下载工具包")).to_be_visible()
+            assert not errors, errors
+            browser.close()
+        with database(path) as s:
+            assert [e["action"] for e in s.get("mission_event")] == [
+                "group_calculation",
+                "group_transfer",
+            ]
+    print("Borrowed operator checked in separate project, revoke and mobile OK.")
+
+
 if __name__ == "__main__":
     main()
     group_case()
@@ -676,3 +765,4 @@ if __name__ == "__main__":
     group_research_case(True)
     group_research_case(False, specified=True)
     group_research_case(True, specified=True)
+    transfer_case()

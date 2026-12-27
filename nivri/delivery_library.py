@@ -51,6 +51,8 @@ def _error(slot, source, number):
 
 def _outcome(kind, view, calls):
     if kind == "group_tool":
+        if (view.get("group_result") or {}).get("transfer"):
+            return "借入规则已通过本项目留出核验"
         if view.get("reuse"):
             return "复用已核验程序，未提供新参考值"
         return "程序已通过留出组核对"

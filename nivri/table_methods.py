@@ -30,7 +30,9 @@ def stopped(s, run_id):
 
 def on_restore(s):
     """An offline backup cannot attest to subsequent withdrawals on the original host."""
-    from . import group_reuse
+    from . import group_grants, group_reuse
+
+    group_grants.on_restore(s)
 
     for run in s.get("mission"):
         if (

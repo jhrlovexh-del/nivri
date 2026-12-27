@@ -116,6 +116,10 @@ def route(s, p, goal, csv, ref, stamp, *, chosen=None, cap=0):
     sheet, table, citation = source
     declared = group_named.check(sheet)
     epoch = fresh(s, p, sheet)
+    if data.borrowing(goal):
+        from . import group_transfer
+
+        return group_transfer.route(s, p, goal, sheet, table, citation, stamp, epoch)
     request = dict(
         op="mission_start",
         delivery=KIND,
@@ -174,8 +178,12 @@ def route(s, p, goal, csv, ref, stamp, *, chosen=None, cap=0):
     return public, request
 
 
-def derived(run):
+def derived(run, *, store=None):
     with group_runtime.edition(run):
+        if run.get("flow") == data.LOAN:
+            from . import group_transfer
+
+            return group_transfer.derived(store, run)
         return _derived(run)
 
 
@@ -183,6 +191,7 @@ def _derived(run):
     require(
         run["flow"] == data.VERSION
         and not data.teamed(run["goal"])
+        and not data.borrowing(run["goal"])
         and run["delivery"] == KIND
         and run["subscription"] is False
         and integer(run["limit"], 0, 0) == 0
@@ -221,7 +230,7 @@ def verify_result(s, run, end):
         from . import group_team
 
         return group_team.verify_result(s, run, end)
-    trace, body, study, issue = derived(run)
+    trace, body, study, issue = derived(run, store=s)
     if not issue:
         meta = calculation_record.verify_entry(s, run, end, trace, data.BAD)
         return dict(meta, **body), study
@@ -276,12 +285,13 @@ def start(s, p, cmd):
         stamp=cmd["stamp"],
         subscription=False,
         delivery=KIND,
-        flow=data.VERSION,
+        flow=data.LOAN if "transfer" in cmd else data.VERSION,
+        **({"transfer": cmd["transfer"]} if "transfer" in cmd else {}),
         compiler=group_runtime.CURRENT,
     )
     run = s.by_id("mission", entry["id"])
     require(source_revisions.live(s, run), CHANGED)
-    trace, _, _, issue = derived(run)
+    trace, _, _, issue = derived(run, store=s)
     if issue:
         key = str(run["id"])
         s.put("mission_event", key, **trace)
