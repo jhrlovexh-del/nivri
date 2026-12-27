@@ -20,6 +20,7 @@ REASONS = {
     "group_trial_same": "两次测试仍不能区分两种不同错误，未开启留出。",
     "group_trial_rejected": "复核人退回或暂缓，未开启留出。",
     "group_trial_incorrect": "复核选择的实现或计算结果不符合明确要求，未开启留出。",
+    "group_trial_conflict": "复核人给出了通过意见，但逐项判断与开发组不一致或不完整。留出组未开启。",
     "group_trial_unsigned": "没有可核对的复核意见，未开启留出。",
 }
 
@@ -109,8 +110,11 @@ def review(ctx, sheet, program, first, sealed):
     )
     instruction = "对照目标，选择唯一符合要求的实现。choice 填甲或乙，value 填它算得的结果。确认符合要求时 verdict 填通过，否则退回或暂缓。只回 JSON。"
     evidence = {}
-    if ctx.run["flow"] == data.DISCOVERY:
-        packet, comparison = discovery.paired(first, sheet, program, alternate, options)
+    separate = ctx.run["flow"] == data.DISCOVERY
+    if separate or ctx.run["flow"] == data.DISCOVERY_V2:
+        packet, comparison = discovery.paired(
+            first, sheet, program, alternate, options, separate=separate
+        )
         evidence["comparison"] = comparison
         instruction = (
             "独立复核两个算法。先看哪项在所有开发组都相符，且差距为 0。"
@@ -120,6 +124,17 @@ def review(ctx, sheet, program, first, sealed):
     elif inferred:
         packet = discovery.review_case(first, sheet, expected, options)
         instruction = "找出开发读数与原表参考值相同的一项。choice 填甲或乙，value 填该项的自检读数。核对正确时 verdict 填通过，否则退回或暂缓。只回 JSON。"
+    if separate:
+        form = mission_flow._object(
+            a_fit=panel.CHOICE(["相符", "不符", panel.HOLD]),
+            b_fit=panel.CHOICE(["相符", "不符", panel.HOLD]),
+            **form["properties"],
+        )
+        instruction = (
+            "分别核对甲和乙。全部组吻合且差距为零填相符，否则填不符，不确定填暂缓。"
+            "a_fit 判断甲，b_fit 判断乙。choice 选唯一相符的一项，value 填所选项的自检读数。"
+            "确认无误时 verdict 填通过，有疑问就退回或暂缓。只回 JSON。"
+        )
     reply = ctx.ask(
         ctx.run["reviewer"],
         REVIEW,
@@ -135,6 +150,8 @@ def review(ctx, sheet, program, first, sealed):
     label = answer.get("choice")
     value = answer.get("value")
     verdict = answer.get("verdict", panel.INVALID)
+    if separate:
+        evidence.update(discovery.individual_checks(evidence["comparison"], answer))
     return dict(
         receipt=reply["id"],
         role=reply["role"],
@@ -145,7 +162,10 @@ def review(ctx, sheet, program, first, sealed):
         expected=expected,
         result=first["value"],
         traces=options,
-        accepted=verdict == "通过" and label == expected and value == first["value"],
+        accepted=verdict == "通过"
+        and label == expected
+        and value == first["value"]
+        and not evidence.get("disputed"),
         **evidence,
     )
 
@@ -181,6 +201,10 @@ def paragraphs(t, calls):
                 for label, item in comparison.items()
             )
             + "。复核人看到两边的复算结果，不计作独立心算。"
+        )
+    if judgments := review.get("judgments"):
+        lines.append(
+            f"逐项判断　复核人认为甲{judgments['甲']}，乙{judgments['乙']}。两项均与开发组复算一致。"
         )
     lines.append(
         f"复核　回件 #{review['receipt']} 选择{review['choice']}，结果 {review['value']}，意见「{review['verdict']}」。复核人在两份无答案标注的记录中选择，数值来自工具。"
@@ -253,6 +277,8 @@ def inspect(ctx, sheet, program, study, t, root, *, rivals=None):
         reason = (
             "trial_unsigned"
             if status == panel.INVALID
+            else "trial_conflict"
+            if status == "通过" and verdict.get("disputed")
             else "trial_incorrect"
             if status == "通过"
             else "trial_rejected"

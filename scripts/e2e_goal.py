@@ -534,7 +534,10 @@ def group_research_case(ok, *, specified=False, contrast=False, discovery=False)
                 options = re.findall(r"([甲乙])　.+?　开发读数 (\S+)　自检读数 ([^\n]+)", text)
                 assert len(options) == 2 and name == "review-local"
                 key, _, value = next(row for row in options if (row[1] == expected) == ok)
-                return dict(choice=key, value=value, verdict="通过")
+                fit = {
+                    label: "相符" if reading == expected else "不符" for label, reading, _ in options
+                }
+                return dict(a_fit=fit["甲"], b_fit=fit["乙"], choice=key, value=value, verdict="通过")
             choices = re.findall(r"([甲乙])　(.+?)　算得 ([^\n]+)", body["messages"][1]["content"])
             assert len(choices) == 2 and name == "review-local"
             key, _, value = next(row for row in choices if (row[1] == "耗时的平均") == ok)
@@ -608,6 +611,8 @@ def group_research_case(ok, *, specified=False, contrast=False, discovery=False)
                     expect(result).to_contain_text("从开发组归纳")
                     expect(result).to_contain_text("误算为")
                     expect(result).to_contain_text("开发组 3/3 组相符")
+                    expect(result).to_contain_text("复核人判断相符")
+                    expect(result).to_contain_text("复核人判断不符")
                     expect(result).to_contain_text("相差 0。")
                     expect(result.get_by_text("通过意见与开发组证据冲突。")).to_have_count(int(not ok))
                     expect(result).not_to_contain_text("委托已指定")

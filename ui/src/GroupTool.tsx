@@ -99,6 +99,9 @@ function TrialStudy({
                     {v.comparison[key].development}， 参考值{" "}
                     {trials.examples[0].witness.expected}，相差{" "}
                     {v.comparison[key].delta}。
+                    {v.judgments?.[key] && (
+                      <b>复核人判断{v.judgments[key]}。</b>
+                    )}
                   </small>
                 )}
               </p>
@@ -111,9 +114,12 @@ function TrialStudy({
           <small>
             {v.comparison && !v.accepted && v.verdict === "通过" && (
               <b>
-                {v.choice !== v.expected
-                  ? "通过意见与开发组证据冲突。"
-                  : "算法选对了，但回答与该算法的自检读数不符。"}
+                {v.disputed?.length
+                  ? v.disputed.join("、") +
+                    "的逐项判断与开发组证据不一致或不完整。"
+                  : v.choice !== v.expected
+                    ? "通过意见与开发组证据冲突。"
+                    : "算法选对了，但回答与该算法的自检读数不符。"}
               </b>
             )}
             按主笔的测试，符合要求的是{v.expected}，结果为 {v.result}。

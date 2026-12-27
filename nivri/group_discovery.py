@@ -131,7 +131,7 @@ def review_case(first, sheet, answer, choices):
     )
 
 
-def paired(first, sheet, program, alternate, choices):
+def paired(first, sheet, program, alternate, choices, *, separate=False):
     """Recompute both traces from executable expressions using development rows only."""
     sample = first["witness"]
     index = next((i for i in range(len(sheet.development)) if f"G{i + 1}" == sample["group"]), None)
@@ -169,6 +169,15 @@ def paired(first, sheet, program, alternate, choices):
             require(str(value) == sample["wrong"] and hits < total, data.BAD)
         delta = str(abs(value - case.value))
         checks[key] = dict(matched=hits, total=total, delta=delta, development=str(value))
+        if separate:
+            field = "a_fit" if key == "甲" else "b_fit"
+            lines.extend(
+                [
+                    f"{key}　{name}　开发读数 {value}　自检读数 {reading}",
+                    f"{field} 核对 {key}　参考 {case.value}，读数 {value}，差距 {delta}，吻合组数 {hits}/{total}。",
+                ]
+            )
+            continue
         lines.extend(
             [
                 f"{key}　核对开发组 {hits}/{total} 组相符，{sample['group']} 与参考值的差距为 {delta}。",
@@ -176,3 +185,14 @@ def paired(first, sheet, program, alternate, choices):
             ]
         )
     return "\n".join(lines), checks
+
+
+def individual_checks(comparison, answer):
+    """Judge independent answers after receipt, never restrict one field based on another."""
+    judgments = {label: answer.get(field) for label, field in (("甲", "a_fit"), ("乙", "b_fit"))}
+    errors = []
+    for label, item in comparison.items():
+        fit = item["matched"] == item["total"] and item["delta"] == "0"
+        if judgments[label] != ("相符" if fit else "不符"):
+            errors.append(label)
+    return dict(judgments=judgments, disputed=errors)

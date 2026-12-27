@@ -57,7 +57,20 @@ def decide(body, wrong=False):
     items = re.findall(r"([甲乙])　.+?　开发读数 (\S+)　自检读数 ([^\n]+)", text)
     assert len(items) == 2 and items[0][1] != items[1][1] and items[0][2] != items[1][2]
     pick = next(row for row in items if (row[1] == expected) != wrong)
-    return dict(choice=pick[0], value=pick[2], verdict="通过")
+    reply = dict(choice=pick[0], value=pick[2], verdict="通过")
+    schema = body["response_format"]["schema"]
+    if "a_fit" in schema["properties"]:
+        assert schema["required"] == ["a_fit", "b_fit", "choice", "value", "verdict"]
+        assert all(
+            schema["properties"][field]["enum"] == ["相符", "不符", "暂缓"]
+            for field in ("a_fit", "b_fit")
+        )
+        readings = {row[0]: row[1] for row in items}
+        reply.update(
+            a_fit="相符" if readings["甲"] == expected else "不符",
+            b_fit="相符" if readings["乙"] == expected else "不符",
+        )
+    return reply
 
 
 def other(body):
@@ -103,6 +116,8 @@ def test_blind_tests_compare_actual_readings_and_download_recovers_both_checks(t
     assert trials["inferred"] and study["rule"] == rule and study["checked"]
     assert trials["review"]["accepted"] and trials["review"]["proof"] == study["proof"]
     report = trials["review"]
+    assert not report["disputed"] and report["judgments"][report["choice"]] == "相符"
+    assert "逐项判断" in r["artifact"]["text"]
     assert report["comparison"][report["choice"]]["delta"] == "0"
     assert "本机独立复算" in r["artifact"]["text"]
     assert (
@@ -171,17 +186,23 @@ def test_new_review_recomputes_both_readings_and_is_invariant_to_label_order():
             discovery.paired(dict(first, value="9999"), sheet, program, alt, options)
 
 
-def test_old_discovery_replays_without_upgrading_prompts_or_recontacting_members(tmp_path, monkeypatch):
+@pytest.mark.parametrize("previous", [data.DISCOVERY_V1, data.DISCOVERY_V2])
+def test_old_discovery_replays_without_upgrading_prompts_or_recontacting_members(
+    tmp_path, monkeypatch, previous
+):
     from nivri import group_team
 
     current = group_team.protocol
     with monkeypatch.context() as mock:
-        mock.setattr(group_team, "protocol", lambda *args, **kwargs: data.DISCOVERY_V1)
+        mock.setattr(group_team, "protocol", lambda *args, **kwargs: previous)
         path, call, seen, result = launch(tmp_path)
     assert current(GOAL, 4) == data.DISCOVERY
-    assert current(GOAL, 4, data.DISCOVERY_V1) == data.DISCOVERY_V1
-    assert "comparison" not in result["group_result"]["trials"]["review"]
-    assert result["status"] == "delivered" and "组相符" not in encode(seen)
+    assert current(GOAL, 4, previous) == previous
+    report = result["group_result"]["trials"]["review"]
+    assert ("comparison" in report) == (previous == data.DISCOVERY_V2)
+    assert ("组相符" in encode(seen)) == (previous == data.DISCOVERY_V2)
+    assert result["status"] == "delivered" and "a_fit" not in encode(seen)
+    assert "judgments" not in report and "逐项判断" not in result["artifact"]["text"]
     before = list(seen)
     assert call()["current"] == result and seen == before
     with database(path) as s:
@@ -254,12 +275,27 @@ def test_duplicate_assignments_revise_only_one_test_and_keep_the_other(tmp_path)
         ((design, other, lambda b: dict(decide(b), verdict="退回")), "rejected"),
         ((design, other, lambda b: dict(decide(b), verdict="暂缓")), "rejected"),
         ((design, other, dict(verdict="通过")), "unsigned"),
+        ((design, other, lambda b: dict(decide(b), a_fit="相符", b_fit="相符")), "conflict"),
+        ((design, other, lambda b: dict(decide(b), a_fit="不符", b_fit="不符")), "conflict"),
+        ((design, other, lambda b: dict(decide(b), a_fit="暂缓")), "conflict"),
+        (
+            (
+                design,
+                other,
+                lambda b: {k: v for k, v in decide(b).items() if k not in ("a_fit", "b_fit")},
+            ),
+            "unsigned",
+        ),
     ],
 )
 def test_superficial_and_invalid_approvals_do_not_unlock_the_holdout(tmp_path, responses, reason):
     _, _, seen, r = launch(tmp_path, replies=responses)
     assert not r["artifact"] and not r["group_result"]["checked"]
     assert r["code"] == "group_trial_" + reason and len(seen) == len(responses)
+    if reason == "conflict":
+        v = r["group_result"]["trials"]["review"]
+        assert v["choice"] == v["expected"] and v["value"] == v["result"] and v["verdict"] == "通过"
+        assert v["disputed"] and not v["accepted"]
     (row,) = delivery_library.action(tmp_path, {"op": "delivery_list"})["rows"]
     assert row["diagnosis"] == group_trials.REASONS[r["code"]]
     assert not row["ready"] and not row["outcome"] and "filename" not in row
