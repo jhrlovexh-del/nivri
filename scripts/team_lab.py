@@ -22,6 +22,13 @@ def bind(s, cmd, *, directory=None):
     return gate.action(s, "personal", dict(op="owner_confirm", change=cmd, permit=permit))
 
 
+def _check_team(s, models):
+    from nivri.store import digest, require
+
+    team = s.last("team_lab", "local")
+    require(team and team["models"] == digest(models), "已有工作区未匹配这组模型，请从原入口打开。")
+
+
 def initialize(path, models, *, directory=None):
     """Preset only an empty lab. Never rebind, unpause or enroll an existing member."""
     from nivri.service import execute
@@ -30,10 +37,7 @@ def initialize(path, models, *, directory=None):
 
     with database(path) as s:
         if s.last("start", "team"):
-            require(
-                s.last("team_lab", "local") and s.last("team_lab", "local")["models"] == digest(models),
-                "已有工作区未匹配这组模型，请从原入口打开。",
-            )
+            _check_team(s, models)
             return
         require(not s.conn.execute("select 1 from entries limit 1").fetchone(), "请使用独立的空工作区")
         setup(s)
@@ -235,6 +239,7 @@ def local_models(server, writer, reviewer, port, checks=None):
 def main():
     from nivri import delivery_sources
     from nivri.store import require
+    from scripts import launcher_health
     from scripts.local_model import available, launch, stop
 
     parser = argparse.ArgumentParser(description=__doc__)
@@ -341,9 +346,6 @@ def main():
     for k in list(os.environ):
         if k.startswith("NIVRI_"):
             del os.environ[k]
-    if not args.run:
-        available(args.port)
-    models = local_models(args.server, args.writer, args.reviewer, args.port, args.verify_files)
     folder = ROOT / "local" / ("team-cli" if args.run else "team-workspace")
     if args.workspace:
         require(
@@ -353,13 +355,6 @@ def main():
         require(not str(args.workspace).startswith(("//", "\\\\")), "工作区仅支持本机目录。")
         folder = args.workspace.resolve()
         require(not str(folder).startswith(("//", "\\\\")), "工作区仅支持本机目录。")
-        folder.mkdir(exist_ok=True, parents=True)
-        existing = folder / "personal.sqlite3"
-        if existing.exists():
-            from nivri.portable import snapshot
-
-            with snapshot(existing) as old:
-                require(old.last("team_lab", "local"), "已有资料不属于此独立团队。")
     if args.experiment:
         folder = ROOT / "local" / "experiment-team"
     if args.table:
@@ -369,6 +364,32 @@ def main():
     if args.selection:
         folder = ROOT / "local" / "selection-team"
     path = folder / "personal.sqlite3"
+    running = False
+    if not args.run:
+        try:
+            available(args.port)
+        except OSError:
+            # A bind failure never authorizes a new server, even if the listener disappears.
+            require(launcher_health.ready(args.port, folder), launcher_health.MISMATCH)
+            running = True
+    models = local_models(args.server, args.writer, args.reviewer, args.port, args.verify_files)
+    if running:
+        require(path.is_file(), "未找到已启动团队的工作区，未切换。")
+    elif args.workspace:
+        folder.mkdir(exist_ok=True, parents=True)
+    if running or (args.workspace and path.exists()):
+        from nivri.portable import snapshot
+
+        with snapshot(path) as old:
+            require(
+                old.last("start", "team") and old.last("team_lab", "local"),
+                "已有资料不属于此独立团队。",
+            )
+            _check_team(old, models)
+    if running:
+        if not args.headless:
+            launcher_health.open_page(args.port)
+        return
     with ExitStack() as stack:
         for weights, m in zip((args.writer, args.reviewer), models, strict=True):
             proc = launch(args.server, weights, m["port"], m["model"], 4, low_memory=True)
