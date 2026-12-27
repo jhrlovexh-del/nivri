@@ -14,15 +14,42 @@ _STOP = re.compile(
     r"(?:再|马上|立刻|现在|直接|擅自|替我|帮我|为我|给我){0,3}"
     r"(?:写|撰写|起草|拟写|草拟|编写|改写|代写|润色|生成文稿|制作文稿|拟一)"
 )
+_PRACTICE = re.compile(r"(?:由)?我(?:想|要|准备|打算)?(?:先)?(?:自己|来(?:写|做|想))")
+_NO_SOLUTION = re.compile(
+    r"(?:请)?(?:别|勿|不要|不用)(?:直接)?(?:代做|(?:剧透|给[我出]?|告诉我|揭晓)(?:完整|最终)?答案)"
+)
+_GUIDANCE = re.compile(
+    r"(?:请你?|你们?|我)?(?:先)?(?:只|仅)(?:需要?|要|想要?|负责)?"
+    r"(?:提问|问我问题|引导我?|点拨我?|(?:给[我出]?|提供)?"
+    r"[一二两三四五六七八九十几0-9]{0,2}(?:[条个些]|点点?)?(?:提示|线索|思路|方向))(?:就好|即可|就行)?"
+)
 
 
 def forbidden(text):
     return bool(_STOP.search(text))
 
 
+def _clauses(visible):
+    return _BOUNDARY.split(re.sub(r"[^\S\r\n]+", "", visible))
+
+
+def guidance_only(visible):
+    """A role in the requested script can also '只提问'. Require an owner-facing cue."""
+    parts = [part for part in _clauses(visible)[::2] if part]
+    hints = [part for part in parts if _GUIDANCE.fullmatch(part)]
+    limits = [part for part in parts if _NO_SOLUTION.fullmatch(part)]
+    if not hints and not limits:
+        return False
+    if len(parts) == 1 or (hints and limits) or any(_PRACTICE.match(part) for part in parts):
+        return True
+    return any("我" in part or part.startswith(("请", "你")) for part in hints) or any(
+        "我" in part or "代做" in part for part in limits
+    )
+
+
 def classify(visible):
     """Return only the routing copy and the exact constraints that were separated."""
-    clauses = _BOUNDARY.split(re.sub(r"[^\S\r\n]+", "", visible))
+    clauses = _clauses(visible)
     limits = []
     for i in range(0, len(clauses), 2):
         if _RESTRICTION.fullmatch(clauses[i]):

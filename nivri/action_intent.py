@@ -129,6 +129,8 @@ def inspect(goal):
         return Intent("consult", "本次只讨论，未派工。可以在「问成员」里继续。")
     if _HOLD.search(text) or _SUSPEND.search(clause) or writing_scope.forbidden(clause):
         return Intent("hold", "你提到了暂停或尚待确认，未开始协作。")
+    if writing_scope.guidance_only(text):
+        return Intent("consult", "这次由你自己完成，未派工。可以在「问成员」里逐步讨论。")
     if (
         _EXAMPLE.search(text)
         or _CONSULT.search(text)
