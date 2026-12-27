@@ -9,7 +9,7 @@ from . import group_lab as lab
 from . import group_named as named
 from . import group_panel as panel
 from . import group_rules as rules
-from . import mission_flow
+from . import mission_flow, public_tool
 from .store import digest, require
 
 BLIND = "独立设计测试"
@@ -79,14 +79,17 @@ def review(ctx, sheet, program, first, sealed):
     alternate = examples.alternate(first)
     rival = rules.wording(alternate, sheet.fields, sheet.percent)
     # Ordering depends only on the sealed material. Both traces have the same format.
-    choices = [(program.name, first["value"]), (rival, first["altered"])]
-    if int(program.proof[-1], 16) % 2:
+    public = ctx.run["flow"] == data.PUBLIC
+    name = rules.wording(program.rule, sheet.fields, sheet.percent) if public else program.name
+    choices = [(name, first["value"]), (rival, first["altered"])]
+    order = digest([program.rule, first["input"]]) if public else program.proof
+    if int(order[-1], 16) % 2:
         choices.reverse()
     options = dict(zip(("甲", "乙"), choices, strict=True))
     expected = next(k for k, v in options.items() if v[1] == first["value"])
     rows = tuple(tuple(map(F, row)) for row in first["input"])
     results = {first["value"], first["altered"]}
-    inferred = ctx.run["flow"] == data.DISCOVERY
+    inferred = ctx.run["flow"] in (data.DISCOVERY, data.PUBLIC)
     for rule in rules.space(len(sheet.fields), sheet.percent) if inferred else examples.FAULTS.values():
         result = rules.calculate(rule, rows, sheet.percent) if inferred else named.oracle(rule, rows)
         if result is not None:
@@ -144,6 +147,10 @@ def paragraphs(t, calls):
         lines[0] = (
             f"程序从开发样例筛选唯一最简候选。本机成员选择两种误用并核对结果。共 {calls} 次本机模型请求。"
         )
+    if t.get("public"):
+        lines[0] = (
+            f"Nivri 在本机筛选唯一最简候选。两名 ChatGPT 成员选择两种误用并核对结果。共 {calls} 次订阅请求。成员只收到开发数字对照和自检材料，留出与待算由本机核验。"
+        )
     for index, item in enumerate(t["examples"], 4):
         if w := item.get("witness"):
             lines.append(
@@ -171,6 +178,11 @@ def stop(study, reason, parents):
 
 def inspect(ctx, sheet, program, study, t, root, *, rivals=None):
     run = ctx.run
+    original, actual = sheet, program
+    if run["flow"] == data.PUBLIC:
+        sheet = public_tool.project(original)
+        program = lab.make(actual.rule, sheet.header)
+        t.update(public=True)
     a = t["author"] = propose(ctx, run["lead"], sheet, program, [root], 1, rivals=rivals)
     b = t["critic"] = propose(ctx, run["reviewer"], sheet, program, [root], 2, rivals=rivals)
     parents = [a["receipt"], b["receipt"]]
@@ -208,7 +220,9 @@ def inspect(ctx, sheet, program, study, t, root, *, rivals=None):
             shape=item["shape"],
         )
         checks.append(ctx.emit("group_case_result", parents=[sent], request=sent, result=digest(item)))
-    frozen = examples.compile_checked(program, t["examples"])
+    if t.get("public"):
+        public_tool.independent(original, t["examples"])
+    frozen = examples.compile_checked(actual, t["examples"])
     study = dict(study, proof=frozen.proof)
     sealed = ctx.emit(
         "group_freeze", parents=checks, proof=frozen.proof, challenge=digest(t["examples"])
@@ -225,9 +239,15 @@ def inspect(ctx, sheet, program, study, t, root, *, rivals=None):
             else "trial_rejected"
         )
         return stop(study, reason, parents)
-    study = lab.judge(sheet, study, frozen)
+    study = lab.judge(original, study, frozen)
     body = (
-        lab.bundle(study, frozen, run["id"], review=paragraphs(t, ctx.calls))
+        lab.bundle(
+            study,
+            frozen,
+            run["id"],
+            review=paragraphs(t, ctx.calls),
+            subscription=t.get("public", False),
+        )
         if study["state"] == "passed"
         else None
     )
@@ -237,7 +257,7 @@ def inspect(ctx, sheet, program, study, t, root, *, rivals=None):
 def execute(ctx, sheet):
     run = ctx.run
     rule = named.check(sheet)
-    inferred = run["flow"] == data.DISCOVERY
+    inferred = run["flow"] in (data.DISCOVERY, data.PUBLIC)
     require(inferred or rule and run["flow"] == data.TRIALS, data.BAD)
     graph = plan(run["lead"], run["reviewer"])
     if inferred:
@@ -251,7 +271,8 @@ def execute(ctx, sheet):
     rivals = None
     if inferred:
         discovery.validate(sheet, program)
-        rivals = discovery.rivals(sheet, program)
+        visible = public_tool.project(sheet) if run["flow"] == data.PUBLIC else sheet
+        rivals = discovery.rivals(visible, program)
         require(len(rivals) >= 2, data.BAD)
         t.update(inferred=True)
         root = ctx.emit("group_hypothesis", parents=[root], proof=program.proof, options=digest(rivals))

@@ -31,6 +31,7 @@ from . import (
     profiles,
     project_purpose,
     provider,
+    public_tool,
     section_planning,
     selection_data,
     selection_direct,
@@ -355,6 +356,7 @@ def _view(s, run, active, p):
                 )
             )
             and selection_live
+            and not run.get("subscription")
             and status == "interrupted"
             and code not in ("unresolved", "owner_hold", "writing_paused", "selection_memory")
             and not active
@@ -725,6 +727,7 @@ class Missions:
         self.active = None
         self.thread = None
         self.grant = None
+        self.preview_number = 0
         self.intents = intent_memory.Guide()
 
     def finish(self, run):
@@ -750,6 +753,10 @@ class Missions:
             intent = action_intent.inspect(cmd.get("goal"))
             require(intent.kind == "specified", intent.reason)
         with self.lock:
+            if op == "mission_preview":
+                self.grant = None
+                self.preview_number += 1
+                preview_number = self.preview_number
             if op == "mission_stop":
                 require(
                     set(cmd) == base | {"run"}
@@ -767,15 +774,16 @@ class Missions:
                 out = self._command(path, cmd, op, base)
                 catalog = self.directory
         if op == "mission_preview":
-            models, fingerprint = out
+            models, fingerprint, scope = out
             result = connections.check_subscription(models)
             with self.lock:
+                require(preview_number == self.preview_number, "已重新检查，请使用最新范围。")
                 if "model_pair" in cmd:
                     require(self.directory is catalog, "模型目录已更换，请重新选择。")
                     task_models.select(catalog, cmd["model_pair"])
                 permit = secrets.token_hex(24)
                 self.grant = (fingerprint, permit, time.monotonic())
-            return dict(**result, permit=permit)
+            return dict(**result, permit=permit, **({"public_scope": scope} if scope else {}))
         return out
 
     def _command(self, path, cmd, op, base):
@@ -811,6 +819,13 @@ class Missions:
                 )
                 require(not brief_material.required(cmd["goal"]), brief_material.UNBOUND)
             subscribed = "with_chatgpt" in cmd
+            public = "public_samples" in cmd
+            if public:
+                require(
+                    subscribed and op in ("mission_start", "mission_preview") and "delivery" not in cmd,
+                    public_tool.BAD,
+                )
+                base = base | {"public_samples"}
             if subscribed:
                 require(cmd["with_chatgpt"] is True, "请选择来源")
                 if op in ("mission_start", "mission_preview"):
@@ -822,7 +837,7 @@ class Missions:
                     subscribed
                     and op in ("mission_status", "mission_preview", "mission_start")
                     and "delivery" not in cmd,
-                    "本次模型选择只适用于订阅文稿。",
+                    "本次模型选择只适用于订阅文稿和公开样例。",
                 )
                 pair = task_models.select(self.directory, cmd["model_pair"])
                 base = base | {"model_pair"}
@@ -1009,7 +1024,7 @@ class Missions:
                 )
                 return selection_direct.start(s, p, cmd, selection_flow.report)
             brief = cmd.get("delivery") == "brief"
-            developing = cmd.get("delivery") == group_flow.KIND
+            developing = public or cmd.get("delivery") == group_flow.KIND
             lab = cmd.get("delivery") == "bpsk" or table or selection or brief or developing
             if op == "mission_resume":
                 require(
@@ -1032,7 +1047,7 @@ class Missions:
                 brief = prior.get("delivery") == "brief"
                 table = prior.get("delivery") == "table"
                 selection = prior.get("delivery") == "selection"
-            elif lab:
+            elif lab and not public:
                 require(
                     not subscribed and op == "mission_start", "实验仅支持本机模型，不能沿用订阅授权"
                 )
@@ -1087,11 +1102,18 @@ class Missions:
             if lab or op == "mission_resume":
                 intent_memory.guard(s, p, cmd["goal"].strip())
             limit = integer(cmd["limit"], 4 if developing else 5, MAX_CALLS)
+            public_meta, scope = None, None
             if subscribed:
                 engine.check_external_budget(s, p["key"])
                 fingerprint = digest([str(path), stamp, cmd["goal"].strip(), limit])
+                if public:
+                    public_meta, scope = public_tool.prepare(
+                        s, p, cmd["goal"].strip(), cmd["public_samples"], limit, chosen
+                    )
+                    apps = chosen[:2]
+                    fingerprint = digest([fingerprint, public_meta])
                 if op == "mission_preview":
-                    return list(dict.fromkeys(_account(a) for a in apps)), fingerprint
+                    return list(dict.fromkeys(_account(a) for a in apps)), fingerprint, scope
                 grant = self.grant
                 require(
                     grant
@@ -1131,7 +1153,11 @@ class Missions:
                         if assignment["hint"]:
                             metadata["writer_hint"] = run.writer_hint = assignment["hint"]
                     metadata["planning"] = run.planning = protocol
-            if lab:
+            if public:
+                metadata = public_meta
+                if pair:
+                    metadata["model_pair"] = pair
+            elif lab:
                 local = lab_flow.roster(run.crew, run.reviewer)
                 if developing:
                     if op == "mission_resume":

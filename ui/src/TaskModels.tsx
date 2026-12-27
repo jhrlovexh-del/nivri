@@ -57,7 +57,7 @@ export function TaskModels({ space, token, value, locked, choose }: Props) {
   return (
     <div className="taskModels">
       <small>
-        仅本次文稿。读取会通过本机 Codex 查询当前 ChatGPT
+        仅用于本次任务。读取会通过本机 Codex 查询当前 ChatGPT
         登录和可用模型，不发送目标，也不改变成员设置。
       </small>
       <button type="button" disabled={locked || reading} onClick={read}>

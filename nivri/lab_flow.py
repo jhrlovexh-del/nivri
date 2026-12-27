@@ -3,7 +3,7 @@
 import csv
 from dataclasses import replace
 
-from . import bpsk, experiment_numbers, lab_contract, lab_lessons, mission_flow
+from . import bpsk, experiment_numbers, group_data, lab_contract, lab_lessons, mission_flow
 from . import project_policy as policy
 from .mission_flow import Halt, _object
 from .store import digest, encode, require
@@ -137,7 +137,8 @@ class Session:
         require(not observations or job is None, experiment_numbers.BAD)
         self.observations = observations
         self.run = run
-        self.seats = {m["role"]: m for m in run["local_seats"]}
+        self.public = run.get("flow") == group_data.PUBLIC
+        self.seats = {m["role"]: m for m in run["team_seats" if self.public else "local_seats"]}
         self.job = job
         self.history = list(reversed(events))
         self.calls = 0
@@ -162,11 +163,20 @@ class Session:
             raise Halt("budget")
         seat = self.seats[role]
         tokens = 360
+        if self.public:
+            require(
+                self.run["subscription"] is True
+                and seat.get("provider") == "codex"
+                and assignment
+                and schema
+                and stage in ("独立设计测试", "补充不同反例", "对照程序复核"),
+                group_data.BAD,
+            )
         if self.history:
             body = mission_flow.prompt(
                 seat["model"],
                 seat["tokens"],
-                False,
+                self.public,
                 stage,
                 instruction,
                 self.run["goal"],
@@ -181,7 +191,7 @@ class Session:
                 role=role,
                 part=part,
                 model=seat["model"],
-                provider="local",
+                provider="codex" if self.public else "local",
                 parents=parents,
                 request_hash=digest(body),
             )

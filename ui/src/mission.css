@@ -294,6 +294,30 @@
 .missionSource small {
   display: block;
 }
+.publicSheet,
+.publicPreview {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0;
+  overflow-wrap: anywhere;
+  grid-template-columns: minmax(0, 1fr);
+}
+.publicSheet label {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.publicPreview > div {
+  max-height: 12rem;
+  overflow: auto;
+  border-left: 2px solid currentColor;
+  padding: 0 10px;
+  font-variant-numeric: tabular-nums;
+}
+.publicPreview > div p {
+  margin: 0 0 5px;
+  line-height: 1.5;
+}
 .taskModels {
   display: grid;
   gap: 8px;

@@ -346,7 +346,13 @@ export function GroupTool({
         </strong>
         <span>
           {run.limit
-            ? "本机团队 · 已调用 " + run.calls + " / " + run.limit + " 次"
+            ? (run.subscription
+                ? "ChatGPT 团队 · 已调用 "
+                : "本机团队 · 已调用 ") +
+              run.calls +
+              " / " +
+              run.limit +
+              " 次"
             : run.reuse
               ? "本机复用 · 未调用模型"
               : "本机生成 · 未调用模型"}

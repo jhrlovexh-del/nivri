@@ -1,4 +1,4 @@
-"""Per-document subscriptions. Only a live catalog can supply new model choices."""
+"""Per-goal subscriptions. Only a live catalog can supply new model choices."""
 
 from .connections import AppModel
 from .store import digest, require

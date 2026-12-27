@@ -10,6 +10,7 @@ import { SelectionInput, SelectionReport } from "./Selection";
 import { useGoalPreview, GoalPreview, CalculationReport } from "./GoalPreview";
 import { BriefReport } from "./BriefReport";
 import { GroupTool } from "./GroupTool";
+import { PublicPreview, PublicSheet } from "./PublicTool";
 import { ToolScope } from "./ToolScope";
 import { UpdateReceipt } from "./ProjectDirection";
 import { SourcePicker, SourceReview, SourceNotices } from "./SourceReview";
@@ -681,6 +682,9 @@ export function Mission({
       ? { with_chatgpt: true, ...(picking ? { model_pair: taskModels } : {}) }
       : {};
   const subscribed = !!info?.with_chatgpt;
+  const publicTask = useChat && subscribed && delivery === "public";
+  const cap = publicTask ? 4 : limit;
+  const samples = publicTask ? { public_samples: csv } : {};
   const automatic = delivery === "auto" && !useChat && !subscribed;
   const draftAvailable = !!(info?.enabled || (info?.can_compute && composing));
   const preview = useGoalPreview({
@@ -696,9 +700,14 @@ export function Mission({
   const zero = automatic && preview.plan?.limit === 0;
   function switchDraft(external: boolean, kind: string) {
     // Keep local data descriptions out of the subscription form. A draft never carries a permit.
-    drafts.current[useChat ? "subscription" : delivery] = goal;
+    drafts.current[
+      useChat && delivery !== "public" ? "subscription" : delivery
+    ] = goal;
     approve(undefined);
-    setGoal(drafts.current[external ? "subscription" : kind] ?? "");
+    setGoal(
+      drafts.current[external && kind !== "public" ? "subscription" : kind] ??
+        "",
+    );
     setDelivery(kind);
     setPair(false);
     cite(undefined);
@@ -707,8 +716,15 @@ export function Mission({
     setFresh(false);
     warn("");
   }
-  const signed = JSON.stringify([info?.stamp, goal.trim(), limit, subscribed]);
-  const reviewed = !!grant && grant.signed === signed;
+  const signed = JSON.stringify([
+    info?.stamp,
+    goal.trim(),
+    cap,
+    source,
+    samples,
+  ]);
+  const reviewed =
+    !!grant && grant.signed === signed && !!grant.public_scope === publicTask;
   function resetTemporary() {
     if (!picking) return;
     switchDraft(false, "auto");
@@ -888,7 +904,8 @@ export function Mission({
             op: "mission_preview",
             goal: goal.trim(),
             stamp: info.stamp,
-            limit,
+            ...samples,
+            limit: cap,
           },
         );
         approve({ ...data, signed });
@@ -938,7 +955,8 @@ export function Mission({
                   ...(subscribed ? { subscription_permit: grant!.permit } : {}),
                   goal: goal.trim(),
                   stamp: info.stamp,
-                  limit: selection && !subscribed ? (calculate ? 0 : 8) : limit,
+                  ...samples,
+                  limit: selection && !subscribed ? (calculate ? 0 : 8) : cap,
                 }),
         },
       );
@@ -1264,6 +1282,22 @@ export function Mission({
                 )}
               </div>
             )}
+            {subscribed && useChat && (
+              <div className="missionSource">
+                <label>
+                  订阅任务
+                  <select
+                    aria-label="订阅任务"
+                    disabled={busy || refreshing}
+                    value={publicTask ? "public" : "text"}
+                    onChange={(e) => switchDraft(true, e.target.value)}
+                  >
+                    <option value="text">公开文稿</option>
+                    <option value="public">公开样例 · 生成计算工具</option>
+                  </select>
+                </label>
+              </div>
+            )}
             <textarea
               aria-label="协作目标"
               value={goal}
@@ -1286,7 +1320,9 @@ export function Mission({
                       ? "找出丢包数/发包数最高的站点，求时延的平均值"
                       : selection
                         ? "请选出费用不超过300元且覆盖率最高的方案。初选甲。"
-                        : "只写一个目标，例如为大学读书会写一份主持提纲"
+                        : publicTask
+                          ? "找出计算规律，做成以后能用的工具。"
+                          : "只写一个目标，例如为大学读书会写一份主持提纲"
               }
             />
             {(delivery === "text" ||
@@ -1405,6 +1441,16 @@ export function Mission({
                 locked={sourceLocked}
                 hasGoal={!!goal.trim()}
               />
+            ) : publicTask ? (
+              <PublicSheet
+                value={csv}
+                edit={(v) => {
+                  approve(undefined);
+                  warn("");
+                  setCsv(v);
+                }}
+                locked={busy || refreshing}
+              />
             ) : experiment && !subscribed ? (
               <p>
                 团队拆解、编写算法并独立复核，最多返工 2 轮。可指定 0,2,4
@@ -1425,7 +1471,7 @@ export function Mission({
                 {info.seats
                   .filter(
                     (m: Row) =>
-                      !selection ||
+                      (!selection && !publicTask) ||
                       m.role === info.lead ||
                       m.role === info.reviewer,
                   )
@@ -1445,14 +1491,19 @@ export function Mission({
                   最多调用{" "}
                   <select
                     aria-label="最多调用"
-                    value={selection ? 8 : limit}
-                    disabled={busy || selection}
+                    value={selection ? 8 : cap}
+                    disabled={busy || selection || publicTask}
                     onChange={(e) => {
                       approve(undefined);
                       setLimit(Number(e.target.value));
                     }}
                   >
-                    {(selection ? [8] : [5, 7, 8, 9, 12]).map((v) => (
+                    {(publicTask
+                      ? [4]
+                      : selection
+                        ? [8]
+                        : [5, 7, 8, 9, 12]
+                    ).map((v) => (
                       <option key={v} value={v}>
                         {v} 次
                       </option>
@@ -1463,16 +1514,26 @@ export function Mission({
             )}
             {subscribed && (
               <div className="missionScope">
-                {info.seats.map((m: Row) => (
-                  <p key={m.role}>
-                    {m.role === info.reviewer ? "复核" : "执行"} · {m.name} ·{" "}
-                    {m.model} · {m.provider === "codex" ? "订阅" : "本机"}
-                  </p>
-                ))}
+                {info.seats
+                  .filter(
+                    (m: Row) =>
+                      !publicTask ||
+                      m.role === info.lead ||
+                      m.role === info.reviewer,
+                  )
+                  .map((m: Row) => (
+                    <p key={m.role}>
+                      {m.role === info.reviewer ? "复核" : "执行"} · {m.name} ·{" "}
+                      {m.model} · {m.provider === "codex" ? "订阅" : "本机"}
+                    </p>
+                  ))}
+                {publicTask && reviewed && (
+                  <PublicPreview scope={grant!.public_scope} />
+                )}
                 {reviewed ? (
                   <p role="status">
                     已核对账号。用量窗口已用 {grant!.used.join("%、")}%
-                    。本次最多 {limit}{" "}
+                    。本次最多 {cap}{" "}
                     次团队调用，含复核与返工。订阅用量按平台计算，不使用 API
                     密钥。
                   </p>
@@ -1497,6 +1558,7 @@ export function Mission({
                 className="missionLaunch"
                 disabled={
                   !goal.trim() ||
+                  (delivery === "public" && (!publicTask || !csv.trim())) ||
                   (automatic && !preview.plan?.ready) ||
                   (dataProject &&
                     (!csv.trim() ||
@@ -1519,7 +1581,7 @@ export function Mission({
                     ? busy
                       ? "正在核对…"
                       : reviewed
-                        ? "确认外发 · 最多 " + limit + " 次"
+                        ? "确认外发 · 最多 " + cap + " 次"
                         : "检查 ChatGPT 额度"
                     : automatic
                       ? preview.plan?.kind === "project_updates"

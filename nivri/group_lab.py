@@ -116,14 +116,14 @@ def rows_text(header, rows):
     return ",".join(header) + "\n" + "".join(",".join(map(str, row)) + "\n" for row in rows)
 
 
-def bundle(study, program, number, *, review=None, selection=None):
+def bundle(study, program, number, *, review=None, selection=None, subscription=False):
     require(study["state"] == "passed" and study["proof"] == program.proof, BAD)
     key, *fields, target = program.header
     answers = [[r["name"], r["value"]] for r in study["observations"]]
     doc = [
         f"# 按{key}计算{target}",
         "",
-        f"本机任务 #{number}　程序 {program.proof[:12]}",
+        f"{'订阅团队任务' if subscription else '本机任务'} #{number}　程序 {program.proof[:12]}",
         "",
         f"计算方法　{program.name}",
         f"原表共 {study['development']} 个开发组和 {study['reserved']} 个留出组。待算 {study['pending']} 组没有独立参考值。",

@@ -3,7 +3,7 @@
 from collections import deque
 from math import isfinite
 
-from . import connections, mission_flow, section_planning, task_models
+from . import connections, group_data, mission_flow, section_planning, task_models
 from .roles import role_for
 from .store import clean, digest, integer, require
 
@@ -92,8 +92,8 @@ def archived_seats(s, run):
 
         require(
             run.get("subscription") is True
-            and run.get("delivery") == "text"
-            and run.get("flow") == VERSION,
+            and (run.get("delivery"), run.get("flow"))
+            in (("text", VERSION), ("group_tool", group_data.PUBLIC)),
             MISMATCH,
         )
         seats = task_models.apply(s, seats, choose(p, seats), run["model_pair"], before=run["id"])

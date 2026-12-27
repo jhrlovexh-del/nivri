@@ -1,6 +1,14 @@
 """One autonomous team run, from two blind proposals to a reviewed Python tool."""
 
-from . import document_trace, group_contrast, group_runtime, group_trials, lab_flow, source_revisions
+from . import (
+    document_trace,
+    group_contrast,
+    group_runtime,
+    group_trials,
+    lab_flow,
+    public_tool,
+    source_revisions,
+)
 from . import group_calculator as calculator
 from . import group_data as data
 from . import group_lab as lab
@@ -162,6 +170,9 @@ def execute(ctx):
 
 def _execute(ctx):
     run = ctx.run
+    if run["flow"] == data.PUBLIC:
+        sheet = public_tool.validate(run)
+        return conclude(ctx, *group_trials.execute(ctx, sheet))
     lead, reviewer = run["lead"], run["reviewer"]
     require(
         run["flow"] == protocol(run["goal"], run["limit"], run["flow"])
@@ -211,14 +222,17 @@ def historical(s, run):
     sheet = data.read(run["table"], *data.instruction(run["goal"]))
     require(run["previous_tool"] == group_flow.fresh(s, project, sheet, before=run["id"]), BAD)
     chosen = missions.choose(project, seats)
-    require(
-        run["flow"] == protocol(run["goal"], run["limit"], run["flow"])
-        and chosen
-        and chosen[0]["role"] == run["lead"]
-        and chosen[1]["role"] == run["reviewer"]
-        and lab_flow.roster(chosen[2], chosen[1]) == run["local_seats"],
-        BAD,
-    )
+    require(chosen and chosen[0]["role"] == run["lead"] and chosen[1]["role"] == run["reviewer"], BAD)
+    if run["flow"] == data.PUBLIC:
+        public_tool.validate(run)
+        require(public_tool.roles(chosen) == run["team_seats"], BAD)
+    else:
+        require(
+            run["flow"] == protocol(run["goal"], run["limit"], run["flow"])
+            and run["subscription"] is False
+            and lab_flow.roster(chosen[2], chosen[1]) == run["local_seats"],
+            BAD,
+        )
     events = list(s.get("mission_event", str(run["id"])))
     document_trace.check_links(run, events)
     previous = run["id"]
@@ -226,8 +240,11 @@ def historical(s, run):
         require(previous < row["id"] and row["key"] == str(run["id"]), BAD)
         previous = row["id"]
         if row["action"] in ("request", "response"):
-            seat = next((a for a in run["local_seats"] if a["role"] == row["role"]), None)
+            team = run["team_seats"] if run["flow"] == data.PUBLIC else run["local_seats"]
+            seat = next((a for a in team if a["role"] == row["role"]), None)
             require(seat and row["name"] == seat["name"] and row["model"] == seat["model"], BAD)
+            if row["action"] == "request" and run["flow"] == data.PUBLIC:
+                require(row["provider"] == "codex" and row["max_tokens"] is None, BAD)
     return events
 
 

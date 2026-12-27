@@ -80,6 +80,26 @@ def fixture(home):
         control.before_send()
         msg = body["messages"][0]["content"]
         step = msg[1:].split("】")[0] if msg.startswith("【") else "单次"
+        if (home / "public-test").exists():
+            import re
+
+            assert all(
+                w not in encode(body)
+                for w in ("设备", "时延", "耗时", "7041", "917124", "留甲", "待处理")
+            )
+            with (home / "steps").open("a", encoding="utf-8") as out:
+                out.write(step + "\n")
+            if step == "独立设计测试":
+                options = body["response_format"]["schema"]["properties"]["fault"]["enum"]
+                value = dict(fault=options[int(control.config.model == "gpt-judge")], shape="奇数条")
+            else:
+                assert step == "对照程序复核" and control.config.model == "gpt-judge"
+                msg = body["messages"][1]["content"]
+                expected = re.search("参考值为 ([^。]+)", msg)[1]
+                options = re.findall(r"([甲乙])　.+?　开发读数 (\S+)　自检读数 ([^\n]+)", msg)
+                row = next(r for r in options if r[1] == expected)
+                value = dict(choice=row[0], value=row[2], verdict="通过")
+            return dict(text=encode(value), finish="stop", reported_model=control.config.model)
         assert (control.config.model == "gpt-judge") == (step == "复核")
         with (home / "steps").open("a", encoding="utf8") as f:
             f.write(step + "\n")
@@ -149,6 +169,14 @@ def temporary_flow(page, home, url, errors):
     review = panel.get_by_label("复核模型")
     expect(writer.locator("option:checked")).to_have_text("gpt-author")
     expect(review.locator("option:checked")).to_have_text("gpt-judge")
+    kind = panel.get_by_label("订阅任务")
+    kind.select_option("public")
+    expect(panel.get_by_label("公开样例 CSV")).to_have_value("")
+    expect(panel.get_by_label("最多调用")).to_have_value("4")
+    expect(panel).to_contain_text("仅用于本次任务")
+    expect(panel).not_to_contain_text("仅本次文稿")
+    kind.select_option("text")
+    expect(field).to_have_value("")
     field.fill("请为公开故事会写开场和讨论提纲")
     check = panel.get_by_role("button", name="检查 ChatGPT 额度")
     confirm = panel.get_by_role("button", name="确认外发 · 最多 8 次")
@@ -201,13 +229,84 @@ def temporary_flow(page, home, url, errors):
     )
 
 
-def check(temporary=False):
+def public_flow(page, home, url, errors):
+    import zipfile
+
+    from playwright.sync_api import expect
+
+    page.goto(url + "?space=personal")
+    panel = page.get_by_role("region", name="自主协作", exact=True)
+    kind = panel.get_by_label("订阅任务")
+    field = panel.get_by_label("协作目标")
+    field.fill("一份只用于文稿的草稿")
+    kind.select_option("public")
+    expect(field).to_have_value("")
+    field.fill("找出计算规律，做成以后能用的工具。")
+    csv = panel.get_by_label("公开样例 CSV")
+    table = "设备,时延,耗时\n甲,1,4\n甲,2,\n甲,9,\n乙,2,4\n乙,6,\n丙,5,8\n丙,11,\n丙,8,\n留甲,7041,7043\n留甲,7045,\n留乙,100,250\n留乙,400,\n待处理,917123,"
+    csv.fill(table)
+    check = panel.get_by_role("button", name="检查 ChatGPT 额度")
+    confirm = panel.get_by_role("button", name="确认外发 · 最多 4 次")
+    check.click()
+    expect(confirm).to_be_visible()
+    expect(panel.get_by_label("最多调用")).to_have_value("4")
+    expect(panel.get_by_label("最多调用")).to_be_disabled()
+    preview = panel.get_by_role("region", name="允许外发的数字")
+    expect(preview).to_contain_text("G1")
+    expect(preview).to_contain_text("2 组留出")
+    for word in ("设备", "7043", "917123", "时延", "待处理"):
+        expect(preview).not_to_contain_text(word)
+    kind.select_option("text")
+    expect(preview).to_have_count(0)
+    expect(field).to_have_value("一份只用于文稿的草稿")
+    expect(confirm).to_have_count(0)
+    kind.select_option("public")
+    expect(csv).to_have_value("")
+    expect(field).to_have_value("找出计算规律，做成以后能用的工具。")
+    csv.fill(table)
+    check.click()
+    expect(confirm).to_be_visible()
+    csv.fill(table.replace("917123", "917124"))
+    expect(confirm).to_have_count(0)
+    check.click()
+    expect(confirm).to_be_visible()
+    assert not (home / "steps").exists()
+    for width in (1440, 390, 320):
+        page.set_viewport_size(dict(width=width, height=930))
+        preview.scroll_into_view_if_needed()
+        for el in (preview, panel, confirm):
+            assert el.evaluate("e=>e.scrollWidth<=e.clientWidth+1")
+        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+        if out := os.getenv("NIVRI_SCREENSHOTS"):
+            page.screenshot(path=str(Path(out) / f"public-{width}.png"))
+    confirm.click()
+    download = panel.get_by_role("button", name="下载工具包", exact=True)
+    expect(download).to_be_visible(timeout=20000)
+    page.reload()
+    expect(panel).to_contain_text("ChatGPT 团队 · 已调用 3 / 4 次")
+    with page.expect_download() as event:
+        download.click()
+    with zipfile.ZipFile(event.value.path()) as z:
+        data = "\n".join(z.read(name).decode("utf-8-sig") for name in z.namelist())
+        assert "917124" in data and "ChatGPT" in data and "时延" in data
+    assert (home / "steps").read_text(encoding="utf-8").splitlines() == [
+        "独立设计测试",
+        "独立设计测试",
+        "对照程序复核",
+    ]
+    assert not errors
+    print("Public task, privacy, scope, invalidation, team receipts, reload and ZIP OK 1440/390/320")
+
+
+def check(temporary=False, public=False):
     from playwright.sync_api import expect, sync_playwright
 
     from scripts.browser_server import endpoint
 
     with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
         home = Path(tmp)
+        if public:
+            (home / "public-test").touch()
         if temporary:
             (home / "local-test").touch()
         py = ROOT / (".venv/Scripts/python.exe" if os.name == "nt" else ".venv/bin/python")
@@ -223,6 +322,10 @@ def check(temporary=False):
             page.set_default_timeout(10000)
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
+            if public:
+                public_flow(page, home, url, errors)
+                browser.close()
+                return
             if temporary:
                 temporary_flow(page, home, url, errors)
                 browser.close()
@@ -353,3 +456,4 @@ if __name__ == "__main__":
     else:
         check()
         check(temporary=True)
+        check(public=True)
