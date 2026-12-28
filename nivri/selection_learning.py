@@ -22,7 +22,7 @@ def _blind(task, truth, row, relation):
         failed = [w for w in sheet["violations"] if w["option"] == pick]
         matching = [w for w in failed if w["required"] == relation]
         witness = (matching or failed)[0]
-        label = "再次违反同类限制" if matching else "违反其他条件"
+        label = "再次违反相同符号的限制，是否同因需核对字段和单位" if matching else "违反其他条件"
         return (
             f"选择{pick}，{label}。{witness['cell']} {witness['field']}为{witness['observed']}，"
             f"要求 {witness['required']} {witness['bound']}"

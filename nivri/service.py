@@ -68,6 +68,10 @@ def execute(s, d):
         from . import objection_review
 
         return objection_review.report(s, d)
+    if op == "recurrence_review":
+        from . import recurrence_review
+
+        return recurrence_review.report(s, d)
     if op in project_study.OPS:
         return project_study.action(s, d)
     if op in quantity_lab.OPS:
