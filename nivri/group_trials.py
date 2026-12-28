@@ -37,7 +37,7 @@ def plan(lead, reviewer):
     ]
 
 
-def propose(ctx, role, sheet, program, parents, part, avoid=None, *, rivals=None):
+def propose(ctx, role, sheet, program, parents, part, avoid=None, *, rivals=None, parallel=False):
     if rivals is None:
         options = [
             name for name, rule in examples.FAULTS.items() if rule != program.rule and name != avoid
@@ -62,7 +62,7 @@ def propose(ctx, role, sheet, program, parents, part, avoid=None, *, rivals=None
         form,
         part,
         parents,
-        4 - part,
+        2 if parallel else 4 - part,
         assignment="为待核算法独立设计一项能揭露错误的测试。"
         if rivals is not None
         else "为指定计算工具独立设计一项能揭露错误的测试。",
@@ -253,8 +253,17 @@ def inspect(ctx, sheet, program, study, t, root, *, rivals=None):
         sheet = public_tool.project(original)
         program = lab.make(actual.rule, sheet.header)
         t.update(public=True)
-    a = t["author"] = propose(ctx, run["lead"], sheet, program, [root], 1, rivals=rivals)
-    b = t["critic"] = propose(ctx, run["reviewer"], sheet, program, [root], 2, rivals=rivals)
+    if run["flow"] in (data.DISCOVERY, data.TRIALS):
+
+        def design(child, part):
+            role = run["lead"] if part == 1 else run["reviewer"]
+            return propose(child, role, sheet, program, [root], part, rivals=rivals, parallel=True)
+
+        a, b = ctx.independent_tests(BLIND, design)
+    else:
+        a = propose(ctx, run["lead"], sheet, program, [root], 1, rivals=rivals)
+        b = propose(ctx, run["reviewer"], sheet, program, [root], 2, rivals=rivals)
+    t.update(author=a, critic=b)
     parents = [a["receipt"], b["receipt"]]
     if any(not note.get("fault") for note in (a, b)):
         return stop(study, "trial_missing", parents)

@@ -39,12 +39,32 @@ def sign(body, wrong=False):
     return dict(choice=choice, value=value, verdict="通过")
 
 
-def run(tmp, replies=(AUTHOR, CRITIC, sign), raw=RAW):
-    def answer(stage, n):
-        item = replies[n - 1]
-        return item(seen[-1][1]) if callable(item) else item
+def trial_room(tmp, replies):
+    path, ref, board, seen, call, start, finish = room(tmp)
 
-    path, ref, board, seen, call, _, finish = room(tmp, answer)
+    def answer(body, control):
+        stage = body["messages"][0]["content"].split("】")[0][1:]
+        seen.append((stage, body))
+        index = len(seen) - 1
+        if stage == trials.BLIND:
+            index = {"local-18111": 0, "local-18113": 1}[control.config.model]
+        item = replies[index]
+        answer = item(body) if callable(item) else item
+        return dict(
+            text=encode(answer),
+            finish="stop",
+            reported_model=control.config.model,
+            prompt_tokens=48,
+            completion_tokens=12,
+        )
+
+    board.runtime.infer = answer
+    return path, ref, board, seen, call, start, finish
+
+
+def run(tmp, replies=(AUTHOR, CRITIC, sign), raw=RAW):
+
+    path, ref, board, seen, call, _, finish = trial_room(tmp, replies)
     source(path, ref, raw)
     plan, cmd = propose(call, GOAL)
     assert plan["limit"] == 4 and "团队设计反例" in plan["title"] and not seen
@@ -59,7 +79,8 @@ def test_distinct_blind_mistakes_are_real_selfchecks_that_kill_wrong_implementat
     assert r["status"] == "delivered", r["reason"]
     assert [s for s, _ in seen] == [trials.BLIND, trials.BLIND, trials.REVIEW]
     assert seen[0][1]["messages"] == seen[1][1]["messages"]
-    assert seen[0][1]["model"] != seen[1][1]["model"] == seen[-1][1]["model"]
+    assert {body["model"] for _, body in seen[:2]} == {"local-18111", "local-18113"}
+    assert seen[-1][1]["model"] == "local-18113"
     assert all(not body["cache_prompt"] for _, body in seen)
     assert all(
         x not in encode(seen)

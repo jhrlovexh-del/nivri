@@ -1,6 +1,7 @@
 """Typed goal delivery for the local team. History validation never calls a tool or a model."""
 
 import csv
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 
 from . import bpsk, experiment_numbers, group_data, lab_contract, lab_lessons, mission_flow
@@ -154,6 +155,51 @@ class Session:
             return self.take(action, **data)["id"]
         require(self.job is not None, "缺少运行事件")
         return self.job.event(action, **data)
+
+    def independent_tests(self, stage, propose):
+        """Join two local proposals by their planned parts, never by completion time."""
+        bad = group_data.BAD
+        require(
+            self.run["flow"] in (group_data.DISCOVERY, group_data.TRIALS)
+            and self.run["subscription"] is False
+            and self.run["limit"] == group_data.TRIAL_BUDGET
+            and self.calls == 0,
+            bad,
+        )
+        # The shared event chain was checked in chronological order. Only partition
+        # this contiguous prefix. Session.ask still checks each request and its exact reply.
+        saved = {1: [], 2: []}
+        while self.history:
+            event = self.history[-1]
+            if event["action"] not in ("request", "response") or event.get("stage") != stage:
+                break
+            part = event["part"]
+            require(type(part) is int and part in saved and len(saved[part]) < 2, bad)
+            saved[part].append(self.history.pop())
+        missing = [part for part, history in saved.items() if not history]
+        require(not missing or not self.history, bad)
+
+        def one(part):
+            # Each worker owns one cursor. Only Run owns the durable event stream,
+            # model controls, cancellation state and the actual call counter.
+            child = Session(self.run, saved[part], None if saved[part] else self.job)
+            answer = propose(child, part)
+            require(child.calls == 1 and not child.history, bad)
+            return part, answer
+
+        # Validate all recorded work *before* scheduling anything missing.
+        # A recorded request without its response raises unresolved in Session.ask.
+        answers = dict(one(part) for part in saved if saved[part])
+        if missing:
+            require(self.job is not None, bad)
+            self.job.reserve(len(missing) + 2)
+            if len(missing) == 1:
+                answers.update([one(missing[0])])
+            else:
+                with ThreadPoolExecutor(max_workers=2, thread_name_prefix="nivri-trial") as pool:
+                    answers.update(pool.map(one, missing))
+        self.calls = 2
+        return answers[1], answers[2]
 
     def ask(
         self, role, stage, instruction, material, schema, part, parents, reserve, *, assignment=None

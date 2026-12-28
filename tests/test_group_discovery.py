@@ -5,7 +5,7 @@ import re
 import pytest
 from test_document_trace import modify
 from test_group_rules import RAW, UNIQUE
-from test_group_trials import TABLE, propose, room, source
+from test_group_trials import TABLE, propose, room, source, trial_room
 
 from nivri import delivery_library, group_reuse, group_trials, portable
 from nivri import group_data as data
@@ -90,11 +90,7 @@ def other(body):
 
 
 def launch(tmp_path, table=TABLE, replies=(design, other, decide), *, goal=GOAL, inline=False):
-    def reply(stage, n):
-        item = replies[n - 1]
-        return item(seen[-1][1]) if callable(item) else item
-
-    path, ref, _, seen, call, _, finish = room(tmp_path, reply)
+    path, ref, _, seen, call, _, finish = trial_room(tmp_path, replies)
     if inline:
         goal += "\n" + table
     else:
@@ -422,12 +418,8 @@ def test_a_durable_resumption_does_not_repeat_the_original_blind_cases(tmp_path,
 
     from test_group_trials import AUTHOR, CHILD, CRITIC
 
-    def fixture(stage, n):
-        if stage == "对照程序复核":
-            return decide(seen[-1][1])
-        return AUTHOR if n == 1 else CRITIC
-
-    path, ref, _, seen, call, _, finish = room(tmp_path, fixture)
+    replies = (AUTHOR, CRITIC, decide) if at == "group_hypothesis" else (decide,)
+    path, ref, _, seen, call, _, finish = trial_room(tmp_path, replies)
     source(path, ref, TABLE)
     _, cmd = propose(call, GOAL)
     child = CHILD.replace(
