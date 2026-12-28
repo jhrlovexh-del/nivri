@@ -92,6 +92,10 @@ def execute(s, d):
         from . import discovery_impact
 
         return discovery_impact.report(s, d)
+    if op in ("term_plan", "term_review"):
+        from . import term_review
+
+        return term_review.report(s, d)
     if op in project_study.OPS:
         return project_study.action(s, d)
     if op in quantity_lab.OPS:

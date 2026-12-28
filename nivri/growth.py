@@ -176,7 +176,8 @@ def route(s, role, key, d):
 
     fields = {field for use in USES for field in (use, use + "_basis")}
     require(
-        set(d) == fields | {"op", "key", "role", "expected", "previous", "displaced", "next_check"},
+        set(d) - {"term_work"}
+        == fields | {"op", "key", "role", "expected", "previous", "displaced", "next_check"},
         "请逐项核对用途和依据",
     )
     p = s.last("project", key)
@@ -192,9 +193,7 @@ def route(s, role, key, d):
     require(
         not shared_bases(data), "请为每项已复用的用途分别填写依据。如为同一成果，请标出各自的记录位置"
     )
-    return s.put(
-        "route_review",
-        key,
+    record = dict(
         role=role,
         member_id=coordinator["id"],
         project_id=p["id"],
@@ -203,12 +202,19 @@ def route(s, role, key, d):
         again=(s.now + WINDOW).isoformat(),
         **data,
     )
+    if "term_work" in d:
+        from .term_review import prepare
+
+        record.update(prepare(s, p, record, d["term_work"]))
+    return s.put("route_review", key, **record)
 
 
 def routes(s):
     records = list(s.get("route_review"))
     current = {r["key"]: r["id"] for r in records}
     for r in records:
+        r.pop("term_work", None)
+        r.pop("term_seal", None)
         p = s.by_id("project", r["project_id"])
         now = s.last("project", r["key"])
         require(
