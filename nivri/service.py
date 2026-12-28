@@ -88,6 +88,10 @@ def execute(s, d):
         from . import outcome_review
 
         return outcome_review.report(s, d)
+    if op in ("discovery_plan", "discovery_check", "discovery_review"):
+        from . import discovery_impact
+
+        return discovery_impact.report(s, d)
     if op in project_study.OPS:
         return project_study.action(s, d)
     if op in quantity_lab.OPS:
@@ -202,6 +206,11 @@ def execute(s, d):
             ),
             None,
         )
+        if "discovery" in d:
+            from .discovery_impact import capture
+
+            require(not hit, "首次发现时才可登记来路和原选择")
+            data["discovery"] = capture(s, d)
         if hit:
             # Keep a single outcome target per material. Different checks can
             # disagree even when source and version are identical.
