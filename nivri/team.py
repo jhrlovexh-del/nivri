@@ -1,5 +1,6 @@
 """A member has an ID. A lens is a preset and can be reused by several members."""
 
+from collections import Counter
 from datetime import UTC, datetime
 from functools import cache
 
@@ -309,12 +310,12 @@ def resolve(s, n, ticket, proof):
     return s.put("resolved", str(ticket), role=n, ticket=ticket, proof=proof)
 
 
-def metrics(s):
+def metrics(s, *, include_clusters=False):
     out = {}
     for n in members(s):
         attempts = [x for x in s.get("review") if x["owner"] == n]
         failures = [r["counterexample"] for r in attempts if r["result"] != "pass"]
-        repeats = {x for x in failures if failures.count(x) > 1}
+        repeats = {x for x, count in Counter(failures).items() if count > 1}
         out[n] = {
             "unverified": len([x for x in current(s, n) if x["state"] in ("conflict", "recheck")]),
             "rework": len(failures),
@@ -328,4 +329,8 @@ def metrics(s):
                 None,
             ),
         }
+        if include_clusters:
+            from .memory_hygiene import reviewed_failures
+
+            out[n].update(reviewed_failures(s, attempts))
     return out

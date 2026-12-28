@@ -52,7 +52,8 @@ def current(s, role):
     items = {e["id"]: e for e in s.get("remember")}
     for e in s.get("retire"):
         if e["target"] in items:
-            items[e["target"]]["inactive"] = e["why"]
+            item = items[e["target"]]
+            item["inactive"] = e["why"] if item["role"] == role else "已停用"
     groups = {}
     for v in items.values():
         if v["role"] != role and not v["shared"]:
@@ -97,6 +98,18 @@ def visible(s, role, project=None):
 
 def memory(s, role, k, op, d):
     if op == "recall":
+        if d.get("hygiene") is True:
+            from .memory_hygiene import recall
+
+            return recall(
+                s,
+                role,
+                key=k,
+                project=d.get("project"),
+                history=d.get("history") is True,
+                recorded_at=d.get("recorded_at"),
+                valid_at=d.get("valid_at"),
+            )
         view = [v for v in visible(s, role, d.get("project")) if not k or v["key"] == k]
         return {
             "usable": [v for v in view if v["state"] == "active"],
@@ -107,6 +120,14 @@ def memory(s, role, k, op, d):
         }
     change = prepare_memory(s, role, k, op, d, s.now)
     require((change["after"] or change["before"])["layer"] != "user", "请在工作台预览并由本人确认")
+    if "valid_at" in d:
+        from .memory_hygiene import effective_date
+
+        require(
+            op == "remember" and change["after"]["layer"] in ("project", "knowledge", "experience"),
+            "仅事实和经验可提供生效日期。",
+        )
+        change["after"]["valid_at"] = effective_date(d["valid_at"], s.now)
     return apply_memory(s, role, k, change)
 
 
@@ -144,11 +165,21 @@ def prepare_memory(s, role, k, op, d, issued):
 
 
 def apply_memory(s, role, k, change):
-    if change["before"]:
-        retired = s.put("retire", k, role=role, target=change["before"]["id"], why=change["why"])
-        if not change["after"]:
-            return retired
-    return s.put("remember", k, role=role, **change["after"])
+    if not change["before"]:
+        return s.put("remember", k, role=role, **change["after"])
+    # A caller can catch a validation error inside a longer transaction.
+    # Never leave the first half of a correction in that transaction.
+    s.conn.execute("SAVEPOINT replace_memory")
+    try:
+        receipt = s.put("retire", k, role=role, target=change["before"]["id"], why=change["why"])
+        if change["after"]:
+            receipt = s.put("remember", k, role=role, **change["after"])
+    except BaseException:
+        s.conn.execute("ROLLBACK TO replace_memory")
+        raise
+    finally:
+        s.conn.execute("RELEASE replace_memory")
+    return receipt
 
 
 def practice(s, role, k, d):
