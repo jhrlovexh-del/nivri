@@ -46,6 +46,7 @@ def _members(s, lesson):
         BAD,
     )
     members = []
+    questions = {q["id"]: q["answer"].get("cell") for q in team["questions"]}
     for previous, before in zip(first, team["first"], strict=True):
         role = previous["role"]
         seat = next(m for m in lesson.run["local_seats"] if m["role"] == role)
@@ -59,6 +60,11 @@ def _members(s, lesson):
             BAD,
         )
         response = next((r for r in team["responses"] if r["role"] == role), None)
+        corrected = None
+        if response:
+            evidence = check["evidence"]["cell"]
+            cited = evidence in (response["answer"].get("cell"), questions[response["challenge"]])
+            corrected = bool(response["grounded"] and response["addressed"] and cited)
         members.append(
             dict(
                 role=role,
@@ -69,7 +75,7 @@ def _members(s, lesson):
                 before=before["id"],
                 prompt=prompt,
                 assisted=response["id"] if response else None,
-                corrected=bool(response["grounded"] and response["addressed"]) if response else None,
+                corrected=corrected,
                 followups=[],
             )
         )
@@ -132,15 +138,20 @@ def _classify(followup, cause, first):
         return "recurrence"
     if None in values.values() or truth["issues"] or not truth["shortlist"]:
         return "unknown"
+    fact = task.facts[first["answer"]["cell"]]
+    related = first["accurate"] and fact["name"] == field
     if not failing:
-        if any(not data.OP[required](v, bound) for v in values.values()):
+        if truth["why"]:
             return "other"
+        if truth["uncertain"] or not related:
+            return "unknown"
         if pick == "均不满足":
             return "false_exclusion"
         return "control" if first["grounded"] else "unknown"
     if pick in truth["why"]:
         return "other"
-    return "supported" if first["grounded"] else "unknown"
+    supported = related and (fact["option"] == pick or fact["option"] in failing)
+    return "supported" if first["grounded"] and supported else "unknown"
 
 
 def _same_panel(base, row):

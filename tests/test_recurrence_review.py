@@ -24,6 +24,7 @@ def corrected(tmp_path):
 
 def test_fresh_budget_recurrence_is_measured_per_seat_before_rework(tmp_path):
     w, req, old, told = corrected(tmp_path)
+    override(w, panel.INITIAL, dict(pick="乙", cell="R1C2", value="320"))
     _, follow, _ = w.run(FRESH, "mixed")
     calls = len(w.log)
     with database(w.db) as s:
@@ -50,6 +51,8 @@ def test_controls_variants_and_relabels_cannot_pad_the_fresh_denominator(tmp_pat
     _, same, _ = w.run(C, "pass")  # one common source, the same budget values
     hours = TABLE.replace("工期(天)", "工期(小时)").replace(",5,", ",120,").replace(",4,", ",96,")
     _, again, _ = w.run(hours.replace("账单A", "测量D").replace("测量B", "账单D"), "both")
+    for judge in (True, False):
+        override(w, panel.INITIAL, dict(pick="乙", cell="R2C2", value="300"), judge=judge)
     _, new, _ = w.run(FRESH, "pass")
     with database(w.db) as s:
         for member in execute(s, req)["members"]:
@@ -90,6 +93,7 @@ def test_an_unrelated_wrong_choice_in_the_same_task_is_not_a_budget_recurrence(t
 
 def test_rejecting_an_all_compliant_table_is_a_separate_false_exclusion(tmp_path):
     w, req, _, _ = corrected(tmp_path)
+    override(w, panel.INITIAL, dict(pick="甲", cell="R1C2", value="299"), judge=False)
     override(w, panel.INITIAL, dict(pick="均不满足", cell="R1C2", value="299"))
     w.run(FRESH.replace("320", "299"))
     with database(w.db) as s:
@@ -149,3 +153,37 @@ def test_shared_operator_only_is_not_evidence_of_delivered_same_cause_correction
     with database(w.db) as s:
         result = execute(s, dict(op="recurrence_review", run=told["id"], seal=told["artifact"]["seal"]))
         assert result["state"] == "unknown" and not result["members"]
+
+
+@pytest.mark.parametrize("cell,value", [("R3C1", "7"), ("R2C3", "95")])
+def test_a_correct_pick_supported_only_by_another_field_cannot_offset_a_budget_failure(
+    tmp_path, cell, value
+):
+    w, req, _, _ = corrected(tmp_path)
+    override(w, panel.INITIAL, dict(pick="乙", cell=cell, value=value))
+    w.run(FRESH.replace(",4,275", ",7,275"))
+    with database(w.db) as s:
+        lead, critic = execute(s, req)["members"]
+        assert lead["counts"]["recurrences"] == 1
+        assert critic["counts"]["opportunities"] == 0 and critic["counts"]["unknown"] == 1
+
+
+@pytest.mark.parametrize("other", ["7", "?"])
+def test_noncompliant_or_unknown_deadline_is_not_an_all_clear_control(tmp_path, other):
+    w, req, _, _ = corrected(tmp_path)
+    override(w, panel.INITIAL, dict(pick="均不满足", cell="R1C2", value="299"))
+    w.run(FRESH.replace("320", "299").replace(",4,275", f",{other},275"))
+    with database(w.db) as s:
+        for member in execute(s, req)["members"]:
+            assert member["counts"]["controls"] == member["counts"]["false_exclusions"] == 0
+
+
+def test_help_on_another_field_does_not_validate_a_correction(tmp_path):
+    w = experiment(tmp_path)
+    w.run(A)
+    override(w, panel.QUERY, dict(cell="R1C1", angle="约束"))
+    override(w, panel.ANSWER, dict(pick="乙", cell="R2C3", value="95", askedValue="5"), judge=False)
+    _, told, _ = w.run(B)
+    with database(w.db) as s:
+        result = execute(s, dict(op="recurrence_review", run=told["id"], seal=told["artifact"]["seal"]))
+        assert result["members"][0]["corrected"] is not True
