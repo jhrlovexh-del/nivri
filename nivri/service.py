@@ -72,6 +72,10 @@ def execute(s, d):
         from . import recurrence_review
 
         return recurrence_review.report(s, d)
+    if op == "group_skill":
+        from . import group_skill
+
+        return group_skill.report(s, d)
     if op in project_study.OPS:
         return project_study.action(s, d)
     if op in quantity_lab.OPS:
