@@ -4,7 +4,7 @@
 
 一个能让你创建、导入和管理 AI 成员的本地工作台。成员、模型和项目各自独立，换模型保留成员的身份、分工和历史。支持个人工作区和隔离演示。
 
-**0.158.0 · 本地开发候选版**　[打开工作台](docs/desktop.md) · [一个目标交给团队](docs/autonomous-team.md) · [25+6 进展](docs/progress.md) · [验收](docs/acceptance.md)
+**0.159.0 · 本地开发候选版**　[打开工作台](docs/desktop.md) · [一个目标交给团队](docs/autonomous-team.md) · [25+6 进展](docs/progress.md) · [验收](docs/acceptance.md)
 
 Windows 上双击 [Nivri.cmd](Nivri.cmd)。已登记的工作台会载入原有本机团队和只读交付清单。新安装先按下方步骤构建，未登记时打开隔离演示。启动不会自动向订阅服务发送任务。
 
