@@ -1,5 +1,7 @@
 """Provider-neutral local hand-off. No network requests or execution of saved content."""
 
+import re
+
 from . import handoff, profiles, provenance
 from .inbox import external_message
 from .service import execute
@@ -94,19 +96,48 @@ def _external_id(value):
     return integer(value, 1, (1 << 64) - 1)
 
 
-def sync(s, incoming, closed=()):
-    """Mirror only stable positive integer IDs. Never infer closure from a missing row."""
+def _host_ref(s, host, number):
+    # A prefixed internal revision can never collide with a legacy decimal ID.
+    event = str(number)
+    key = f"{host}:{event}"
+    rows = s.get("external_source", key)
+    row = next(rows, None)
+    if row is None:
+        row = s.put("external_source", key, host=host, event=event)
+    else:
+        # Never silently bind a second local revision to a completed source.
+        require(
+            next(rows, None) is None and row.get("host") == host and row.get("event") == event,
+            "来源与本地编号不一致，请核对原始映射",
+        )
+    return "h" + str(row["id"])
+
+
+def sync(s, incoming, closed=(), *, host=None):
+    """An optional stable host alias scopes deliveries and permanent closure together."""
+    if host is not None:
+        require(
+            type(host) is str and re.fullmatch(r"[a-zA-Z0-9\u4e00-\u9fff_-]{1,32}", host),
+            "请指定一个稳定的本地来源代号",
+        )
     closed = {_external_id(i) for i in closed}
     batch = {}
     for row in incoming:
-        require(set(row) == {"id", "role"}, "only id and role allowed")
+        require(type(row) is dict and set(row) == {"id", "role"}, "only id and role allowed")
         i, n = _external_id(row["id"]), integer(row["role"], 1)
         require(i not in closed, "inconsistent source")
         batch[i, n] = None
     # A caller may catch a mapping error inside its own transaction.
     s.conn.execute("SAVEPOINT mirror_batch")
     try:
-        result = _mirror(s, batch, closed)
+        labels = {}
+        if host is not None:
+            numbers = closed | {i for i, _ in batch}
+            refs = {i: _host_ref(s, host, i) for i in sorted(numbers)}
+            labels = {ref: (host, str(i)) for i, ref in refs.items()}
+            batch = {(refs[i], n): None for i, n in batch}
+            closed = {refs[i] for i in closed}
+        result = _mirror(s, batch, closed, labels)
     except BaseException:
         s.conn.execute("ROLLBACK TO mirror_batch")
         raise
@@ -115,7 +146,7 @@ def sync(s, incoming, closed=()):
     return result
 
 
-def _mirror(s, batch, closed):
+def _mirror(s, batch, closed, labels):
     notifications = tick(s)
     added = cleared = 0
     # A final source receipt applies to every recipient, including a delayed first delivery.
@@ -133,7 +164,12 @@ def _mirror(s, batch, closed):
             member(s, n)
             continue
         subject = f"external.{i}"
-        if not notify(s, n, subject, str(i), external_message(i), origin="external").get("duplicate"):
+        message = (
+            f"来源 {labels[i][0]} · " + external_message(labels[i][1])
+            if i in labels
+            else external_message(i)
+        )
+        if not notify(s, n, subject, str(i), message, origin="external").get("duplicate"):
             added += 1
     refs = {str(i) for i in closed}
     # Read the current pending set once in this transaction. Only independent
@@ -146,7 +182,11 @@ def _mirror(s, batch, closed):
                 str(row["id"]),
                 role=row["role"],
                 ticket=row["id"],
-                proof=f"原收件箱已登记处理 #{ref}",
+                proof=(
+                    f"来源 {labels[ref][0]} 已登记处理 #{labels[ref][1]}"
+                    if ref in labels
+                    else f"原收件箱已登记处理 #{ref}"
+                ),
             )
             cleared += 1
     return {"new": added, "closed": cleared, "reviews": notifications["created"]}
