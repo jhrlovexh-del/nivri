@@ -98,6 +98,12 @@ def assess(s):
                 proposal[source] -= 5
                 proposal[target] += 5
     held_set = set(held)
+    # In a prospective window, an adoption count alone cannot justify reallocating.
+    window = next(s.get("discovery_plan", latest=True), None)
+    if window and window["id"] > start:
+        from .discovery_impact import inspect
+
+        proposal = inspect(s, window)["suggestion"]
     return dict(
         suggestion=proposal,
         counts=counts,

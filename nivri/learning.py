@@ -453,6 +453,11 @@ def outcome(s, role, k, d):
         "补充观察已更新，请刷新并核对原文后再提交",
     )
     require(type(d["used"]) is bool, "used")
+    extra = {}
+    if "decision" in d:
+        from .discovery_impact import decision
+
+        extra["decision"] = decision(s, source, d)
     return s.put(
         "outcome",
         k,
@@ -462,6 +467,7 @@ def outcome(s, role, k, d):
         **({"reviewed_note": latest} if latest is not None else {}),
         minutes=integer(d["spent"], 1),
         used=d["used"],
+        **extra,
         **text(d, "proof"),
     )
 
