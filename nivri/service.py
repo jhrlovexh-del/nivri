@@ -60,6 +60,10 @@ def execute(s, d):
         from . import premise_review
 
         return premise_review.report(s, d)
+    if op == "alternative_review":
+        from . import alternative_review
+
+        return alternative_review.report(s, d)
     if op in project_study.OPS:
         return project_study.action(s, d)
     if op in quantity_lab.OPS:
