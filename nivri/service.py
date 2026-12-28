@@ -99,6 +99,10 @@ def execute(s, d):
         return t.soul(s, n)
     if op == "recall":
         return l.memory(s, n, k, op, d)
+    if op == "claim_impact":
+        from .claim_impact import report
+
+        return report(s, d)
     if op == "reflect":
         rec = l.reflect(s, n, d)
         for y in t.pending(s):
