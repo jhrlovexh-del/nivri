@@ -201,3 +201,67 @@ def test_preregistration_before_creation_and_no_borrowing_projects_or_reviewers(
         run(s, "a0")
         with pytest.raises(ValueError):
             execute(s, draft)
+
+
+@pytest.mark.parametrize("order", [("b1", "a1", "a0", "b0"), ("a0", "b1", "b0", "a1")])
+def test_matching_only_the_inner_order_does_not_balance_an_interleaved_batch(order):
+    with database(now=START) as s:
+        plan = execute(s, preregister(s))
+        logs = {k: run(s, k) for k in order}
+        result = report(s, plan, logs)
+        assert result["decision"] == "insufficient" and not result["pairs"][1]["order_verified"]
+
+
+def test_maintenance_must_be_after_acceptance_and_within_the_frozen_window():
+    with database(now=START) as s:
+        plan = execute(s, preregister(s, observe_seconds=100))
+        logs = {k: run(s, k, seconds=800) for k in ("a0", "b0", "b1", "a1")}
+        s.now += timedelta(seconds=400)
+        for window in ([[0, 800]], [[799, 801]], [[800, 901]]):
+            result = report(s, plan, dict(logs, a0=dict(logs["a0"], maintenance=window)))
+            assert (
+                result["decision"] == "insufficient"
+                and result["pairs"][0]["baseline"]["maintenance_seconds"] is None
+            )
+        valid = report(s, plan, dict(logs, a0=dict(logs["a0"], maintenance=[[800, 900]])))
+        assert valid["pairs"][0]["delta"]["maintenance_seconds"] == -100
+
+
+@pytest.mark.parametrize(
+    "change,expected", [(dict(severe=1), "failed"), (dict(seconds=3601), "timeout")]
+)
+def test_an_invalid_bill_never_hides_quality_or_a_deadline(change, expected):
+    with database(now=START) as s:
+        plan = execute(s, preregister(s))
+        logs = {k: run(s, k, **(change if k == "b0" else {})) for k in ("a0", "b0", "b1", "a1")}
+        logs["b0"]["payment"]["bill"] = "暂无凭据"
+        r = report(s, plan, logs)
+        assert r["decision"] == "retain" and r["pairs"][0]["candidate"]["status"] == expected
+        assert r["candidate"]["observed_severe"] == change.get("severe", 0)
+        assert r["pairs"][0]["candidate"]["paid_cents"] is None
+
+
+def test_rework_keeps_prior_failed_review_even_after_a_clean_sign_off():
+    with database(now=START) as s:
+        plan = execute(s, preregister(s))
+        logs = {"a0": run(s, "a0")}
+        run(s, "b0", fail=True)
+        advance(s, "b0", 4)
+        pending = report(s, plan, logs)
+        assert pending["candidate"]["observed_severe"] == 2
+        s.now += timedelta(seconds=700)
+        advance(s, "b0", 5)
+        evaluate(s, "b0", dict(quality=93, severe=0))
+        approved = advance(s, "b0", 6)
+        logs["b0"] = dict(
+            logs["a0"],
+            delivery=approved["id"],
+            source="工时b0",
+            payment=dict(logs["a0"]["payment"], bill="票据b0"),
+        )
+        logs.update({k: run(s, k) for k in ("b1", "a1")})
+        r = report(s, plan, logs)
+        assert r["decision"] == "retain"
+        assert r["candidate"]["completion"] == [2, 2]
+        assert r["candidate"]["observed_severe"] == 2 and r["candidate"]["failed_reviews"] == 1
+        assert r["pairs"][0]["candidate"]["severe"] == 0

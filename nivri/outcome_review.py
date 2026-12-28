@@ -106,12 +106,74 @@ def _pending(s, history, spec, row):
         row.update(status="pending")
 
 
+def _empty(status):
+    return dict(
+        dict.fromkeys(METRICS),
+        status=status,
+        start=None,
+        end=None,
+        refs=[],
+        censored=False,
+        observed_severe=0,
+        failed_reviews=0,
+        ungraded_reviews=0,
+        cost_source="missing",
+    )
+
+
+def _review_history(s, history, spec, row):
+    """Report occurrences across rounds separately from the final accepted grade."""
+    probes = {p["id"]: p for p in history if p["stage"] == 5}
+    for review in s.get("review", history[0]["key"]):
+        probe = probes.get(review["round"])
+        require(
+            probe
+            and review["role"] == spec["reviewer"]
+            and review["version"] == probe["version"]
+            and review["role"] not in (probe["owner"], *probe["contributors"]),
+            BAD,
+        )
+        ordered(probe, review)
+        row["failed_reviews"] += int(review["result"] == "fail")
+        if "assessment" in review:
+            row["observed_severe"] += effort.assessment(review["assessment"])["severe"]
+        else:
+            row["ungraded_reviews"] += 1
+
+
+def _costs(s, spec, ledger, start, data, row):
+    # An invalid owner log cannot erase a verified grade or timeout.
+    try:
+        costs = effort.costs(s, ledger, start, data)
+    except ValueError:
+        row["cost_source"] = "invalid"
+        if type(ledger) is not dict or "payment" not in ledger:
+            return
+        try:
+            costs = effort.costs(s, dict(ledger, payment=None), start, data)
+        except ValueError:
+            return
+    else:
+        row["cost_source"] = costs["source"]
+    row.update({k: costs[k] for k in COSTS if k in costs})
+    row["refs"] = [costs[k] for k in ("log_ref", "bill_ref") if k in costs]
+    horizon = spec["observe_seconds"]
+    when = row["elapsed_seconds"]
+    if (
+        ledger
+        and ledger["maintenance"]
+        and not all(when <= a < b <= when + horizon for a, b in ledger["maintenance"])
+    ):
+        row.update(maintenance_seconds=None, cost_source="invalid")
+    if (s.now - stamp(row["end"]["at"])).total_seconds() < horizon:
+        row["maintenance_seconds"] = None
+
+
 def _read(s, plan, case, arm, ledger):
     spec = plan["controls"]
     key = case[arm]
     history = list(s.get("project", key))
-    row = dict.fromkeys(METRICS)
-    row.update(status="missing", start=None, end=None, refs=[], censored=False)
+    row = _empty("missing")
     if not history:
         return row
     start = history[0]
@@ -120,9 +182,8 @@ def _read(s, plan, case, arm, ledger):
         row.update(status="unregistered")
         return row
     proposal = history[1]
-    data = effort.report(
-        s, dict(key=key, op="opportunity_review", expected=history[-1]["id"], ledger=ledger)
-    )
+    data = effort.report(s, dict(key=key, op="opportunity_review", expected=history[-1]["id"]))
+    _review_history(s, history, spec, row)
     require(
         data["status"] in ("accepted", "pending")
         and data["method"] == spec[arm]
@@ -139,23 +200,16 @@ def _read(s, plan, case, arm, ledger):
     require(data["reviewer"] == spec["reviewer"], BAD)
     end = s.by_id("project", data["delivery"])
     _context(s, plan, start, end, case)
-    costs = data["costs"]
     row.update(end=end, elapsed_seconds=data["elapsed_seconds"], status="qualified")
-    row.update({k: costs[k] for k in COSTS if k in costs})
-    row["refs"] = [costs[k] for k in ("log_ref", "bill_ref") if k in costs]
     if data["assessment"]:
         row.update(data["assessment"])
+    _costs(s, spec, ledger, start, data, row)
     if row["elapsed_seconds"] > spec["minutes"] * 60:
         row["status"] = "timeout"
     elif row["paid_cents"] is not None and row["paid_cents"] > spec["cap_cents"]:
         row["status"] = "over_budget"
     elif data["qualified"] is not True:
         row["status"] = "ungraded" if data["qualified"] is None else "failed"
-    horizon = spec["observe_seconds"]
-    if ledger and ledger["maintenance"]:
-        require(all(span[1] <= row["elapsed_seconds"] + horizon for span in ledger["maintenance"]), BAD)
-    if (s.now - stamp(end["at"])).total_seconds() < horizon:
-        row["maintenance_seconds"] = None
     return row
 
 
@@ -175,12 +229,16 @@ def _distribution(values):
 
 def _summary(rows):
     counts = Counter(r["status"] for r in rows)
-    observed = sum(r["severe"] for r in rows if r["severe"] is not None)
+    observed = sum(r["observed_severe"] for r in rows)
     return dict(
         completion=[counts["qualified"], len(rows)],
         counts=dict(counts),
-        severe=observed if all(r["severe"] is not None for r in rows) else None,
+        severe=observed
+        if all(r["severe"] is not None and not r["ungraded_reviews"] for r in rows)
+        else None,
         observed_severe=observed,
+        failed_reviews=sum(r["failed_reviews"] for r in rows),
+        ungraded_reviews=sum(r["ungraded_reviews"] for r in rows),
         metrics={
             k: _distribution(
                 [r[k] if not (r["censored"] and k == "elapsed_seconds") else None for r in rows]
@@ -190,13 +248,14 @@ def _summary(rows):
     )
 
 
-def _pair(a, b, expected):
+def _before(end, start):
+    return bool(end and start and end["id"] < start["id"] and stamp(end["at"]) <= stamp(start["at"]))
+
+
+def _pair(a, b, expected, previous):
     first, second = (a, b) if expected == "baseline" else (b, a)
-    valid = bool(
-        first["end"]
-        and second["start"]
-        and first["end"]["id"] < second["start"]["id"]
-        and stamp(first["end"]["at"]) <= stamp(second["start"]["at"])
+    valid = _before(first["end"], second["start"]) and (
+        previous is None or _before(previous["end"], first["start"])
     )
 
     def show(row):
@@ -205,6 +264,10 @@ def _pair(a, b, expected):
             start=row["start"] and row["start"]["id"],
             end=row["end"] and row["end"]["id"],
             censored=row["censored"],
+            observed_severe=row["observed_severe"],
+            failed_reviews=row["failed_reviews"],
+            ungraded_reviews=row["ungraded_reviews"],
+            cost_source=row["cost_source"],
             **{k: row[k] for k in METRICS},
         )
 
@@ -230,14 +293,15 @@ def _decision(pairs):
         delta = pair["delta"]
         b = pair["candidate"]
         if (
-            (b["severe"] or 0) > 0
+            b["observed_severe"] > 0
+            or b["failed_reviews"] > pair["baseline"]["failed_reviews"]
             or b["status"] in ("failed", "timeout", "over_budget")
             or (delta["quality"] or 0) < 0
         ):
             return "retain"
     if len(pairs) % 2 or any(
         not p["order_verified"]
-        or any(p[k]["status"] != "qualified" for k in ARMS)
+        or any(p[k]["status"] != "qualified" or p[k]["ungraded_reviews"] for k in ARMS)
         or None in p["delta"].values()
         for p in pairs
     ):
@@ -269,25 +333,23 @@ def report(s, d):
     results = {a: [] for a in ARMS}
     refs = set()
     pairs = []
+    previous = None
     for index, case in enumerate(spec["cases"]):
         for arm in ARMS:
             try:
                 row = _read(s, plan, case, arm, ledgers.get(case[arm]))
             except (TypeError, KeyError, ValueError, AttributeError, IndexError, ArithmeticError):
-                row = dict(
-                    dict.fromkeys(METRICS),
-                    status="mismatch",
-                    start=None,
-                    end=None,
-                    refs=[],
-                    censored=False,
-                )
+                row = _empty("mismatch")
             require(not refs.intersection(row["refs"]), "不同任务不能共用同一工时行或账单行")
             refs.update(row["refs"])
             results[arm].append(row)
-        pairs.append(_pair(results["baseline"][-1], results["candidate"][-1], ARMS[index % 2]))
+        pairs.append(
+            _pair(results["baseline"][-1], results["candidate"][-1], ARMS[index % 2], previous)
+        )
+        previous = results[ARMS[(index + 1) % 2]][-1]
     return dict(
         registered=len(pairs),
+        order_verified=all(p["order_verified"] for p in pairs),
         scope="registered_only",
         baseline=_summary(results["baseline"]),
         candidate=_summary(results["candidate"]),
