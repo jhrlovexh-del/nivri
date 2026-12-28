@@ -128,7 +128,13 @@ def _record(s, p, item, result, note, banned, claims):
         and locator(result["proof"]) != locator(item["source"]),
         BAD,
     )
-    changed = label(voted["action"]) != label(origin["choice"])
+    for choice in (voted["action"], origin["choice"]):
+        require(
+            label(choice)
+            not in {"待定", "暂缺", "未记录", "未决定", "待确认", "不详", "不清楚", "tbd"},
+            BAD,
+        )
+    changed = locator(voted["action"]) != locator(origin["choice"])
     require((not changed or result["used"]) and (not result["used"] or voted["read"]), BAD)
     return dict(
         entry=item["id"],
@@ -147,9 +153,16 @@ def _record(s, p, item, result, note, banned, claims):
 
 def _cohort(s, p):
     start, end, _ = _period(p)
-    items = [r for r in s.get("explore") if p["id"] < r["id"] and start <= stamp(r["at"]) < end]
+    items = []
     outcomes = {}
     claims = defaultdict(set)
+    for item in s.get("explore"):
+        if p["id"] < item["id"] and start <= stamp(item["at"]) < end:
+            items.append(item)
+        try:
+            claims[locator(item["source"])].add(None)
+        except ValueError:
+            continue
     for result in s.get("outcome"):
         outcomes[result["entry"]] = result
         try:
@@ -256,6 +269,7 @@ def _counts(rows):
     ):
         counts[k] = sum(int(r[k]) for r in rows)
     counts["channels"] = dict(Counter(r["channel"] for r in rows))
+    counts["notified"] = counts["total"] - counts["silent"]
     return counts
 
 
@@ -265,6 +279,7 @@ def _direction(counts, weights, omit=None):
         index = LANES.index(omit["lane"])
         reduced = groups[index].copy()
         reduced["total"] -= 1
+        reduced["notified"] -= int(not omit["silent"])
         for key in (
             "sample",
             "silent",
@@ -287,7 +302,7 @@ def _direction(counts, weights, omit=None):
         return None
     for k, base in (
         ("missed", "sample"),
-        ("false_alarm", "total"),
+        ("false_alarm", "notified"),
         ("minutes", "total"),
         ("interruption_minutes", "total"),
     ):

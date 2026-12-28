@@ -281,3 +281,74 @@ def test_unknown_can_only_be_resolved_by_an_explicit_follow_up():
         execute(s, dict(item, previous=unknown["id"]))
         assert len(list(s.get("discovery_check"))) == 2
         assert review(s, plan)["lanes"]["core"]["effective"] == 1
+
+
+def test_manual_weights_are_not_overridden_by_the_legacy_read_rate():
+    with database(now=START) as s:
+        plan = begin(s)
+        values = [55, 30, 15]
+        execute(s, dict(op="weights", values=values, evidence="本人调整"))
+        for lane, minutes in zip(LANES, (20, 10, 5), strict=True):
+            for i in range(5):
+                observe(s, plan, lane + str(i), lane=lane, notify=i < 2, minutes=minutes)
+        for day in (0, 3, 8):
+            s.now = START + timedelta(days=day)
+            assert assess(s)["suggestion"] == review(s, plan)["suggestion"] == values
+
+
+@pytest.mark.parametrize(
+    "choice,action", [("未提供", "换方案"), ("下周开工", "未知"), ("N/A", "新方案")]
+)
+def test_placeholder_choice_or_action_is_an_unresolved_observation(choice, action):
+    with database(now=START) as s:
+        plan = begin(s)
+        cmd = command(plan, "空白")
+        cmd["discovery"]["choice"] = choice
+        entry = execute(s, cmd)["id"]
+        execute(
+            s,
+            dict(
+                op="outcome",
+                key="空白",
+                entry=entry,
+                role=1,
+                used=True,
+                spent=1,
+                proof="回执",
+                decision=dict(read=True, interruption=0, action=action),
+            ),
+        )
+        s.now += timedelta(days=7)
+        assert review(s, plan)["unverified"] == [entry]
+
+
+def test_a_different_discoverys_source_cannot_be_the_follow_up():
+    with database(now=START) as s:
+        plan = begin(s)
+        first = observe(s, plan, "甲", notify=True, change=True)
+        observe(s, plan, "乙")
+        s.now += timedelta(days=7)
+        with pytest.raises(ValueError):
+            execute(s, dict(first, proof="刊物乙"))
+
+
+def test_extra_silent_items_must_not_dilute_false_alarms():
+    with database(now=START) as s:
+        plan = begin(s)
+        checks = []
+        for lane, size, alerts, false, useful in (
+            ("core", 8, 6, 3, 0),
+            ("adjacent", 8, 3, 1, 2),
+            ("open", 14, 2, 2, 10),
+        ):
+            for i in range(size):
+                item = observe(
+                    s, plan, lane + str(i), notify=i < alerts, change=i >= size - useful, lane=lane
+                )
+                checks.append(dict(item, verdict="irrelevant") if i < false else item)
+        s.now += timedelta(days=7)
+        for item in checks:
+            execute(s, item)
+        result = review(s, plan)
+        assert result["suggestion"] == [60, 25, 15]
+        assert result["lanes"]["open"]["notified"] == 2 and result["lanes"]["open"]["false_alarm"] == 2
