@@ -47,7 +47,7 @@ def route(s, key="sim", hours=2, **work):
         log="工时1",
         prior=0,
         change="",
-        adopted={"course": "课程回执", "research": "课题收件"},
+        adopted={"course": "C1#7", "research": "R1#8"},
     )
     return dict(
         op="route_review",
@@ -89,7 +89,7 @@ def test_one_signed_artifact_two_accepted_uses_one_time_record():
         assert r["items"][0]["adopted"] == ["course", "research"]
         assert r["goals"][0]["suggestion"] == "keep"
         assert not r["field_evidence"] and not r["applied"] and s.conn.total_changes == before
-        assert "https://" not in encode(r) and "课程回执" not in encode(r)
+        assert "https://" not in encode(r) and "C1#7" not in encode(r)
 
 
 def test_url_alias_and_identical_copy_do_not_raise_output_or_hours():
@@ -125,7 +125,7 @@ def test_a_new_term_counts_only_the_revision_and_independently_adopted_use():
             prior=parent["id"],
             change="追加衰落测试",
             log="工时2",
-            adopted=dict(research="实验室回执B"),
+            adopted=dict(research="R2#3"),
         )
         execute(s, updated)
         assert report(s, second)["completion"] is None
@@ -194,7 +194,7 @@ def test_a_carryover_can_add_a_use_but_cannot_recharge_old_time_or_a_prior_use()
     with database(now=START - timedelta(days=1)) as s:
         plan = term(s)
         deliver(s)
-        execute(s, route(s, adopted=dict(course="课程回执")))
+        execute(s, route(s, adopted=dict(course="C1#7")))
         s.now = START
         execute(s, route(s))
         s.now = END
@@ -212,7 +212,8 @@ def test_reject_changed_body_same_version_reused_receipts_and_invented_parent():
         for changes in (
             dict(minutes=True),
             dict(adopted=dict(course="研究图3", research="新凭证")),
-            dict(adopted=dict(course="课题收件")),
+            dict(adopted=dict(course="R1#8")),
+            dict(adopted=dict(course="C11#5", research="C11#5")),
             dict(adopted=dict(course="凭证1", research="凭证１")),
             dict(sha256=digest("另一个版本")),
             dict(location="https://example.org/file"),
@@ -310,7 +311,7 @@ def test_unverified_previous_version_cannot_support_a_revision(tmp_path):
                 prior=prior["id"],
                 change="补实验",
                 log="记录2",
-                adopted=dict(course="本期回执"),
+                adopted=dict(course="C2#7"),
             ),
         )
     modify(path, prior["id"], lambda row: row.update(displaced="改动"))
@@ -372,7 +373,7 @@ def test_a_withdrawn_parent_cannot_lend_a_revision_to_another_project():
                     sha256=digest("二版"),
                     prior=parent["id"],
                     change="补实验",
-                    adopted=dict(course="本期回执"),
+                    adopted=dict(course="C2#7"),
                 ),
             )
 
@@ -382,8 +383,8 @@ def test_two_installments_retain_both_receipts_until_retracted():
         plan = term(s)
         s.now = START
         deliver(s)
-        first = execute(s, route(s, adopted={"course": "课程签收"}))
-        second = execute(s, route(s, adopted={"research": "科研采纳"}))
+        first = execute(s, route(s, adopted={"course": "C1#12"}))
+        second = execute(s, route(s, adopted={"research": "R1#2"}))
         r = report(s, plan)
         assert r["adopted_uses"] == 2 and r["human_minutes"] == 120
         assert r["items"][0]["evidence"]["course"]["record"] == first["id"]
@@ -392,3 +393,60 @@ def test_two_installments_retain_both_receipts_until_retracted():
         assert report(s, plan)["items"][0]["adopted"] == ["research"]
         execute(s, route(s, adopted={}))
         assert report(s, plan)["items"][0]["adopted"] == ["research"]
+
+
+@pytest.mark.parametrize(
+    "value", ["未能采用", "未予采纳", "待审核", "测试尚缺", "已经截止", "自由描述"]
+)
+def test_only_a_register_position_can_serve_as_an_adoption_receipt(value):
+    with database(now=START - timedelta(days=1)) as s:
+        term(s)
+        s.now = START
+        deliver(s)
+        with pytest.raises(ValueError):
+            execute(s, route(s, adopted={"course": value}))
+
+
+@pytest.mark.parametrize("use", ["engineering", "competition"])
+def test_receipt_position_must_not_duplicate_even_an_unused_basis(use):
+    with database(now=START - timedelta(days=1)) as s:
+        term(s)
+        s.now = START
+        deliver(s)
+        with pytest.raises(ValueError):
+            execute(s, dict(route(s, adopted={"course": "C1#21"}), **{use + "_basis": "Ｃ１＃２１"}))
+
+
+def test_register_positions_may_not_borrow_a_different_projects_locations():
+    with database(now=START - timedelta(days=1)) as s:
+        term(s)
+        s.now = START
+        deliver(s)
+        execute(s, dict(route(s, location="A1#1", source="A1#2", log="A1#3"), engineering_basis="A1#4"))
+        deliver(s, "other")
+        for i in range(1, 5):
+            with pytest.raises(ValueError):
+                execute(
+                    s,
+                    route(
+                        s,
+                        "other",
+                        location="B1#1",
+                        source="B1#2",
+                        log="B1#3",
+                        sha256=digest("第二份"),
+                        adopted={"course": f"A1#{i}"},
+                    ),
+                )
+        execute(
+            s,
+            route(
+                s,
+                "other",
+                location="B1#1",
+                source="B1#2",
+                log="B1#3",
+                sha256=digest("第二份"),
+                adopted={"course": "A1#5"},
+            ),
+        )

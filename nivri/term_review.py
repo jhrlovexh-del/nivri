@@ -3,12 +3,14 @@
 import re
 from collections import Counter
 
+from .evidence import locator as normalize
 from .growth import USES
 from .opportunity_review import label, locator
 from .receipt_chain import ordered, stamp
 from .store import digest, fields, integer, require
 
 PLAN = "term_plan"
+POSITION = re.compile(r"[A-Z][1-9][0-9]*#[1-9][0-9]*")
 BAD = "请核对学期、期初目标、原始成果及各用途的独立依据。"
 
 
@@ -72,12 +74,22 @@ def _signed(s, project):
 
 def _identity(value):
     require(type(value) is str and "://" not in value, "请用稳定的出处编号与证据位置，网址可能改变")
+    position = normalize(value).upper()
+    if POSITION.fullmatch(position):
+        return digest(["position", position])
     return locator(value)
 
 
 def _roles(w, data):
     material = {_identity(w["source"]), _identity(w["location"])}
-    material.update(locator(data[k + "_basis"]) for k in USES if data[k] == "used")
+    for k in USES:
+        basis = data[k + "_basis"]
+        if "://" not in basis:
+            try:
+                material.add(_identity(basis))
+            except ValueError:
+                # A long explanation or missing placeholder cannot be a register position.
+                require(data[k] != "used", BAD)
     time = {_identity(w["log"])} if w["log"] else set()
     receipts = {_identity(v) for v in w["adopted"].values()}
     return material, time, receipts
@@ -112,17 +124,13 @@ def _work(w, data):
     _separate(roles, roles)
     require(
         len(roles[2]) == len(adopted)
-        and len({locator(data[k + "_basis"]) for k in adopted}) == len(adopted),
+        and len({normalize(data[k + "_basis"]) for k in adopted}) == len(adopted),
         BAD,
     )
     for value in adopted.values():
         require(
-            not re.search(
-                r"(?:不予|未|没有|不|拒绝|暂无|无|未获|等待|待|取消|撤回)(?:被|获)?(?:采纳|采用|接收|接受|通过|签收|确认|入选)"
-                r"|拒收|驳回|拒绝|待定|退回|未完成|not(?:adopted|accepted)|declined|rejected|pending",
-                label(value),
-            ),
-            BAD,
+            len(value) <= 100 and POSITION.fullmatch(value),
+            "请给出采用登记的册号和行号，例如 C1#21",
         )
 
 
@@ -221,6 +229,7 @@ def _verified(s, row):
     project = s.by_id("project", row["project_id"])
     require(project and row.get("term_work"), BAD)
     w = row["term_work"]
+    _work(w, row)
     ordered(project, row)
     require(row["term_seal"] == _seal(s, project, row, w), BAD)
     return w, _signed(s, project)[-1]
