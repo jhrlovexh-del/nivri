@@ -134,8 +134,16 @@ def _vote(packet, slot):
         packet_id=packet["packet_id"],
         choice=slot,
         decisions=[
-            dict(verdict="accept", lines=[1, 2, 3], reason="现有资源支持，和缓存走的是不同路线")
-            for _ in "AB"
+            dict(
+                verdict="accept",
+                lines=[1, 2, 3],
+                reason=(
+                    "可行性=计算设备在限额和资源内 | 新增价值=升级硬件减少单次计算时长"
+                    if candidate["body"].startswith("升级硬件")
+                    else "可行性=采样接口已具备且未超支 | 新增价值=调整采样策略减少处理的样本量"
+                ),
+            )
+            for candidate in packet["candidates"]
         ],
     )
 
@@ -150,6 +158,15 @@ def test_blind_receipts_are_matched_in_both_orders_and_not_counted_as_field_resu
             with pytest.raises(ValueError):
                 issue(s, req, left, right)
         pair = issue(s, req, a, b)
+        from dataclasses import replace
+
+        for changes in (
+            dict(meeting=pair.meeting + 1),
+            dict(reveal=pair.reveal + 1),
+            dict(receipts=(b, a)),
+        ):
+            with pytest.raises(ValueError):
+                compare(replace(pair, **changes), [])
         first, second = pair.packets()
         packed = json.dumps(pair.packets(), ensure_ascii=False)
         assert all(
@@ -174,3 +191,44 @@ def test_blind_receipts_are_matched_in_both_orders_and_not_counted_as_field_resu
         vote1["decisions"][1]["verdict"] = "reject"
         vote1["decisions"][0]["verdict"] = vote2["decisions"][1]["verdict"] = "insufficient"
         assert compare(pair, [vote1, vote2])["winner"] is None
+
+
+@pytest.mark.parametrize(
+    "reason",
+    [
+        "?",
+        "\u200b",
+        "待补证",
+        "可行性=计算设备 | 新增价值=升级硬件但证据不足",
+        "可行性=计算设备 | 新增价值=升级硬件",
+    ],
+)
+def test_placeholder_reasons_cannot_grant_a_winner(reason):
+    from nivri.alternative_review import compare, issue
+
+    with database() as s:
+        req = council(s, HARDWARE, SAMPLING)
+        pair = issue(s, req, *(r["receipt"] for r in execute(s, req)["items"]))
+        votes = [_vote(packet, slot) for packet, slot in zip(pair.packets(), "AB", strict=True)]
+        for vote in votes:
+            for decision in vote["decisions"]:
+                decision["reason"] = reason
+        result = compare(pair, votes)
+        assert result["winner"] is None and result["state"] == "insufficient"
+
+
+@pytest.mark.parametrize("column", ["program", "model", "human"])
+def test_unrelated_sealed_pair_is_not_a_council_review(column):
+    from nivri.alternative_review import compare
+    from nivri.blind_pairwise import prepare
+
+    material = dict(
+        question="无关问题",
+        evidence_bundle=[dict(line=i, text="测试") for i in (1, 2, 3)],
+        rubric_criteria=["排序"],
+        answers=["方案甲", "方案乙"],
+    )
+    other = prepare(material, identities=["first", "last"], truth=None, column=column)
+    packets = other.packets()
+    with pytest.raises(ValueError):
+        compare(other, [_vote(packets[0], "A"), _vote(packets[1], "B")])

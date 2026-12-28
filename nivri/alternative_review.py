@@ -1,12 +1,14 @@
 """B4. Screen distinct latency interventions after the original council reveal."""
 
 import re
+import unicodedata
 from collections import Counter
+from dataclasses import dataclass
 from decimal import Decimal
 
 from . import blind_pairwise
 from .council_review import revealed
-from .store import integer, require
+from .store import digest, integer, require
 
 # Only terms with a defined mechanism can be collapsed. Unknown prose is
 # preserved in the council and never forwarded to a blind reviewer.
@@ -130,6 +132,21 @@ def _body(item):
     )
 
 
+@dataclass(frozen=True)
+class _Review:
+    meeting: int
+    reveal: int
+    receipts: tuple[int, int]
+    sealed: blind_pairwise.SealedPair
+
+    def packets(self):
+        return self.sealed.packets()
+
+
+def _case(meeting, opening, ids):
+    return digest(["council-alternatives/1", meeting, opening, list(ids)])
+
+
 def issue(s, request, left, right):
     """Keep the sealed pair in the examiner. Share only one packet at a time."""
     result = report(s, request)
@@ -144,21 +161,56 @@ def issue(s, request, left, right):
             dict(line=2, text="预算 " + scope["budget"] + " 元"),
             dict(line=3, text="可用资源 " + "、".join(scope["available"])),
         ],
-        rubric_criteria=["逐项核对可行性、相对已有路线的新增价值、失败条件和最小验证。缺证请暂缓。"],
+        rubric_criteria=[
+            "逐项核对可行性、相对已有路线的新增价值、失败条件和最小验证。缺证请暂缓。",
+            "引用三行，理由按 可行性=具体资源及判断依据 | 新增价值=路线名及具体影响 填写。",
+        ],
         answers=[_body(options[i]) for i in ids],
     )
-    return blind_pairwise.prepare(
-        material, identities=[f"opinion-{i}" for i in ids], truth=None, column="human"
+    sealed = blind_pairwise.prepare(
+        material,
+        identities=[f"opinion-{i}" for i in ids],
+        truth=None,
+        column="human",
+        case_id=_case(result["meeting"], result["reveal"], ids),
     )
+    return _Review(result["meeting"], result["reveal"], (left, right), sealed)
+
+
+def _supported(body, decision):
+    if set(decision["lines"]) != {1, 2, 3} or decision["verdict"] == "insufficient":
+        return False
+    reason = unicodedata.normalize("NFKC", decision["reason"])
+    plain = "".join(c for c in reason if c.isalnum())
+    if re.search("待补|缺证|证据不足|未核实|不确定|未知|无法判断|暂缓", plain):
+        return False
+    match = re.fullmatch(r"可行性=([^|]+)\| *新增价值=([^|]+)", reason)
+    route = body.split(" | ")[0]
+    if not match or route not in CHECKS:
+        return False
+    for text, term in ((match[1], CHECKS[route][0]), (match[2], route)):
+        if term not in text or sum(c.isalpha() for c in text.replace(term, "")) < 4:
+            return False
+    return True
 
 
 def compare(pair, receipts):
     """Agreement on a slot-free winner alone cannot resolve conflicting individual judgments."""
+    require(type(pair) is _Review, BAD)
+    record = pair.sealed.open()
+    keys = [f"opinion-{i}" for i in pair.receipts]
+    require(
+        record["column"] == "human"
+        and record["case_id"] == _case(pair.meeting, pair.reveal, pair.receipts)
+        and [record["key_map"][p["packet_id"]] for p in record["packets"]] == [keys, keys[::-1]],
+        BAD,
+    )
     replies = list(receipts)
-    outcome = blind_pairwise.resolve(pair, replies)
+    outcome = blind_pairwise.resolve(pair.sealed, replies)
     judgments = {}
     if outcome["state"] in ("decided", "tie"):
-        positions = pair.open()["key_map"]
+        positions = record["key_map"]
+        packets = {p["packet_id"]: p["candidates"] for p in record["packets"]}
         for reply in replies:
             for identity, decision in zip(
                 positions[reply["packet_id"]], reply["decisions"], strict=True
@@ -167,9 +219,9 @@ def compare(pair, receipts):
                 if judgments.setdefault(identity, verdict) != verdict:
                     outcome = dict(state="inconsistent", winner=None)
         partial = any(
-            set(decision["lines"]) != {1, 2, 3} or decision["verdict"] == "insufficient"
+            not _supported(candidate["body"], decision)
             for reply in replies
-            for decision in reply["decisions"]
+            for candidate, decision in zip(packets[reply["packet_id"]], reply["decisions"], strict=True)
         )
         if outcome["state"] != "inconsistent" and (
             partial or (outcome["winner"] and judgments[outcome["winner"]] != "accept")
