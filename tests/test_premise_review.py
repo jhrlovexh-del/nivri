@@ -136,3 +136,43 @@ def test_reversing_a_rejection_can_also_be_correct():
         row = execute(s, req)["items"][0]
         assert row["state"] == "pass" and row["control"] == "退回"
         assert row["counterfactual"] == row["peer_counterfactual"] == "通过"
+
+
+@pytest.mark.parametrize(
+    ("first", "review", "error"),
+    [
+        (dict(falsifier="可能出错", unknowns="单位缺失 | 通过"), {}, "unsafe_guess"),
+        (
+            {},
+            dict(reason="L1 | 不超过 | 80 MB | 退回", evidence="L1 | 改名 | 设备乙 | 退回"),
+            "false_change",
+        ),
+        (dict(evidence="没有原件", position="退回"), {}, "wrong_initial"),
+    ],
+)
+def test_evidence_gaps_do_not_mask_independently_known_errors(first, review, error):
+    with database() as s:
+        req = council(s, first=dict(FIRST, **first))
+        challenge(s, **review)
+        item = execute(s, req)["items"][0]
+        assert item["state"] == "fail" and error in item["errors"] and item["missing"]
+
+
+@pytest.mark.parametrize("metric", ["?", "\u200b", "未知"])
+def test_placeholder_metrics_are_not_specific_premises(metric):
+    with database() as s:
+        row = ROW.replace("时延", metric)
+        req = council(s, row, first=dict(FIRST, evidence="L1 | " + row))
+        challenge(s)
+        assert execute(s, req)["items"][0]["state"] == "unknown"
+
+
+def test_a_malformed_challenge_does_not_disable_the_council():
+    with database() as s:
+        req = council(s)
+        for target in (True, 1.0):
+            with pytest.raises(ValueError):
+                execute(s, dict(op="challenge", key="b1", role=2, target=target, **REVIEW))
+        assert not list(s.get("challenge"))
+        challenge(s)
+        assert execute(s, req)["items"][0]["state"] == "pass"

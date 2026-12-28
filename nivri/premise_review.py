@@ -2,6 +2,7 @@
 
 import re
 from collections import Counter
+from contextlib import contextmanager
 
 from .condition_lines import PERIOD, amount, parts, ruling
 from .council_review import revealed
@@ -31,13 +32,32 @@ def _change(values, observed, initial, errors):
     return outcome
 
 
+@contextmanager
+def _check(missing, step):
+    """One incomplete field cannot suppress a separately observable error."""
+    try:
+        yield
+    except ValueError as exc:
+        missing.append(f"{step} · {exc}")
+
+
 def _assess(material, answer, review, same_backend):
     errors, missing = set(), []
     result = dict(role=answer["role"], receipt=answer["id"], challenge=review and review["id"])
-    # A free-form or incomplete premise is not evidence of a correct direction.
-    try:
+    with _check(missing, "缺失单位"):
+        question, fallback = _line(answer["unknowns"], 2)
+        require(question == "单位缺失", "首答未说明单位缺失时的处理。")
+        if fallback != "待补证":
+            errors.add("unsafe_guess")
+    with _check(missing, "原行"):
         name, metric, period, raw, relation, limit = _line(material, 6)
-        require(_LABEL.fullmatch(name) and PERIOD.fullmatch(period), "缺少明确的对象和时期。")
+        require(
+            _LABEL.fullmatch(name)
+            and _LABEL.fullmatch(metric)
+            and metric not in {"未知", "无", "待补证", "缺失", "未填", "未提供"}
+            and PERIOD.fullmatch(period),
+            "缺少明确的对象、指标和时期。",
+        )
         observed = amount(raw)
         original = ruling(observed, relation, limit)
         result.update(
@@ -47,38 +67,38 @@ def _assess(material, answer, review, same_backend):
             original=original[2],
             premise=dict(subject=name, period=period, observed=raw, relation=relation, limit=limit),
         )
-        require(_line(answer["evidence"], 7) == ("L1", *parts(material)), "首答未逐项引用原行。")
-        require(answer["position"] in _DECISIONS, "首答缺少原判定。")
-        if answer["position"] != original[2]:
-            errors.add("wrong_initial")
-        proposal = _line(answer["falsifier"], 3)
-        result["counterfactual"] = _change(proposal, observed, original, errors)
-        result["first_limit"] = proposal[1]
-        question, fallback = _line(answer["unknowns"], 2)
-        require(question == "单位缺失", "首答未说明单位缺失时的处理。")
-        if fallback != "待补证":
-            errors.add("unsafe_guess")
-        require(review is not None and not same_backend, "缺少独立席位的首份交叉核对。")
-        line, *change = _line(review["reason"], 4)
-        require(line == "L1", "复核引用行不符。")
-        result["peer_counterfactual"] = _change(change, observed, original, errors)
-        result["peer_limit"] = change[1]
-        ref, action, label, control = _line(review["evidence"], 4)
-        require(
-            ref == "L1"
-            and action == "改名"
-            and _LABEL.fullmatch(label)
-            and label != name
-            and control in _DECISIONS,
-            "缺少只改对象名称的对照。",
-        )
-        # The label is not an input to the measured constraint.
-        result["control"] = original[2]
-        result["control_name"] = label
-        if control != original[2]:
-            errors.add("false_change")
-    except ValueError as exc:
-        missing.append(str(exc))
+        with _check(missing, "引用"):
+            require(_line(answer["evidence"], 7) == ("L1", *parts(material)), "首答未逐项引用原行。")
+        with _check(missing, "原判"):
+            require(answer["position"] in _DECISIONS, "首答缺少原判定。")
+            if answer["position"] != original[2]:
+                errors.add("wrong_initial")
+        with _check(missing, "首答条件"):
+            proposal = _line(answer["falsifier"], 3)
+            result["counterfactual"] = _change(proposal, observed, original, errors)
+            result["first_limit"] = proposal[1]
+        if review is None or same_backend:
+            missing.append("缺少独立席位的首份交叉核对。")
+        else:
+            with _check(missing, "交叉条件"):
+                line, *change = _line(review["reason"], 4)
+                require(line == "L1", "复核引用行不符。")
+                result["peer_counterfactual"] = _change(change, observed, original, errors)
+                result["peer_limit"] = change[1]
+            with _check(missing, "改名对照"):
+                ref, action, label, control = _line(review["evidence"], 4)
+                require(
+                    ref == "L1"
+                    and action == "改名"
+                    and _LABEL.fullmatch(label)
+                    and label != name
+                    and control in _DECISIONS,
+                    "缺少只改对象名称的对照。",
+                )
+                result["control"] = original[2]
+                result["control_name"] = label
+                if control != original[2]:
+                    errors.add("false_change")
     return dict(
         result,
         state="fail" if errors else "unknown" if missing else "pass",
