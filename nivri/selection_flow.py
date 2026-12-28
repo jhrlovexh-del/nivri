@@ -81,7 +81,8 @@ def report(run, task, truth, team):
             ]
         )
     if check := team.get("crosscheck"):
-        lines.extend([f"### 共同错误复查 #{check['receipt']}", *memory.lines(check)])
+        legacy = run["crosscheck"]["version"] == memory.LEGACY
+        lines.extend([f"### 共同错误复查 #{check['receipt']}", *memory.lines(check, legacy=legacy)])
     if trial := team.get("trial"):
         lines.extend([f"### 复核前的原件对照 #{trial['receipt']}", *remedies.lines(trial)])
     if team.get("witnesses"):

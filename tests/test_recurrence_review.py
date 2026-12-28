@@ -149,7 +149,11 @@ def test_shared_operator_only_is_not_evidence_of_delivered_same_cause_correction
     w.run(A)
     # The two members now violate only the deadline. Both constraints use <=.
     _, told, _ = w.run(B.replace(",5,301", ",7,270"))
-    assert told["artifact"]["team"]["crosscheck"]["given"]
+    check = told["artifact"]["team"]["crosscheck"]
+    assert check["given"] and check["evidence"]["field"] == "工期"
+    for text in (told["artifact"]["text"], " ".join(told["selection"]["crosscheck"])):
+        assert "比较符号都是「<=」" in text and "不能据此认定同因" in text
+        assert "同类硬条件" not in text and "7天 > 5天" in text
     with database(w.db) as s:
         result = execute(s, dict(op="recurrence_review", run=told["id"], seal=told["artifact"]["seal"]))
         assert result["state"] == "unknown" and not result["members"]

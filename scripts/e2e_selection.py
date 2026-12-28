@@ -246,10 +246,13 @@ def main():
                 policy = panel.locator(".writerPolicy")
                 expect(policy).to_contain_text("共同错选")
                 if name == "复测一":
+                    expect(policy).to_contain_text("符号相同不能证明原因相同")
+                    expect(policy).not_to_contain_text("共同犯同类错误")
                     policy.get_by_role("button", name="暂停参考任务").click()
                     expect(policy).to_contain_text("已暂停本条经验")
                     policy.get_by_role("button", name="恢复参考任务").click()
                     expect(policy).to_contain_text("交叉核对时会指出")
+                    expect(policy).to_contain_text("符号相同不能证明原因相同")
                     snap("policy", policy)
                 else:
                     expect(policy).to_contain_text("这次撤去专门提示")
@@ -257,20 +260,28 @@ def main():
                 recall = result.locator(".selectionMemory")
                 expect(recall).to_contain_text("交叉答复后有 2 人", timeout=25000)
                 if name == "复测一":
-                    expect(recall).to_contain_text("再次选中同一项")
+                    expect(recall).to_contain_text("两人的首答选中了同一方案")
                     expect(recall).to_contain_text("301元 > 300元")
                     expect(recall).to_contain_text("主笔（席位")
                     expect(recall).to_contain_text("复核人（席位")
-                    expect(recall).to_contain_text("再次违反同类限制")
+                    expect(recall).to_contain_text("比较符号都是「<=」")
+                    expect(recall).to_contain_text("不能据此认定同因")
+                    expect(recall).to_contain_text("是否同因需核对字段和单位")
+                    expect(recall).not_to_contain_text("同类硬条件")
                     snap("coached", recall)
                 else:
                     expect(recall).to_contain_text("本轮撤去")
                     expect(recall).to_contain_text("首答中有 2 人")
                     expect(recall).to_contain_text("上次提示后 #")
                     expect(recall).to_contain_text("交叉后 #")
+                    expect(recall).to_contain_text("没有共同选中")
+                    expect(recall).not_to_contain_text("同类硬条件")
                     snap("withdrawn", recall)
                 page.reload()
                 expect(recall).to_be_visible()
+                expect(recall).to_contain_text(
+                    "不能据此认定同因" if name == "复测一" else "没有共同选中"
+                )
             assert len(log) == 30
             assert not errors, errors
             browser.close()

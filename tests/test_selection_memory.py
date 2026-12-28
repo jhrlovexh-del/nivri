@@ -191,7 +191,9 @@ def test_owner_pause_resume_cannot_reuse_a_preview_and_does_not_modify_history(t
     assert w.cmd("status", run=old["id"])["current"]["artifact"] == old["artifact"]
 
 
-@pytest.mark.parametrize("where", ["origin", "after", "commit", "evidence", "raw"])
+@pytest.mark.parametrize(
+    "where", ["origin", "after", "commit", "evidence", "raw", "version", "unknown"]
+)
 def test_tamper_source_or_criterion_fails_closed_in_a_later_job(tmp_path, where):
     w = experiment(tmp_path)
     _, old, _ = w.run(A)
@@ -208,10 +210,35 @@ def test_tamper_source_or_criterion_fails_closed_in_a_later_job(tmp_path, where)
         modify(w.db, second["id"], lambda r: r["crosscheck"].update(origin=third["id"]))
     if where == "raw":
         modify(w.db, stage["learned_from"][0], lambda r: r.update(text="{}"))
+    if where == "version":
+        modify(w.db, second["id"], lambda r: r["crosscheck"].update(version="selection-memory/1"))
+    if where == "unknown":
+        modify(w.db, second["id"], lambda r: r["crosscheck"].update(version="selection-memory/3"))
     for num in (second["id"], third["id"]):
         now = w.cmd("status", run=num)["current"]
         assert now["status"] == "blocked" and not now["artifact"]
     assert len(w.log) == 21
+
+
+def test_legacy_report_replays_verbatim_but_its_live_explanation_distinguishes_operators(
+    tmp_path, monkeypatch
+):
+    w = experiment(tmp_path)
+    with monkeypatch.context() as old:
+        old.setattr(memory, "VERSION", "selection-memory/1")
+        w.run(A)
+        _, prior, _ = w.run(B)
+    assert "且违反同类硬条件" in prior["artifact"]["text"]
+    count = len(w.log)
+    reopened = w.cmd("status", run=prior["id"])["current"]
+    assert reopened["artifact"] == prior["artifact"] and len(w.log) == count
+    notes = " ".join(reopened["selection"]["crosscheck"])
+    assert "同类硬条件" not in notes and "比较符号都是「<=」" in notes
+    _, current, _ = w.run(C, "pass")
+    assert current["pairing"]["contract"]["crosscheck"]["version"] == "selection-memory/2"
+    assert "没有共同选中" in current["artifact"]["text"]
+    assert "同类硬条件" not in current["artifact"]["text"]
+    assert w.cmd("status", run=current["id"])["current"]["artifact"] == current["artifact"]
 
 
 def test_restore_keeps_delivery_and_turns_off_reuse(tmp_path):

@@ -179,6 +179,9 @@ def validate(s, run, *, depth=0):
         run["id"],
         depth,
     )
+    # v1 sealed different report text. The scope, witnesses and original answers must still match.
+    if expected and run["crosscheck"].get("version") == memory.LEGACY:
+        expected["version"] = memory.LEGACY
     require(expected and digest(expected) == digest(run["crosscheck"]), STALE)
 
 

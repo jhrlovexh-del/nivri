@@ -3,7 +3,8 @@
 from . import selection_constraints as constraints
 from .store import digest, require
 
-VERSION = "selection-memory/1"
+LEGACY = "selection-memory/1"
+VERSION = "selection-memory/2"
 STALE = "选型经验、成员、旧证据或本次方案已变化，请重新预览。"
 REMIND = "remind"
 WITHDRAW = "withdraw"
@@ -37,7 +38,7 @@ def shared(task, truth, first, relation=None):
 
 def freeze(study):
     return dict(
-        version=VERSION,
+        version=study["version"],
         phase=study["phase"],
         source=study["origin"],
         relation=study["relation"],
@@ -52,7 +53,7 @@ def validate_plan(run, task):
     m = run["crosscheck"]
     require(
         "witness" in run
-        and m["version"] == VERSION
+        and m["version"] in (LEGACY, VERSION)
         and m["phase"] in (REMIND, WITHDRAW, CONTRAST)
         and ("policy" in m) == (m["phase"] == CONTRAST)
         and type(m["origin"]) is int
@@ -108,17 +109,27 @@ def follow(check, responses, approved):
     )
 
 
-def lines(check):
+def lines(check, *, legacy=False):
     rows = [
         f"依据任务 #{check['origin']}，两份首答均在出示反例前封存。"
         f"本次首答中有 {check['before_supported']} 人的建议及依据均通过原表核对。"
     ]
     if not check["complete"]:
         rows.append("存在无效首答，不能据此判断是否复发。")
+    elif legacy:
+        # The original report text is part of the signed delivery. Only replay uses v1 wording.
+        rows.append(
+            "两人再次选中同一项，且违反同类硬条件。"
+            if check["repeat"]
+            else "未出现两人共同选中违反同类硬条件的方案。其他错误另计。"
+        )
     elif check["repeat"]:
-        rows.append("两人再次选中同一项，且违反同类硬条件。")
+        rows.append(
+            f"两人的首答选中了同一方案。本次违反的限制与原题的比较符号都是「{check['relation']}」。"
+            "字段和单位可能不同，不能据此认定同因。"
+        )
     else:
-        rows.append("未出现两人共同选中违反同类硬条件的方案。其他错误另计。")
+        rows.append(f"两人的首答没有共同选中违反「{check['relation']}」限制的同一方案。其他错误另计。")
     if check["given"]:
         rows.append(exhibit(check) + "这项提示只在交叉核对时给出。")
     elif check["phase"] == WITHDRAW:
