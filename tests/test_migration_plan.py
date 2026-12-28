@@ -4,6 +4,18 @@ from scripts import migration_plan
 from scripts.migration_plan import challenge, plan
 
 
+def test_migration_includes_the_reviewed_offline_release_before_its_feature_branches():
+    previous = "a06ee04b00f3d1d15763d03618915e5f0ffacc00"
+    rows = [
+        (migration_plan.PARALLEL_BASE, "0.159.0"),
+        (previous, "0.160.0"),
+        ("feature", "0.160.0"),
+        ("release", "0.161.0"),
+    ]
+    snapshots = [sha for sha, _ in rows if sha in migration_plan.EXTRA]
+    assert plan(rows, snapshots) == {"cases": [migration_plan.PARALLEL_BASE, previous], "missing": []}
+
+
 def test_consolidation_preserves_archive_and_rejects_partial_history(monkeypatch):
     tip = migration_plan.ARCHIVE_TIP
     paths = {tip: ["base", "early", tip], "live": ["base", "new"]}

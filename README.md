@@ -4,9 +4,11 @@
 
 一个能让你创建、导入和管理 AI 成员的本地工作台。成员、模型和项目各自独立，换模型保留成员的身份、分工和历史。支持个人工作区和隔离演示。
 
-**0.160.0 · 本地开发候选版**　[打开工作台](docs/desktop.md) · [一个目标交给团队](docs/autonomous-team.md) · [25+6 进展](docs/progress.md) · [验收](docs/acceptance.md)
+**0.161.0 · 本地开发候选版**　[打开工作台](docs/desktop.md) · [一个目标交给团队](docs/autonomous-team.md) · [25+6 进展](docs/progress.md) · [验收](docs/acceptance.md)
 
-本版新增[双序盲评](docs/blind-pairwise.md)、[意图试判](nivri/intent_abstain.py)、[记忆回看](docs/memory-hygiene.md)、[来源变更核对](docs/claim-impact.md)和[多来源事件映射](docs/operations.md)。试判不执行任务，真实模型和人的结果须另行验证。
+本版可在本机[核对十类判断依据](docs/progress.md#0161-如何核对结果)。要看一项工作花了多少时间，先查[首次合格交付](docs/opportunity-review.md)。要比较两种流程，先[登记全部配对](docs/outcome-review.md)。同一份成果被课程和科研采用时，用[学期清单](docs/term-review.md)核实各自的依据。程序检查不代表真实团队提速或本人能力提升。
+
+0.160 的[双序盲评](docs/blind-pairwise.md)、[意图试判](nivri/intent_abstain.py)、[记忆回看](docs/memory-hygiene.md)、[来源变更核对](docs/claim-impact.md)和[多来源事件映射](docs/operations.md)继续可用。
 
 Windows 上双击 [Nivri.cmd](Nivri.cmd)。已登记的工作台会载入原有本机团队和只读交付清单。新安装先按下方步骤构建，未登记时打开隔离演示。启动不会自动向订阅服务发送任务。
 
