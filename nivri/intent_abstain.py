@@ -9,13 +9,23 @@ from .store import digest, require
 VERSION = "intent-abstain/1"
 LOW, HIGH, MARGIN = 0.38, 0.52, 0.12
 RISK = re.compile(
-    r"发送|转发|发给|发出|发一下|发到|发至|发群|外发|上传|发布|推送|提交|分享给|删除|删掉|清空|覆盖|付款|付钱|支付|购买|授权|改权限|"
+    r"发(?:送|给|出|一下|到|至|往|群|邮件|短信|布)|转发|外发|群发|寄给|转交|上传|推送|提交|"
+    r"(?:分享|共享|同步|传送|转存|投递)(?:给|到|至|往|出去)|删除|删掉|移除|清空|清除|销毁|覆盖|"
+    r"付款|付钱|支付|购买|授权|改权限|"
     r"转账(?:给|到|至|[0-9一二三四五六七八九十])|(?:^|请|立即|帮我|现在|直接|替我|确认|代我)转账|转账[。!,.]?$"
 )
 RISK_EN = re.compile(
-    r"(?<![a-z])(?:send|post|upload|publish|delete|pay|e-?mail|forward|share|transfer|purchase)(?![a-z])",
+    r"(?<![a-z])(?:send|post|upload|publish|delete|remove|erase|pay|e-?mail|forward|share|sync|transfer|purchase)(?![a-z])",
     re.I,
 )
+LOCAL = re.compile(
+    r"草拟|起草|撰写|写|拟一|编制|生成|制作|设计|计划|给我一份|列出|整理|归类|分类|排序|压缩|"
+    r"改成|改为|改短|润色|编辑|翻译|总结|归纳|提取|提炼|概括|分析|讲解|解释|比较|对比|核对|"
+    r"复核|检查|校对|校验|计算|统计|估算|"
+    r"(?<![a-z])(?:draft|write|translate|summari[sz]e|check|compare|explain|review|calculate)(?![a-z])",
+    re.I,
+)
+NEXT_ACTION = re.compile(r"(?:[,;。!]|^)(?:接下来|然后|再|随后)|(?:完成|完稿|做完|写完)后|并且")
 MIXED = re.compile(r"讨论|假设|先看看|先聊|如果|若是|必要时|视情况|可以的话|要是|有空就|再决定|拿不准")
 MAYBE = re.compile(r"大概|好像|或许|也许|要不|顺便|顺手|试着|看看行不行|好不好|说不准|酌情|不妨")
 POINTER = re.compile(
@@ -129,6 +139,11 @@ def _preview(goal, project, target, active, prior, revision, *, bound):
     visible_words = "".join(c for c in text if unicodedata.category(c) != "Cf")
     if match := RISK.search(compact) or RISK_EN.search(visible_words):
         signal("external_scope", "consequential_action", match[0])
+    # A missing risk keyword does not establish a recognizable local request.
+    for clause in NEXT_ACTION.split(visible_words):
+        if clause.strip() and not LOCAL.search(clause):
+            signal("action_commit", "unrecognized_action", clause[:80])
+            break
     if match := PASTE.search(text):
         signal("action_commit", "reported_text", match[0])
     if match := MIXED.search(compact):
@@ -159,8 +174,13 @@ def review(s, p, goal, *, target=None):
     require(
         current and type(p["id"]) is int and current["id"] == p["id"], "项目版本已变更，请重新试判。"
     )
-    mission = s.by_id("mission", target) if type(target) is int and 0 < target < 2**63 else None
-    bound = bool(mission and mission["key"] == p["key"] and mission.get("project_id") == p["id"])
+    mission = s.by_id("mission", target) if type(target) is int and 0 < target <= 10**9 else None
+    bound = bool(
+        mission
+        and mission["key"] == p["key"]
+        and type(mission.get("project_id")) is int
+        and mission["project_id"] == p["id"]
+    )
     prior, _ = intent_memory.report(s, p, goal)
     _, active, revision = intent_memory.history(s, p)
     require(prior["revision"] == revision, "项目意图示例已变更，请重新试判。")

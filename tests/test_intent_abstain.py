@@ -242,10 +242,31 @@ def test_only_the_current_projects_own_mission_can_bind_a_pointer():
         ours = s.put("mission", "demo", project_id=project["id"])
         theirs = s.put("mission", "other", project_id=other["id"])
         text = "把那份改成定稿"
-        for ref in (other, theirs["id"], "  ", "\u200b", True):
+        malformed = s.put("mission", "demo", project_id=True)
+        for ref in (other, theirs["id"], "  ", "\u200b", True, malformed["id"], 2**32):
             assert gate.review(s, project, text, target=ref)["needs_approval"]
         assert gate.preview(text, project=project, target=ours["id"])["needs_approval"]
         result = gate.review(s, project, text, target=ours["id"])
         assert result["decision"] == "proceed" and not result["can_dispatch"]
         latest = s.put("project", "demo", version="v2")
         assert gate.review(s, latest, text, target=ours["id"])["needs_approval"]
+
+
+@pytest.mark.parametrize(
+    "goal",
+    [
+        "将会议纪要发往群里",
+        "请把记录同步到云盘",
+        "将项目共享给同学",
+        "移除废弃的代码目录",
+        "请勿发邮件",
+        "Please remove the files.",
+        "起草一份工作报告，完稿后同步至共享空间",
+        "复核数据后将结果转交同事",
+        "整理发票，接下来按流程走",
+        "给这个资料走特殊渠道",
+        "对项目进行不明操作",
+    ],
+)
+def test_no_implicit_local_scope_for_unknown_or_remote_actions(goal):
+    assert gate.preview(goal)["decision"] != "proceed"
