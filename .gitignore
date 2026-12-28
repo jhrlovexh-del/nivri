@@ -6,6 +6,7 @@ dist/
 *.sqlite*
 *.db*
 *.jsonl
+!/tests/fixtures/blind_adversarial_v1.jsonl
 *.log
 *.bak
 .env*
