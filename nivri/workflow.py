@@ -47,6 +47,11 @@ def project(s, role, key, op, d, *, research=None):
         if d["result"] == "pass":
             work_records.verify_delivery(s, old)
         data = text(d, "claim counterexample proof result version")
+        if "assessment" in d:
+            from .opportunity_review import PLAN, assessment
+
+            require(s.last(PLAN, key), "请先在立项时登记质量门槛")
+            data["assessment"] = assessment(d["assessment"])
         receipt = s.put("review", key, role=role, owner=old["owner"], round=old["id"], **data)
         verdict = {"pass": "通过", "fail": "未通过", "unknown": "证据不足"}[d["result"]]
         notify(
@@ -97,6 +102,7 @@ def project(s, role, key, op, d, *, research=None):
         k: v
         for k, v in old.items()
         if k not in ("id", "at", "key", "stage", "proof", "version", "previous", "review_id", "ability")
+        and k != "opportunity_seal"
     }
     data = text(d, "proof")
     if j <= i:
@@ -138,6 +144,8 @@ def project(s, role, key, op, d, *, research=None):
             )
             work_records.verify_delivery(s, old)
             data["review_id"] = rev["id"]
+            if opportunity := s.last("opportunity_plan", key):
+                data["opportunity_seal"] = digest([opportunity, old, rev, s.now.isoformat()])
         elif d.get("track") == "team":
             from .research_flow import team_lesson
 

@@ -19,6 +19,7 @@ if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from nivri import handoff
+from nivri.opportunity_review import covered as _covered
 from nivri.replication import sensitivity
 from nivri.store import Store, digest, encode, fields, integer, require, utc
 
@@ -147,19 +148,6 @@ def _read(entry, method, *, timing_only=False):
         conn.execute("pragma query_only=on")
         conn.execute("begin")
         return _verify(Store(conn, utc()), entry, method, timing_only=timing_only)
-
-
-def _covered(windows):
-    """Length of the union of half-open intervals. Idle gaps are excluded."""
-    total = 0
-    last = None
-    for start, end in sorted(windows):
-        if last is None or start > last:
-            last = start
-        if end > last:
-            total += end - last
-            last = end
-    return total
 
 
 def _coverage(pairs):
