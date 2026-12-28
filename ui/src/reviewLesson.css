@@ -1,0 +1,29 @@
+.reviewLesson {
+  margin-block: 12px;
+  padding: 12px;
+  border-radius: 9px;
+  background: var(--rail);
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.reviewLesson summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.reviewLesson p {
+  margin: 10px 0;
+}
+.reviewMethods {
+  display: grid;
+  gap: 6px;
+}
+.reviewMethods > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px 12px;
+}
+.reviewMethods span {
+  font-variant-numeric: tabular-nums;
+}
