@@ -47,6 +47,14 @@ def project(s, role, key, op, d, *, research=None):
         if d["result"] == "pass":
             work_records.verify_delivery(s, old)
         data = text(d, "claim counterexample proof result version")
+        if "assessment" in d:
+            from .opportunity_review import PLAN, assessment
+            from .opportunity_review import independent as independent_reviewer
+
+            opportunity = s.last(PLAN, key)
+            require(opportunity, "请先在立项时登记质量门槛")
+            independent_reviewer(s, opportunity, role)
+            data["assessment"] = assessment(d["assessment"])
         receipt = s.put("review", key, role=role, owner=old["owner"], round=old["id"], **data)
         verdict = {"pass": "通过", "fail": "未通过", "unknown": "证据不足"}[d["result"]]
         notify(
@@ -97,6 +105,7 @@ def project(s, role, key, op, d, *, research=None):
         k: v
         for k, v in old.items()
         if k not in ("id", "at", "key", "stage", "proof", "version", "previous", "review_id", "ability")
+        and k != "opportunity_seal"
     }
     data = text(d, "proof")
     if j <= i:
@@ -157,6 +166,11 @@ def project(s, role, key, op, d, *, research=None):
             )
             data.update(ability=exam["id"], review_id=old["review_id"])
     new.update(data)
+    if j == 6 and (opportunity := s.last("opportunity_plan", key)):
+        from .opportunity_review import seal
+
+        signed = dict(new, key=key, stage=j, version=version, previous=old["id"], at=s.now.isoformat())
+        new["opportunity_seal"] = seal(opportunity, old, rev, signed)
     result = s.put("project", key, stage=j, version=version, previous=old["id"], **new)
     if j == 5:
         route = plan(s, dict(role=role, kind="critical", project=key, contributors=new["contributors"]))
