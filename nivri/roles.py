@@ -86,9 +86,25 @@ MODES = {
 }
 
 
+# Zero records the absence of a template. It is never a member number.
+FREE = Role(
+    "",
+    "自定义",
+    "按当前任务协助完成可核对的成果。",
+    "需要先确认什么，什么证据会改变判断？",
+    "说明依据、结果和仍待验证的部分。",
+    (),
+    "找一种其他领域的做法，说明它能否用于当前任务。",
+)
+
+
+def role_for(value):
+    return ROLES.get(template_id(value), FREE)
+
+
 def template_id(value):
-    if type(value) is not int or value not in ROLES:
-        raise ValueError("role must be 1..6")
+    if type(value) is not int or (value != 0 and value not in ROLES):
+        raise ValueError("请选择有效模板或自定义")
     return value
 
 
@@ -98,7 +114,7 @@ def tier(kind, *, consequential=False, dispute=False):
 
 
 def peer(owner, contributors=()):
-    return next((n for n in ROLES[template_id(owner)].peers if n not in contributors), None)
+    return next((n for n in role_for(owner).peers if n not in contributors), None)
 
 
 def wheel(role, day=None, weights=(60, 25, 15), offset=0):
@@ -106,12 +122,14 @@ def wheel(role, day=None, weights=(60, 25, 15), offset=0):
     d = day or date.today()
     slot = (d.toordinal() * 7 + 3 * template_id(role) + offset) % 20
     if slot * 5 < weights[0]:
-        return "core", ROLES[role].question
+        return "core", role_for(role).question
     if slot * 5 < sum(weights[:2]):
-        return "adjacent", ROLES[role].bridge
+        return "adjacent", role_for(role).bridge
     return "open", "从主线外找一个能改变取舍的方法。核原始出处与一个失败例，无行动价值就不打扰。"
 
 
-def brief(role, level, mode="collab"):
-    r = ROLES[template_id(role)]
+def brief(role, level, mode="collab", *, profile=None):
+    r = role_for(role)
+    if profile and not role:
+        return f"T{level} {STEPS[level]}。{profile['question']} {profile['test']} {MODES[mode]}"
     return f"T{level} {STEPS[level]}。{r.question} {r.test} {MODES[mode]}"

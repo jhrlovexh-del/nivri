@@ -1,31 +1,49 @@
 """Provider-neutral local hand-off. No network requests or execution of saved content."""
 
+from . import handoff, profiles, provenance
+from .inbox import external_message
 from .service import execute
 from .store import integer, require
-from .team import member, notify, pending, resolve, tick
+from .team import member, notify, pending, tick
 
 # This is a restricted command set for cooperative adapters, not an authentication mechanism.
 AGENT_OPS = frozenset(
     """
     context plan recall reuse remember retire signal explore reflect note project advance
-    review meeting opinion challenge skill experiment history check_case
+    review meeting opinion challenge skill experiment history check_case check_values
 """.split()
 )
 
 
 def agent(s, n, d):
-    member(s, n)
+    person = member(s, n)
+    if isinstance(d, dict) and d.get("op") in handoff.AGENT:
+        require(integer(d.get("role", n), 1) == n, "不能代替其他成员")
+        return handoff.agent_action(s, n, {k: v for k, v in d.items() if k != "role"})
+    require(profiles.route(s, person)["mode"] == "legacy", "已选择执行方式的档案仅开放逐次派工")
     require(isinstance(d, dict) and d.get("op") in AGENT_OPS, "请本人操作")
     require(d.get("role", n) == n, "不能代替其他成员")
     if d["op"] == "meeting":
         row = s.last("council", d["key"])
         require(row and n in row["panel"], "不在名单")
     if d["op"] == "remember":
+        require(not provenance.SCOPE.intersection(d), "关联项目证据需本人操作")
         require(d["layer"] not in ("identity", "user") and not d.get("shared"), "请本人确认记忆范围")
+    if d["op"] == "reuse":
+        require(
+            not any(
+                r["id"] == d.get("entry") and r.get("evidence_ids") for r in s.get("remember", d["key"])
+            ),
+            "请本人选择项目结论",
+        )
     if d["op"] == "retire":
         rec = next((v for v in s.get("remember", d["key"]) if v["id"] == d["replaces"]), None)
         require(
-            rec and rec["layer"] not in ("identity", "user") and not rec["shared"], "请本人确认变更"
+            rec
+            and rec["layer"] not in ("identity", "user")
+            and not rec["shared"]
+            and not rec.get("evidence_ids"),
+            "请本人确认变更",
         )
     if d["op"] == "note":
         require(d.get("kind") not in ("decision", "request"), "不能代替本人发言")
@@ -35,26 +53,95 @@ def agent(s, n, d):
             (not prev or prev["stage"] <= 2) and integer(d["stage"], 0, 4) <= 2,
             "工具测试与真实验收交本人核对",
         )
-    return execute(s, {**d, "role": n})
+    result = execute(s, {**d, "role": n})
+    if d["op"] == "history":
+        result["practice"] = [x for x in result["practice"] if not x.get("project")]
+        # Older reuse events hold only the memory id, never its project scope.
+        # Resolve even retired originals. Unknown origins stay owner-only.
+        if result["reuse"]:
+            allowed = {
+                row["id"]
+                for row in s.get("remember", d["key"])
+                if "project" not in row
+                and not row.get("evidence_ids")
+                and (row["role"] == n or row.get("shared"))
+            }
+            result["reuse"] = [row for row in result["reuse"] if row["entry"] in allowed]
+    if d["op"] == "context":
+        # Context carries numeric review ids and reminders, unlike recall's rows.
+        linked = {r["id"] for r in s.get("remember") if r.get("evidence_ids")}
+        result["verify"] = [i for i in result["verify"] if i not in linked]
+        hidden = {f"memory.{i}" for i in linked}
+        result["inbox"] = [row for row in result["inbox"] if row["subject"] not in hidden]
+    if d["op"] in ("context", "recall"):
+        # Only an explicitly selected handoff may include linked claims.
+        for field in ("active", "usable", "verify", "archive"):
+            if field in result:
+                result[field] = [
+                    r for r in result[field] if not isinstance(r, dict) or not r.get("evidence_ids")
+                ]
+    return result
+
+
+def _external_id(value):
+    # Store external IDs only in decimal strings, never SQLite integer keys
+    # or JSON numbers interpreted through a browser's floating-point type.
+    return integer(value, 1, (1 << 64) - 1)
 
 
 def sync(s, incoming, closed=()):
     """Mirror only stable positive integer IDs. Never infer closure from a missing row."""
-    notifications = tick(s)
-    added = cleared = 0
-    closed = {integer(i, 1) for i in closed}
+    closed = {_external_id(i) for i in closed}
+    batch = {}
     for row in incoming:
         require(set(row) == {"id", "role"}, "only id and role allowed")
-        i, n = integer(row["id"], 1), integer(row["role"], 1)
+        i, n = _external_id(row["id"]), integer(row["role"], 1)
         require(i not in closed, "inconsistent source")
+        batch[i, n] = None
+    # A caller may catch a mapping error inside its own transaction.
+    s.conn.execute("SAVEPOINT mirror_batch")
+    try:
+        result = _mirror(s, batch, closed)
+    except BaseException:
+        s.conn.execute("ROLLBACK TO mirror_batch")
+        raise
+    finally:
+        s.conn.execute("RELEASE mirror_batch")
+    return result
+
+
+def _mirror(s, batch, closed):
+    notifications = tick(s)
+    added = cleared = 0
+    # A final source receipt applies to every recipient, including a delayed first delivery.
+    final = set()
+    for i in closed:
+        if not s.last("external_closed", str(i)):
+            s.put("external_closed", str(i))
+    checked = set()
+    for i, n in batch:
+        if i not in checked:
+            checked.add(i)
+            if s.last("external_closed", str(i)):
+                final.add(i)
+        if i in final:
+            member(s, n)
+            continue
         subject = f"external.{i}"
-        message = f"协作记录 #{i} 有变化。由负责人回原收件箱核对，处理后在来源处登记。"
-        if not notify(s, n, subject, str(i), message).get("duplicate"):
+        if not notify(s, n, subject, str(i), external_message(i), origin="external").get("duplicate"):
             added += 1
-    for row in pending(s):
-        if row["subject"].startswith("external.") and row["revision"].isdecimal():
-            i = int(row["revision"])
-            if i in closed and row["subject"] == f"external.{i}":
-                resolve(s, row["role"], row["id"], f"原收件箱已登记处理 #{i}")
-                cleared += 1
+    refs = {str(i) for i in closed}
+    # Read the current pending set once in this transaction. Only independent
+    # external notifications are eligible. Never resolve by local subject alone.
+    for row in pending(s) if refs else ():
+        ref = row["revision"]
+        if row.get("origin") == "external" and ref in refs and row["subject"] == "external." + ref:
+            s.put(
+                "resolved",
+                str(row["id"]),
+                role=row["role"],
+                ticket=row["id"],
+                proof=f"原收件箱已登记处理 #{ref}",
+            )
+            cleared += 1
     return {"new": added, "closed": cleared, "reviews": notifications["created"]}

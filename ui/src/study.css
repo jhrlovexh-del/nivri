@@ -1,0 +1,70 @@
+.study {
+  margin-top: 10px;
+  line-height: 1.65;
+  font-size: 13px;
+  padding: 12px 16px;
+  background: var(--rail);
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+.studyTitle,
+.studyActions,
+.studyActions button {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.studyTitle > svg,
+.studyActions button {
+  color: var(--green);
+}
+.study small,
+.studyStats,
+.study summary,
+.study [role="status"] {
+  color: var(--sub);
+  font-size: 12px;
+}
+.studyTitle small {
+  margin-left: auto;
+}
+.studyFormula {
+  font:
+    14px/1.6 ui-monospace,
+    monospace;
+  margin: 6px 0;
+}
+.studyError {
+  margin: 4px 0;
+  font-weight: 550;
+}
+.studyActions {
+  gap: 4px 16px;
+}
+.studyActions button {
+  min-height: 34px;
+  font-size: 13px;
+}
+.studyActions button:hover {
+  text-decoration: underline;
+}
+.previousTable summary {
+  font-size: 13px;
+  color: var(--sub);
+  margin: 8px 0;
+}
+.previousTable summary,
+.study summary {
+  cursor: pointer;
+}
+.previousTable pre,
+.study pre {
+  overflow: auto;
+  max-height: 180px;
+  margin: 6px 0;
+  white-space: pre;
+}
+.study [role="status"] {
+  margin-top: 6px;
+}

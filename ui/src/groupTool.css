@@ -1,0 +1,82 @@
+.groupTool {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.groupTool .toolReading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+  align-items: baseline;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.groupTool .toolReading > div:last-child {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.groupTool small {
+  display: block;
+  margin-top: 4px;
+  line-height: 1.6;
+}
+.groupTool pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 26rem;
+  overflow: auto;
+  max-width: 100%;
+  font:
+    12px/1.75 ui-monospace,
+    monospace;
+}
+.groupTool details {
+  padding: 10px 0;
+}
+.groupTool summary {
+  cursor: pointer;
+}
+.toolTeam {
+  margin-block: 16px;
+  border-block: 1px solid var(--line);
+  padding: 14px 0 6px;
+}
+.toolTeam ol {
+  padding-inline-start: 1.4em;
+  line-height: 1.85;
+}
+.toolTeam .toolReading small {
+  text-align: inherit;
+}
+.toolTeam .toolObjection {
+  margin-block: 14px;
+}
+.toolTeam .toolObjection span,
+.toolTeam .toolVerdict {
+  display: inline-block;
+  max-width: 100%;
+}
+.toolTeam .selectionEvidence p {
+  display: block;
+  font-variant-numeric: tabular-nums;
+}
+.toolScope {
+  padding-block: 12px;
+  margin-block: 8px;
+  line-height: 1.65;
+  border-block: 1px solid var(--line);
+}
+.toolScope select {
+  min-width: 0;
+  max-width: 100%;
+  flex: 1 1 200px;
+  padding: 8px;
+  color: inherit;
+  background: inherit;
+  font: inherit;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.toolScope .missionActions span {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
