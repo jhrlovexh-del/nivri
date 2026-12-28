@@ -84,6 +84,10 @@ def execute(s, d):
         from . import opportunity_review
 
         return opportunity_review.report(s, d)
+    if op in ("outcome_plan", "outcome_review"):
+        from . import outcome_review
+
+        return outcome_review.report(s, d)
     if op in project_study.OPS:
         return project_study.action(s, d)
     if op in quantity_lab.OPS:

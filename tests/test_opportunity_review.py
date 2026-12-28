@@ -49,8 +49,8 @@ def advance(s, key, stage, **extra):
     )
 
 
-def open_case(s, key="demo", **changes):
-    execute(s, dict(op="project", role=1, key=key, title="评估", goal="核算", version="v1"))
+def open_case(s, key="demo", *, goal="核算", **changes):
+    execute(s, dict(op="project", role=1, key=key, title="评估", goal=goal, version="v1"))
     proposal = advance(s, key, 1)
     choices = [
         dict(method=m, quality=q, minutes=t, cents=c, feasible=f)
