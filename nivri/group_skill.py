@@ -78,8 +78,7 @@ def _accepted(s, run, use, results, review_id, member, start, cutoff):
     transport = s.last("handoff_transport", str(job["id"]))
     claim = receipt_chain.claimed(s, job)
     reader = receipt_chain.claimed(s, review)
-    (accepted,) = s.get("handoff_accept", str(review_id))
-    require(accepted["id"] == review["accepted"], BAD)
+    accepted = receipt_chain.acceptance(s, review)
     receipt_chain.ordered(
         s.by_id("skill", start),
         note,

@@ -50,13 +50,13 @@ def _estimate(s, req, *options):
     return execute(s, dict(req, estimates=estimates))
 
 
-def case(s, name, complete_answer):
+def case(s, name, complete_answer, *, role=1, text=None):
     project = s.last("project", "demo")
     note = execute(
         s,
         dict(
             op="note",
-            role=1,
+            role=role,
             key="demo",
             expected=project["id"],
             kind="request",
@@ -66,8 +66,47 @@ def case(s, name, complete_answer):
     job = confirm(
         s, dict(op="handoff", key="demo", expected=project["id"], note=note["id"], memory_ids=[])
     )["id"]
-    complete(s, job, text="地貌为丘陵。" + ("湿度为百分之四十。" if complete_answer else ""))
+    complete(
+        s, job, n=role, text=text or "地貌为丘陵。" + ("湿度为百分之四十。" if complete_answer else "")
+    )
     return job, list(s.get("requirement_check"))[-1]
+
+
+def test_author_cannot_serve_as_the_only_independent_reviewer(tmp_path):
+    db, _ = fixture(tmp_path)
+    with database(db) as s:
+        job, source = case(s, "甲", False, role=2)
+        for seat in (1, 2):
+            with pytest.raises(ValueError):
+                confirm(s, dict(op="handoff_review", job=job, reviewer=seat))
+        result = _estimate(s, request(s, "demo", source["id"]), _quote("member", minutes=1))
+        assert result["blockers"] == ["conflict"] and not result["shortlist"]
+
+
+@pytest.mark.parametrize(
+    "absence", ["湿度未采集，无法提供", "湿度没有数据", "湿度：暂无观测数据", "湿度 data not available"]
+)
+def test_accepted_absent_data_is_not_a_repaired_handoff(tmp_path, absence):
+    db, _ = fixture(tmp_path)
+    with database(db) as s:
+        _, source = case(s, "甲", False)
+        job, _ = case(s, "乙", True, text=f"地貌为丘陵。{absence}。")
+        review(s, job)
+        result = _estimate(s, request(s, "demo", source["id"]), _quote("member", minutes=1))
+        assert result["cause"] == "material" and not result["resolved"]
+        assert result["next_check"] == "originals" and not result["shortlist"]
+
+
+def test_two_acceptances_for_one_review_break_the_receipt_chain(tmp_path):
+    db, _ = fixture(tmp_path)
+    with database(db) as s:
+        _, source = case(s, "甲", False)
+        job, _ = case(s, "乙", True)
+        check = review(s, job)
+        signed = s.last("handoff_accept", str(check))
+        s.put("handoff_accept", str(check), receipt=signed["receipt"], parent=job)
+        result = execute(s, request(s, "demo", source["id"]))
+        assert result["cause"] == "unknown" and not result["resolved"]
 
 
 def test_missing_then_visible_handoff_with_independent_acceptance_keeps_other_choices_off(tmp_path):

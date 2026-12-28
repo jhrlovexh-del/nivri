@@ -8,6 +8,13 @@ from .store import digest, fields, integer, require
 BAD = "请核对项目版本、故障或交接记录及同条件估算。"
 ERRORS = (KeyError, ValueError, TypeError, IndexError, AttributeError, ArithmeticError)
 FACTORS = ("baseline", "handoff", "responsibility", "skill", "member", "model", "tool")
+UNAVAILABLE = re.compile(
+    r"(?:未能?|无法|没有|尚未|暂未)(?:采集|收集|记录|取得|获得|提供|测得|测量|获取|观测|核实)"
+    r"|(?:缺少|缺失|没有|暂无|尚无|无|找不到)(?:相关|观测|实测|可用|有效|原始)?(?:数据|数值|记录|读数|资料)"
+    r"|(?:数据|读数|资料)(?:不可用|缺失|不足)|(?:未知|不详|待测|暂缺)"
+    r"|\b(?:no data|not (?:available|collected|measured|provided)|unavailable|unknown)\b",
+    re.I,
+)
 CAUSES = {
     "environment": ("environment", "connection"),
     "input": ("input", "originals"),
@@ -116,7 +123,7 @@ def _accepted(s, project, job):
         review,
         receipt_chain.claimed(s, review),
         review["reply"],
-        s.by_id("handoff_accept", review["accepted"]),
+        receipt_chain.acceptance(s, review),
     )
     return review
 
@@ -182,7 +189,9 @@ def _handoff(s, project, source):
         return result
     result["receipts"].extend((after["id"], trial["actual"], trial["id"]))
     review = _accepted(s, project, after)
-    if not trial["missing"] and review:
+    if UNAVAILABLE.search(after["reply"]["text"]):
+        result.update(cause="material", next_check="originals")
+    elif not trial["missing"] and review:
         result.update(resolved=True, next_check="verify_handoff")
         result["receipts"].extend((review["id"], review["accepted"]))
     return result
@@ -280,7 +289,10 @@ def report(s, request):
         finding = dict(
             cause="unknown", next_check="receipts", receipts=[], replayed=False, resolved=False
         )
-    gaps = cooperation.gaps(s, [project], team.members(s))
+    # The executing seat is not necessarily in the project's contributor list.
+    worker = run.get("lead") if run else author["role"]
+    scope = dict(project, contributors=[*project["contributors"], worker])
+    gaps = cooperation.gaps(s, [scope], team.members(s))
     blockers = sorted(gaps[0]["causes"][project["key"]]) if gaps else []
     finding.update(
         record=number,
