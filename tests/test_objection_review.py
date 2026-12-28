@@ -117,6 +117,15 @@ def test_invitation_inside_the_original_material_prevents_spontaneous_credit(tmp
         assert row["valid"] and row["origin"] == "invited" and not result["early"]
 
 
+@pytest.mark.parametrize("source", ["甲方案不合规", "甲不行", "UseOptionB", "本轮只拿乙"])
+def test_only_neutral_source_identifiers_allow_spontaneous_credit(tmp_path, source):
+    path, _, _, req, _, _ = delivery(tmp_path, table=TABLE.replace("账单A", source))
+    with database(path) as s:
+        result = execute(s, req)
+        assert not result["early"] and result["state"] == "verified"
+        assert result["items"][1]["origin"] in ("invited", "unknown")
+
+
 def test_wrong_raw_value_is_invalid_even_if_the_member_picks_the_right_option(tmp_path):
     path, _, team, req, _, _ = delivery(
         tmp_path, lambda stage, n: suggestion("乙", "R1C2", "300") if n == 2 else None

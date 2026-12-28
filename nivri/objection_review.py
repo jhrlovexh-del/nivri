@@ -2,7 +2,7 @@
 
 import re
 
-from . import selection_owner, selection_recall, selection_trace
+from . import selection_data, selection_owner, selection_recall, selection_trace
 from . import selection_panel as panel
 from .store import integer, require
 
@@ -15,18 +15,38 @@ _CUE = re.compile(
 )
 
 
-def initial_cue(task):
+_LABEL = re.compile(
+    r"(?:(?:方案|设备|项目|报价|账单|记录|测量|清单|收据|发票|数据|材料|来源|样本|凭证|"
+    r"原始|盲测|对照|新|旧|表|单|组|行|列|指标|选项|私表|文件|报告|"
+    r"table|source|option|data|doc|quote|src|ref|[甲乙丙丁戊己庚辛壬癸一二三四五六七八九十0-9_.-]))*"
+    r"[A-Za-z]?[0-9]*",
+    re.I,
+)
+_METRICS = set(
+    "工期 时间 时延 延迟 成本 价格 预算 费用 金额 报价 覆盖率 准确率 误差 质量 "
+    "精度 性能 吞吐量 能耗 功耗 容量 频率 数量 评分 得分 速度 重量 距离".split()
+)
+_UNITS = set(selection_data.UNITS) | set("元 万元 美元 % 个 分 次 米 千米 克 千克 瓦 W kg m ms".split())
+
+
+def initial_origin(task):
     fields = re.sub(r"[\s_.-]", "", task.material)
-    return bool(
+    if (
         _CUE.search(re.sub(r"[\s_.-]", "", task.goal))
         or _CUE.search(fields)
         or re.search(
-            r"请|提示|复查|超|违规|越界|不符|改选|应选|别选|换成|收回|警告|警示|不达标|"
+            r"请|提示|复查|超|违规|不合规|越界|不符|改选|应选|别选|换成|收回|警告|警示|不达标|"
             r"avoid|choose|prefer|exceed|overlimit|disqualif|switch",
             fields,
             re.I,
         )
-    )
+    ):
+        return "invited"
+    labels = set(task.options) | {fact["source"] for fact in task.facts.values()}
+    labels.update(set(task.names) - _METRICS)
+    if not all(_LABEL.fullmatch(label) for label in labels) or not set(task.units.values()) <= _UNITS:
+        return "unknown"
+    return "initial"
 
 
 def _origin(trace, row):
@@ -36,9 +56,8 @@ def _origin(trace, row):
     # The replay checked the hash of each complete prompt, including the task,
     # table, schema, cited values, and any cue on this specific seat's route.
     if stage == panel.INITIAL:
-        if initial_cue(trace.task):
-            return "invited", request["id"]
-        return "initial", None
+        origin = initial_origin(trace.task)
+        return origin, request["id"] if origin == "invited" else None
     if team.get("crosscheck", {}).get("given"):
         hint = next(
             r for r in trace.requests.values() if r["role"] == row["role"] and r["stage"] == panel.QUERY
