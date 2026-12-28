@@ -76,6 +76,10 @@ def execute(s, d):
         from . import group_skill
 
         return group_skill.report(s, d)
+    if op == "team_gap":
+        from . import team_gap
+
+        return team_gap.report(s, d)
     if op in project_study.OPS:
         return project_study.action(s, d)
     if op in quantity_lab.OPS:
