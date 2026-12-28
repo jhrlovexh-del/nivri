@@ -158,7 +158,7 @@ def test_evidence_gaps_do_not_mask_independently_known_errors(first, review, err
         assert item["state"] == "fail" and error in item["errors"] and item["missing"]
 
 
-@pytest.mark.parametrize("metric", ["?", "\u200b", "未知"])
+@pytest.mark.parametrize("metric", ["?", "\u200b", "未知", "-", "_", "_-_"])
 def test_placeholder_metrics_are_not_specific_premises(metric):
     with database() as s:
         row = ROW.replace("时延", metric)

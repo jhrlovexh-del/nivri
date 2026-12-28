@@ -9,7 +9,7 @@ from .council_review import revealed
 from .store import digest, require
 
 _DECISIONS = ("通过", "退回")
-_LABEL = re.compile(r"[A-Za-z0-9_\u4e00-\u9fff-]{1,32}")
+_LABEL = re.compile(r"(?=.*[A-Za-z0-9\u4e00-\u9fff])[A-Za-z0-9_\u4e00-\u9fff-]{1,32}")
 
 
 def _line(text, count):
