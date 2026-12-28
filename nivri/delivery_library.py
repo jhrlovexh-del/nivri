@@ -79,7 +79,8 @@ def _row(s, slot, source, number, active):
     state = item["state"]
     if state == "unfinished" and not slot and number == active:
         state = "running"
-    if view and view["old"]:
+    # inspect_item only returns a group view after the scope and original were verified.
+    if view and view["old"] and item["kind"] != "group_tool":
         state = "superseded"
     ready = state == "delivered"
     seconds = end.get("seconds") if end else None

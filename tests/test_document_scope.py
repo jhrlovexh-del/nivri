@@ -15,14 +15,14 @@ from nivri.store import database, digest
 from nivri.team import configure
 
 
-def advance(s, stage, version="v1"):
+def advance(s, stage, version="v1", *, key="team"):
     return execute(
         s,
         dict(
             op="advance",
-            key="team",
+            key=key,
             role=1,
-            expected=s.last("project", "team")["id"],
+            expected=s.last("project", key)["id"],
             version=version,
             stage=stage,
             reason="新一轮",

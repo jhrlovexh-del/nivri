@@ -1779,6 +1779,7 @@ export function Mission({
             </div>
           )}
           {current.reusable &&
+            !current.old &&
             !current.group_result?.transfer &&
             info.can_compute &&
             !useChat && (

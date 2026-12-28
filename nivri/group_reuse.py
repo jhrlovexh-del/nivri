@@ -9,6 +9,7 @@ from . import (
     group_flow,
     group_named,
     group_runtime,
+    profiles,
     source_revisions,
     table_methods,
 )
@@ -41,11 +42,23 @@ def origin(run):
     )
 
 
+def in_scope(s, p, run):
+    """Only a native tool can follow uninterrupted advances of the same project."""
+    if not p or p["key"] != run["key"]:
+        return False
+    if run["project_id"] == p["id"]:
+        return True
+    if not profiles.same_scope(s, p, run["project_id"]):
+        return False
+    tool = parent(s, run) if run.get("flow") == data.REUSE else run
+    return origin(tool) and tool["flow"] != data.LOAN
+
+
 def history(s, p, key, target):
     for run in s.get("mission", p["key"]):
         if (
             origin(run)
-            and run["project_id"] == p["id"]
+            and in_scope(s, p, run)
             and data.instruction(run["goal"], run["table"]) == (key, target)
         ):
             yield run
@@ -155,8 +168,10 @@ def read(run):
 def parent(s, run):
     number = integer(run["reuse"]["origin"], 1, run["id"] - 1)
     old = s.by_id("mission", number)
+    # Replay the relationship at dispatch, even after a later project reset.
+    project = s.by_id("project", integer(run["project_id"], 1, run["id"] - 1))
     require(
-        old and origin(old) and old["project_id"] == run["project_id"] and old["key"] == run["key"],
+        old and origin(old) and old["key"] == run["key"] and in_scope(s, project, old),
         data.BAD,
     )
     return old

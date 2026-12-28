@@ -670,6 +670,7 @@ def group_research_case(ok, *, specified=False, contrast=False, discovery=False)
                 "工具已通过留出核对" if ok else "留出组未开启", timeout=15000
             )
             if specified and ok:
+                check_tool_advance(page, panel, path)
                 reuse_project_tool(page, panel, result)
             assert len(log) == (4 if trials else 5 if ok and not contrast else 6) and not errors, (
                 log,
@@ -677,6 +678,45 @@ def group_research_case(ok, *, specified=False, contrast=False, discovery=False)
             )
             browser.close()
     print("Local team tool review", ok, "reloaded, 1440/390/320 OK")
+
+
+def check_tool_advance(page, panel, path):
+    from nivri.service import execute
+
+    loan = panel.get_by_text("借给其他项目", exact=True)
+    expect(loan).to_have_count(1)
+    with database(path) as s:
+        p = s.last("project", "local-team")
+        execute(
+            s,
+            dict(
+                op="advance",
+                key=p["key"],
+                expected=p["id"],
+                version=p["version"],
+                role=p["owner"],
+                stage=1,
+                proof="核对阶段",
+                value="重用同一程序",
+                alternative="手算",
+                displaced="无",
+                why_now="接收新数据",
+                stop="口径改变",
+                salvage="历史数据",
+                cost="本机",
+                test="逐项复算",
+                minutes=10,
+            ),
+        )
+    page.reload()
+    for w in (1440, 390, 320):
+        page.set_viewport_size(dict(width=w, height=912))
+        for name in ("填入新数据", "停用此版工具"):
+            button = panel.get_by_role("button", name=name, exact=True)
+            expect(button).to_be_visible(timeout=15000)
+            expect(button).to_be_enabled()
+        expect(loan).to_have_count(0)
+        assert panel.evaluate("e=>e.scrollWidth<=e.clientWidth+1")
 
 
 def reuse_project_tool(page, panel, result):

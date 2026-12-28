@@ -238,7 +238,10 @@ def _view(s, run, active, p):
                     code = "owner_hold"
     if run.get("delivery") == group_flow.KIND:
         try:
-            if p["id"] != run["project_id"] or not group_reuse.live(s, run):
+            visible = p["id"] == run["project_id"] or (
+                end and end["status"] == "delivered" and group_reuse.in_scope(s, p, run)
+            )
+            if not visible or not group_reuse.live(s, run):
                 status, code = "superseded", "group_changed"
             elif end:
                 artifact, group_result = group_flow.verify_result(s, run, end)
@@ -1001,8 +1004,10 @@ class Missions:
                 require(
                     old
                     and old["key"] == p["key"]
-                    and old["project_id"] == p["id"]
-                    and (table_methods.available(s, old) or group_reuse.enabled(s, old)),
+                    and (
+                        (old["project_id"] == p["id"] and table_methods.available(s, old))
+                        or (group_reuse.in_scope(s, p, old) and group_reuse.enabled(s, old))
+                    ),
                     "本项目没有这份已分享的方法。",
                 )
                 end = s.last("mission_end", str(old["id"]))
