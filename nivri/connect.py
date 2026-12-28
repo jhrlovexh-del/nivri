@@ -26,7 +26,11 @@ def agent(s, n, d):
     if d["op"] == "meeting":
         row = s.last("council", d["key"])
         require(row and n in row["panel"], "不在名单")
+    if d["op"] == "recall":
+        # Conflict pairs carry source text outside the legacy row filters below.
+        require(d.get("hygiene") is not True, "请本人核对历史时点和冲突依据")
     if d["op"] == "remember":
+        require("valid_at" not in d, "追溯事实生效日期请本人操作")
         require(not provenance.SCOPE.intersection(d), "关联项目证据需本人操作")
         require(d["layer"] not in ("identity", "user") and not d.get("shared"), "请本人确认记忆范围")
     if d["op"] == "reuse":
@@ -36,7 +40,8 @@ def agent(s, n, d):
             ),
             "请本人选择项目结论",
         )
-    if d["op"] == "retire":
+    # Replacing a record retires it too. Check the original scope in both paths.
+    if d["op"] == "retire" or (d["op"] == "remember" and d.get("replaces") is not None):
         rec = next((v for v in s.get("remember", d["key"]) if v["id"] == d["replaces"]), None)
         require(
             rec
