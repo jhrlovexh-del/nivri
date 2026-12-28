@@ -326,3 +326,69 @@ def test_an_hours_locator_is_not_a_receipt_of_adoption():
         deliver(s)
         with pytest.raises(ValueError):
             execute(s, route(s, adopted={"research": "工时1"}))
+
+
+@pytest.mark.parametrize("value", ["未采用", "未采纳", "课题尚未接收", "not adopted", "暂无采纳凭据"])
+def test_a_negative_response_is_not_an_adoption(value):
+    with database(now=START - timedelta(days=1)) as s:
+        term(s)
+        s.now = START
+        deliver(s)
+        with pytest.raises(ValueError):
+            execute(s, route(s, adopted={"course": value}))
+
+
+def test_origin_position_hours_and_acceptance_are_not_interchangeable_across_projects():
+    with database(now=START - timedelta(days=1)) as s:
+        term(s)
+        s.now = START
+        deliver(s)
+        with pytest.raises(ValueError):
+            execute(s, route(s, log="归档A"))
+        execute(s, route(s))
+        deliver(s, "other")
+        other = dict(source="第二份", location="归档B", log="工时2", sha256=digest("另一份报告"))
+        for used in ("归档A", "无线仿真", "课程实验第2节", "工时1"):
+            with pytest.raises(ValueError):
+                execute(s, route(s, "other", **other, adopted={"course": used}))
+
+
+def test_a_withdrawn_parent_cannot_lend_a_revision_to_another_project():
+    with database(now=START - timedelta(days=1)) as s:
+        term(s)
+        deliver(s)
+        parent = execute(s, route(s))
+        advance(s, "sim", 4)
+        s.now = START
+        deliver(s, "other", version="v2")
+        with pytest.raises(ValueError):
+            execute(
+                s,
+                route(
+                    s,
+                    "other",
+                    location="归档2",
+                    log="工时2",
+                    sha256=digest("二版"),
+                    prior=parent["id"],
+                    change="补实验",
+                    adopted=dict(course="本期回执"),
+                ),
+            )
+
+
+def test_two_installments_retain_both_receipts_until_retracted():
+    with database(now=START - timedelta(days=1)) as s:
+        plan = term(s)
+        s.now = START
+        deliver(s)
+        first = execute(s, route(s, adopted={"course": "课程签收"}))
+        second = execute(s, route(s, adopted={"research": "科研采纳"}))
+        r = report(s, plan)
+        assert r["adopted_uses"] == 2 and r["human_minutes"] == 120
+        assert r["items"][0]["evidence"]["course"]["record"] == first["id"]
+        assert r["items"][0]["evidence"]["research"]["record"] == second["id"]
+        execute(s, dict(route(s, adopted={}), course="possible", course_basis="撤回采用"))
+        assert report(s, plan)["items"][0]["adopted"] == ["research"]
+        execute(s, route(s, adopted={}))
+        assert report(s, plan)["items"][0]["adopted"] == ["research"]

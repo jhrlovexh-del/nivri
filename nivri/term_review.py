@@ -75,6 +75,21 @@ def _identity(value):
     return locator(value)
 
 
+def _roles(w, data):
+    material = {_identity(w["source"]), _identity(w["location"])}
+    material.update(locator(data[k + "_basis"]) for k in USES if data[k] == "used")
+    time = {_identity(w["log"])} if w["log"] else set()
+    receipts = {_identity(v) for v in w["adopted"].values()}
+    return material, time, receipts
+
+
+def _separate(left, right):
+    require(
+        all(not a.intersection(b) for i, a in enumerate(left) for j, b in enumerate(right) if i != j),
+        BAD,
+    )
+
+
 def _work(w, data):
     require(
         type(w) is dict
@@ -82,8 +97,6 @@ def _work(w, data):
         BAD,
     )
     require(type(w["sha256"]) is str and re.fullmatch("[0-9a-f]{64}", w["sha256"]), BAD)
-    _identity(w["source"])
-    _identity(w["location"])
     if integer(w["prior"]):
         locator(w["change"])
     else:
@@ -95,15 +108,44 @@ def _work(w, data):
         require(w["log"] is None, BAD)
     adopted = w["adopted"]
     require(type(adopted) is dict and set(adopted) <= {k for k in USES if data[k] == "used"}, BAD)
-    receipts = {_identity(v) for v in adopted.values()}
-    bases = {locator(data[k + "_basis"]) for k in adopted}
+    roles = _roles(w, data)
+    _separate(roles, roles)
     require(
-        len(receipts) == len(bases) == len(adopted)
-        and not receipts & bases
-        and (not w["log"] or _identity(w["log"]) not in receipts)
-        and not receipts & {_identity(w["source"]), _identity(w["location"])},
+        len(roles[2]) == len(adopted)
+        and len({locator(data[k + "_basis"]) for k in adopted}) == len(adopted),
         BAD,
     )
+    for value in adopted.values():
+        require(
+            not re.search(
+                r"(?:不予|未|没有|不|拒绝|暂无|无|未获|等待|待|取消|撤回)(?:被|获)?(?:采纳|采用|接收|接受|通过|签收|确认|入选)"
+                r"|拒收|驳回|拒绝|待定|退回|未完成|not(?:adopted|accepted)|declined|rejected|pending",
+                label(value),
+            ),
+            BAD,
+        )
+
+
+def _parent(s, prior, row):
+    # Same-project revisions must go back through implementation. For other
+    # projects, use the version that was active when the link was made.
+    if prior["key"] != row["key"]:
+        previous = s.by_id("project", prior["project_id"])
+        at_link = next(
+            (
+                p
+                for p in reversed(list(s.get("project", prior["key"])))
+                if p["id"] < row.get("id", float("inf"))
+            ),
+            None,
+        )
+        require(
+            at_link
+            and at_link["stage"] >= 6
+            and at_link["review_id"] == previous["review_id"]
+            and stamp(at_link["at"]) <= stamp(row["at"]),
+            BAD,
+        )
 
 
 def _links(s, p, row, w):
@@ -111,12 +153,14 @@ def _links(s, p, row, w):
     predecessor = None
     same = False
     related = False
+    roles = _roles(w, row)
     for old in s.get("route_review"):
         if old["id"] >= row.get("id", float("inf")):
             break
         last = old.get("term_work")
         if not last:
             continue
+        _separate(roles, _roles(last, old))
         related_source = (
             _identity(w["source"]) == _identity(last["source"])
             or _identity(w["location"]) == _identity(last["location"])
@@ -133,12 +177,14 @@ def _links(s, p, row, w):
         if w["log"] and last["log"] and _identity(last["log"]) == _identity(w["log"]):
             require(identical and w["minutes"] == last["minutes"], BAD)
         for use, receipt in w["adopted"].items():
-            require(not last["log"] or _identity(last["log"]) != _identity(receipt), BAD)
             for other, value in last["adopted"].items():
                 if _identity(value) == _identity(receipt):
                     require(identical and other == use, BAD)
-        if w["log"]:
-            require(all(_identity(w["log"]) != _identity(v) for v in last["adopted"].values()), BAD)
+    if w["prior"]:
+        parent = s.by_id("route_review", w["prior"])
+        require(parent, BAD)
+        _verified(s, parent)
+        _parent(s, parent, row)
     if not same:
         if related:
             require(
@@ -209,7 +255,8 @@ def _read(s, start, end, goals):
     past = set()
     past_uses = set()
     logs = {}
-    accepted = set()
+    accepted = {}
+    pointers = {}
     unknown_hours = set()
     invalid = []
     for row in s.get("route_review"):
@@ -220,11 +267,13 @@ def _read(s, start, end, goals):
             latest[row["key"]] = (row, None, None)
         try:
             w, signed = _verified(s, row)
-            require(not w["prior"] or w["prior"] in accepted, BAD)
-            accepted.add(row["id"])
+            if w["prior"]:
+                _parent(s, accepted[w["prior"]], row)
+            accepted[row["id"]] = row
         except (ValueError, KeyError, TypeError, IndexError, AttributeError):
             if current:
                 invalid.append(row["id"])
+                pointers.pop(row["key"], None)
             continue
         sha = w["sha256"]
         if stamp(signed["at"]) < start:
@@ -237,6 +286,17 @@ def _read(s, start, end, goals):
             unknown_hours.add(row["key"])
         if current:
             latest[row["key"]] = (row, w, signed)
+            uses = pointers.setdefault(row["key"], {})
+            for use in USES:
+                if row[use] != "used":
+                    uses.pop(use, None)
+                    continue
+                old = uses.get(use)
+                basis = row[use + "_basis"]
+                if use in w["adopted"]:
+                    uses[use] = (signed["id"], basis, row["id"])
+                elif old and old[:2] != (signed["id"], basis):
+                    uses.pop(use)
 
     artifacts = set()
     items = []
@@ -289,7 +349,7 @@ def _read(s, start, end, goals):
         )
         for use in USES:
             identity = (sha, use)
-            if use in w["adopted"] and identity not in past_uses:
+            if use in pointers[key] and identity not in past_uses:
                 previous = candidates.get(identity)
                 if not previous or (key, use) in wanted and (previous["project"], use) not in wanted:
                     candidates[identity] = item
@@ -298,7 +358,9 @@ def _read(s, start, end, goals):
     for (_, use), item in candidates.items():
         item["adopted"].append(use)
         item["evidence"][use] = dict(
-            record=item["record"], basis=use + "_basis", receipt="term_work.adopted." + use
+            record=pointers[item["project"]][use][2],
+            basis=use + "_basis",
+            receipt="term_work.adopted." + use,
         )
     known = sum(minutes.values())
     timed = (
