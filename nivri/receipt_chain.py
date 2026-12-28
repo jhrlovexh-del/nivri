@@ -29,3 +29,15 @@ def claimed(s, job):
     deadline = stamp(job["deadline"])
     require(stamp(reply["at"]) < deadline <= stamp(job["at"]) + handoff.WINDOW, BAD)
     return claim
+
+
+def acceptance(s, review):
+    """Reject even a repeated identical signature on a single review."""
+    (signed,) = s.get("handoff_accept", str(review["id"]))
+    require(
+        signed["id"] == review["accepted"]
+        and signed["parent"] == review["parent"]
+        and signed["receipt"] == review["reply"]["id"],
+        BAD,
+    )
+    return signed
