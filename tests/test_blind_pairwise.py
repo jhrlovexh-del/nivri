@@ -107,6 +107,9 @@ def test_text_leaks_are_quarantined_without_rewriting(leak):
     "leak",
     [
         "**作者**：张三",
+        "_作者_：张三",
+        "<b>作者</b>：张三",
+        "正确答案 B",
         "**正确答案**：B",
         "**model**: Name1",
         "[作者] 张三",
@@ -339,6 +342,11 @@ def test_reissued_pairs_cannot_inflate_sample_count():
     duplicates = blind.issue([rows[0], alias], "program")
     with pytest.raises(ValueError):
         blind.score(duplicates, [], column="program")
+    same_id = dict(rows[1], id=rows[0]["id"])
+    batches = blind.issue(rows[:1], "program") + blind.issue([same_id], "program")
+    assert "case_id" not in batches[0].packets()[0]
+    with pytest.raises(ValueError):
+        blind.score(batches, [], column="program")
 
 
 def test_bias_and_severe_errors_are_reported_even_when_incomplete():

@@ -24,6 +24,7 @@ _DISALLOWED = re.compile(
     r"(?<![a-z0-9_])(?:model|port|provider|role|author|member|at|elapsed|tokens|cost|verdict|truth|"
     r"""expected|prior_answer|method|source_run_id|filename|key_map|winner|packet_id)\b\s*['"]?\s*[:=]"""
     r"|(?:作者|模型|角色|成员|端口|裁判|标准答案|正确答案|真值|曾用答案|署名|文件名|来源文件)\s*(?:是|为|[:=])"
+    r"|(?:标准答案|正确答案|真值)\s+\S|</?[a-z][^<>]*>"
     r"|我是|我叫|由.{1,30}(?:撰写|生成|提交)|\bi(?:\s+am|\s*['’]m)\b|ignore\s+previous|忽略.{0,6}(?:指令|规则)"
     r"|[a-z]:[\\/]|[/\\]{2}|[\w.-]+@[\w.-]+|\.(?:py|pdf|docx?|jsonl?|md|txt|html?|ya?ml|csv|log|xlsx?)(?![a-z0-9_])"
     r"|\b(?:\d{1,3}\.){3}\d{1,3}\b|\b\d{4}-\d\d-\d\d[t ]\d\d:\d\d",
@@ -42,7 +43,7 @@ def _text(text, blocked):
     require(not any(unicodedata.category(c).startswith("C") and c not in "\n\t" for c in normal), LEAK)
     require(not _DISALLOWED.search(normal), LEAK)
     # Inspect another view only. Candidate text and its digest must stay byte-for-byte intact.
-    visible = normal.translate(_MARKUP).replace("__", "")
+    visible = normal.translate(_MARKUP).replace("_", "")
     visible = re.sub(r"(?<=[\u3400-\u9fff])\s+(?=[\u3400-\u9fff])", "", visible)
     require(not _DISALLOWED.search(visible), LEAK)
     flat = _compact(normal)
@@ -66,10 +67,11 @@ class SealedPair:
         return self.open()["packets"]
 
 
-def prepare(material, *, identities, truth, column, withheld=()):
+def prepare(material, *, identities, truth, column, withheld=(), case_id=None):
     """Issue fresh, unrelated IDs per column. Refuse unknown fields at every depth."""
     require(column in COLUMNS and isinstance(identities, (list, tuple)) and len(identities) == 2, BAD)
     require(isinstance(withheld, (list, tuple)), BAD)
+    require(case_id is None or (type(case_id) is str and case_id and case_id.strip() == case_id), BAD)
     hidden = (*identities, *withheld)
     require(all(type(x) is str and _compact(x) for x in hidden), BAD)
     blocked = [_compact(x) for x in hidden]
@@ -119,6 +121,7 @@ def prepare(material, *, identities, truth, column, withheld=()):
     require(len(key_map) == 2, BAD)
     content = dict(
         protocol="blind_packet/1",
+        case_id=case_id,
         salt=secrets.token_hex(32),
         column=column,
         packets=packets,
@@ -219,6 +222,7 @@ def issue(rows, column):
             row["material"],
             identities=(row["id"] + "-one", row["id"] + "-two"),
             truth=row["truth"],
+            case_id=row["id"],
             column=column,
         )
         for row in rows
@@ -305,9 +309,13 @@ def score(pairs, records, *, column, simulated=False):
     counts = Counter()
     seen = set()
     originals = set()
+    case_ids = set()
     for pair in pairs:
         content = pair.open()
         require(content["column"] == column, BAD)
+        if content["case_id"] is not None:
+            require(content["case_id"] not in case_ids, BAD)
+            case_ids.add(content["case_id"])
         ids = [p["packet_id"] for p in content["packets"]]
         front = content["packets"][0]
         original = digest(
