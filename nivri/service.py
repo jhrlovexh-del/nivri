@@ -56,6 +56,10 @@ def execute(s, d):
         from .coordinator import next_step
 
         return next_step(s, d)
+    if op == "premise_review":
+        from . import premise_review
+
+        return premise_review.report(s, d)
     if op in project_study.OPS:
         return project_study.action(s, d)
     if op in quantity_lab.OPS:
