@@ -4,6 +4,8 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from test_document_trace import modify
+from test_handoff import complete, confirm
+from test_project_study import add, batch
 
 from nivri.connect import agent
 from nivri.service import execute
@@ -238,6 +240,81 @@ def test_declined_review_is_part_of_wall_time_and_reopen_invalidates_first_sign_
             query(s, ledger=ledger(first))
 
 
+def test_declaring_the_reviewer_as_a_primary_worker_is_a_conflict():
+    with database(now=START) as s:
+        setup(s, ["A", "B", "C"])
+        execute(s, open_case(s))
+        delivery = sign(s, "demo")
+        data = dict(ledger(delivery), member=[[3, 0, 600]])
+        with pytest.raises(ValueError):
+            query(s, ledger=data)
+
+
+@pytest.mark.parametrize("activity", ["practice", "study", "run", "work_order"])
+def test_late_registration_after_native_project_work_is_refused(activity):
+    with database(now=START) as s:
+        setup(s, ["A", "B", "C"])
+        plan = open_case(s)
+        if activity == "practice":
+            execute(
+                s,
+                dict(
+                    op="practice",
+                    role=1,
+                    key="复算",
+                    project="demo",
+                    level=2,
+                    actor="human",
+                    exercise="推导",
+                    proof="底稿",
+                    help="none",
+                    method="求和",
+                    bottleneck="极限",
+                ),
+            )
+        elif activity == "study":
+            add(s, batch(12))
+            assert s.last("study", "demo")
+        else:
+            s.put(activity, "request", project="demo", project_id=plan["expected"], role=3)
+        with pytest.raises(ValueError):
+            execute(s, plan)
+
+
+def test_native_worker_cannot_self_assess_even_without_a_cost_ledger():
+    with database(now=START) as s:
+        setup(s, ["A", "B", "C"])
+        execute(s, open_case(s))
+        for stage in (2, 3, 4):
+            project = advance(s, "demo", stage)
+        note = execute(
+            s,
+            dict(
+                op="note", role=3, key="demo", expected=project["id"], kind="request", message="请推导"
+            ),
+        )
+        job = confirm(
+            s, dict(op="handoff", key="demo", expected=project["id"], note=note["id"], memory_ids=[])
+        )
+        complete(s, job["id"], n=3)
+        advance(s, "demo", 5)
+        with pytest.raises(ValueError):
+            evaluate(s, "demo", dict(quality=99, severe=0), role=3)
+        evaluate(s, "demo", dict(quality=93, severe=0), role=2)
+        advance(s, "demo", 6)
+        assert query(s)["qualified"]
+
+
+@pytest.mark.parametrize("bill", ["无账单", "暂无凭据", "unknown", "N/A"])
+def test_missing_bill_cannot_claim_zero_spent(bill):
+    with database(now=START) as s:
+        setup(s, ["A", "B", "C"])
+        execute(s, open_case(s))
+        delivery = sign(s, "demo")
+        with pytest.raises(ValueError):
+            query(s, ledger=ledger(delivery, dict(currency="CNY", cents=0, bill=bill)))
+
+
 def test_unbound_payment_or_wrong_clock_is_rejected():
     with database(now=START) as s:
         setup(s, ["A", "B", "C"])
@@ -267,6 +344,9 @@ def test_unbound_payment_or_wrong_clock_is_rejected():
     [
         ("proposal", "displaced", "改了计划"),
         ("delivery", "previous", 1),
+        ("delivery", "artifact", "第二份文件"),
+        ("delivery", "proof", ""),
+        ("delivery", "selfcheck", "事后补写"),
         ("review", "role", 1),
         ("review", "round", 2),
         ("review", "result", "fail"),

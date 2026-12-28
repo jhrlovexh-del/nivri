@@ -57,6 +57,40 @@ def cheapest(plan, proposal):
     return eligible[selected][1]
 
 
+def work(s, key):
+    """Account for both project-keyed work and work keyed by its own receipt."""
+    for row in s.get("mission", key):
+        authors = {r["role"] for r in row.get("roster", []) if r["role"] != row.get("reviewer")}
+        yield row, authors | {row.get("lead")}
+    for row in s.get("study", key):
+        yield row, {row["role"]}
+    for kind in ("practice", "handoff", "run", "work_order", "app_open"):
+        for row in s.get(kind):
+            if row.get("project") != key:
+                continue
+            workers = {m["number"] for m in row.get("members", [])}
+            if not row.get("parent"):
+                workers.add(row.get("role"))
+            yield row, workers
+    for row in s.get("app_return"):
+        note = s.by_id("note", row["note"])
+        if note and note["key"] == key:
+            yield row, {note["role"]}
+
+
+def independent(s, plan, role, *, before=None):
+    for row, workers in work(s, plan["key"]):
+        if before is not None and row["id"] > before:
+            continue
+        ordered(plan, row)
+        require(role not in workers, "执行人不能签署独立评分")
+
+
+def seal(plan, probe, review, delivery):
+    signed = {k: v for k, v in delivery.items() if k not in {"id", "opportunity_seal"}}
+    return digest([plan, probe, review, signed])
+
+
 def register(s, request, history):
     require(set(request) == CORE | {"method", "floor", "currency", "choices"}, BAD)
     require(len(history) == 2 and not s.last(PLAN, request["key"]), BAD)
@@ -72,9 +106,7 @@ def register(s, request, history):
         BAD,
     )
     key = proposal["key"]
-    require(
-        not s.last("mission", key) and not any(job["project"] == key for job in s.get("handoff")), BAD
-    )
+    require(not next(work(s, key), None), "项目已经开始执行，不能事后登记")
     cheapest(request, proposal)
     data = {k: v for k, v in request.items() if k not in CORE}
     return s.put(PLAN, key, basis=digest([origin, proposal]), proposal=proposal["id"], **data)
@@ -140,7 +172,7 @@ def trace(s, history, plan):
     reviewer = integer(review["role"], 1)
     require(
         review["id"] == integer(delivery["review_id"], 1)
-        and delivery["opportunity_seal"] == digest([plan, probe, review, delivery["at"]])
+        and delivery["opportunity_seal"] == seal(plan, probe, review, delivery)
         and review["result"] == "pass"
         and review["version"] == origin["version"]
         and review["owner"] == origin["owner"]
@@ -150,6 +182,8 @@ def trace(s, history, plan):
         BAD,
     )
     fields(review, "claim counterexample proof")
+    fields(delivery, "artifact proof selfcheck")
+    independent(s, plan, reviewer, before=delivery["id"])
     grade = assessment(review["assessment"]) if "assessment" in review else None
     passed = grade is not None and grade["quality"] >= plan["floor"] and not grade["severe"]
     seconds = elapsed(origin, delivery)
@@ -166,6 +200,31 @@ def trace(s, history, plan):
     )
 
 
+def locator(value):
+    name = label(value)
+    require(
+        name
+        not in {
+            "na",
+            "null",
+            "unknown",
+            "none",
+            "missing",
+            "unavailable",
+            "待补",
+            "未提供",
+            "无",
+            "未知",
+        }
+        and not re.match(
+            r"^(?:无|暂无|没有|缺少|缺|未提供|未收到)(?:账单|发票|凭证|凭据|记录)|^(?:no|missing)(?:bill|receipt)",
+            name,
+        ),
+        BAD,
+    )
+    return digest(name)
+
+
 def costs(s, ledger, origin, result):
     """Validate explicit owner evidence. Null is unknown and [] is an observed zero."""
     totals = {k + "_seconds": None for k in (*TIMES, "covered", "member")}
@@ -178,7 +237,7 @@ def costs(s, ledger, origin, result):
         and integer(ledger["delivery"], 1) == result["delivery"],
         BAD,
     )
-    totals.update(source="owner_reported", log_ref=digest(label(ledger["source"])))
+    totals.update(source="owner_reported", log_ref=locator(ledger["source"]))
     limit = result["elapsed_seconds"]
     payment = ledger["payment"]
     if payment is not None:
@@ -188,7 +247,7 @@ def costs(s, ledger, origin, result):
             and payment["currency"] == result["currency"],
             BAD,
         )
-        totals.update(paid_cents=integer(payment["cents"]), bill_ref=digest(label(payment["bill"])))
+        totals.update(paid_cents=integer(payment["cents"]), bill_ref=locator(payment["bill"]))
     seats = {m["number"] for m in s.get("member") if m["id"] < origin["id"]}
     for kind in (*TIMES, "member"):
         windows = ledger[kind]
@@ -206,7 +265,7 @@ def costs(s, ledger, origin, result):
             spans.append((start, end))
             if kind == "member":
                 seat = integer(span[0], 1)
-                require(seat in seats, BAD)
+                require(seat in seats and seat != result["reviewer"], BAD)
                 groups.setdefault(seat, []).append((start, end))
         if kind == "member":
             occupied = sum(covered(g) for g in groups.values())
