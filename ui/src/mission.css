@@ -1,0 +1,658 @@
+.trialEvidence {
+  background: var(--rail);
+  padding: 12px 14px;
+  border-radius: 10px;
+  margin: 12px 0;
+  overflow-wrap: anywhere;
+}
+.mission .blindExam {
+  font-size: 13px;
+  margin: 8px 0 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.mission .blindExam summary {
+  cursor: pointer;
+  padding: 6px 0;
+}
+.mission .blindExam > summary {
+  font-weight: 500;
+  width: fit-content;
+}
+.mission .examBody {
+  border: 1px solid var(--edge);
+  padding: 10px 13px;
+  border-radius: 12px;
+}
+.mission .examScore {
+  display: flex;
+  align-items: baseline;
+  gap: 4px 12px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--edge);
+  padding: 8px 0;
+  font-variant-numeric: tabular-nums;
+}
+.mission .examScore strong {
+  flex: 1 1 128px;
+}
+.mission .examScore small {
+  width: 100%;
+}
+.mission .examItem {
+  padding: 10px 12px;
+  background: var(--rail);
+  border-radius: 10px;
+  margin: 6px 0;
+}
+.mission .examItem pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+}
+.mission .examItem > div {
+  display: flex;
+  gap: 2px 9px;
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+.mission .examItem > div details {
+  max-width: 100%;
+}
+.mission .projectPractice label.practiceOpt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.mission .projectPractice input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--text);
+}
+.mission .practiceProof {
+  border-left: 2px solid var(--edge);
+  padding: 0 0 8px 12px;
+}
+.mission .practiceProof textarea {
+  font: inherit;
+  resize: vertical;
+  width: 100%;
+  margin-top: 4px;
+}
+.mission .projectPractice {
+  margin: 14px 0;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  font-size: 13px;
+}
+.projectPractice summary {
+  cursor: pointer;
+  padding: 10px 13px;
+  font-weight: 600;
+}
+.projectPractice summary span {
+  font-weight: 400;
+  display: inline-block;
+  margin-left: 6px;
+}
+.practiceContent {
+  padding: 0 13px 12px;
+}
+.practiceSamples,
+.practiceHint,
+.practiceFeedback {
+  background: var(--rail);
+  padding: 10px 12px;
+  margin: 8px 0;
+  border-radius: 8px;
+  max-width: 100%;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-variant-numeric: tabular-nums;
+}
+.mission .practiceSamples summary {
+  padding: 2px 0;
+}
+.mission .projectPractice label {
+  display: block;
+  margin: 10px 0;
+}
+.mission .projectPractice input,
+.mission .projectPractice select {
+  display: block;
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  margin-top: 4px;
+  padding: 8px 10px;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  font: inherit;
+  color: var(--text);
+  background: var(--paper);
+  box-sizing: border-box;
+}
+.mission .projectPractice small {
+  display: block;
+  margin: 8px 0;
+}
+.mission .sourcePicker,
+.mission .sourceReview,
+.sourceNotices {
+  min-width: 0;
+  margin: 8px 0 14px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.sourceReview,
+.sourceNotices {
+  background: var(--rail);
+  padding: 12px 14px;
+  border-radius: 12px;
+}
+.sourceReview summary,
+.sourceNotices summary {
+  cursor: pointer;
+  padding: 6px 0;
+}
+.sourceByline,
+.sourceNotice,
+.sourcePicker label,
+.sourceChange {
+  display: flex;
+  align-items: center;
+  gap: 6px 10px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.sourceNotice > div {
+  flex: 1 1 210px;
+}
+.sourceNotice + .sourceNotice,
+.sourceChange {
+  margin-top: 8px;
+  padding: 8px 0 0;
+  border-top: 1px solid var(--edge);
+}
+.sourceChange > div {
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+.sourcePicker select,
+.sourcePicker input,
+.sourceReview input,
+.sourceReview textarea {
+  max-width: 100%;
+  min-width: 0;
+  font: inherit;
+  color: var(--text);
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: var(--paper);
+  box-sizing: border-box;
+  padding: 7px 9px;
+}
+.sourcePicker input,
+.sourceReview input,
+.sourceReview textarea,
+.sourcePicker > select {
+  display: block;
+  width: 100%;
+  margin: 4px 0 9px;
+}
+.sourceReview textarea {
+  resize: vertical;
+  line-height: 1.6;
+}
+.sourceReview label,
+.sourceReview small {
+  display: block;
+  margin: 7px 0;
+}
+.mission .tableSource textarea:read-only {
+  background: var(--rail);
+}
+.tableShare small {
+  display: block;
+}
+.intentReview {
+  margin: 8px 0 14px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.intentReview > summary {
+  cursor: pointer;
+  padding: 6px 0;
+  width: fit-content;
+}
+.intentButtons,
+.intentButtons label,
+.intentItem {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+.intentAnswer,
+.intentHistory {
+  margin-top: 10px;
+  background: var(--rail);
+  border-radius: 12px;
+  padding: 12px;
+}
+.intentItem {
+  margin-top: 8px;
+  padding: 10px 0 6px;
+  justify-content: space-between;
+  border-top: 1px solid var(--edge);
+}
+.intentItem small {
+  display: block;
+  margin-top: 4px;
+}
+.mission {
+  color: var(--text);
+  border: 1px solid var(--edge);
+  border-radius: 15px;
+  margin: 16px 0 22px;
+  padding: 16px 18px;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  line-height: 1.65;
+  min-width: 0;
+}
+.missionBar,
+.missionMeta,
+.missionActions,
+.missionFile > div {
+  display: flex;
+  align-items: center;
+  gap: 8px 16px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.missionActions {
+  justify-content: flex-end;
+  margin-top: 10px;
+}
+.missionSource,
+.missionScope {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--rail);
+}
+.missionSource label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.missionSource small {
+  display: block;
+}
+.publicSheet,
+.publicPreview {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0;
+  overflow-wrap: anywhere;
+  grid-template-columns: minmax(0, 1fr);
+}
+.publicSheet label {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.publicPreview > div {
+  max-height: 12rem;
+  overflow: auto;
+  border-left: 2px solid currentColor;
+  padding: 0 10px;
+  font-variant-numeric: tabular-nums;
+}
+.publicPreview > div p {
+  margin: 0 0 5px;
+  line-height: 1.5;
+}
+.taskModels {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.taskModels button {
+  justify-self: start;
+}
+.taskModels select,
+.missionSource select {
+  min-width: 0;
+  max-width: 100%;
+}
+.taskModels small {
+  line-height: 1.6;
+}
+.missionBar strong,
+.mission button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.mission textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  background: var(--rail);
+  border-radius: 10px;
+  padding: 12px;
+  color: inherit;
+  border: 1px solid var(--edge);
+  margin-top: 10px;
+  font: inherit;
+  resize: vertical;
+}
+.mission button,
+.mission select {
+  background: var(--button);
+  color: inherit;
+  border: 0;
+  border-radius: 9px;
+  max-width: 100%;
+  padding: 7px 10px;
+  font: inherit;
+  white-space: normal;
+}
+.mission button.missionLaunch {
+  background: var(--text);
+  color: var(--rail);
+  padding: 9px 13px;
+  font-weight: 600;
+}
+.mission button:disabled {
+  opacity: 0.55;
+}
+.mission button:not(:disabled):hover {
+  box-shadow: 0 0 0 1px var(--mint);
+}
+.mission p,
+.mission small,
+.writerPolicy label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 36px;
+  cursor: pointer;
+}
+.writerPolicy label input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  flex: none;
+}
+.writerPolicy,
+.missionDiagnosis {
+  margin-block: 8px;
+  font-size: 13px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.missionDiagnosis > summary {
+  cursor: pointer;
+  color: var(--text);
+  font-weight: 500;
+}
+.missionMeta span {
+  font-size: 13px;
+  color: var(--sub);
+  margin: 7px 0;
+}
+.mission .missionGoal {
+  font-size: 15px;
+  color: var(--text);
+  white-space: pre-wrap;
+}
+.mission .missionHold,
+.mission [role="alert"],
+.mission summary,
+.missionMeta strong {
+  color: var(--mint);
+}
+.mission summary {
+  cursor: pointer;
+  font-size: 13px;
+}
+.missionMeta {
+  margin: 10px 0 4px;
+}
+.missionTasks {
+  margin: 12px 0;
+  padding-left: 22px;
+}
+.missionTasks li {
+  margin: 7px 0;
+}
+.missionTasks small {
+  display: inline;
+  margin-left: 7px;
+}
+.mission pre {
+  margin: 9px 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+  line-height: 1.8;
+  max-height: 52vh;
+  overflow: auto;
+}
+.missionFile {
+  background: var(--rail);
+  padding: 14px;
+  border-radius: 12px;
+  margin: 12px 0;
+}
+.experimentFigure {
+  margin: 12px 0;
+  text-align: center;
+}
+.experimentFigure figcaption {
+  font-size: 13px;
+}
+.experimentTable {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  margin: 12px 0;
+  width: 100%;
+  border-collapse: collapse;
+}
+.experimentTable th,
+.experimentTable td {
+  text-align: right;
+  padding: 6px 2px;
+  border-bottom: 1px solid var(--edge);
+}
+.experimentTable th:first-child {
+  text-align: left;
+}
+.missionFile details {
+  margin: 8px 0;
+}
+@media (max-width: 420px) {
+  .experimentTable {
+    font-size: 12px;
+  }
+}
+.experimentCurve {
+  display: block;
+  width: 100%;
+  max-width: 690px;
+  margin: 12px auto;
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  box-sizing: border-box;
+}
+.missionTrace {
+  padding-top: 10px;
+  border-top: 1px solid var(--edge);
+}
+.missionTrace details {
+  padding-inline-start: 12px;
+}
+.tableResults {
+  margin: 10px 0;
+}
+.tableResults > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 16px;
+  padding-block: 12px;
+  border-bottom: 1px solid var(--edge);
+  overflow-wrap: anywhere;
+}
+.tableResults dt {
+  color: var(--sub);
+}
+.tableResults dd {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.mission .tableSource {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin: 12px 0;
+}
+.mission .tableSource label {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-weight: 550;
+}
+.mission .tableSource textarea {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  line-height: 1.55;
+  font-family: ui-monospace, Consolas, monospace;
+}
+.mission .tableSource p {
+  margin: 0;
+  line-height: 1.6;
+}
+.mission .tableSource .tableShare {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  align-items: start;
+  padding-block: 6px;
+  cursor: pointer;
+}
+.mission .tableShare input {
+  width: 16px;
+  height: 16px;
+  margin: 3px 0;
+  min-height: 0;
+}
+.mission .tableSource small {
+  display: block;
+  font-weight: 400;
+  line-height: 1.6;
+}
+@media (max-width: 540px) {
+  .mission {
+    padding: 12px;
+  }
+  .mission textarea {
+    font-size: 16px;
+  }
+  .missionFile {
+    padding: 10px;
+  }
+  .mission button {
+    min-height: 38px;
+  }
+}
+.blindExam .examFindings {
+  padding: 12px 0;
+  border-block: 1px solid currentColor;
+  border-color: color-mix(in srgb, currentColor 16%, transparent);
+  margin-block: 12px;
+}
+.blindExam .examFindings p {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.blindExam .examStep {
+  padding-inline-start: 10px;
+  border-left: 2px solid currentColor;
+  overflow-wrap: anywhere;
+}
+.mission.measureOnly {
+  padding-block: 8px;
+}
+.measureBlock {
+  font-size: 13px;
+  min-width: 0;
+}
+.measureBlock > summary {
+  padding-block: 6px;
+  font-weight: 500;
+}
+.measureBlock label {
+  display: grid;
+  gap: 6px;
+  margin-block: 10px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.measureBlock label textarea {
+  margin-top: 0;
+}
+.measureBlock input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  border: 1px solid var(--edge);
+  color: inherit;
+  background: var(--rail);
+  border-radius: 9px;
+  font: inherit;
+  padding: 10px 12px;
+}
+.measureBlock pre {
+  padding: 8px;
+  background: var(--rail);
+  white-space: pre-wrap;
+  color: inherit;
+  overflow-wrap: anywhere;
+  border-radius: 8px;
+  font-size: 13px;
+}
+.measurePlan,
+.measureResult,
+.measureLend {
+  border-top: 1px solid var(--edge);
+  margin-top: 14px;
+  padding-top: 12px;
+}
+.measureResult > small {
+  display: block;
+  margin-top: 6px;
+}
+.measureRow {
+  margin-block: 8px;
+  padding: 9px 12px;
+  background: var(--rail);
+  font-variant-numeric: tabular-nums;
+  border-radius: 9px;
+}
+@media (max-width: 560px) {
+  .measureBlock input,
+  .measureBlock label textarea {
+    font-size: 16px;
+  }
+}

@@ -1,0 +1,362 @@
+"""Compare only preregistered, matched project histories. No work is started here."""
+
+from collections import Counter
+from statistics import median
+
+from . import opportunity_review as effort
+from .receipt_chain import ordered, stamp
+from .store import digest, fields, integer, require
+from .team import member
+
+PLAN = "outcome_plan"
+ARMS = ("baseline", "candidate")
+COSTS = (
+    "elapsed_seconds",
+    "human_seconds",
+    "paid_cents",
+    "wait_seconds",
+    "rework_seconds",
+    "maintenance_seconds",
+    "covered_seconds",
+    "member_seconds",
+)
+METRICS = ("quality", "severe", *COSTS)
+BAD = "请核对事前名单、材料、执行顺序、预算和原始回执。"
+
+
+def register(s, d):
+    controls = {
+        "family",
+        "difficulty",
+        "minutes",
+        "cap_cents",
+        "currency",
+        "floor",
+        "test",
+        "stop",
+        "owner",
+        "reviewer",
+        "cheapest",
+        "cases",
+        "observe_seconds",
+        *ARMS,
+    }
+    require(set(d) == controls | {"op", "key"} and not s.last(PLAN, d["key"]), BAD)
+    for name in ("family", "difficulty", "test", "stop", *ARMS):
+        effort.label(d[name])
+    require(effort.label(d["baseline"]) != effort.label(d["candidate"]), BAD)
+    require(d["owner"] != d["reviewer"], BAD)
+    seats = [member(s, d[k])["id"] for k in ("owner", "reviewer")]
+    integer(d["minutes"], 1, 60 * 24 * 365)
+    integer(d["observe_seconds"], 0, 86400 * 365)
+    alternative = d["cheapest"]
+    require(type(alternative) is dict and "method" in alternative, BAD)
+    effort.cheapest(
+        dict(d, method=d["candidate"], choices=[alternative]),
+        dict(minutes=d["minutes"], alternative=alternative["method"]),
+    )
+    require(alternative["cents"] <= integer(d["cap_cents"]), BAD)
+    cases = d["cases"]
+    require(type(cases) is list and 1 <= len(cases) <= 40, BAD)
+    projects = {
+        effort.label(c[a]) for old in s.get(PLAN) for c in old["controls"]["cases"] for a in ARMS
+    }
+    sources = set()
+    for case in cases:
+        require(type(case) is dict and set(case) == {"material", *ARMS}, BAD)
+        material = effort.label(case["material"])
+        require(material not in sources, BAD)
+        sources.add(material)
+        for arm in ARMS:
+            key = effort.label(case[arm])
+            require(key not in projects and not s.last("project", case[arm]), BAD)
+            projects.add(key)
+    data = {k: d[k] for k in controls}
+    return s.put(PLAN, d["key"], controls=data, seats=seats, basis=digest([data, seats]))
+
+
+def _context(s, plan, origin, end, case):
+    spec = plan["controls"]
+    ordered(plan, origin)
+    require(origin["goal"] == case["material"] and origin["owner"] == spec["owner"], BAD)
+    current = {r["number"]: r["id"] for r in s.get("member") if r["id"] <= end["id"]}
+    require([current.get(spec[k]) for k in ("owner", "reviewer")] == plan["seats"], BAD)
+
+
+def _pending(s, history, spec, row):
+    """An unfinished project stays in the population. Do not infer a grade from age."""
+    start, last = history[0], history[-1]
+    review = s.last("review", last["key"])
+    deadline = spec["minutes"] * 60
+    if review and review["round"] == last["id"] and review["result"] == "fail":
+        ordered(last, review)
+        require(
+            last["stage"] == 5
+            and review["role"] == spec["reviewer"]
+            and review["version"] == last["version"]
+            and review["role"] not in (last["owner"], *last["contributors"]),
+            BAD,
+        )
+        effort.independent(s, s.last(effort.PLAN, last["key"]), review["role"], before=review["id"])
+        grade = effort.assessment(review["assessment"]) if "assessment" in review else {}
+        row.update(grade, status="failed", end=review, elapsed_seconds=effort.elapsed(start, review))
+    elif (s.now - stamp(start["at"])).total_seconds() > deadline:
+        row.update(status="timeout", elapsed_seconds=deadline, censored=True)
+    else:
+        row.update(status="pending")
+
+
+def _empty(status):
+    return dict(
+        dict.fromkeys(METRICS),
+        status=status,
+        start=None,
+        end=None,
+        refs=[],
+        censored=False,
+        observed_severe=0,
+        failed_reviews=0,
+        ungraded_reviews=0,
+        cost_source="missing",
+    )
+
+
+def _review_history(s, history, spec, row):
+    """Report occurrences across rounds separately from the final accepted grade."""
+    probes = {p["id"]: p for p in history if p["stage"] == 5}
+    for review in s.get("review", history[0]["key"]):
+        probe = probes.get(review["round"])
+        require(
+            probe
+            and review["role"] == spec["reviewer"]
+            and review["version"] == probe["version"]
+            and review["role"] not in (probe["owner"], *probe["contributors"]),
+            BAD,
+        )
+        ordered(probe, review)
+        row["failed_reviews"] += int(review["result"] == "fail")
+        if "assessment" in review:
+            row["observed_severe"] += effort.assessment(review["assessment"])["severe"]
+        else:
+            row["ungraded_reviews"] += 1
+
+
+def _costs(s, spec, ledger, start, data, row):
+    # An invalid owner log cannot erase a verified grade or timeout.
+    try:
+        costs = effort.costs(s, ledger, start, data)
+    except ValueError:
+        row["cost_source"] = "invalid"
+        if type(ledger) is not dict or "payment" not in ledger:
+            return
+        try:
+            costs = effort.costs(s, dict(ledger, payment=None), start, data)
+        except ValueError:
+            return
+    else:
+        row["cost_source"] = costs["source"]
+    row.update({k: costs[k] for k in COSTS if k in costs})
+    row["refs"] = [costs[k] for k in ("log_ref", "bill_ref") if k in costs]
+    horizon = spec["observe_seconds"]
+    when = row["elapsed_seconds"]
+    if (
+        ledger
+        and ledger["maintenance"]
+        and not all(when <= a < b <= when + horizon for a, b in ledger["maintenance"])
+    ):
+        row.update(maintenance_seconds=None, cost_source="invalid")
+    if (s.now - stamp(row["end"]["at"])).total_seconds() < horizon:
+        row["maintenance_seconds"] = None
+
+
+def _read(s, plan, case, arm, ledger):
+    spec = plan["controls"]
+    key = case[arm]
+    history = list(s.get("project", key))
+    row = _empty("missing")
+    if not history:
+        return row
+    start = history[0]
+    row["start"] = start
+    if len(history) < 2 or not s.last(effort.PLAN, key):
+        row.update(status="unregistered")
+        return row
+    proposal = history[1]
+    data = effort.report(s, dict(key=key, op="opportunity_review", expected=history[-1]["id"]))
+    _review_history(s, history, spec, row)
+    require(
+        data["status"] in ("accepted", "pending")
+        and data["method"] == spec[arm]
+        and all(data[k] == spec[k] for k in ("floor", "currency"))
+        and all(proposal[k] == spec[k] for k in ("test", "stop", "minutes")),
+        BAD,
+    )
+    if data["method"] != spec["cheapest"]["method"]:
+        require(data["cheapest"] == spec["cheapest"], BAD)
+    if data["status"] == "pending":
+        _pending(s, history, spec, row)
+        _context(s, plan, start, row["end"] or history[-1], case)
+        return row
+    require(data["reviewer"] == spec["reviewer"], BAD)
+    end = s.by_id("project", data["delivery"])
+    _context(s, plan, start, end, case)
+    row.update(end=end, elapsed_seconds=data["elapsed_seconds"], status="qualified")
+    if data["assessment"]:
+        row.update(data["assessment"])
+    _costs(s, spec, ledger, start, data, row)
+    if row["elapsed_seconds"] > spec["minutes"] * 60:
+        row["status"] = "timeout"
+    elif row["paid_cents"] is not None and row["paid_cents"] > spec["cap_cents"]:
+        row["status"] = "over_budget"
+    elif data["qualified"] is not True:
+        row["status"] = "ungraded" if data["qualified"] is None else "failed"
+    return row
+
+
+def _distribution(values):
+    known = sorted(x for x in values if x is not None)
+    result = dict(observed=len(known), missing=len(values) - len(known))
+    if not known:
+        return result
+    return dict(
+        result,
+        minimum=known[0],
+        median=median(known),
+        p90=known[(9 * len(known) - 1) // 10],
+        maximum=known[-1],
+    )
+
+
+def _summary(rows):
+    counts = Counter(r["status"] for r in rows)
+    observed = sum(r["observed_severe"] for r in rows)
+    return dict(
+        completion=[counts["qualified"], len(rows)],
+        counts=dict(counts),
+        severe=observed
+        if all(r["severe"] is not None and not r["ungraded_reviews"] for r in rows)
+        else None,
+        observed_severe=observed,
+        failed_reviews=sum(r["failed_reviews"] for r in rows),
+        ungraded_reviews=sum(r["ungraded_reviews"] for r in rows),
+        metrics={
+            k: _distribution(
+                [r[k] if not (r["censored"] and k == "elapsed_seconds") else None for r in rows]
+            )
+            for k in METRICS
+        },
+    )
+
+
+def _before(end, start):
+    return bool(end and start and end["id"] < start["id"] and stamp(end["at"]) <= stamp(start["at"]))
+
+
+def _pair(a, b, expected, previous):
+    first, second = (a, b) if expected == "baseline" else (b, a)
+    valid = _before(first["end"], second["start"]) and (
+        previous is None or _before(previous["end"], first["start"])
+    )
+
+    def show(row):
+        return dict(
+            status=row["status"],
+            start=row["start"] and row["start"]["id"],
+            end=row["end"] and row["end"]["id"],
+            censored=row["censored"],
+            observed_severe=row["observed_severe"],
+            failed_reviews=row["failed_reviews"],
+            ungraded_reviews=row["ungraded_reviews"],
+            cost_source=row["cost_source"],
+            **{k: row[k] for k in METRICS},
+        )
+
+    return dict(
+        first=expected,
+        order_verified=valid,
+        baseline=show(a),
+        candidate=show(b),
+        delta={
+            k: b[k] - a[k]
+            if valid
+            and a[k] is not None
+            and b[k] is not None
+            and not (k == "elapsed_seconds" and (a["censored"] or b["censored"]))
+            else None
+            for k in METRICS
+        },
+    )
+
+
+def _decision(pairs):
+    for pair in pairs:
+        delta = pair["delta"]
+        b = pair["candidate"]
+        if (
+            b["observed_severe"] > 0
+            or b["failed_reviews"] > pair["baseline"]["failed_reviews"]
+            or b["status"] in ("failed", "timeout", "over_budget")
+            or (delta["quality"] or 0) < 0
+        ):
+            return "retain"
+    if len(pairs) % 2 or any(
+        not p["order_verified"]
+        or any(p[k]["status"] != "qualified" or p[k]["ungraded_reviews"] for k in ARMS)
+        or None in p["delta"].values()
+        for p in pairs
+    ):
+        return "insufficient"
+    # Only flag fully observed non-dominated improvements for a human to inspect.
+    if any(p["delta"][k] > 0 for p in pairs for k in COSTS):
+        return "retain"
+    if any(p["delta"][k] < 0 for p in pairs for k in COSTS) or any(
+        p["delta"]["quality"] > 0 for p in pairs
+    ):
+        return "owner_review"
+    return "retain"
+
+
+def report(s, d):
+    fields(d, "key")
+    if d["op"] == PLAN:
+        return register(s, d)
+    require(set(d) - {"ledgers"} == {"op", "key", "expected"}, BAD)
+    plans = list(s.get(PLAN, d["key"]))
+    require(len(plans) == 1 and integer(d["expected"], 1) == plans[0]["id"], BAD)
+    plan = plans[0]
+    spec = plan["controls"]
+    require(plan["basis"] == digest([spec, plan["seats"]]), BAD)
+    ledgers = d.get("ledgers", {})
+    require(
+        type(ledgers) is dict and set(ledgers) <= {case[a] for case in spec["cases"] for a in ARMS}, BAD
+    )
+    results = {a: [] for a in ARMS}
+    refs = set()
+    pairs = []
+    previous = None
+    for index, case in enumerate(spec["cases"]):
+        for arm in ARMS:
+            try:
+                row = _read(s, plan, case, arm, ledgers.get(case[arm]))
+            except (TypeError, KeyError, ValueError, AttributeError, IndexError, ArithmeticError):
+                row = _empty("mismatch")
+            require(not refs.intersection(row["refs"]), "不同任务不能共用同一工时行或账单行")
+            refs.update(row["refs"])
+            results[arm].append(row)
+        pairs.append(
+            _pair(results["baseline"][-1], results["candidate"][-1], ARMS[index % 2], previous)
+        )
+        previous = results[ARMS[(index + 1) % 2]][-1]
+    return dict(
+        registered=len(pairs),
+        order_verified=all(p["order_verified"] for p in pairs),
+        scope="registered_only",
+        baseline=_summary(results["baseline"]),
+        candidate=_summary(results["candidate"]),
+        pairs=pairs,
+        differences={k: _distribution([p["delta"][k] for p in pairs]) for k in METRICS},
+        decision=_decision(pairs),
+        adopted=False,
+        field_evidence=False,
+        net_savings=None,
+    )
