@@ -46,6 +46,27 @@ def test_original_objection_and_original_owner_reason_remain_distinct(tmp_path):
     assert len(seen) == 8
 
 
+def test_prior_tool_hint_is_linked_to_the_first_visible_request_and_version(tmp_path):
+    from test_selection_memory import A, B, experiment
+
+    w = experiment(tmp_path)
+    w.run(A)
+    _, current, _ = w.run(B)
+    req = dict(op="objection_review", run=current["id"], seal=current["artifact"]["seal"])
+    with database(w.db) as s:
+        rows = execute(s, req)["items"]
+        seats = s.by_id("mission", req["run"])["local_seats"]
+        after = [r for r in rows if r["stage"] == "选型答复"]
+        assert len(after) == 2
+        for answer in after:
+            first_hint = s.by_id("mission_event", answer["first_hint"])
+            assert first_hint["stage"] == "选型追问" and first_hint["role"] == answer["role"]
+            assert first_hint["id"] < answer["request"] and answer["origin"] == "tool"
+            seat = next(m for m in seats if m["role"] == answer["role"])
+            assert answer["member_version"] == seat["member"]
+            assert answer["model_revision"] == seat["revision"]
+
+
 def test_answer_after_a_question_and_answer_after_a_tool_are_not_first_discoveries(tmp_path):
     def override(stage, n):
         if n in (2, 6, 7, 8):
@@ -64,7 +85,30 @@ def test_answer_after_a_question_and_answer_after_a_tool_are_not_first_discoveri
         assert not result["early"]
 
 
-@pytest.mark.parametrize("source", ["请检查预算", "请_核对费用", "VerifyBudget"])
+def test_first_visible_peer_exclusion_is_in_the_query_not_the_later_answer(tmp_path):
+    path, _, team, req, _, _ = delivery(tmp_path)
+    with database(path) as s:
+        answer = next(r for r in execute(s, req)["items"] if r["receipt"] == team["responses"][0]["id"])
+        visible = s.by_id("mission_event", answer["first_hint"])
+        assert visible["stage"] == "选型追问" and visible["role"] == answer["role"]
+        assert answer["first_hint"] < answer["request"]
+
+
+def test_different_values_for_the_very_same_cell_block_credit(tmp_path):
+    path, _, team, req, _, _ = delivery(
+        tmp_path,
+        lambda stage, n: dict(suggestion("乙", "R1C2", "301"), askedValue="300") if n == 5 else None,
+    )
+    with database(path) as s:
+        answer = next(r for r in execute(s, req)["items"] if r["receipt"] == team["responses"][0]["id"])
+        assert answer["valid"] is False and answer["recommendation_supported"] is False
+        assert answer["contradictory"] and answer["addressed"] is False
+
+
+@pytest.mark.parametrize(
+    "source",
+    ["请检查预算", "请_核对费用", "VerifyBudget", "请审查费用", "费用超上限", "甲超了请改选乙"],
+)
 def test_invitation_inside_the_original_material_prevents_spontaneous_credit(tmp_path, source):
     path, _, team, req, _, _ = delivery(tmp_path, table=TABLE.replace("账单A", source))
     with database(path) as s:
@@ -93,6 +137,9 @@ def test_wrong_raw_value_is_invalid_even_if_the_member_picks_the_right_option(tm
         ("据反证改选 | #{} | ?", None),
         ("据反证改选 | #{} | 费用尚不确定", None),
         ("据反证改选 | #{} | 工期超出限制", None),
+        ("据反证改选 | #{} | 费用没有改变决定", None),
+        ("据反证改选 | #{} | 费用仍需核实", None),
+        ("据反证改选 | #{} | 早已另因拒绝甲，费用没有影响决定", None),
     ],
 )
 def test_only_the_original_explicit_attribution_counts_and_reopening_is_not_a_first_answer(

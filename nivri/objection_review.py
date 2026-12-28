@@ -8,11 +8,25 @@ from .store import integer, require
 
 BAD = selection_trace.BAD
 _CUE = re.compile(
-    r"核对|核查|复核|检查|请查|请看|注意|留意|核实|重查|查验|反例|反证|反驳|质疑|找错|"
+    r"核对|核查|复核|检查|请查|请看|审查|审视|注意|留意|核实|重查|查验|反例|反证|反驳|质疑|找错|"
     r"超限|超标|超支|超预算|超额|超出|不合格|不通过|否决|退回|排除|拒绝|"
     r"check|verify|reject|challenge|overbudget|invalid",
     re.I,
 )
+
+
+def initial_cue(task):
+    fields = re.sub(r"[\s_.-]", "", task.material)
+    return bool(
+        _CUE.search(re.sub(r"[\s_.-]", "", task.goal))
+        or _CUE.search(fields)
+        or re.search(
+            r"请|提示|复查|超|违规|越界|不符|改选|应选|别选|换成|收回|警告|警示|不达标|"
+            r"avoid|choose|prefer|exceed|overlimit|disqualif|switch",
+            fields,
+            re.I,
+        )
+    )
 
 
 def _origin(trace, row):
@@ -22,8 +36,7 @@ def _origin(trace, row):
     # The replay checked the hash of each complete prompt, including the task,
     # table, schema, cited values, and any cue on this specific seat's route.
     if stage == panel.INITIAL:
-        material = trace.task.goal + "\n" + trace.task.material
-        if _CUE.search(re.sub(r"[\s_.-]", "", material)):
+        if initial_cue(trace.task):
             return "invited", request["id"]
         return "initial", None
     if team.get("crosscheck", {}).get("given"):
@@ -78,7 +91,7 @@ def _impact(trace, first, item):
         and trace.artifact["team"]["approved"]
         and item["pick"] == trace.artifact["computed"]["decision"]
         and parts[:-1] == ["据反证改选", f"#{item['receipt']}"]
-        and item["field"] in explanation
+        and explanation in {f"硬性{item['field']}不合格", f"{item['field']}违反硬性限制"}
     ):
         return True
     return None
@@ -89,6 +102,18 @@ def _records(trace, decisions):
     rows = [*team["first"], *team["responses"], team["revision"], team["review"]]
     first = decisions[0] if decisions else None
     initial = {row["role"]: row["id"] for row in team["first"]}
+    seats = {seat["role"]: seat for seat in trace.run["local_seats"]}
+    questions = {q["id"]: q["answer"].get("cell") for q in team["questions"]}
+    peer_cues = {}
+    for q in team["questions"]:
+        other = next(r["answer"] for r in team["first"] if r["id"] == q["about"])
+        # During QUERY the participant already sees the peer's pick and quotation.
+        if (
+            other.get("pick")
+            and other["pick"] != trace.task.preference
+            and other.get("cell") in trace.artifact["computed"]["why"].get(trace.task.preference, [])
+        ):
+            peer_cues[q["role"]] = trace.replies[q["id"]]["request"]
     cues = {}
     items = []
     for row in rows:
@@ -100,13 +125,25 @@ def _records(trace, decisions):
         claim = _claim(trace, answer.get("cell"), answer.get("value"))
         if answer.get("pick") == trace.task.preference:
             claim["valid"] = False if trace.task.preference else None
+        contradictory = bool(
+            row.get("challenge")
+            and answer.get("cell")
+            and questions[row["challenge"]] == answer["cell"]
+            and answer.get("askedValue") != answer.get("value")
+        )
+        if contradictory:
+            claim["valid"] = False
         origin, hint = _origin(trace, row)
+        if row["stage"] != panel.INITIAL and row["role"] in peer_cues:
+            cues.setdefault(row["role"], peer_cues[row["role"]])
         if hint:
             cues.setdefault(row["role"], hint)
         item = dict(
             **claim,
             receipt=row["id"],
             role=row["role"],
+            member_version=seats[row["role"]]["member"],
+            model_revision=seats[row["role"]]["revision"],
             stage=row["stage"],
             at=reply["at"],
             origin=origin,
@@ -118,7 +155,9 @@ def _records(trace, decisions):
             request_hash=prompt["request_hash"],
             invitation=row.get("challenge"),
             pick=answer.get("pick"),
-            recommendation_supported=row["grounded"],
+            recommendation_supported=row["grounded"] and not contradictory,
+            contradictory=contradictory,
+            addressed=row.get("addressed"),
         )
         item["decision_change"] = _impact(trace, first, item)
         items.append(item)
@@ -132,6 +171,10 @@ def _records(trace, decisions):
                     **_claim(trace, parts[1], parts[2]),
                     receipt=action["id"],
                     role=None,
+                    member_version=None,
+                    model_revision=None,
+                    contradictory=False,
+                    addressed=None,
                     at=action["at"],
                     stage="本人重开",
                     origin="after_decision",
