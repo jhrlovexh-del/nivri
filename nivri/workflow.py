@@ -208,8 +208,9 @@ def discussion(s, n, k, op, d):
     if op in ("challenge", "decide"):
         require(revealed and not s.last("decide", k), "尚未公开或已收束")
         if op == "challenge":
-            require(n in panel and d["target"] in panel and n != d["target"], "请核对发言席位")
-            return s.put("challenge", k, role=n, target=d["target"], **text(d, "reason evidence"))
+            target = integer(d.get("target"), 1)
+            require(n in panel and target in panel and n != target, "请核对发言席位")
+            return s.put("challenge", k, role=n, target=target, **text(d, "reason evidence"))
         require(d.get("chair") is True, "仅本人决定")
         from . import scrutiny
 
