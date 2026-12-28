@@ -216,7 +216,7 @@ def simulated_use(path, call, args, table, values):
     return dict(task=f"reuse:{use['id']}", evidence=f"review:{check}", real=True, passed=True)
 
 
-def test_even_two_structurally_matching_synthetic_transports_cannot_certify_real_performance(tmp_path):
+def paired_receipts(tmp_path):
     from test_missions import bind
 
     path, _, original, call = run(tmp_path)
@@ -245,7 +245,64 @@ def test_even_two_structurally_matching_synthetic_transports_cannot_certify_real
         assert result["field_ready"] and result["verified_stage"] == 3 and not result["field_evidence"]
         assert result["missing"] == ["field_originals"]
         first = result["uses"][0]["review"]
+    return path, original, args, first
+
+
+def test_even_two_structurally_matching_synthetic_transports_cannot_certify_real_performance(tmp_path):
+    path, original, args, first = paired_receipts(tmp_path)
     modify(path, first, lambda r: r.update(role=args["role"]))
     with database(path) as s:
         changed = execute(s, query(original))
         assert not changed["field_ready"] and changed["verified_stage"] == 3
+
+
+@pytest.mark.parametrize(
+    "stage,patch",
+    [
+        (0, dict(version="older")),
+        (1, dict(version="older")),
+        (2, dict(version="older")),
+        (1, dict(role=2)),
+        (3, dict(passed="false")),
+    ],
+)
+def test_same_edition_must_be_declared_without_holes(tmp_path, stage, patch):
+    path, _, original, _ = run(tmp_path)
+    with database(path) as s:
+        args = declare(s, original)
+        row = list(s.get("skill", args["key"]))[stage]
+    modify(path, row["id"], lambda r: r.update(patch))
+    with database(path) as s:
+        assert execute(s, query(original))["verified_stage"] is None
+
+
+@pytest.mark.parametrize(
+    "change",
+    ["job_deadline", "review_deadline", "late_reply", "late_review", "early_accept", "missing_claim"],
+)
+def test_broken_transport_timeline_keeps_local_s3_only(tmp_path, change):
+    path, original, _, first = paired_receipts(tmp_path)
+    past = "2000-01-01T00:00:00+00:00"
+    future = "2099-01-01T00:00:00+00:00"
+    with database(path) as s:
+        job = s.by_id("handoff", first)["parent"]
+        if change.endswith("deadline"):
+            target = job if change == "job_deadline" else first
+            s.conn.execute(
+                "update entries set payload=json_set(payload,'$.deadline',?) where id=?", (past, target)
+            )
+        elif change == "missing_claim":
+            s.conn.execute(
+                "update entries set ref=? where kind='handoff_claim' and ref=?",
+                ("unrelated", str(first)),
+            )
+        else:
+            kind = "handoff_accept" if change == "early_accept" else "handoff_reply"
+            target = job if change == "late_reply" else first
+            s.conn.execute(
+                "update entries set stamp=? where kind=? and ref=?",
+                (past if change == "early_accept" else future, kind, str(target)),
+            )
+        result = execute(s, query(original))
+        assert not result["field_ready"] and result["verified_stage"] == 3
+        assert [r["state"] for r in result["uses"]] == ["local", "matched"]

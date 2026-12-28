@@ -3,11 +3,40 @@
 import re
 
 from . import group_data as data
-from . import group_reuse, group_transfer, handoff, team
-from .store import digest, encode, integer, require
+from . import group_reuse, group_transfer, handoff, receipt_chain, team
+from .store import digest, encode, fields, integer, require
 
 BAD = "请提供有双人自测的原版分组任务与交付摘要。"
 ERRORS = (KeyError, TypeError, IndexError, ValueError, AttributeError, ArithmeticError, StopIteration)
+
+
+def _complete(rows, tool, end):
+    chain = []
+    for row in reversed(rows):
+        if row["version"] != tool["version"]:
+            break
+        if row["id"] <= tool["id"]:
+            chain.append(row)
+    previous = -1
+    receipt_chain.ordered(end, *reversed(chain))
+    for row in reversed(chain):
+        integer(row["role"], 1)
+        current = integer(row["stage"], 0, 4)
+        if current > previous + 1:
+            return False
+        fields(row, "version proof")
+        if current < previous:
+            fields(row, "reason")
+        if current == 1:
+            fields(row, "method")
+        elif current == 2:
+            fields(row, "procedure limits")
+        elif current == 3:
+            fields(row, "tool tests rollback")
+            if row["passed"] is not True:
+                return False
+        previous = current
+    return previous == 3
 
 
 def _declarations(s, run, end, proof):
@@ -17,11 +46,13 @@ def _declarations(s, run, end, proof):
     history = [{k: r[k] for k in ("id", "stage", "version")} for r in rows]
     tool = next((r for r in reversed(rows) if r["stage"] <= 3), None)
     missing = []
-    if not tool or tool["stage"] != 3 or not tool["passed"]:
+    if not tool or tool["stage"] != 3 or tool.get("passed") is not True:
         missing.append("s3_declaration")
     else:
         if end["id"] >= tool["id"] or tool["version"] != proof or current["version"] != proof:
             missing.append("version")
+        elif not _complete(rows, tool, end):
+            missing.append("declaration_chain")
         if tool["tool"] != f"group:{rid}" or tool["tests"] != end["artifact"]["seal"]:
             missing.append("tool_or_tests")
         if tool["rollback"] != f"mission_retract:{rid}":
@@ -45,6 +76,26 @@ def _accepted(s, run, use, results, review_id, member, start, cutoff):
     original = job["reply"]
     sent = s.last("handoff_sent", str(job["id"]))
     transport = s.last("handoff_transport", str(job["id"]))
+    claim = receipt_chain.claimed(s, job)
+    reader = receipt_chain.claimed(s, review)
+    (accepted,) = s.get("handoff_accept", str(review_id))
+    require(accepted["id"] == review["accepted"], BAD)
+    receipt_chain.ordered(
+        s.by_id("skill", start),
+        note,
+        job,
+        claim,
+        sent,
+        original,
+        transport,
+        use,
+        s.last("mission_end", str(use["id"])),
+        review,
+        reader,
+        review["reply"],
+        accepted,
+        s.by_id("skill", cutoff),
+    )
     proof = use["reuse"]["proof"]
     require(
         review["status"] == "accepted"
@@ -69,18 +120,7 @@ def _accepted(s, run, use, results, review_id, member, start, cutoff):
         and note["message"] == f"分组复用 {proof}\n{use['goal']}\n{use['table']}"
         and digest(handoff._message(s, note, job)) == job["request_hash"]
         and digest(handoff._message(s, note, review)) == review["request_hash"]
-        and original["text"] == encode(dict(tool=proof, results=results))
-        and start
-        < note["id"]
-        < job["id"]
-        < original["id"]
-        < transport["id"]
-        < use["id"]
-        < s.last("mission_end", str(use["id"]))["id"]
-        < review_id
-        < review["reply"]["id"]
-        < review["accepted"]
-        < cutoff,
+        and original["text"] == encode(dict(tool=proof, results=results)),
         BAD,
     )
     return dict(
