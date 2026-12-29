@@ -240,15 +240,26 @@ def _owner_overlap(s, plan, receipts):
     for key, row in latest.items():
         if stamp(row["at"]).timestamp() <= begin:
             continue
-        origin = next(s.get("project", key), None)
-        if not origin:
+        history = list(s.get("project", key))
+        if not history:
             return None
-        offset = int(stamp(origin["at"]).timestamp())
+        offset = int(stamp(history[0]["at"]).timestamp())
         if offset >= end:
             continue
         source = s.by_id("outcome_plan", row["plan"])
-        if not source:
+        if not source or source["basis"] != digest([source["controls"], source["seats"]]):
             return None
+        # A correction may arrive much later. Bound the eligible clock by
+        # the original sealed delivery, even if work has since reopened.
+        signed = next((i for i, r in enumerate(history) if r["stage"] == 6), None)
+        if signed is None:
+            return None
+        original = effort.trace(s, history[: signed + 1], s.last(effort.PLAN, key))
+        if original["delivery"] != row["evidence"]["ledger"]["delivery"]:
+            return None
+        stop = offset + original["elapsed_seconds"] + source["controls"]["observe_seconds"]
+        if not any(offset < b and a < stop for a, b in spans):
+            continue
         other = replay(s, source, key)
         if other["status"] != "recorded":
             return None

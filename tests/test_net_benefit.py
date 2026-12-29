@@ -3,6 +3,7 @@
 from datetime import timedelta
 
 import pytest
+from test_opportunity_review import advance
 from test_outcome_review import START, preregister, run
 
 from nivri.connect import agent
@@ -363,3 +364,11 @@ def test_cross_batch_overlap_uses_current_receipts_and_does_not_taint_unrelated_
         for p in (plan, other):
             r = review(s, p)
             assert not r["accounting"]["owner_overlap"] and r["net_savings"]["net_cents"] == 130
+        # All receipts were entered late. Reopening a long-finished project
+        # cannot make its original work interval extend to the entry date.
+        advance(s, "a0", 4)
+        assert review(s, plan)["net_savings"] is None
+        assert review(s, other)["accounting"]["owner_overlap"] is None
+        unaffected = review(s, separate)
+        assert unaffected["accounting"]["owner_overlap"] is False
+        assert unaffected["net_savings"]["net_cents"] == 150
