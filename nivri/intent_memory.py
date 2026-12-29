@@ -11,7 +11,7 @@ from time import monotonic
 from . import action_intent, writing_scope
 from .store import digest, integer, require
 
-OPS = ("mission_judge", "mission_label", "mission_examples", "mission_disable")
+OPS = ("mission_judge", "mission_label", "mission_examples", "mission_disable", "mission_screen")
 LABELS = ("hold", "consult", "specified", "reference")
 VERSION = "owner-intent-1"
 MAX_ACTIVE = 64
@@ -123,9 +123,12 @@ def view(s, p):
 
 
 def report(s, p, goal):
+    return _report(goal, *history(s, p))
+
+
+def _report(goal, rows, active, revision):
     base = action_intent.inspect(goal)
     f = features(goal)
-    rows, active, revision = history(s, p)
     result, reason, supports, method = predict(goal, f, active)
     if result == "specified":
         core, limits = writing_scope.classify(action_intent.visible(goal))
@@ -147,14 +150,38 @@ def report(s, p, goal):
     ), f
 
 
+class NeedsApproval(ValueError):
+    """A clarification can be displayed but never passed back as a permit."""
+
+    def __init__(self, check):
+        super().__init__(check["reason"] + check["question"])
+        self.fields = {
+            name: check[name] for name in ("needs_approval", "question", "uncertainty_slots")
+        }
+
+
+def assessment(s, p, goal, *, target=None, bound=False):
+    from . import intent_abstain
+
+    rows, active, revision = history(s, p)
+    result, f = _report(goal, rows, active, revision)
+    check = intent_abstain._preview(
+        goal, (p["key"], p["id"]), target, active, result, revision, bound=bound
+    )
+    return result, f, check
+
+
 def guard(s, p, goal):
-    result, _ = report(s, p, goal)
+    result, _, check = assessment(s, p, goal)
+    if check["needs_approval"]:
+        raise NeedsApproval(check)
     require(
         result["decision"] == "specified",
         "本项目的意图判断建议暂缓，未派工。可在「只试判」检查或停用相关例子。",
     )
     if hold := action_intent.execution_hold(goal):
         raise ValueError(hold)
+    require(check["decision"] == "proceed", check["reason"])
 
 
 def on_restore(s):
@@ -174,6 +201,15 @@ class Guide:
     def action(self, s, path, p, cmd, base):
         op = cmd["op"]
         key = str(p["id"])
+        if op == "mission_screen":
+            require(set(cmd) == base | {"goal"}, "只核对本次目标。")
+            try:
+                guard(s, p, cmd["goal"])
+            except NeedsApproval as exc:
+                return dict(ready=False, message=str(exc), **exc.fields)
+            except ValueError as exc:
+                return dict(ready=False, message=str(exc))
+            return dict(ready=True)
         if op == "mission_examples":
             require(set(cmd) == base, "只读核查无需其他字段。")
             return view(s, p)
@@ -193,7 +229,7 @@ class Guide:
             "意图核对字段不匹配。",
         )
         goal = cmd["goal"]
-        result, f = report(s, p, goal)
+        result, f, assessment_result = assessment(s, p, goal)
         scope = digest([str(path), p["id"], goal, result])
         if check:
             from . import goal_routing
@@ -210,6 +246,9 @@ class Guide:
             return dict(
                 result,
                 ticket=ticket,
+                needs_approval=assessment_result["needs_approval"],
+                uncertainty_slots=assessment_result["uncertainty_slots"],
+                question=assessment_result["question"],
                 **({"needs_project": True} if project_direction else {}),
                 execution_hold=action_intent.execution_hold(goal),
                 local_only=action_intent.local_only(goal),

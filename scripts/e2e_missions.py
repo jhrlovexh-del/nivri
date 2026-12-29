@@ -451,10 +451,19 @@ def main():
             page.goto(url + "?space=personal")
             panel = page.get_by_role("region", name="自主协作", exact=True)
 
-            def snap(label):
+            def snap(label, focus=None):
                 for w in (1440, 390, 320):
                     page.set_viewport_size(dict(width=w, height=900 if w > 400 else 790))
                     panel.scroll_into_view_if_needed()
+                    if focus is not None:
+                        focus.evaluate("e=>e.scrollIntoView({block:'center',behavior:'instant'})")
+                        assert focus.evaluate(
+                            """e=>{
+                              const b=e.getBoundingClientRect()
+                              return [b.top+3,b.bottom-3].every(y=>
+                                e.contains(document.elementFromPoint(b.left+b.width/2,y)))
+                            }"""
+                        )
                     assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
                     assert panel.evaluate("e=>e.scrollWidth<=e.clientWidth+1")
                     if out := os.getenv("NIVRI_SCREENSHOTS"):
@@ -463,10 +472,25 @@ def main():
             field = panel.get_by_label("协作目标")
             kind = panel.get_by_label("交付类型")
             expect(kind).to_have_value("auto")
-            kind.select_option("text")
             panel.get_by_text("只试判，不派工", exact=True).click()
             trial = panel.get_by_role("button", name="试判这句话")
             observed = panel.get_by_role("region", name="试判结果")
+            field.fill("要不写个比赛总结")
+            trial.click()
+            expect(observed).to_contain_text("需要澄清，未派工")
+            expect(observed).to_contain_text("记录判断不会授权执行")
+            expect(panel.locator(".missionScope")).to_contain_text("这次是先讨论")
+            expect(panel.locator(".missionLaunch")).to_be_disabled()
+            snap("clarify", observed.locator("p").first)
+            field.fill("请写一份比赛总结")
+            expect(panel.locator(".missionLaunch")).to_be_enabled()
+            expect(observed).to_have_count(0)
+            assert not log
+            kind.select_option("text")
+            field.fill("要不写个比赛总结")
+            expect(panel.locator(".missionScope")).to_contain_text("这次是先讨论")
+            expect(panel.locator(".missionLaunch")).to_be_disabled()
+            snap("manual-clarify", panel.locator(".missionScope"))
             field.fill("只用本机模型，等老师确认后再写活动总结")
             trial.click()
             expect(observed).to_contain_text("开工条件尚待确认")
@@ -495,8 +519,8 @@ def main():
             trial.click()
             expect(panel.get_by_role("region", name="试判结果")).to_contain_text("暂缓处理")
             snap("personal")
-            panel.get_by_role("button", name="交给团队").click()
             expect(panel).to_contain_text("意图判断建议暂缓")
+            expect(panel.get_by_role("button", name="交给团队")).to_be_disabled()
             assert not log
             page.reload()
             expect(kind).to_have_value("auto")
@@ -507,6 +531,17 @@ def main():
             records.locator("button[aria-label^=停用例子]").first.click()
             expect(records.locator("button[aria-label^=停用例子]")).to_have_count(1)
             snap("examples")
+            field.fill("请写一份比赛总结")
+            launch = panel.locator(".missionLaunch")
+            expect(launch).to_be_enabled()
+            trial.click()
+            panel.get_by_label("我的意思").select_option("hold")
+            confirm.click()
+            expect(panel.locator(".missionScope")).to_contain_text("意图判断建议暂缓")
+            expect(launch).to_be_disabled()
+            records.locator("button[aria-label^=停用例子]").first.click()
+            expect(launch).to_be_enabled()
+            assert not log
             panel.get_by_text("只试判，不派工", exact=True).click()
             field.fill("想法先收着给学弟写一封暑期活动通知")
             expect(panel).to_contain_text("留存或稍后处理")

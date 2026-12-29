@@ -15,7 +15,7 @@ _QUOTES = re.compile(r'《[^》]*》|「[^」]*」|“[^”]*”|‘[^’]*’|"
 _HOLD = re.compile(
     r"(?:先|暂时|现在|暂且)?(?:别动|别发|别跑|别做|别写|别开始|别启动|别执行|不要执行|不要启动|不要运行|"
     r"不执行|先不做|先不跑|暂不|暂停|暂缓|取消本次|等我(?:确认|同意|决定|说)|等一下|等等再|还不确定)"
-    r"|^(?:先等|先别|还没决定|暂且不|do not |wait\b|stop\b|don['’]t\b)",
+    r"|^(?:先等|先别|还没决定|暂且不|(?:please[,\s]+)?(?:do not\b|wait\b|stop\b|don['’]t\b|never\b))",
     re.I,
 )
 _EXAMPLE = re.compile(
@@ -45,11 +45,27 @@ def mask_quotes(goal):
 
 # Quotation rules used for new decisions. Do not change the fingerprints of old examples.
 _INLINE = re.compile(r"\x60[^\x60\r\n]*\x60|(?<![a-zA-Z])'[^'\r\n]*'(?![a-zA-Z])")
+# The gate and the refusal parser must agree on which verbs describe work.
+# Negative-only verbs must not make an unsupported request executable.
+LOCAL_ACTIONS = (
+    r"草拟|起草|撰写|写|拟一|拟个|编制|生成|制作|设计|计划|给我一份|列出|整理|归类|分类|排序|压缩|"
+    r"改成|改为|改短|润色|编辑|翻译|总结|归纳|提取|提炼|概括|分析|讲解|解释|比较|对比|核对|"
+    r"复核|检查|校对|校验|计算|统计|估算|汇总|核算|核验|找出|选出|筛选|选择|推荐|挑选|挑出|"
+    r"求出|给出|准备一[份篇则]"
+)
+_STOP = re.compile(
+    r"(?:不要|不得|不许|不必|不允许|不用|无需|禁止|勿|(?<!能)不能|先不|暂时?不|不准|不需要|不想|"
+    r"(?<![分识类级区个特别性鉴辨甄])别|(?:^|[,。;:])不)"
+    r"(?:先|再|马上|立刻|立即|现在|直接|擅自|替我|帮我|为我|给我|继续|急着|去|进行){0,4}"
+    r"(?:(?:把|将|对|给|为)[^,。;:!?\n]{1,60}?)?"
+    rf"(?:{LOCAL_ACTIONS}|拟写|编写|改写|代写|模拟|开发|测试|复算|评估|求|执行|运行|处理|准备|做|产出)"
+)
 _SUSPEND = re.compile(
     r"(?:(?:先|现在|暂时)?(?:不(?:要|能|必|用)?|禁止|别|勿)(?:急着|着急|立刻|马上|再|现在|直接)?"
     r"(?:派工|安排执行|分配给|派给|交给团队|动手|开工|处理|落实|提交|启动|开始|下发|执行|运行))"
     r"|(?:取消|撤回|停止|中止|终止|搁置)(?:这个|这项|本次|上个|该)(?:任务|委托|操作|请求|协作)"
     r"|(?:我|我们|本人)(?:还|尚)?(?:没|没有|未)(?:批准|授权|同意|答应|决定|确认)"
+    r"|(?:暂时|还|尚)?(?:没(?:有)?|未)(?:决定|确定|想好)(?:是否|要不要|要不|能否|需不需要)"
     r"|(?:没|未)(?:批|定|确认|签字|通过|授权)(?:准|好|完|下来)?(?:之前|以前|前)(?:先)?(?:不得|不要|不能|请勿|别)"
     r"|(?:以后|过几天|回头|有空|明天|后天|今晚|晚些?点|下(?:个)?(?:周|星期|月)[一二三四五六日天]?)"
     r"(?:再|才)(?:帮我|给我)?(?:写|生成|做|跑|出|安排|派|整理|处理|分析|计算|启动|开工|执行|说)"
@@ -61,8 +77,9 @@ _GATE = re.compile(
     r"|(?:^|[，,：:。；;])(?:请)?(?:等到?|待|收到|拿到|一旦|经|在)[^。；;！？!?]{1,45}?"
     r"(?:批准|批下|签字|签收|定稿|到齐|齐全|齐了|确认|审核|回复|同意|许可|授权|通过|就绪|发话|说好|点头|答复)"
     r"(?:了|来)?(?:以后|之后|之前|前|后|时|[，,])?(?:[，,])?(?:请|再|才|方可|才能|可以|以后|之后|之前|前|后|时|$)"
-    r"|(?:批准|批下来|签字|确认|签收|定稿|通过审批|审核通过|审批通过|收齐|到齐|齐全|到位|就绪|给出答复|收到回复)"
-    r"(?:了)?(?:之后|以后|之前|后|前)(?:[，,])?(?:才|再|方可|请|可以|才能|才能够)"
+    r"|(?:批准|批下来|签字|确认|同意|许可|授权|签收|定稿|通过审批|审核通过|审批通过|收齐|到齐|齐全|到位|就绪|给出答复|收到回复)"
+    r"(?:了)?(?:之后|以后|之前|后|前)(?:[，,])?(?:才|再|方可|请|可以|才能|才能够|"
+    r"(?:帮我|为我|给我|替我)?(?:写|撰写|起草|整理|生成|制作|准备|安排|派工|开工|计算|运行|处理|启动|执行))"
 )
 _TALK = re.compile(
     r"能不能(?:给我|帮我)?(?:撰写|写|起草|拟|编写)|"
@@ -90,7 +107,9 @@ _PRIVATE = re.compile(
 
 
 def visible(goal):
-    return _INLINE.sub("〈引用〉", mask_quotes(unicodedata.normalize("NFKC", goal.strip())))
+    normalized = unicodedata.normalize("NFKC", goal.strip())
+    text = "".join(c for c in normalized if unicodedata.category(c) != "Cf")
+    return _INLINE.sub("〈引用〉", mask_quotes(text))
 
 
 def local_only(goal):
@@ -127,7 +146,7 @@ def inspect(goal):
         return Intent("hold", "开工条件尚待确认，未派工。条件满足后请更新本次目标。")
     if _TALK.match(clause) and not _HOLD.search(text):
         return Intent("consult", "本次只讨论，未派工。可以在「问成员」里继续。")
-    if _HOLD.search(text) or _SUSPEND.search(clause) or writing_scope.forbidden(clause):
+    if _HOLD.search(text) or _SUSPEND.search(clause) or _STOP.search(clause):
         return Intent("hold", "你提到了暂停或尚待确认，未开始协作。")
     if writing_scope.guidance_only(text):
         return Intent("consult", "这次由你自己完成，未派工。可以在「问成员」里逐步讨论。")

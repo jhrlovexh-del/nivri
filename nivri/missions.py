@@ -823,6 +823,7 @@ class Missions:
                 result = self.intents.action(s, path, p, cmd, base)
                 if op in ("mission_label", "mission_disable"):
                     self.grant = None
+                    self.preview_number += 1
                 return result
             if op in ("mission_start", "mission_preview") and "delivery" not in cmd:
                 intent_memory.guard(s, p, cmd["goal"])

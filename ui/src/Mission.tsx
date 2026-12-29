@@ -709,7 +709,8 @@ export function Mission({
   const cap = publicTask || (automatic && fourOnly) ? 4 : limit;
   const draftAvailable = !!(info?.enabled || (info?.can_compute && composing));
   const preview = useGoalPreview({
-    active: automatic && draftAvailable && !running && (!current || composing),
+    active: draftAvailable && !running && (!current || composing),
+    screenOnly: !automatic,
     project,
     space,
     token,
@@ -719,6 +720,10 @@ export function Mission({
     revision: refresh,
   });
   const zero = automatic && preview.plan?.limit === 0;
+  function intentChanged() {
+    approve(undefined);
+    load((n) => n + 1);
+  }
   function switchDraft(external: boolean, kind: string) {
     // Keep local data descriptions out of the subscription form. A draft never carries a permit.
     drafts.current[
@@ -1271,7 +1276,7 @@ export function Mission({
             token={token}
             project={project}
             locked={busy || refreshing}
-            changed={() => approve(undefined)}
+            changed={intentChanged}
           />
         )}
       {info &&
@@ -1366,7 +1371,7 @@ export function Mission({
                 project={project}
                 goal={goal}
                 locked={busy || refreshing}
-                changed={() => approve(undefined)}
+                changed={intentChanged}
               />
             )}
             {experiment && !subscribed && (
@@ -1497,6 +1502,11 @@ export function Mission({
                   : "只用本机模型，不执行代码或对外发送。"}
               </p>
             )}
+            {!automatic && goal.trim() && !preview.plan?.ready && (
+              <p aria-live="polite" className="missionScope">
+                {preview.plan?.message || "正在本机核对目标…"}
+              </p>
+            )}
             {!calculate && !zero && !offlineOnly && (
               <details>
                 <summary>本次可用成员与调用上限</summary>
@@ -1598,7 +1608,7 @@ export function Mission({
                 disabled={
                   !goal.trim() ||
                   (delivery === "public" && (!publicTask || !csv.trim())) ||
-                  (automatic && !preview.plan?.ready) ||
+                  !preview.plan?.ready ||
                   (dataProject &&
                     (!csv.trim() ||
                       (citation &&
