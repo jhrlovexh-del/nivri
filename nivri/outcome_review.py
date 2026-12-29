@@ -3,6 +3,7 @@
 from collections import Counter
 from statistics import median
 
+from . import net_benefit
 from . import opportunity_review as effort
 from .receipt_chain import ordered, stamp
 from .store import digest, fields, integer, require
@@ -41,6 +42,9 @@ def register(s, d):
         "observe_seconds",
         *ARMS,
     }
+    if "valuation" in d:
+        net_benefit.rate(d["valuation"])
+        controls.add("valuation")
     require(set(d) == controls | {"op", "key"} and not s.last(PLAN, d["key"]), BAD)
     for name in ("family", "difficulty", "test", "stop", *ARMS):
         effort.label(d[name])
@@ -320,12 +324,17 @@ def report(s, d):
     fields(d, "key")
     if d["op"] == PLAN:
         return register(s, d)
-    require(set(d) - {"ledgers"} == {"op", "key", "expected"}, BAD)
+    require("expected" in d, BAD)
     plans = list(s.get(PLAN, d["key"]))
     require(len(plans) == 1 and integer(d["expected"], 1) == plans[0]["id"], BAD)
     plan = plans[0]
     spec = plan["controls"]
     require(plan["basis"] == digest([spec, plan["seats"]]), BAD)
+    if d["op"] == net_benefit.RECEIPT:
+        return net_benefit.record(s, plan, d)
+    settled = "valuation" in spec
+    require(set(d) - (set() if settled else {"ledgers"}) == {"op", "key", "expected"}, BAD)
+    receipts = []
     ledgers = d.get("ledgers", {})
     require(
         type(ledgers) is dict and set(ledgers) <= {case[a] for case in spec["cases"] for a in ARMS}, BAD
@@ -336,8 +345,13 @@ def report(s, d):
     previous = None
     for index, case in enumerate(spec["cases"]):
         for arm in ARMS:
+            ledger = ledgers.get(case[arm])
+            if settled:
+                receipt = net_benefit.replay(s, plan, case[arm])
+                receipts.append(receipt)
+                ledger = receipt.get("ledger")
             try:
-                row = _read(s, plan, case, arm, ledgers.get(case[arm]))
+                row = _read(s, plan, case, arm, ledger)
             except (TypeError, KeyError, ValueError, AttributeError, IndexError, ArithmeticError):
                 row = _empty("mismatch")
             require(not refs.intersection(row["refs"]), "不同任务不能共用同一工时行或账单行")
@@ -347,7 +361,7 @@ def report(s, d):
             _pair(results["baseline"][-1], results["candidate"][-1], ARMS[index % 2], previous)
         )
         previous = results[ARMS[(index + 1) % 2]][-1]
-    return dict(
+    result = dict(
         registered=len(pairs),
         order_verified=all(p["order_verified"] for p in pairs),
         scope="registered_only",
@@ -360,3 +374,6 @@ def report(s, d):
         field_evidence=False,
         net_savings=None,
     )
+    if settled:
+        net_benefit.assess(s, plan, receipts, result)
+    return result
