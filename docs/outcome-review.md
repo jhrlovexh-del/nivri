@@ -25,3 +25,33 @@
 - 严重错误、质量退步、候选失败、超时或超预算都保留通常做法。费用不清等缺件不能判优。在完整、平衡、各项不差且有一项改善时，最多进入本人复核。`adopted` 和 `field_evidence` 始终为假。只报告所登记的这些项目，无法独立证明原始材料真实性、两次提交彼此未见、账单属实或团队普遍提速。
 
 [合成反例与检查](../tests/test_outcome_review.py)包括快 20% 仍多放过一个严重错误。
+
+## 复算有凭据的净收益
+
+只在新批次的 `outcome_plan` 增加 `"valuation":{"hourly_cents":3600,"source":"期初计价约定01"}`。这表示按登记币种，每小时本人时间折合 3600 分。填 0 表示明确选择不折价，仍须登记人时和计价依据。旧批次不补单价。常规方法是本次实测对照，不能用事前最低报价替代其真实支付。
+
+签收并等到观察期结束后，本人用 `nivri run request.json` 为每项交付各记一份清单。下例假设签收用时 1000 秒、观察期 20 秒。所有编号和定位都是合成示例，使用时换成当前本机的批次、交付和原始行的短代号。只用脱敏代号，原始账单不入库。
+
+```json
+{
+  "op":"outcome_receipt","key":"compare","expected":8,"project":"a0",
+  "ledger":{
+    "delivery":36,"source":"计时表01行9","member":[[1,0,50]],
+    "human":[[0,100],[20,45]],"wait":[[0,80]],"rework":[[0,30]],"maintenance":[[1000,1020]],
+    "payment":{"bill":"结算01行9","cents":80,"currency":"CNY"}
+  },
+  "lines":[
+    {"source":"账单01行11","delivery":36,"start":0,"end":1000,"currency":"CNY","cents":85},
+    {"source":"退款01行2","delivery":36,"start":0,"end":1000,"currency":"CNY","cents":-5}
+  ],
+  "impact":{"work":"补实验报告","consequence":"delayed","currency":"CNY","cents":7,"source":"后续损失01行9"}
+}
+```
+
+- 账单每行绑定交付、币种及半开计费区间。实付汇总须等于明细含抵扣的合计。零实付也需独立结算记录和明细。“账单待补”“明细未知”等占位文字不能证明零实付。工时、结算、各明细和挤占后果要有不同的凭据行，已更正的旧行也不能借给别的项目。
+- 同一私人库的本人时间跨批次核对。只计最新清单的区间，旧版用于核查更正链。若两个批次的本人时间重叠，都暂不报净额。其他批次后录入或更正时，重新查询即可看到变化。时段可能相交而另一份清单无法回放时，owner_overlap 保留未知。
+- `work` 与立项时被推迟的工作一致。`consequence` 分无影响 `unaffected`、推迟 `delayed` 和放弃 `lost`。只填额外损失，不能再填已计的人时或已付费用。无影响时该项须为零。后果或金额尚不可知就暂不结账。更正时提交全量清单，加上 `"replaces":旧清单编号,"reason":"更正依据代号"`。历史链保留，过期替换被拒绝。
+- 按上文读取整批，此时禁止临时传入 `ledgers`。`accounting.receipts` 依登记顺序列出每对的通常、候选清单编号、实付、本人秒数与损失。工时取并集，另计签收后本人维护。同一秒的本人时间不能跨项目重复计价。成员累计、墙钟、等待和返工仍分别列示。
+- `net_savings` 的方向是通常减候选。净额等于少付的金额、避免的额外损失、节省的本人秒数乘事前每小时单价再除以 3600，三项相加。`exact_cents` 中的两个整数是分子和分母。整批先求和，最后才舍入到分，恰好半分取偶数。`net_cents` 为负表示候选更贵。质量、顺序、预算或凭据条件不满足时保留未知。单项投入上升或挤占加重时，合计为正也不能自动切换方法。
+
+参考 [FOCUS 账单金额](https://github.com/FinOps-Open-Cost-and-Usage-Spec/FOCUS_Spec/blob/09d09ab07fbbb098eea09452222154c5d14eb407/specification/datasets/cost_and_usage/columns/billedcost.md#L13-L21)和 [OpenCost 的费用分列](https://github.com/opencost/opencost/blob/3535a89e5aa7d76f267c4b8bf0187f72f134b383/core/pkg/opencost/cloudcost.go#L78-L91)。这里只复算本人提供的已结算明细和原项目历史。无法单凭本地记录核实外部付款、材料盲隔离、实际损失或整库被重写的情形。见[合成核算与更正回归](../tests/test_net_benefit.py)。
