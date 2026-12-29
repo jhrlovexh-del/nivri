@@ -85,8 +85,10 @@ def materials(s, p, key, target, csv, ref, *, headers=None):
     return found[0], None
 
 
-def fresh(s, p, sheet, *, before=None):
+def fresh(s, p, sheet, *, before=None, include_development=False):
     reserved = {r.fingerprint() for r in sheet.reserved}
+    if include_development:
+        reserved.update(r.fingerprint() for r in sheet.development)
     last = None
     for run in s.get("mission", p["key"]):
         if run.get("delivery") != KIND or (before and run["id"] >= before):
@@ -111,6 +113,16 @@ def fresh(s, p, sheet, *, before=None):
             # New proposals may not label an answer we already supplied as a blind test.
             # Historical replay keeps the independence rule of the original edition.
             opened += previous.pending
+            if include_development and len(previous.fields) == len(sheet.fields):
+                from . import group_reuse
+
+                # example.csv and expected.csv already reveal the built-in and
+                # member-designed self checks, even for a subsequently retired tool.
+                program, _ = group_reuse.rebuild(s, run, end)
+                require(
+                    not any(data.input_fingerprint(rows) in reserved for rows, _ in program.checks),
+                    REPEAT,
+                )
         require(not any(c.fingerprint() in reserved for c in opened), REPEAT)
     return last
 

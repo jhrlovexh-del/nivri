@@ -86,9 +86,12 @@ def enabled(s, old):
     return True
 
 
-def recover(s, old, end):
-    """Rebuild with the original compiler and review, never from a path or a model reply."""
-    require(origin(old) and end and end["status"] == "delivered", data.BAD)
+def rebuild(s, old, end):
+    """Read archived inputs and checks. This does not authorize reuse."""
+    require(
+        (origin(old) or old.get("flow") == data.LIBRARY) and end and end["status"] == "delivered",
+        data.BAD,
+    )
     artifact, study = group_flow.verify_result(s, old, end)
     require(
         artifact and study["state"] == "passed" and study["checked"] and study["reserved"] == 2,
@@ -99,6 +102,13 @@ def recover(s, old, end):
         if old["flow"] in data.TESTED:
             program = group_examples.compile_checked(program, study["trials"]["examples"])
     require(artifact["source"] == program.source and study["proof"] == program.proof, data.BAD)
+    return program, artifact
+
+
+def recover(s, old, end):
+    """Rebuild with the original compiler and review, never from a path or a model reply."""
+    require(origin(old), data.BAD)
+    program, artifact = rebuild(s, old, end)
     require(group_runtime.supported(program.source), group_runtime.OLD)
     source = dict(
         origin=old["id"],

@@ -8,6 +8,7 @@ from . import (
     calculation_lineage,
     coordinator,
     evidence,
+    group_gap,
     intent_memory,
     selection_owner,
     source_revisions,
@@ -218,6 +219,9 @@ def plan(s, p, cmd, stamp, chosen, maximum, compile_route):
             message="按原任务分别重算并保留旧版本。新结果需要重新决定。",
             limit=0,
         )
+    elif directive == "inspect" and (gap := group_gap.inspect(s, p, notes)):
+        context["tool_gap"] = gap
+        return stop(group_gap.message(gap))
     elif runs:
         return stop(stalled(context["last"]))
     else:
