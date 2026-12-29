@@ -292,3 +292,74 @@ def test_persisted_cli_reads_the_same_totals_without_private_text(tmp_path, monk
     assert result["net_savings"]["net_cents"] == 150 and "票据" not in encode(result)
     with database(state) as s:
         assert s.conn.execute("pragma user_version").fetchone()[0] == 1
+
+
+@pytest.mark.parametrize(
+    "location",
+    [
+        "账单待补",
+        "明细未知",
+        "尚未结算",
+        "没有明细",
+        "未支付",
+        "pending-invoice",
+        "not-settled",
+        "unknown receipt",
+        "0",
+    ],
+)
+def test_no_placeholder_can_prove_zero(location):
+    with database(now=START) as s:
+        plan = register(s)
+        original = receipt(s, plan, "a0", paid=0)
+        original["lines"] = [dict(original["lines"][0], cents=0)]
+        s.now += timedelta(seconds=20)
+        for row, field in (
+            (original["ledger"]["payment"], "bill"),
+            (original["ledger"], "source"),
+            (original["lines"][0], "source"),
+            (original["impact"], "source"),
+        ):
+            good = row[field]
+            row[field] = location
+            with pytest.raises(ValueError):
+                execute(s, original)
+            row[field] = good
+        execute(s, original)
+
+
+def test_cross_batch_overlap_uses_current_receipts_and_does_not_taint_unrelated_batches():
+    with database(now=START) as s:
+        plan = register(s)
+        config = s.last("outcome_plan", plan["key"])["controls"]
+
+        def another(name, first):
+            cases = [
+                dict(material=f"独立案例{i}", baseline=f"a{i}", candidate=f"b{i}")
+                for i in (first, first + 1)
+            ]
+            return execute(s, dict(config, op="outcome_plan", key=name, cases=cases))
+
+        other = another("other", 2)
+        separate = another("later", 4)
+        receipts = {}
+        for project in ("a0", "a2", "b0", "b2", "b1", "b3", "a1", "a3"):
+            p = plan if project in ORDER else other
+            receipts[project] = receipt(s, p, project)
+        s.now += timedelta(seconds=20)
+        for project in ("a4", "b4", "b5", "a5"):
+            receipts[project] = receipt(s, separate, project)
+            s.now += timedelta(seconds=20)
+        ids = {k: execute(s, req)["id"] for k, req in receipts.items()}
+        for p in (plan, other):
+            r = review(s, p)
+            assert r["accounting"]["owner_overlap"] and r["net_savings"] is None
+            assert r["decision"] == "insufficient"
+        assert review(s, separate)["net_savings"]["net_cents"] == 150
+        for k, req in receipts.items():
+            if k not in ("a4", "b4", "b5", "a5"):
+                req["ledger"]["maintenance"] = []
+                execute(s, dict(req, replaces=ids[k], reason="修正计时行" + k))
+        for p in (plan, other):
+            r = review(s, p)
+            assert not r["accounting"]["owner_overlap"] and r["net_savings"]["net_cents"] == 130

@@ -1,5 +1,6 @@
 """Replay an owner's cost evidence for a frozen C6 population. This cannot attest the sources."""
 
+import re
 from fractions import Fraction
 
 from . import opportunity_review as effort
@@ -9,11 +10,22 @@ from .store import digest, fields, integer, require
 RECEIPT = "outcome_receipt"
 BAD = "请核对事前单价、签收、观察期、工时、账单明细和挤占记录。"
 CONSEQUENCES = ("unaffected", "delayed", "lost")
+_UNSETTLED = re.compile(
+    r"^0+$|待(?:补|查|核|开|付|结|定|确认)|未知|缺失|暂缺|未(?:知|提供|确认|收到|结算|付款|支付|出账|核实|入账)|"
+    r"(?:无|暂无|没有|缺少|缺)(?:账单|明细|凭据|凭证|工时|记录|票据|收据|发票)|"
+    r"估价|估算|预估|占位|unknown|pending|unpaid|unsettled|notsettled|notpaid|unavailable|"
+    r"missing|placeholder|^(?:todo|tbd|none|null|na|no)(?:invoice|bill|receipt|record|evidence|details)?$"
+)
+
+
+def _reference(value):
+    require(not _UNSETTLED.search(effort.label(value)), "待补、待结算或未知的凭据不能用于净额核算。")
+    return effort.locator(value)
 
 
 def rate(valuation):
     require(type(valuation) is dict and set(valuation) == {"hourly_cents", "source"}, BAD)
-    effort.locator(valuation["source"])
+    _reference(valuation["source"])
     return integer(valuation["hourly_cents"])
 
 
@@ -21,7 +33,7 @@ def _sources(evidence):
     ledger = evidence["ledger"]
     raw = [ledger["source"], ledger["payment"]["bill"], evidence["impact"]["source"]]
     raw.extend(line["source"] for line in evidence["lines"])
-    refs = {effort.locator(x) for x in raw}
+    refs = {_reference(x) for x in raw}
     require(len(refs) == len(raw), BAD)
     return refs
 
@@ -112,7 +124,7 @@ def record(s, plan, request):
     require(set(request) == keys | ({"replaces", "reason"} if old else set()), BAD)
     if old:
         require(integer(request["replaces"], 1) == old["id"], BAD)
-        effort.locator(request["reason"])
+        _reference(request["reason"])
     facts = {k: request[k] for k in ("ledger", "lines", "impact")}
     anchor, refs, _ = _check(s, plan, project, facts, s.now.isoformat())
     for row in s.get(RECEIPT):
@@ -202,11 +214,8 @@ def _difference(receipts, pairs, spec):
     )
 
 
-def assess(s, plan, receipts, report):
-    """Only compare like-quality completed pairs. A negative amount remains a loss."""
-    pairs = report["pairs"]
-    missing = sum(r["status"] == "missing" for r in receipts)
-    invalid = sum(r["status"] == "invalid" for r in receipts)
+def _owner_overlap(s, plan, receipts):
+    """One owner clock across project batches, irrespective of the assigned lead."""
     spans = []
     personal = 0
     for item in receipts:
@@ -215,15 +224,53 @@ def assess(s, plan, receipts, report):
         ledger = item["ledger"]
         project = s.by_id("project", ledger["delivery"])["key"]
         start = next(s.get("project", project))
-        offset = effort.elapsed(plan, start)
+        offset = int(stamp(start["at"]).timestamp())
         for k in ("human", "maintenance"):
             personal += effort.covered(ledger[k])
             spans.extend((offset + a, offset + b) for a, b in ledger[k])
-    overlap = effort.covered(spans) < personal
+    if effort.covered(spans) < personal:
+        return True
+    if not spans:
+        return False
+    begin = min(a for a, _ in spans)
+    end = max(b for _, b in spans)
+    own = {c[k] for c in plan["controls"]["cases"] for k in ("baseline", "candidate")}
+    latest = {r["key"]: r for r in s.get(RECEIPT) if r["key"] not in own}
+    others = []
+    for key, row in latest.items():
+        if stamp(row["at"]).timestamp() <= begin:
+            continue
+        origin = next(s.get("project", key), None)
+        if not origin:
+            return None
+        offset = int(stamp(origin["at"]).timestamp())
+        if offset >= end:
+            continue
+        source = s.by_id("outcome_plan", row["plan"])
+        if not source:
+            return None
+        other = replay(s, source, key)
+        if other["status"] != "recorded":
+            return None
+        for kind in ("human", "maintenance"):
+            others.extend((offset + a, offset + b) for a, b in other["ledger"][kind])
+    # A clash between two *other* batches must not affect this one.
+    return effort.covered(spans + others) < personal + effort.covered(others)
+
+
+def assess(s, plan, receipts, report):
+    """Only compare like-quality completed pairs. A negative amount remains a loss."""
+    pairs = report["pairs"]
+    missing = sum(r["status"] == "missing" for r in receipts)
+    invalid = sum(r["status"] == "invalid" for r in receipts)
+    try:
+        overlap = _owner_overlap(s, plan, receipts)
+    except (KeyError, TypeError, ValueError, ArithmeticError, AttributeError):
+        overlap = None
     valid = (
         not missing
         and not invalid
-        and not overlap
+        and overlap is False
         and report["order_verified"]
         and len(pairs) % 2 == 0
         and all(
