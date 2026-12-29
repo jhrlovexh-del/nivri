@@ -1,0 +1,135 @@
+"""Exercise the owner view against local evidence, including an in-flight stale response."""
+
+import json
+import os
+import subprocess
+import tempfile
+from argparse import Namespace
+from pathlib import Path
+
+from e2e_model import ROOT, workbench
+from playwright.sync_api import expect, sync_playwright
+
+from nivri.service import execute
+from nivri.store import database
+
+# The project venv contains the synthetic fixtures' test dependencies. The browser
+# may run in a separate interpreter. Neither process needs personal installations.
+SEED = """
+import json,sys
+from pathlib import Path
+root=Path(sys.argv[1])
+sys.path[:0]=[str(root),str(root/"tests")]
+from test_outcome_shelf import make
+from nivri.service import execute
+from nivri.store import database
+path,now,requests,_=make(Path.cwd(),omit="a1")
+with database(path,now=now) as s:
+    plan = s.last("outcome_plan","compare")
+    config = plan["controls"].copy()
+    del config["valuation"]
+    config.update(family="旧登记",cases=[dict(material="新对照",baseline="prior1",candidate="prior2")])
+    old = execute(s,dict(op="outcome_plan",key="prior",**config))
+print(json.dumps([requests,plan["id"],old["id"]]))
+"""
+
+
+def seed(home):
+    exe = ROOT / (".venv/Scripts/python.exe" if os.name == "nt" else ".venv/bin/python")
+    assert not (home / "personal.sqlite3").exists()
+    return json.loads(
+        subprocess.check_output(
+            [exe, "-I", "-B", "-X", "utf8", "-c", SEED, str(ROOT)], cwd=home, timeout=45
+        )
+    )
+
+
+def snapshots(page, panel, stage):
+    for w in (1440, 390, 320):
+        page.set_viewport_size(dict(width=w, height=940))
+        panel.evaluate("e=>e.scrollIntoView({block:'start',behavior:'instant'})")
+        assert panel.evaluate("e=>e.scrollWidth<=e.clientWidth+1")
+        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+        if out := os.getenv("NIVRI_SCREENSHOTS"):
+            page.screenshot(path=str(Path(out) / f"comparison-{stage}-{w}.png"))
+
+
+def run(home):
+    path = home / "personal.sqlite3"
+    requests, number, legacy = seed(home)
+    opts = Namespace(dist=ROOT / "ui/dist")
+    with workbench(opts, 18685, "unused", home=str(home)) as url, sync_playwright() as pw:
+        browser = pw.chromium.launch(channel="chrome", headless=True)
+        page = browser.new_page(reduced_motion="reduce", viewport=dict(width=1440, height=940))
+        page.set_default_timeout(18000)
+        errors, ops, pending = [], [], []
+        hold = True
+
+        def record(route):
+            r = route.request
+            op = r.post_data_json["op"] if r.method == "POST" else None
+            ops.append(op)
+            if hold and op == "delivery_comparison" and r.post_data_json["number"] == legacy:
+                pending.append(route)
+            else:
+                route.continue_()
+
+        page.route("**/api/personal", record)
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.goto(url + "?space=personal")
+        page.get_by_role("button", name="交付记录", exact=True).click()
+        page.get_by_role("button", name="配对核对", exact=True).click()
+        panel = page.get_by_role("region", name="配对核对")
+        select = panel.get_by_role("combobox", name="选择批次")
+        with page.expect_request(
+            lambda r: r.method == "POST" and r.post_data_json.get("number") == legacy
+        ):
+            select.select_option(str(legacy))
+        select.select_option(str(number))
+        result = panel.get_by_role("article", name="整批核对结果")
+        expect(result).to_contain_text("缺 1 份")
+        hold = False
+        with page.expect_response(
+            lambda r: r.request.method == "POST" and r.request.post_data_json.get("number") == legacy
+        ):
+            pending.pop().continue_()
+        expect(result).to_contain_text("整批净收益 未知")
+        expect(result).to_contain_text("通常 · 常规")
+        expect(result).not_to_contain_text("旧登记")
+        with database(path) as s:
+            execute(s, requests["a1"])
+        refresh = panel.get_by_role("button", name="刷新批次")
+        refresh.click()
+        expect(result).to_contain_text("整批净收益 +150 分")
+        expect(result).to_contain_text("可交本人复核")
+        expect(result).to_contain_text("真实效果未知")
+        snapshots(page, panel, "positive")
+        with database(path) as s:
+            old = s.last("outcome_receipt", "b1")["id"]
+            edit = requests["b1"]
+            edit["impact"]["cents"] = 202
+            execute(s, dict(edit, replaces=old, reason="本机更正证据"))
+        refresh.click()
+        expect(result).to_contain_text("整批净收益 -50 分")
+        expect(result).to_contain_text("保留通常做法")
+        result.locator("summary").nth(1).click()
+        table = result.get_by_role("table", name="第 2 对投入与结果")
+        expect(table).to_contain_text("更正 #" + str(old))
+        expect(table).to_contain_text("202 分")
+        snapshots(page, table, "details")
+        select.select_option(str(legacy))
+        expect(result).to_contain_text("没有事前单价")
+        expect(result).not_to_contain_text("-50 分")
+        panel.get_by_role("button", name="返回交付").click()
+        expect(page.get_by_role("region", name="本机交付记录")).to_be_visible()
+        assert not errors, errors
+        assert not set(ops).difference(
+            {None, "delivery_list", "delivery_comparisons", "delivery_comparison"}
+        ), ops
+        browser.close()
+    print("Comparison: delayed reply discarded, missing -> +150 -> -50, legacy and responsive rows OK")
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as home:
+        run(Path(home))

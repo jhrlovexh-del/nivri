@@ -111,6 +111,12 @@ def app_for(root, port=7316, dist=DIST, runtime=None, *, registered=()):
         if space not in ("personal", "demo"):
             return JSONResponse({"error": "无此工作区"}, 404)
         try:
+            if (
+                isinstance(cmd, dict)
+                and cmd.get("op") in ("outcome_plan", "outcome_review", "outcome_receipt")
+                and (space != "personal" or release_view)
+            ):
+                raise ValueError("配对核对仅限个人工作区。")
             if isinstance(cmd, dict) and cmd.get("op") in delivery_library.OPS:
                 if space != "personal" or release_view:
                     raise ValueError("交付记录仅限个人工作区。")
