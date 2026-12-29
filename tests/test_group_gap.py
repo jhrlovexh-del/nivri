@@ -1,10 +1,12 @@
 """New labelled project evidence can challenge one live program. Inspection has no authority."""
 
+import csv
+
 import pytest
 from test_document_scope import advance
 from test_document_trace import modify
 from test_goal_routing import propose, source
-from test_group_reuse import deliver
+from test_group_reuse import deliver, files
 from test_group_scope import progress
 from test_group_team import TABLE
 from test_selection_direct import room
@@ -156,6 +158,32 @@ def test_other_project_evidence_does_not_cross_the_boundary(tmp_path):
         )
     source(path, dict(key="elsewhere", expected=p["id"]), TABLE)
     assert inspect_project(call) is None
+
+
+@pytest.mark.parametrize("position", [0, 4])
+@pytest.mark.parametrize("example", ["g1", "g4", "g5"])
+def test_cannot_relabel_packaged_self_checks_as_new_observations(tmp_path, position, example):
+    from test_group_discovery import launch
+
+    if example == "g1":
+        path, _, ref, call, old, *_ = setup_gap(tmp_path, None)
+    else:
+        path, call, _, old = launch(tmp_path)
+        with database(path) as s:
+            project = s.last("project", s.by_id("mission", old["id"])["key"])
+            ref = dict(key=project["key"], expected=project["id"])
+    samples = files(old)["example.csv"].decode("utf8").splitlines()
+    repeat = [row[1] for row in csv.reader(samples) if row[0] == example]
+    assert repeat
+    entries = [f"站{i},{i + 100},{i + 120}" for i in range(5)]
+    entries[position] = "\n".join(
+        f"改名,{value},{'88' if n == 0 else ''}" for n, value in enumerate(reversed(repeat))
+    )
+    record = source(path, ref, "设备,时延,耗时\n" + "\n".join(entries))
+    assert inspect_project(call) is None
+    entries[position] = f"新站,{position + 200},{position + 220}"
+    revise(path, ref, record["id"], "设备,时延,耗时\n" + "\n".join(entries))
+    assert len(inspect_project(call)["differences"]) == 3
 
 
 @pytest.mark.parametrize("change", ["stage", "reset", "stop", "origin", "new", "tamper", "prior"])

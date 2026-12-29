@@ -38,9 +38,7 @@ def description(visible, sheet):
 def independent(sheet, examples):
     sealed = {c.fingerprint() for c in (*sheet.reserved, *sheet.pending)}
     require(
-        not any(
-            digest(sorted([list(map(str, row)) for row in e["input"]])) in sealed for e in examples
-        ),
+        not any(data.input_fingerprint(e["input"]) in sealed for e in examples),
         COLLISION,
     )
 

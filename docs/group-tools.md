@@ -32,6 +32,8 @@
 
 [只读复算](../nivri/group_gap.py)先还原已交付程序和回执。仅对新表开发组同时用表达式解释器和规则计算器复算。两条路径都能计算且结果一致，至少两组不同输入与新参考值不符时，才返回旧任务号、依据号、差异行、原值和参考值。已用于开发、已开启检验或曾交付答案的组不得靠改名再次计入。保留的两组只检查材料格式和输入是否重复。待算组不参加比较。
 
+交付包中的 `example.csv` 和 `expected.csv` 已经公开了程序自检和成员自检的输入与答案。检查时按原编译器、回执和源码还原这些输入。即使某个工具后来被停用，其中的自检也不能改名或倒序后当作新开发组、留出组。
+
 分歧可能来自样例、测量条件或算法口径变化。没有提醒也不能证明旧工具依然适用。检查本身不给出开工凭据，不添加任务、不调用成员、不撤下原工具。版本关联借鉴 [TFX Evaluator](https://github.com/tensorflow/tfx/blob/0a976089ac5d9b042df526d1ba4cd48a15998e66/tfx/components/evaluator/executor.py#L303-L329)，比较缺项时不报成功参考 [MLflow](https://github.com/mlflow/mlflow/blob/7179a8ac5ce362dcb70bca68ac8dc2f5a1237ae4/mlflow/models/evaluation/validation.py#L334-L399)。本项目采用精确分数逐组比较，不依赖这两个库。
 
 ## 缺口和实现依据

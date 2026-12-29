@@ -113,6 +113,16 @@ def fresh(s, p, sheet, *, before=None, include_development=False):
             # New proposals may not label an answer we already supplied as a blind test.
             # Historical replay keeps the independence rule of the original edition.
             opened += previous.pending
+            if include_development and len(previous.fields) == len(sheet.fields):
+                from . import group_reuse
+
+                # example.csv and expected.csv already reveal the built-in and
+                # member-designed self checks, even for a subsequently retired tool.
+                program, _ = group_reuse.rebuild(s, run, end)
+                require(
+                    not any(data.input_fingerprint(rows) in reserved for rows, _ in program.checks),
+                    REPEAT,
+                )
         require(not any(c.fingerprint() in reserved for c in opened), REPEAT)
     return last
 

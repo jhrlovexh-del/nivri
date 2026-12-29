@@ -57,6 +57,10 @@ BORROW = r"(?:使用|用|借用|核验|验证)(?:已授权|已分享|借入)(?:�
 USAGE = "可写「请根据项目样例，生成按测点计算有效速率的 Python 工具」。目标中的两列要和表头一致。"
 
 
+def input_fingerprint(rows):
+    return digest(sorted([list(map(str, row)) for row in rows]))
+
+
 @dataclass(frozen=True)
 class Case:
     name: str
@@ -65,7 +69,7 @@ class Case:
     lines: tuple[int, ...]
 
     def fingerprint(self):
-        return digest(sorted([list(map(str, r)) for r in self.rows]))
+        return input_fingerprint(self.rows)
 
 
 @dataclass(frozen=True)
