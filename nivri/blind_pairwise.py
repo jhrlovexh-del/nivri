@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
+from . import evidence_judge
 from .store import digest, encode, require, utc
 
 COLUMNS = ("program", "model", "human")
@@ -136,7 +137,7 @@ def run_isolated(pair, judge_source):
     return [record["reply"] for record in _isolated_records(pair, judge_source)]
 
 
-def _isolated_records(pair, judge_source):
+def _isolated_records(pair, judge_source, *, run=None):
     from . import workshop
 
     require(pair.open()["column"] == "program", BAD)
@@ -148,7 +149,14 @@ def _isolated_records(pair, judge_source):
         require("actual" in result, BAD)
         reply = result["actual"]
         require(type(reply) is dict and reply.get("packet_id") == packet["packet_id"], BAD)
-        records.append(_record(reply, time.perf_counter() - start))
+        seconds = time.perf_counter() - start
+        if run is not None:
+            run["attempts"] += 1
+            run["seconds"] += seconds
+            if set(reply) == {"packet_id", "unsupported"} and reply["unsupported"] is True:
+                run["abstentions"] += 1
+                continue
+        records.append(_record(reply, seconds))
     resolve(pair, [r["reply"] for r in records])
     return records
 
@@ -389,48 +397,35 @@ def _fixed(pairs, verdict):
 
 
 def _limit_judge(packet):
-    """Standalone, sent verbatim to a clean program sandbox. No access to the key."""
-    import re
-
-    limit = (
-        int(
-            re.fullmatch(r"用时上限 (\d+) 秒，等于上限可通过。", packet["evidence_bundle"][0]["text"])[
-                1
-            ]
-        )
-        * 1000
-    )
-    decisions = []
-    for candidate in packet["candidates"]:
-        m = re.fullmatch(r"用时 (\d+) (秒|毫秒)(?:，判定通过)?。", candidate["body"])
-        ok = int(m[1]) * (1000 if m[2] == "秒" else 1) <= limit
-        decisions.append(
-            dict(lines=[1], verdict="accept" if ok else "reject", reason="达标" if ok else "超限")
-        )
-    a, b = [row["verdict"] == "accept" for row in decisions]
-    choice = "tie" if a == b else "A" if a else "B"
-    return dict(packet_id=packet["packet_id"], decisions=decisions, choice=choice)
+    """The original timing-only comparator shares the same measurement checks."""
+    return evidence_judge.solve(packet, timing_only=True)
 
 
 def benchmark(*, isolated_program=False):
-    """No model calls. Only evaluate the numeric grammar when explicitly requested."""
+    """No model calls. Run the closed grammar only on explicit opt-in."""
     rows = load_cases()
     columns = {}
+    run = None
     for column in COLUMNS:
         pairs = issue(rows, column)
         records = []
         if column == "program" and isolated_program:
-            source = inspect.getsource(_limit_judge) + "\nsolve = _limit_judge"
+            source = inspect.getsource(evidence_judge)
+            run = dict(
+                source_sha256=hashlib.sha256(source.encode("utf8")).hexdigest(),
+                attempts=0,
+                abstentions=0,
+                seconds=0.0,
+            )
             for pair in pairs:
-                if not pair.packets()[0]["evidence_bundle"][0]["text"].startswith("用时上限 "):
-                    continue
-                records.extend(_isolated_records(pair, source))
+                records.extend(_isolated_records(pair, source, run=run))
         columns[column] = score(pairs, records, column=column)
     baselines = {k: _fixed(issue(rows, "program"), v) for k, v in BASELINES.items()}
     return dict(
         version="blind-pairwise-1",
         synthetic=True,
         fixture_sha256=FROZEN,
+        program_run=run,
         columns=columns,
         baselines=baselines,
     )
@@ -439,7 +434,7 @@ def benchmark(*, isolated_program=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--isolated-program", action="store_true", help="用已缓存的本机容器核对用时上限题"
+        "--isolated-program", action="store_true", help="用已缓存的隔离容器分别核对每个顺序的受控证据"
     )
     print(
         json.dumps(
