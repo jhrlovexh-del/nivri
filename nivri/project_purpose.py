@@ -236,7 +236,7 @@ def plan(s, p, cmd, stamp, chosen, maximum, compile_route):
 
         try:
             public, payload = group_challenge.preview(
-                s, gap, directive == "team_challenge", compile_task
+                s, gap, cmd["goal"], directive == "team_challenge", compile_task
             )
         except ValueError as exc:
             return stop(str(exc))

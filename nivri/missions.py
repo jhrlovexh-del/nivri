@@ -192,6 +192,13 @@ def choose(p, seats):
     )
 
 
+def _guard_goals(s, p, run):
+    """A compiled task never supersedes an owner hold on the original instruction."""
+    if "challenge" in run:
+        intent_memory.guard(s, p, group_challenge.request(run))
+    intent_memory.guard(s, p, run["goal"].strip())
+
+
 def _view(s, run, active, p):
     key = str(run["id"])
     events = [dict(e, kind=e["action"]) for e in s.get("mission_event", key)]
@@ -223,7 +230,7 @@ def _view(s, run, active, p):
             code = "selection_memory"
         elif lab:
             try:
-                intent_memory.guard(s, p, run["goal"])
+                _guard_goals(s, p, run)
             except ValueError:
                 code = "owner_hold"
         elif not lab and run.get("flow") == document_trace.VERSION and not run.get("subscription"):
@@ -242,7 +249,11 @@ def _view(s, run, active, p):
             visible = p["id"] == run["project_id"] or (
                 end and end["status"] == "delivered" and group_reuse.in_scope(s, p, run)
             )
-            if not visible or not group_reuse.live(s, run):
+            if (
+                not visible
+                or not group_reuse.live(s, run)
+                or (not end and not group_challenge.available(s, run, starting=True))
+            ):
                 status, code = "superseded", "group_changed"
             elif end:
                 artifact, group_result = group_flow.verify_result(s, run, end)
@@ -253,6 +264,7 @@ def _view(s, run, active, p):
                 elif artifact and "reuse" in run:
                     reuse_state = dict(reuse=run["reuse"])
             elif developing and status == "interrupted":
+                group_challenge.historical(s, run)
                 group_team.historical(s, run)
         except source_revisions.ERRORS:
             status, code, artifact = "blocked", "group_invalid", None
@@ -484,7 +496,7 @@ class Run:
         ):
             raise Halt("stale")
         try:
-            intent_memory.guard(s, p, self.goal)
+            _guard_goals(s, p, latest)
             if self.subscribed:
                 action_intent.external_guard(self.goal)
         except ValueError:
@@ -1123,7 +1135,7 @@ class Missions:
                 else None
             )
             if lab or op == "mission_resume":
-                intent_memory.guard(s, p, cmd["goal"].strip())
+                _guard_goals(s, p, prior if op == "mission_resume" else cmd)
             limit = integer(cmd["limit"], 4 if developing else 5, MAX_CALLS)
             public_meta, scope = None, None
             if subscribed:

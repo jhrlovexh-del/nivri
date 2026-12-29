@@ -1,6 +1,14 @@
 """Freeze a challenger from a single project disagreement. No adoption or dispatch here."""
 
-from . import group_checker, group_discovery, group_named, group_reuse, group_rules, source_revisions
+from . import (
+    group_checker,
+    group_discovery,
+    group_gap,
+    group_named,
+    group_reuse,
+    group_rules,
+    source_revisions,
+)
 from . import group_data as data
 from . import group_lab as lab
 from .store import integer, require
@@ -20,7 +28,7 @@ def directive(text):
 def _goal(header, teamed):
     if teamed:
         return DISCOVER
-    return f"请根据项目样例，生成按{header[0]}计算{header[-1]}的 Python 工具。"
+    return f"请根据项目样例，生成按{header[0]}，计算{header[-1]}的 Python 工具。"
 
 
 def independent(sheet, program):
@@ -28,7 +36,7 @@ def independent(sheet, program):
     require(not any(data.input_fingerprint(rows) in protected for rows, _ in program.checks), COLLISION)
 
 
-def preview(s, gap, teamed, compile_task):
+def preview(s, gap, request, teamed, compile_task):
     """A developer cannot switch to a more attractive table or a different budget."""
     require(gap, STALE)
     note = s.by_id("note", gap["source"])
@@ -56,7 +64,7 @@ def preview(s, gap, teamed, compile_task):
         and not task.get("reuse"),
         STALE,
     )
-    task["challenge"] = dict(protocol=VERSION, baseline=gap, proposal=program.proof)
+    task["challenge"] = dict(protocol=VERSION, request=request, baseline=gap, proposal=program.proof)
     summary = dict(
         origin=gap["origin"],
         source=gap["source"],
@@ -90,10 +98,23 @@ def baseline(s, run):
     return old
 
 
+def request(run):
+    from . import project_purpose
+
+    plan = run["challenge"]
+    require(isinstance(plan, dict) and plan.get("protocol") == VERSION, data.BAD)
+    goal = plan.get("request")
+    teamed = run["limit"] == data.TRIAL_BUDGET
+    expected = "team_challenge" if teamed else "challenge"
+    require(type(goal) is str and project_purpose.mode(goal) == expected, data.BAD)
+    return goal
+
+
 def historical(s, run):
     """Rebind immutable evidence, independent of later task retirement or a change of stage."""
     if "challenge" not in run:
         return
+    request(run)
     plan = run["challenge"]
     gap = plan["baseline"]
     old = baseline(s, run)
@@ -101,8 +122,7 @@ def historical(s, run):
     project = s.by_id("project", run["project_id"])
     note = source_revisions.original(s, run)
     require(
-        plan["protocol"] == VERSION
-        and run["flow"] in (data.VERSION, data.DISCOVERY)
+        (run["flow"], run["limit"]) in ((data.VERSION, 0), (data.DISCOVERY, data.TRIAL_BUDGET))
         and project
         and project["key"] == run["key"]
         and group_reuse.in_scope(s, project, old)
@@ -125,10 +145,14 @@ def available(s, run, *, starting=False):
     if "challenge" not in run:
         return True
     try:
-        old = baseline(s, run)
         if starting:
-            return group_reuse.enabled(s, old)
-        return source_revisions.live(s, old)
+            project = s.last("project", run["key"])
+            return bool(
+                project
+                and project["id"] == run["project_id"]
+                and group_gap.still_unique(s, project, run["challenge"]["baseline"])
+            )
+        return source_revisions.live(s, baseline(s, run))
     except source_revisions.ERRORS:
         return False
 

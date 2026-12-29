@@ -2,17 +2,18 @@
 
 import subprocess
 import sys
+from threading import Event
 
 import pytest
 from test_document_trace import modify
 from test_goal_routing import propose, source
-from test_group_discovery import decide, design, other
+from test_group_discovery import decide, design, launch, other
 from test_group_gap import AGREE, GOAL, INSPECT, SUM, TABLE, setup_gap
 from test_group_reuse import deliver, files
-from test_group_trials import trial_room
+from test_group_trials import interrupt_trial, trial_room
 from test_source_revisions import revise
 
-from nivri import group_checker, group_reuse, portable
+from nivri import delivery_library, group_checker, group_reuse, portable
 from nivri.store import database, encode
 
 PROGRAM = "请根据本项目工具偏差生成候选工具"
@@ -130,6 +131,84 @@ def test_reviewer_veto_keeps_the_holdout_closed(tmp_path, monkeypatch):
     assert result["status"] == "blocked" and result["artifact"] is None and len(seen) == 3
     assert not result["group_result"]["checked"]
     assert "comparison" not in result["group_result"] and not propose(call, TEAM)[0]["ready"]
+
+
+def pause(call, goal):
+    ticket = call("judge", goal=goal)["ticket"]
+    call("label", goal=goal, ticket=ticket, label="hold", days=7)
+    assert call("judge", goal=goal)["decision"] == "hold"
+
+
+def test_owner_pause_on_request_cancels_review_after_dispatch(tmp_path):
+    _, _, board, seen, call, finish, _, _ = team_gap(tmp_path)
+    entered, release = Event(), Event()
+    infer = board.runtime.infer
+
+    def delayed(body, control):
+        reply = infer(body, control)
+        entered.set()
+        assert release.wait(15)
+        return reply
+
+    board.runtime.infer = delayed
+    _, cmd = propose(call, TEAM, limit=4)
+    call("start", **cmd)
+    try:
+        assert entered.wait(10)
+        pause(call, TEAM)
+    finally:
+        release.set()
+    result = finish()
+    assert result["status"] == "blocked" and result["code"] == "owner_hold"
+    assert not result["artifact"] and all(stage != "对照程序复核" for stage, _ in seen)
+
+
+@pytest.mark.parametrize("change", ["original", "inner", "retired", "conflict", "none"])
+def test_challenge_resume_checks_both_goals_and_the_unique_live_basis(tmp_path, change):
+    path, ref, _, seen, call, finish, old, _ = team_gap(tmp_path, replies=(decide,))
+    goal = TEAM + "。"
+    _, cmd = propose(call, goal, limit=4)
+    interrupt_trial(path, ref, cmd, "group_freeze")
+    prior = call()["current"]
+    assert prior["resumable"] and prior["calls"] == 2
+    if change in ("original", "inner"):
+        pause(call, goal if change == "original" else prior["goal"])
+    elif change == "retired":
+        call("retract", run=old["id"], stamp=call()["stamp"])
+    elif change == "conflict":
+        source(path, ref, AGREE)
+    info = call()
+    if change == "none":
+        call("resume", run=prior["id"], stamp=info["stamp"])
+        assert finish()["status"] == "delivered" and len(seen) == 1
+    else:
+        assert not info["current"]["resumable"]
+        with pytest.raises(ValueError):
+            call("resume", run=prior["id"], stamp=info["stamp"])
+        assert not seen
+
+
+@pytest.mark.parametrize("key", ["分组", "设备分组", "很长" * 11 + "分组"])
+def test_program_roundtrips_literal_group_column(tmp_path, key):
+    path, call, _, old = launch(tmp_path, table=TABLE.replace("设备", key))
+    with database(path) as s:
+        p = s.by_id("project", s.by_id("mission", old["id"])["project_id"])
+    source(path, dict(key=p["key"], expected=p["id"]), SUM.replace("设备", key))
+    preview, _ = propose(call, PROGRAM)
+    assert preview["ready"], preview["message"]
+    result = deliver(call, PROGRAM)
+    assert result["group_result"]["comparison"]["origin"] == old["id"]
+    assert key in files(result)["tool.py"].decode()
+
+
+def test_delivery_list_marks_the_candidate_as_inactive(tmp_path):
+    _, _, _, call, old, _, _ = setup_gap(tmp_path)
+    new = deliver(call, PROGRAM)
+    rows = delivery_library.action(tmp_path, {"op": "delivery_list"})["rows"]
+    shelf = {row["number"]: row for row in rows}
+    assert "候选" not in shelf[old["id"]]["title"]
+    assert "候选" in shelf[new["id"]]["title"]
+    assert "未启用" in shelf[new["id"]]["outcome"]
 
 
 @pytest.mark.parametrize("op", ["source", "disabled", "edited", "extra", "tamper", "team", "cap"])

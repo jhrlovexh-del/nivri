@@ -44,6 +44,12 @@ def _match(s, project, notes):
     return matched[0] if len(matched) == 1 else None
 
 
+def still_unique(s, project, gap):
+    """Recheck identity only. The trial itself is now in the history of exposed cases."""
+    match = _match(s, project, evidence.notes(s, project["key"]))
+    return bool(match and match[0]["id"] == gap["origin"] and match[2]["id"] == gap["source"])
+
+
 def _compare(s, project, run, end, note, sheet):
     program, origin = group_reuse.recover(s, run, end)
     require(program.header == sheet.header, data.BAD)

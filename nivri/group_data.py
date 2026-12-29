@@ -138,6 +138,13 @@ def instruction(text, table=None):
         require(found, "请只写一项核验目标，例如「请用已授权方法，按区域计算上界」。")
         key, target = found.groups()
         return key.removesuffix("分组"), target
+    # A literal column can itself end in 分组 or contain the operation name.
+    # A comma separates the complete key from the verb without stripping it.
+    literal = re.fullmatch(
+        start + rf"{SAMPLE}{CREATE}按({FIELD})[，,]计算({TARGET})的{TOOL}" + end, command, re.I
+    )
+    if literal:
+        return literal.groups()
     for pattern in (
         rf"{SAMPLE}{CREATE}{PURPOSE}的{TOOL}",
         rf"{SAMPLE}{CREATE}{TOOL}[，,]?(?:用于|来)?{PURPOSE}",
