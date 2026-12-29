@@ -113,7 +113,8 @@ def _replay(s, plan, project):
     return previous
 
 
-def record(s, plan, request):
+def prepare(s, plan, request):
+    """Shared validation for an owner preview, a confirmed entry and the local CLI."""
     fields(request, "project")
     project = request["project"]
     arms = ("baseline", "candidate")
@@ -130,6 +131,12 @@ def record(s, plan, request):
     for row in s.get(RECEIPT):
         if row["key"] != project:
             require(refs.isdisjoint(_sources(row["evidence"])), "不同项目不能重复归属同一行成本凭据。")
+    return anchor, facts
+
+
+def record(s, plan, request):
+    anchor, facts = prepare(s, plan, request)
+    project = request["project"]
     previous, reason = request.get("replaces"), request.get("reason")
     seal = _seal(anchor, project, s.now.isoformat(), facts, previous, reason)
     return s.put(
@@ -156,19 +163,24 @@ def replay(s, plan, project):
         return dict(status="invalid")
 
 
+def totals(ledger, impact):
+    return dict(
+        delivery=ledger["delivery"],
+        paid_cents=ledger["payment"]["cents"],
+        owner_seconds=effort.covered(ledger["human"]) + effort.covered(ledger["maintenance"]),
+        consequence=impact["consequence"],
+        loss_cents=impact["cents"],
+    )
+
+
 def _summary(item):
     """Give enough numbers to recompute the comparison without exposing source text."""
     result = dict(status=item["status"], id=item.get("receipt"))
     if item["status"] == "recorded":
-        ledger = item["ledger"]
         result.update(
             previous=item["previous"],
-            delivery=ledger["delivery"],
             line_count=item["line_count"],
-            paid_cents=ledger["payment"]["cents"],
-            owner_seconds=effort.covered(ledger["human"]) + effort.covered(ledger["maintenance"]),
-            consequence=item["impact"]["consequence"],
-            loss_cents=item["impact"]["cents"],
+            **totals(item["ledger"], item["impact"]),
         )
     return result
 

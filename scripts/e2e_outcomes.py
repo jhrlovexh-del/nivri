@@ -10,8 +10,7 @@ from pathlib import Path
 from e2e_model import ROOT, workbench
 from playwright.sync_api import expect, sync_playwright
 
-from nivri.service import execute
-from nivri.store import database
+from nivri.portable import snapshot
 
 # The project venv contains the synthetic fixtures' test dependencies. The browser
 # may run in a separate interpreter. Neither process needs personal installations.
@@ -52,6 +51,43 @@ def snapshots(page, panel, stage):
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
         if out := os.getenv("NIVRI_SCREENSHOTS"):
             page.screenshot(path=str(Path(out) / f"comparison-{stage}-{w}.png"))
+
+
+def enter(page, result, request, *, correction=False):
+    row = result.locator("details.ocPair").nth(1)
+    row.locator("summary").click()
+    row.get_by_role("button", name="更正候选清单" if correction else "登记通常清单").click()
+    editor = page.get_by_role("region", name="核对登记内容")
+    if not correction:
+        snapshots(page, editor, "inputs")
+    ledger, pay, impact = request["ledger"], request["ledger"]["payment"], request["impact"]
+
+    def fill(key, value):
+        editor.locator(f'[name="{key}"]').fill(str(value))
+
+    fill("timeRef", ledger["source"])
+    for key in ("member", "human", "wait", "rework", "maintenance"):
+        fill(key, "\n".join(" ".join(map(str, r)) for r in ledger[key]) or "无")
+    fill("bill", pay["bill"])
+    fill("lines", "\n".join("{start} {end} {cents} {source}".format(**r) for r in request["lines"]))
+    fill("work", impact["work"])
+    editor.get_by_label("实际后果").select_option(impact["consequence"])
+    fill("impactRef", impact["source"])
+    fill("loss", 202 if correction else impact["cents"])
+    preview = editor.get_by_role("button", name="预览并核对")
+    if correction:
+        fill("why", "本机更正证据")
+    else:
+        fill("cents", pay["cents"] + 1)
+        preview.click()
+        expect(editor.get_by_role("alert")).to_contain_text("与实付 81 分不符")
+    fill("cents", pay["cents"])
+    preview.click()
+    modal = page.get_by_role("dialog", name="核对清单更正" if correction else "核对投入清单")
+    expect(modal).to_contain_text("额外损失 202 分" if correction else "本人时间含维护 120 秒")
+    save = modal.get_by_role("button", name="确认更正" if correction else "确认记账")
+    expect(save).to_be_disabled()
+    return modal, save
 
 
 def run(home):
@@ -96,20 +132,29 @@ def run(home):
         expect(result).to_contain_text("整批净收益 未知")
         expect(result).to_contain_text("通常 · 常规")
         expect(result).not_to_contain_text("旧登记")
-        with database(path) as s:
-            execute(s, requests["a1"])
+        modal, save = enter(page, result, requests["a1"])
+        modal.get_by_role("button", name="取消", exact=True).click()
+        expect(result).to_contain_text("缺 1 份")
+        with snapshot(path) as s:
+            assert not s.last("outcome_receipt", "a1")
+        modal, save = enter(page, result, requests["a1"])
+        modal.get_by_role("checkbox").check()
+        save.click()
+        expect(panel).to_contain_text("已追加清单 #")
+        expect(result).to_contain_text("整批净收益 +150 分")
         refresh = panel.get_by_role("button", name="刷新批次")
         refresh.click()
         expect(result).to_contain_text("整批净收益 +150 分")
         expect(result).to_contain_text("可交本人复核")
         expect(result).to_contain_text("真实效果未知")
         snapshots(page, panel, "positive")
-        with database(path) as s:
+        with snapshot(path) as s:
             old = s.last("outcome_receipt", "b1")["id"]
-            edit = requests["b1"]
-            edit["impact"]["cents"] = 202
-            execute(s, dict(edit, replaces=old, reason="本机更正证据"))
-        refresh.click()
+        modal, save = enter(page, result, requests["b1"], correction=True)
+        expect(modal).to_contain_text("更正清单 #" + str(old))
+        snapshots(page, modal, "confirm")
+        modal.get_by_role("checkbox").check()
+        save.click()
         expect(result).to_contain_text("整批净收益 -50 分")
         expect(result).to_contain_text("保留通常做法")
         result.locator("summary").nth(1).click()
@@ -119,15 +164,28 @@ def run(home):
         expect(table).to_contain_text("更正 #" + str(old))
         expect(table).to_contain_text("202 分")
         snapshots(page, table, "details")
+        with snapshot(path) as s:
+            assert len(list(s.get("outcome_receipt", "b1"))) == 2
+            assert s.last("outcome_receipt", "b1")["previous"] == old
         select.select_option(str(legacy))
         expect(result).to_contain_text("没有事前单价")
         expect(result).not_to_contain_text("-50 分")
+        expect(result.get_by_role("button", name="登记通常清单")).to_have_count(0)
         panel.get_by_role("button", name="返回交付").click()
         expect(page.get_by_role("region", name="本机交付记录")).to_be_visible()
         assert not errors, errors
         assert not set(ops).difference(
-            {None, "delivery_list", "delivery_comparisons", "delivery_comparison"}
+            {
+                None,
+                "delivery_list",
+                "delivery_comparisons",
+                "delivery_comparison",
+                "owner_preview",
+                "owner_cancel",
+                "owner_confirm",
+            }
         ), ops
+        assert ops.count("owner_preview") == 3 and ops.count("owner_confirm") == 2
         browser.close()
     print("Comparison: delayed reply discarded, missing -> +150 -> -50, legacy and responsive rows OK")
 

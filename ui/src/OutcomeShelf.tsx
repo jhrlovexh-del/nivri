@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, RefreshCw } from "lucide-react";
 import { ownerRequest } from "./Owner";
+import { OutcomeReceipt, type ReceiptTarget } from "./OutcomeReceipt";
 import type { Row } from "./types";
 import "./outcomeShelf.css";
 
@@ -47,12 +48,19 @@ function statement(item?: Row) {
   );
 }
 
+type ItemActions = {
+  signed: (Row | null)[];
+  edit: (item: ReceiptTarget) => void;
+};
+
 function Pair({
   pair,
   index,
   report,
   plan,
-}: {
+  signed,
+  edit,
+}: ItemActions & {
   pair: Row;
   index: number;
   report: Row;
@@ -60,7 +68,7 @@ function Pair({
 }) {
   const accounts = report.accounting?.receipts;
   const net = report.net_savings?.pairs[index];
-  const readings = (arm: Row, item?: Row) => [
+  const readings = (arm: Row, item: Row | undefined, target: Row | null) => [
     states[arm.status] ?? "待核实",
     unit(arm.quality),
     unit(arm.severe),
@@ -76,11 +84,15 @@ function Pair({
     unit(arm.paid_cents, " 分"),
     item?.consequence ? consequences[item.consequence] : "未知",
     unit(item?.loss_cents, " 分"),
-    item?.delivery ? "#" + item.delivery : "—",
+    target ? "#" + target.delivery : "—",
     statement(item),
   ];
-  const a = readings(pair.baseline, accounts?.[2 * index]);
-  const b = readings(pair.candidate, accounts?.[2 * index + 1]);
+  const a = readings(pair.baseline, accounts?.[2 * index], signed[2 * index]);
+  const b = readings(
+    pair.candidate,
+    accounts?.[2 * index + 1],
+    signed[2 * index + 1],
+  );
   return (
     <details className="ocPair">
       <summary>
@@ -89,6 +101,36 @@ function Pair({
         {pair.order_verified ? "顺序已核对" : "顺序未核实"}
       </summary>
       <div className="ocSub">单对净额 {net ? netValue(net) : "未知"}</div>
+      {accounts && (
+        <div className="ocEntry">
+          {(["baseline", "candidate"] as const).map((arm, i) => {
+            const target = signed[2 * index + i];
+            const previous = accounts[2 * index + i];
+            const label = i ? "候选" : "通常";
+            if (!target || previous.status === "invalid") return null;
+            if (target.remaining > 0)
+              return (
+                <span key={arm}>
+                  {label}还需观察 {target.remaining} 秒，请到期刷新。
+                </span>
+              );
+            if (!target.seconds && !plan.observe_seconds)
+              return <span key={arm}>{label}没有可核对的计费区间。</span>;
+            return (
+              <button
+                className="small"
+                key={arm}
+                onClick={() =>
+                  edit({ arm, pair: index + 1, signed: target, previous })
+                }
+              >
+                {previous.status === "recorded" ? "更正" : "登记"}
+                {label}清单
+              </button>
+            );
+          })}
+        </div>
+      )}
       <table aria-label={"第 " + (index + 1) + " 对投入与结果"}>
         <thead>
           <tr>
@@ -129,7 +171,12 @@ function Pair({
   );
 }
 
-function Comparison({ plan, report }: { plan: Row; report: Row }) {
+function Comparison({
+  plan,
+  report,
+  signed,
+  edit,
+}: ItemActions & { plan: Row; report: Row }) {
   const audit = report.accounting;
   const net = report.net_savings;
   return (
@@ -204,7 +251,15 @@ function Comparison({ plan, report }: { plan: Row; report: Row }) {
         仅按当前个人库复算。未独立核实外部付款或材料隔离，真实效果未知。
       </p>
       {report.pairs.map((pair: Row, i: number) => (
-        <Pair pair={pair} index={i} key={i} report={report} plan={plan} />
+        <Pair
+          pair={pair}
+          index={i}
+          key={i}
+          report={report}
+          plan={plan}
+          signed={signed}
+          edit={edit}
+        />
       ))}
     </article>
   );
@@ -220,11 +275,14 @@ export function OutcomeShelf({
   const [rows, setRows] = useState<Row[]>([]);
   const [value, select] = useState("");
   const [data, setData] = useState<Row>();
+  const [entry, edit] = useState<ReceiptTarget>();
+  const [saved, notice] = useState<number>();
   const [error, warn] = useState("");
   const [busy, setBusy] = useState(true);
   const seq = useRef(0);
-  async function load(number: string, refresh = false) {
+  async function load(number: string, refresh = false, stored?: number) {
     const id = ++seq.current;
+    notice(stored);
     setBusy(true);
     setData(undefined);
     warn("");
@@ -269,6 +327,18 @@ export function OutcomeShelf({
       seq.current++;
     };
   }, [token]);
+  if (entry && data)
+    return (
+      <OutcomeReceipt
+        token={token}
+        plan={data.plan}
+        entry={entry}
+        close={(id) => {
+          edit(undefined);
+          void load(value, true, id);
+        }}
+      />
+    );
   return (
     <section className="deliveryLibrary ocShelf" aria-label="配对核对">
       <div className="ocHead">
@@ -316,12 +386,24 @@ export function OutcomeShelf({
         </p>
       ) : null}
       {busy && <p role="status">正在核对本机记录…</p>}
+      {saved && (
+        <p role="status">
+          已追加清单 #{saved}。仅记入本机，没有付款或自动采用。
+        </p>
+      )}
       {error && (
         <p role="alert" className="error">
           {error}
         </p>
       )}
-      {data && <Comparison plan={data.plan} report={data.report} />}
+      {data && (
+        <Comparison
+          plan={data.plan}
+          report={data.report}
+          signed={data.signed}
+          edit={edit}
+        />
+      )}
     </section>
   );
 }

@@ -125,6 +125,10 @@ def _personal_change(s, d, issued):
 
 def _prepare(s, d, issued, config, directory=None):
     require(type(d) is dict, "请重新填写")
+    if d["op"] == "outcome_receipt":
+        from . import outcome_entry
+
+        return outcome_entry.preview(s, d)
     if d["op"] == provenance.WITHDRAW:
         return provenance.preview(s, d)
     if d["op"] in ("model_add", "model_pause", "model_import"):
@@ -209,6 +213,8 @@ class OwnerChanges:
         self.pending = {k: v for k, v in self.pending.items() if 0 <= now - v[0] < TTL}
         if op == "owner_preview":
             require(set(cmd) == {"op", "change"}, "请重新预览")
+            if isinstance(cmd["change"], dict) and cmd["change"].get("op") == "outcome_receipt":
+                require(space == "personal", "本人的投入清单仅限个人工作区。")
             view = _prepare(s, cmd["change"], s.now, self.config, self.directory)
             require(
                 space == "personal"
@@ -240,6 +246,10 @@ class OwnerChanges:
             if cmd["change"]["op"] == provenance.WITHDRAW
             else "内容或成员有变，请重新核对",
         )
+        if cmd["change"]["op"] == "outcome_receipt":
+            from . import outcome_entry
+
+            return outcome_entry.commit(s, cmd["change"])
         if cmd["change"]["op"] == provenance.WITHDRAW:
             return provenance.withdraw(s, view)
         if cmd["change"]["op"] in ("model_add", "model_pause", "model_import"):
