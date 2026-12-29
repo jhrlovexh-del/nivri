@@ -85,8 +85,10 @@ def materials(s, p, key, target, csv, ref, *, headers=None):
     return found[0], None
 
 
-def fresh(s, p, sheet, *, before=None):
+def fresh(s, p, sheet, *, before=None, include_development=False):
     reserved = {r.fingerprint() for r in sheet.reserved}
+    if include_development:
+        reserved.update(r.fingerprint() for r in sheet.development)
     last = None
     for run in s.get("mission", p["key"]):
         if run.get("delivery") != KIND or (before and run["id"] >= before):

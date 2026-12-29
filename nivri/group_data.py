@@ -104,14 +104,23 @@ def teamed(text):
     return discovering(text) or bool(re.match(START + TEAM, re.sub(r"\s+", "", text)))
 
 
-def inferred_columns(table):
+def _labels(row):
+    return tuple(s.strip().replace("（", "(").replace("）", ")") for s in row)
+
+
+def header(table):
     require(type(table) is str and 0 < len(table) <= 6000, MISSING)
     try:
         header = next(csv.reader(io.StringIO(table.removeprefix("\ufeff"), newline=""), strict=True))
     except (csv.Error, StopIteration):
         raise ValueError(MISSING) from None
     require(3 <= len(header) <= 6, MISSING)
-    return header[0].strip(), header[-1].strip().replace("（", "(").replace("）", ")")
+    return _labels(header)
+
+
+def inferred_columns(table):
+    names = header(table)
+    return names[0], names[-1]
 
 
 def instruction(text, table=None):
@@ -159,7 +168,7 @@ def read(text, key, target, *, inputs_only=False):
             row.append("")
     else:
         require(2 <= len(rows) <= 129 and 3 <= len(rows[0]) <= 6, MISSING)
-    names = tuple(s.strip().replace("（", "(").replace("）", ")") for s in rows[0])
+    names = _labels(rows[0])
     if key is target is None and not inputs_only:
         key, target = inferred_columns(text)
     require(names[0] == key and names[-1] == target, "请核对首列分组名与末列目标名。" + USAGE)
