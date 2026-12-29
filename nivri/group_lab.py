@@ -12,6 +12,7 @@ from .group_data import BAD
 from .store import digest, require
 
 ISSUES = {
+    "unproven": "留出组没有证实候选优于旧工具。保留比较记录，未交付或启用候选。",
     "constant": "开发组只有一种结果，不能据此推断计算规则。请增加结果不同的有答案组。",
     "ambiguous": "多种同样简单的算法符合开发组。请补一份能区分算法的有答案组，留出组尚未开启。",
     "unexplained": "允许的运算不能同时解释开发样例。请核对列的含义、参考值或舍入规则。",
@@ -140,6 +141,23 @@ def bundle(study, program, number, *, review=None, selection=None, subscription=
                 f"　组 {c['group']} 算得 {c['predicted'] or '无定义'}，原表为 {c['reference']}，排除。"
             )
         doc.append("- " + detail)
+    if comparison := study.get("comparison"):
+        reserved = comparison["reserved"]
+        doc.extend(
+            [
+                "",
+                "## 候选工具与原版的差异",
+                "",
+                f"新依据 #{comparison['source']} 对照工具 #{comparison['origin']} 的{comparison['previous']}。"
+                f"两组留出中修正 {reserved['corrected']} 组，保留正确结果 {reserved['retained']} 组。"
+                "结果只适用于本表。候选未启用，原工具未替换。",
+            ]
+        )
+        for row in comparison["observations"]:
+            lines = "、".join(map(str, row["lines"]))
+            doc.append(
+                f"- {row['stage']}第 {lines} 行　原值 {row['original']}　候选 {row['candidate']}　参考 {row['reference']}"
+            )
     doc.extend(["", "## 逐组核对", ""])
     for r in study["observations"]:
         note = f"原表 {r['target']}" if r["target"] is not None else "待核对"

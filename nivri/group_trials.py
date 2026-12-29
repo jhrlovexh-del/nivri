@@ -302,6 +302,10 @@ def inspect(ctx, sheet, program, study, t, root, *, rivals=None):
     if t.get("public"):
         public_tool.independent(original, t["examples"])
     frozen = examples.compile_checked(actual, t["examples"])
+    from . import group_challenge
+
+    if "challenge" in run:
+        group_challenge.independent(original, frozen)
     study = dict(study, proof=frozen.proof)
     sealed = ctx.emit(
         "group_freeze", parents=checks, proof=frozen.proof, challenge=digest(t["examples"])
@@ -320,7 +324,7 @@ def inspect(ctx, sheet, program, study, t, root, *, rivals=None):
             else "trial_rejected"
         )
         return stop(study, reason, parents)
-    study = lab.judge(original, study, frozen)
+    study = group_challenge.judge(run, original, study, frozen)
     body = (
         lab.bundle(
             study,

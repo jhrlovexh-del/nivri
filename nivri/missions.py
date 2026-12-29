@@ -19,6 +19,7 @@ from . import (
     engine,
     failure_review,
     goal_routing,
+    group_challenge,
     group_flow,
     group_grants,
     group_reuse,
@@ -191,6 +192,13 @@ def choose(p, seats):
     )
 
 
+def _guard_goals(s, p, run):
+    """A compiled task never supersedes an owner hold on the original instruction."""
+    if "challenge" in run:
+        intent_memory.guard(s, p, group_challenge.request(run))
+    intent_memory.guard(s, p, run["goal"].strip())
+
+
 def _view(s, run, active, p):
     key = str(run["id"])
     events = [dict(e, kind=e["action"]) for e in s.get("mission_event", key)]
@@ -222,7 +230,7 @@ def _view(s, run, active, p):
             code = "selection_memory"
         elif lab:
             try:
-                intent_memory.guard(s, p, run["goal"])
+                _guard_goals(s, p, run)
             except ValueError:
                 code = "owner_hold"
         elif not lab and run.get("flow") == document_trace.VERSION and not run.get("subscription"):
@@ -241,17 +249,22 @@ def _view(s, run, active, p):
             visible = p["id"] == run["project_id"] or (
                 end and end["status"] == "delivered" and group_reuse.in_scope(s, p, run)
             )
-            if not visible or not group_reuse.live(s, run):
+            if (
+                not visible
+                or not group_reuse.live(s, run)
+                or (not end and not group_challenge.available(s, run, starting=True))
+            ):
                 status, code = "superseded", "group_changed"
             elif end:
                 artifact, group_result = group_flow.verify_result(s, run, end)
                 if artifact and not group_runtime.supported(artifact["source"]):
                     status, code, artifact, group_result = "superseded", "group_runtime", None, None
-                elif artifact and group_reuse.origin(run):
+                elif artifact and group_reuse.reusable_origin(run):
                     reuse_state = dict(reusable=group_reuse.enabled(s, run))
                 elif artifact and "reuse" in run:
                     reuse_state = dict(reuse=run["reuse"])
             elif developing and status == "interrupted":
+                group_challenge.historical(s, run)
                 group_team.historical(s, run)
         except source_revisions.ERRORS:
             status, code, artifact = "blocked", "group_invalid", None
@@ -435,7 +448,11 @@ class Run:
         if (
             self.lab
             and self.lab["delivery"] == group_flow.KIND
-            and (latest != self.lab or not source_revisions.live(s, self.lab))
+            and (
+                latest != self.lab
+                or not source_revisions.live(s, self.lab)
+                or not group_challenge.available(s, self.lab, starting=True)
+            )
         ):
             raise Halt("group_changed")
         if (
@@ -479,7 +496,7 @@ class Run:
         ):
             raise Halt("stale")
         try:
-            intent_memory.guard(s, p, self.goal)
+            _guard_goals(s, p, latest)
             if self.subscribed:
                 action_intent.external_guard(self.goal)
         except ValueError:
@@ -1071,6 +1088,8 @@ class Missions:
                 if developing:
                     require(automatic, "团队研发须使用当前目标和原始样例预览。")
                     base |= {"table", "citation", "previous_tool", "compiler"}
+                    if "challenge" in cmd:
+                        base |= {"challenge"}
                 elif brief:
                     require(automatic, brief_material.UNBOUND)
                     base |= {"material"}
@@ -1116,7 +1135,7 @@ class Missions:
                 else None
             )
             if lab or op == "mission_resume":
-                intent_memory.guard(s, p, cmd["goal"].strip())
+                _guard_goals(s, p, prior if op == "mission_resume" else cmd)
             limit = integer(cmd["limit"], 4 if developing else 5, MAX_CALLS)
             public_meta, scope = None, None
             if subscribed:
@@ -1183,7 +1202,12 @@ class Missions:
                 local = lab_flow.roster(run.crew, run.reviewer)
                 if developing:
                     if op == "mission_resume":
-                        require(source_revisions.live(s, prior), group_flow.CHANGED)
+                        require(
+                            source_revisions.live(s, prior)
+                            and group_challenge.available(s, prior, starting=True),
+                            group_flow.CHANGED,
+                        )
+                        group_challenge.historical(s, prior)
                         group_team.historical(s, prior)
                     src = prior if op == "mission_resume" else cmd
                     metadata = dict(
@@ -1195,6 +1219,7 @@ class Missions:
                         table=src["table"],
                         citation=src["citation"],
                         previous_tool=src["previous_tool"],
+                        **({"challenge": src["challenge"]} if "challenge" in src else {}),
                         **({"compiler": src["compiler"]} if "compiler" in src else {}),
                     )
                 elif brief:

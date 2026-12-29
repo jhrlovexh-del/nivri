@@ -51,6 +51,8 @@ def _error(slot, source, number):
 
 def _outcome(kind, view, calls):
     if kind == "group_tool":
+        if (view.get("group_result") or {}).get("comparison"):
+            return "候选工具已通过留出核对，未启用"
         if (view.get("group_result") or {}).get("transfer"):
             return "借入规则已通过本项目留出核验"
         if view.get("reuse"):
@@ -91,6 +93,8 @@ def _row(s, slot, source, number, active):
     kind = item["kind"]
     key = digest([slot, number, item, run["project_id"], state])
     title = source.title if source else run["goal"].strip().splitlines()[0][:80]
+    if kind == "group_tool" and "challenge" in run:
+        title = f"候选工具 · {title}"[:80]
     row = dict(
         slot=slot,
         number=number,

@@ -238,11 +238,7 @@ def test_every_supported_fault_is_distinguishable_for_every_test_shape():
                 }
 
 
-@pytest.mark.parametrize("when", ["group_case_request", "group_case_result", "group_freeze"])
-def test_durable_case_replay_does_not_resend_assigned_work(tmp_path, when):
-    path, ref, board, seen, call, _, finish = room(tmp_path, lambda stage, n: sign(seen[-1][1]))
-    source(path, ref, RAW)
-    _, cmd = propose(call, GOAL)
+def interrupt_trial(path, ref, cmd, when):
     child = CHILD.replace(
         "text=sys.argv[4]", "text=(sys.argv[4] if body['model'].endswith('1') else sys.argv[5])"
     )
@@ -261,12 +257,20 @@ def test_durable_case_replay_does_not_resend_assigned_work(tmp_path, when):
             encode(AUTHOR),
             encode(CRITIC),
         ],
-        cwd=tmp_path,
+        cwd=path.parent,
         input=encode(dict(op="mission_start", **ref, **cmd)).encode(),
         check=False,
         timeout=28,
     )
     assert proc.returncode == 71
+
+
+@pytest.mark.parametrize("when", ["group_case_request", "group_case_result", "group_freeze"])
+def test_durable_case_replay_does_not_resend_assigned_work(tmp_path, when):
+    path, ref, board, seen, call, _, finish = room(tmp_path, lambda stage, n: sign(seen[-1][1]))
+    source(path, ref, RAW)
+    _, cmd = propose(call, GOAL)
+    interrupt_trial(path, ref, cmd, when)
     info = call()
     prior = info["current"]
     assert prior["resumable"] and prior["calls"] == 2

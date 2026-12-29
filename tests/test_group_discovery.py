@@ -412,40 +412,13 @@ def test_new_data_can_use_the_exact_discovered_tool_without_another_prompt(tmp_p
 
 @pytest.mark.parametrize("at", ["group_hypothesis", "group_case_request", "group_freeze"])
 def test_a_durable_resumption_does_not_repeat_the_original_blind_cases(tmp_path, at):
-    import subprocess
-    import sys
-    from pathlib import Path
-
-    from test_group_trials import AUTHOR, CHILD, CRITIC
+    from test_group_trials import AUTHOR, CRITIC, interrupt_trial
 
     replies = (AUTHOR, CRITIC, decide) if at == "group_hypothesis" else (decide,)
     path, ref, _, seen, call, _, finish = trial_room(tmp_path, replies)
     source(path, ref, TABLE)
     _, cmd = propose(call, GOAL)
-    child = CHILD.replace(
-        "text=sys.argv[4]", "text=(sys.argv[4] if body['model'].endswith('1') else sys.argv[5])"
-    )
-    rc = subprocess.run(
-        [
-            sys.executable,
-            "-I",
-            "-B",
-            "-X",
-            "utf8",
-            "-c",
-            child,
-            str(Path(__file__).resolve().parents[1]),
-            str(path),
-            at,
-            encode(AUTHOR),
-            encode(CRITIC),
-        ],
-        input=encode(dict(op="mission_start", **ref, **cmd)).encode(),
-        cwd=tmp_path,
-        check=False,
-        timeout=28,
-    )
-    assert rc.returncode == 71
+    interrupt_trial(path, ref, cmd, at)
     status = call()
     prior = status["current"]
     assert prior["resumable"] and prior["calls"] == (0 if at == "group_hypothesis" else 2)

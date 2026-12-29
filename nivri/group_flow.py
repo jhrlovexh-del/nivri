@@ -43,6 +43,13 @@ def materials(s, p, key, target, csv, ref, *, headers=None):
             continue
         text = original["message"]
         first = text.strip().removeprefix("\ufeff").split("\n", 1)[0].split(",")
+        if not reuse and not discovering:
+            # A quoted CSV heading must resolve to the same source as project inspection.
+            # Keep malformed rows visible to the existing ambiguity and error checks.
+            try:
+                first = data.header(text)
+            except ValueError:
+                pass
         if reuse:
             if tuple(v.strip() for v in first) not in headers:
                 continue
@@ -214,6 +221,8 @@ def derived(run, *, store=None):
 
 
 def _derived(run):
+    from . import group_challenge
+
     require(
         run["flow"] == data.VERSION
         and not data.teamed(run["goal"])
@@ -230,7 +239,7 @@ def _derived(run):
     study, program = lab.train(sheet)
     body = None
     if program:
-        study = lab.judge(sheet, study, program)
+        study = group_challenge.judge(run, sheet, study, program)
         if study["state"] == "passed":
             body = lab.bundle(study, program, run["id"])
     issue = None if body else "group_" + study["state"]
@@ -246,6 +255,9 @@ def _derived(run):
 
 
 def verify_result(s, run, end):
+    from . import group_challenge
+
+    group_challenge.historical(s, run)
     if run.get("citation"):
         source_revisions.original(s, run)
     if run.get("flow") == data.REUSE:
@@ -319,6 +331,7 @@ def record(s, p, cmd, *, flow):
         delivery=KIND,
         flow=flow,
         **({"transfer": cmd["transfer"]} if "transfer" in cmd else {}),
+        **({"challenge": cmd["challenge"]} if "challenge" in cmd else {}),
         compiler=group_runtime.CURRENT,
     )
     run = s.by_id("mission", entry["id"])

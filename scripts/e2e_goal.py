@@ -420,6 +420,89 @@ def group_case():
         print("Group program UI: distinguishing example, exact source, ZIP, no calls, 1440/390/320 OK")
 
 
+def challenge_case():
+    """A project inspection finds a new discrepancy, then waits for an independent launch."""
+    from nivri.service import execute
+    from nivri.team import setup
+
+    old = "站点,读数,结果\n东,3,11\n东,8,\n南,5,9\n南,4,\n西,4,16\n西,12,\n北,4,18\n北,14,\n中,7,20\n中,13,"
+    new = (
+        "站点,读数,结果\n甲,3,5\n甲,1,\n甲,11,\n乙,10,8\n乙,6,\n丙,2,6\n丙,8,\n丙,8,"
+        "\n留一,216,216\n留二,249,250\n留二,251,\n后算,893032,"
+    )
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "personal.sqlite3"
+        with database(path) as s:
+            setup(s, ["现场记录"])
+            project = execute(
+                s,
+                dict(
+                    op="project",
+                    key="results",
+                    role=1,
+                    title="读数核对",
+                    version="v1",
+                    goal="对照两批测量记录",
+                ),
+            )
+            ref = dict(key=project["key"], expected=project["id"])
+            execute(s, dict(op="note", **ref, kind="evidence", role=1, message=old))
+        with (
+            workbench(Namespace(dist=ROOT / "ui/dist", server=None), 18682, "unused", home=tmp) as url,
+            sync_playwright() as pw,
+        ):
+            browser = pw.chromium.launch(channel="chrome", headless=True)
+            page = browser.new_page(reduced_motion="reduce")
+            errors = []
+            page.on("pageerror", lambda exc: errors.append(str(exc)))
+            page.goto(url + "?space=personal")
+            panel = page.get_by_role("region", name="自主协作", exact=True)
+            page.get_by_role("button", name="写下本机目标").click()
+            goal = panel.get_by_label("协作目标")
+            panel.get_by_label("交付类型").select_option("auto")
+            goal.fill("请根据项目样例，生成按站点计算结果的 Python 工具。")
+            panel.get_by_role("button", name="生成并核对工具").click()
+            result = panel.get_by_role("region", name="分组工具", exact=True)
+            expect(result).to_contain_text("工具已通过留出核对")
+            with database(path) as s:
+                first = s.last("mission", "results")
+                note = execute(s, dict(op="note", **ref, kind="evidence", role=1, message=new))
+            panel.get_by_role("button", name="写下新目标").click()
+            goal.fill("检查当前项目的进度")
+            alert = panel.locator(".missionScope")
+            expect(alert).to_contain_text(
+                f"工具 #{first['id']} 与新依据 #{note['id']} 的 3 组参考值不符"
+            )
+            alert.get_by_text("核对 3 处差异", exact=True).click()
+            expect(alert).to_contain_text("原值 15")
+            snap = snapshots(page, "challenge", panel)
+            snap("inspect", alert)
+            alert.get_by_role("button", name="预览候选工具").click()
+            expect(alert).to_contain_text("候选用读数的平均")
+            assert not any(x in alert.inner_text() for x in ("893032", "留一", "留二", "249", "251"))
+            snap("proposal", alert)
+            with database(path) as s:
+                assert len(list(s.get("mission"))) == 1
+            panel.get_by_role("button", name="生成并核对候选").click()
+            expect(result).to_contain_text("候选工具已通过本表核对")
+            expect(result).to_contain_text("留出组修正 1 组，保持正确 1 组")
+            expect(panel.get_by_role("button", name="停用此版工具")).to_have_count(0)
+            expect(panel).not_to_contain_text("此版已停用")
+            result.get_by_text("查看新依据", exact=False).click()
+            expect(result).to_contain_text("原值 500")
+            snap("comparison", result)
+            page.reload()
+            expect(result).to_contain_text("本次核对未启用候选")
+            with page.expect_download() as downloaded:
+                result.get_by_role("button", name="下载工具包").click()
+            with zipfile.ZipFile(downloaded.value.path()) as z:
+                assert "留二,250" in z.read("results.csv").decode()
+                assert "候选未启用" in z.read("report.md").decode()
+            assert not errors
+            browser.close()
+    print("Project discrepancy to unactivated candidate, independent holdout and export OK.")
+
+
 def project_case():
     from nivri.service import execute
     from nivri.team import setup
@@ -513,7 +596,27 @@ def project_case():
         print("Current goal, source impact, atomic updates and old versions 1440/390/320 OK")
 
 
-def group_research_case(ok, *, specified=False, contrast=False, discovery=False):
+def prior_program(path):
+    from nivri.engine import Runtime
+    from nivri.missions import Missions
+
+    with database(path) as s:
+        p = s.last("project", "local-team")
+    ref = dict(key=p["key"], expected=p["id"])
+    board = Missions(Runtime(None))
+    status = board.command(path, dict(op="mission_status", **ref))
+    goal = (
+        "请根据项目样例，生成按站点计算时长的 Python 工具。\n站点,耗时,时长\n"
+        "一,17,21\n一,4,\n二,6,29\n二,23,\n三,11,43\n三,3,\n三,29,\n四,32,39\n四,7,\n五,33,42\n五,9,"
+    )
+    args = dict(**ref, goal=goal, stamp=status["stamp"], limit=8, source_ref=None)
+    plan = board.command(path, dict(op="mission_route", **args))
+    assert plan["ready"] and plan["limit"] == 0
+    board.command(path, dict(op="mission_start", **args, delivery="auto", proof=plan["proof"]))
+    assert board.command(path, dict(op="mission_status", **ref))["current"]["reusable"]
+
+
+def group_research_case(ok, *, specified=False, contrast=False, discovery=False, challenge=False):
     """Two controlled local endpoints. Exercise both a veto and an approved return."""
     import re
     from fractions import Fraction
@@ -570,6 +673,9 @@ def group_research_case(ok, *, specified=False, contrast=False, discovery=False)
     ):
         path = Path(tmp) / "personal.sqlite3"
         initialize(path, [a, b])
+        if challenge:
+            assert discovery and ok
+            prior_program(path)
         attach(
             path,
             "站点,耗时,时长\n东,1,5\n东,3,\n东,11,\n西,2,3\n西,4,\n南,7,8\n南,9,\n北,7163,7164\n北,7165,\n中,1,8\n中,15,\n新,12,\n新,14,".replace(
@@ -589,17 +695,22 @@ def group_research_case(ok, *, specified=False, contrast=False, discovery=False)
             page.on("pageerror", lambda e: errors.append(str(e)))
             page.goto(url + "?space=personal")
             panel = page.get_by_role("region", name="自主协作", exact=True)
-            panel.get_by_label("协作目标").fill(
-                "找出计算规律，做成以后能用的工具。"
-                if discovery
-                else "请本机团队根据项目样例，生成按站点计算时长的 Python 工具。".replace(
-                    "时长", "平均耗时" if specified else "时长"
+            if challenge:
+                panel.get_by_role("button", name="写下新目标").click()
+                panel.get_by_label("协作目标").fill("检查当前项目的进度")
+                panel.get_by_role("button", name="预览本机团队复核").click()
+            else:
+                panel.get_by_label("协作目标").fill(
+                    "找出计算规律，做成以后能用的工具。"
+                    if discovery
+                    else "请本机团队根据项目样例，生成按站点计算时长的 Python 工具。".replace(
+                        "时长", "平均耗时" if specified else "时长"
+                    )
                 )
-            )
             launch = panel.get_by_role("button", name=f"团队研发 · 最多 {4 if trials else 6} 次")
             expect(launch).to_be_enabled(timeout=15000)
             if discovery:
-                expect(panel).to_contain_text("用耗时解释末列时长")
+                expect(panel).to_contain_text("候选用耗时的平均" if challenge else "用耗时解释末列时长")
                 panel.get_by_text("本次可用成员与调用上限", exact=True).click()
                 cap = panel.get_by_label("最多调用", exact=True)
                 cap.select_option("4")
@@ -644,6 +755,9 @@ def group_research_case(ok, *, specified=False, contrast=False, discovery=False)
                         expect(row).to_contain_text("符合参考值")
                 expect(result).to_contain_text("指出有效反例")
             expect(result).not_to_contain_text("未调用模型")
+            if challenge:
+                expect(result).to_contain_text("留出组修正 2 组")
+                expect(result).to_contain_text("未启用候选")
             expect(result.get_by_role("button", name="下载工具包")).to_have_count(int(ok))
             for w in (1440, 390, 320):
                 page.set_viewport_size(dict(width=w, height=912))
@@ -654,7 +768,9 @@ def group_research_case(ok, *, specified=False, contrast=False, discovery=False)
                 assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
                 if out := os.getenv("NIVRI_SCREENSHOTS"):
                     prefix = (
-                        "discover"
+                        "challenger"
+                        if challenge
+                        else "discover"
                         if discovery
                         else "contrast"
                         if contrast
@@ -667,7 +783,12 @@ def group_research_case(ok, *, specified=False, contrast=False, discovery=False)
             expect(result).to_contain_text("检验误用" if trials else "核算反例")
             page.reload()
             expect(result).to_contain_text(
-                "工具已通过留出核对" if ok else "留出组未开启", timeout=15000
+                "候选工具已通过本表核对"
+                if challenge
+                else "工具已通过留出核对"
+                if ok
+                else "留出组未开启",
+                timeout=15000,
             )
             if specified and ok:
                 check_tool_advance(page, panel, path)
@@ -849,6 +970,7 @@ def transfer_case():
 if __name__ == "__main__":
     main()
     group_case()
+    challenge_case()
     project_case()
     group_research_case(False)
     group_research_case(True)
@@ -857,4 +979,5 @@ if __name__ == "__main__":
     group_research_case(True, specified=True)
     group_research_case(False, discovery=True)
     group_research_case(True, discovery=True)
+    group_research_case(True, discovery=True, challenge=True)
     transfer_case()
