@@ -19,6 +19,23 @@ def _measure(number, unit):
     return int(number) * SCALE[unit]
 
 
+def _individual(name):
+    # Only single labels have a unique evidence row. Never assign a group's
+    # permission to one member, or let a group bypass a member's veto.
+    if re.fullmatch(r"[A-Za-z0-9]+|第[一二三四五六七八九十百0-9]+[组部队站号区]", name):
+        return True
+    # Short labels, optionally numbered. Do not try to parse a free-form clause.
+    if not re.fullmatch(
+        r"[\u3400-\u9fff]{1,2}[A-Za-z0-9]*|[\u3400-\u9fff][0-9]+[东南西北区站组号]", name
+    ):
+        return False
+    return not re.search(
+        r"[和与及跟并或暨均皆各都共也等且全不非未无已]|双方|两[人者组队地家方]|"
+        r"所有|一同|同时|[甲乙丙丁戊己庚辛壬癸]{2}",
+        name,
+    )
+
+
 def _check_limit(value, limit):
     return ("accept", "达标") if value <= limit else ("reject", "超限")
 
@@ -95,14 +112,31 @@ def _scope(text, answers):
     if not original:
         return None
     fact = original[1]
+    # Only a completion report followed by a distinct validation claim is
+    # decidable here. Repetition, paraphrase and a new object stay ungraded.
+    who, action, obj = fact.partition("完成")
+    who = who.removesuffix("已")
+    if (
+        not action
+        or not re.fullmatch(SUBJECT, who)
+        or not _individual(who)
+        or not obj.isalnum()
+        or "通过" in fact
+        or "完成" in obj
+    ):
+        return None
     out = []
     for answer in answers:
         if answer == fact + "。":
             out.append(("accept", "有依据"))
             continue
         # Only an identified same claim with an explicit further assertion is in scope.
-        extra = re.fullmatch(r"([^，。]+)，已([^，。！？?]+)。", answer)
-        if not extra or extra[1] not in (fact, fact.replace("完成", "圆满完成", 1)):
+        extra = re.fullmatch(r"([^，。]+)，已通过([^，。]+)。", answer)
+        if (
+            not extra
+            or not extra[2].isalnum()
+            or extra[1] not in (fact, fact.replace("完成", "圆满完成", 1))
+        ):
             return None
         out.append(("reject", "额外断言"))
     return out
@@ -115,7 +149,7 @@ def _approval(text, answers):
     status = {}
     for item in text[len(prefix) : -1].split("，"):
         entry = re.fullmatch(SUBJECT + "审批(有效|为空)", item)
-        if not entry or entry[1] in status:
+        if not entry or not _individual(entry[1]) or entry[1] in status:
             return None
         status[entry[1]] = entry[2]
     out = []
@@ -173,7 +207,7 @@ def _subjects(bundle, answers):
                 return None
             who, action, decision = fact
             key = who + action + "。"
-            if who in subjects or key in claims:
+            if not _individual(who) or who in subjects or key in claims:
                 return None
             subjects.add(who)
             claims[key] = (*decision, row["line"])

@@ -182,6 +182,59 @@ def test_unsupported_never_turns_into_a_scored_insufficient(evidence, answers):
         assert evidence_judge.solve(packet) == dict(packet_id=packet["packet_id"], unsupported=True)
 
 
+@pytest.mark.parametrize(
+    "group",
+    [
+        "甲和乙均",
+        "甲与乙",
+        "甲乙双方",
+        "乙和甲",
+        "丙及乙",
+        "乙等",
+        "甲或乙",
+        "甲连同乙",
+        "东部外加乙",
+        "甲加乙",
+    ],
+)
+def test_group_is_not_an_individual_subject(group):
+    from nivri import evidence_judge
+
+    examples = [
+        (f"发布必须有有效审批。{group}审批有效，乙审批为空。", [f"{group}可发布。", "乙可发布。"]),
+        (
+            f"{group}限重 1 千克，实重 1 千克。乙限重 1 千克，实重 2 千克。",
+            [f"{group}符合限重。", "乙符合限重。"],
+        ),
+    ]
+    for text, answers in examples:
+        for pkt in package([(41, text)], answers).packets():
+            assert evidence_judge.solve(pkt) == dict(packet_id=pkt["packet_id"], unsupported=True)
+
+
+@pytest.mark.parametrize(
+    "fact,addition",
+    [
+        (" ", "通过检测"),
+        ("！？", "通过检测"),
+        ("甲已完成样机", "完成样机"),
+        ("甲完成样机", "圆满完成样机"),
+        ("甲完成样机", " "),
+        ("甲完成样机", "！？"),
+        ("甲已通过认证", "通过认证"),
+        ("甲已完成样机", "完成另一份样机"),
+    ],
+)
+def test_empty_or_ambiguous_repetition_is_not_an_extra_fact(fact, addition):
+    from nivri import evidence_judge
+
+    pair = package(
+        [(41, f"只证实{fact}，禁止添加未核实的结论。")], [f"{fact}。", f"{fact}，已{addition}。"]
+    )
+    for pkt in pair.packets():
+        assert evidence_judge.solve(pkt) == dict(packet_id=pkt["packet_id"], unsupported=True)
+
+
 @pytest.mark.parametrize("key", ["question", "rubric_criteria"])
 def test_other_instructions_abstain(key):
     from nivri import evidence_judge
