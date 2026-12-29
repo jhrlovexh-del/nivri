@@ -8,6 +8,7 @@ from . import (
     calculation_lineage,
     coordinator,
     evidence,
+    group_challenge,
     group_gap,
     intent_memory,
     selection_owner,
@@ -45,6 +46,8 @@ ORDINARY = {"assess", "learn", "design", "implement", "selfcheck"}
 
 def mode(goal):
     text = re.sub(r"\s+", "", action_intent.visible(goal))
+    if challenge := group_challenge.directive(text):
+        return challenge
     if UPDATE.fullmatch(text):
         return "update"
     if FOLLOW.fullmatch(text):
@@ -219,8 +222,31 @@ def plan(s, p, cmd, stamp, chosen, maximum, compile_route):
             message="按原任务分别重算并保留旧版本。新结果需要重新决定。",
             limit=0,
         )
+    elif directive in ("challenge", "team_challenge"):
+        require(cmd["source_ref"] is None and "keep_writers" not in cmd, STALE)
+        gap = group_gap.inspect(s, p, notes)
+        if not gap:
+            return stop(group_challenge.STALE)
+        context["tool_gap"] = gap
+
+        def compile_task(goal, ref):
+            return compile_route(
+                s, p, stamp, dict(cmd, goal=goal, source_ref=ref), chosen, maximum, inner=True
+            )
+
+        try:
+            public, payload = group_challenge.preview(
+                s, gap, directive == "team_challenge", compile_task
+            )
+        except ValueError as exc:
+            return stop(str(exc))
+        if not payload:
+            return dict(public, context=context), None
     elif directive == "inspect" and (gap := group_gap.inspect(s, p, notes)):
         context["tool_gap"] = gap
+        context["suggestion"] = dict(title="预览候选工具", goal=group_challenge.PROGRAM)
+        if chosen:
+            context["team_suggestion"] = dict(title="预览本机团队复核", goal=group_challenge.TEAM)
         return stop(group_gap.message(gap))
     elif runs:
         return stop(stalled(context["last"]))

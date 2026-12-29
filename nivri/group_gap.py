@@ -71,6 +71,7 @@ def _compare(s, project, run, end, note, sheet):
         origin=run["id"],
         source=note["id"],
         receipt=origin["receipt"],
+        rule=list(program.rule),
         formula=program.name,
         header=list(sheet.header),
         development=len(sheet.development),

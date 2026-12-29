@@ -342,6 +342,33 @@ function Evidence({ row }: { row: Row }) {
   );
 }
 
+function CandidateComparison({ result }: { result: Row }) {
+  const counts = result.reserved;
+  return (
+    <div className="selectionEvidence">
+      <strong>与原工具 #{result.origin} 对照</strong>
+      <div>
+        原版用{result.previous}，候选用{result.candidate}。
+      </div>
+      <p>
+        留出组修正 {counts.corrected} 组，保持正确 {counts.retained} 组， 退步{" "}
+        {counts.regressed} 组，未解决 {counts.unresolved} 组。
+      </p>
+      <details>
+        <summary>查看新依据 #{result.source} 的逐组结果</summary>
+        {result.observations.map((row: Row) => (
+          <div key={row.lines.join("-")}>
+            {row.stage}第 {row.lines.join("、")} 行　原值{" "}
+            {row.original ?? "无定义"}　候选 {row.candidate ?? "无定义"}　参考{" "}
+            {row.reference}
+          </div>
+        ))}
+      </details>
+      <small>本次核对未启用候选，也未替换原工具。</small>
+    </div>
+  );
+}
+
 export function GroupTool({
   run,
   save,
@@ -370,9 +397,11 @@ export function GroupTool({
             : a
               ? run.reuse
                 ? "已用原程序计算"
-                : r?.transfer
-                  ? "借入方法已通过本项目核验"
-                  : "工具已通过留出核对"
+                : r?.comparison
+                  ? "候选工具已通过本表核对"
+                  : r?.transfer
+                    ? "借入方法已通过本项目核验"
+                    : "工具已通过留出核对"
               : run.status === "superseded"
                 ? run.code === "group_runtime"
                   ? "历史工具依赖不完整"
@@ -440,6 +469,7 @@ export function GroupTool({
             </div>
           )}
           {!a && <p>{r.message}</p>}
+          {r.comparison && <CandidateComparison result={r.comparison} />}
           {r.team && <TeamStudy team={r.team} run={run} study={r} />}
           {r.trials && <TrialStudy trials={r.trials} run={run} study={r} />}
           {errors.map((row: Row) => (

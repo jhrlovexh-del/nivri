@@ -89,7 +89,7 @@ def directional(goal):
         return False
     if (DOCUMENT.search(text) or ACTION.search(text)) and GENRE.search(text):
         return False
-    if project_purpose.mode(goal) in ("update", "deliver"):
+    if project_purpose.mode(goal) in ("update", "deliver", "challenge", "team_challenge"):
         return True
     if brief_material.required(goal) or MODULATION.search(text) or group_data.requested(text):
         return False
@@ -123,7 +123,7 @@ def _delivery(s, p, goal, csv):
     executable = writing_scope.notice_text(plain) if document else plain
     require(not NONCOMMAND.search(executable), "可能是提问、暂缓或条件尚未确定，未派工。")
     require(not limits or document, INSTRUCTION)
-    if project_purpose.mode(goal) in ("update", "deliver"):
+    if project_purpose.mode(goal) in ("update", "deliver", "challenge", "team_challenge"):
         require(not csv, "项目核对不接收未指定用途的表格。")
         return project_purpose.KIND
     if brief_material.required(goal):
@@ -230,7 +230,9 @@ def compile_route(s, p, stamp, cmd, chosen, maximum, *, inner=False):
             notice.update(kind=project_purpose.KIND, context=dict(context, directive="inspect"))
         return notice, None
     require(
-        cap >= 5 or (kind == group_flow.KIND and group_data.teamed(goal)),
+        cap >= 5
+        or (kind == group_flow.KIND and group_data.teamed(goal))
+        or (kind == project_purpose.KIND and project_purpose.mode(goal) == "team_challenge"),
         "四次上限仅适用于团队设计测试的分组工具。请重新选择本次调用上限。",
     )
     if kind == project_purpose.KIND:

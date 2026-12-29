@@ -1641,7 +1641,9 @@ export function Mission({
                             : preview.plan.transfer
                               ? "核验借入方法"
                               : zero
-                                ? "生成并核对工具"
+                                ? preview.plan.challenge
+                                  ? "生成并核对候选"
+                                  : "生成并核对工具"
                                 : "团队研发 · 最多 " +
                                   preview.plan.limit +
                                   " 次"

@@ -42,6 +42,11 @@ def origin(run):
     )
 
 
+def reusable_origin(run):
+    """A trial remains inspectable but never grants execution rights."""
+    return origin(run) and "challenge" not in run
+
+
 def in_scope(s, p, run):
     """Only a native tool can follow uninterrupted advances of the same project."""
     if not p or p["key"] != run["key"]:
@@ -57,7 +62,7 @@ def in_scope(s, p, run):
 def history(s, p, key, target):
     for run in s.get("mission", p["key"]):
         if (
-            origin(run)
+            reusable_origin(run)
             and in_scope(s, p, run)
             and data.instruction(run["goal"], run["table"]) == (key, target)
         ):
@@ -77,7 +82,11 @@ def requested(s, p, text):
 
 
 def enabled(s, old):
-    if not origin(old) or table_methods.stopped(s, old["id"]) or not source_revisions.live(s, old):
+    if (
+        not reusable_origin(old)
+        or table_methods.stopped(s, old["id"])
+        or not source_revisions.live(s, old)
+    ):
         return False
     if old["flow"] == data.LOAN:
         from . import group_transfer
@@ -107,7 +116,7 @@ def rebuild(s, old, end):
 
 def recover(s, old, end):
     """Rebuild with the original compiler and review, never from a path or a model reply."""
-    require(origin(old), data.BAD)
+    require(reusable_origin(old), data.BAD)
     program, artifact = rebuild(s, old, end)
     require(group_runtime.supported(program.source), group_runtime.OLD)
     source = dict(
@@ -181,14 +190,16 @@ def parent(s, run):
     # Replay the relationship at dispatch, even after a later project reset.
     project = s.by_id("project", integer(run["project_id"], 1, run["id"] - 1))
     require(
-        old and origin(old) and old["key"] == run["key"] and in_scope(s, project, old),
+        old and reusable_origin(old) and old["key"] == run["key"] and in_scope(s, project, old),
         data.BAD,
     )
     return old
 
 
 def live(s, run):
-    if not source_revisions.live(s, run):
+    from . import group_challenge
+
+    if not source_revisions.live(s, run) or not group_challenge.available(s, run):
         return False
     tool = parent(s, run) if run.get("flow") == data.REUSE else run
     if tool.get("flow") == data.LOAN:

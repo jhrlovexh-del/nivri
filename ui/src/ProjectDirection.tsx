@@ -50,12 +50,33 @@ export function ProjectDirection({
       )}
       {!c.updates?.length &&
         c.directive === "inspect" &&
+        !c.tool_gap &&
         !c.last &&
         !c.conflicts &&
         !c.job && <div>{c.advice}</div>}
+      {c.tool_gap && (
+        <details>
+          <summary>核对 {c.tool_gap.differences.length} 处差异</summary>
+          {c.tool_gap.differences.map((item: Row) => (
+            <div key={item.lines.join("-")}>
+              第 {item.lines.join("、")} 行　原值 {item.original}　参考{" "}
+              {item.reference}
+            </div>
+          ))}
+          <small>仅比较开发组。请先确认单位和统计口径一致。</small>
+        </details>
+      )}
       {c.suggestion && (
         <button disabled={locked} onClick={() => follow(c.suggestion.goal)}>
           {c.suggestion.title}
+        </button>
+      )}
+      {c.team_suggestion && (
+        <button
+          disabled={locked}
+          onClick={() => follow(c.team_suggestion.goal)}
+        >
+          {c.team_suggestion.title}
         </button>
       )}
     </section>

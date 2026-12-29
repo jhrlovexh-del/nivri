@@ -19,6 +19,7 @@ from . import (
     engine,
     failure_review,
     goal_routing,
+    group_challenge,
     group_flow,
     group_grants,
     group_reuse,
@@ -247,7 +248,7 @@ def _view(s, run, active, p):
                 artifact, group_result = group_flow.verify_result(s, run, end)
                 if artifact and not group_runtime.supported(artifact["source"]):
                     status, code, artifact, group_result = "superseded", "group_runtime", None, None
-                elif artifact and group_reuse.origin(run):
+                elif artifact and group_reuse.reusable_origin(run):
                     reuse_state = dict(reusable=group_reuse.enabled(s, run))
                 elif artifact and "reuse" in run:
                     reuse_state = dict(reuse=run["reuse"])
@@ -435,7 +436,11 @@ class Run:
         if (
             self.lab
             and self.lab["delivery"] == group_flow.KIND
-            and (latest != self.lab or not source_revisions.live(s, self.lab))
+            and (
+                latest != self.lab
+                or not source_revisions.live(s, self.lab)
+                or not group_challenge.available(s, self.lab, starting=True)
+            )
         ):
             raise Halt("group_changed")
         if (
@@ -1071,6 +1076,8 @@ class Missions:
                 if developing:
                     require(automatic, "团队研发须使用当前目标和原始样例预览。")
                     base |= {"table", "citation", "previous_tool", "compiler"}
+                    if "challenge" in cmd:
+                        base |= {"challenge"}
                 elif brief:
                     require(automatic, brief_material.UNBOUND)
                     base |= {"material"}
@@ -1183,7 +1190,12 @@ class Missions:
                 local = lab_flow.roster(run.crew, run.reviewer)
                 if developing:
                     if op == "mission_resume":
-                        require(source_revisions.live(s, prior), group_flow.CHANGED)
+                        require(
+                            source_revisions.live(s, prior)
+                            and group_challenge.available(s, prior, starting=True),
+                            group_flow.CHANGED,
+                        )
+                        group_challenge.historical(s, prior)
                         group_team.historical(s, prior)
                     src = prior if op == "mission_resume" else cmd
                     metadata = dict(
@@ -1195,6 +1207,7 @@ class Missions:
                         table=src["table"],
                         citation=src["citation"],
                         previous_tool=src["previous_tool"],
+                        **({"challenge": src["challenge"]} if "challenge" in src else {}),
                         **({"compiler": src["compiler"]} if "compiler" in src else {}),
                     )
                 elif brief:
