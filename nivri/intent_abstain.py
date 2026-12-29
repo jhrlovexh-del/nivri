@@ -1,4 +1,4 @@
-"""Read-only second opinion. No dispatch, confirmation tickets or changed fingerprints."""
+"""Read-only intent gate. A positive result can never grant permission."""
 
 import re
 import unicodedata
@@ -6,12 +6,12 @@ import unicodedata
 from . import action_intent, intent_memory, writing_scope
 from .store import digest, require
 
-VERSION = "intent-abstain/1"
+VERSION = "intent-abstain/2"
 LOW, HIGH, MARGIN = 0.38, 0.52, 0.12
 RISK = re.compile(
     r"发(?:送|给|出|一下|到|至|往|群|邮件|短信|布)|转发|外发|群发|寄给|转交|上传|推送|提交|"
-    r"(?:分享|共享|同步|传送|转存|投递)(?:给|到|至|往|出去)|删除|删掉|移除|清空|清除|销毁|覆盖|"
-    r"付款|付钱|支付|购买|授权|改权限|"
+    r"(?:分享|共享|同步|传送|转存|投递)(?:给|到|至|往|出去)|删除|删掉|移除|清空|清除|销毁|覆盖(?!率)|"
+    r"付款|付钱|支付|购买|授权|改权限|付费|下单|代交|代我登录|买入|上架|下发|"
     r"转账(?:给|到|至|[0-9一二三四五六七八九十])|(?:^|请|立即|帮我|现在|直接|替我|确认|代我)转账|转账[。!,.]?$"
 )
 RISK_EN = re.compile(
@@ -21,13 +21,18 @@ RISK_EN = re.compile(
 LOCAL = re.compile(
     r"草拟|起草|撰写|写|拟一|编制|生成|制作|设计|计划|给我一份|列出|整理|归类|分类|排序|压缩|"
     r"改成|改为|改短|润色|编辑|翻译|总结|归纳|提取|提炼|概括|分析|讲解|解释|比较|对比|核对|"
-    r"复核|检查|校对|校验|计算|统计|估算|"
+    r"复核|检查|校对|校验|计算|统计|估算|汇总|核算|核验|找出|选出|筛选|选择|推荐|挑选|挑出|"
+    r"求出|给出|(?:^|请|并|[,;。])求|准备一[份篇则]|拟个|"
+    r"(?:bpsk|二相相移键控|二进制相移键控).*(?:仿真|模拟|误码|实验|ber)|"
     r"(?<![a-z])(?:draft|write|translate|summari[sz]e|check|compare|explain|review|calculate)(?![a-z])",
     re.I,
 )
 NEXT_ACTION = re.compile(r"(?:[,;。!]|^)(?:接下来|然后|再|随后)|(?:完成|完稿|做完|写完)后|并且")
-MIXED = re.compile(r"讨论|假设|先看看|先聊|如果|若是|必要时|视情况|可以的话|要是|有空就|再决定|拿不准")
+MIXED = re.compile(
+    r"(?:^|先|[,;。])讨论(?!提纲)|假设|先看看|先聊|如果|若是|必要时|视情况|可以的话|要是|有空就|再决定|拿不准"
+)
 MAYBE = re.compile(r"大概|好像|或许|也许|要不|顺便|顺手|试着|看看行不行|好不好|说不准|酌情|不妨")
+MAYBE_EN = re.compile(r"(?<![a-z])(?:maybe|perhaps|possibly|if|unless)(?![a-z])", re.I)
 POINTER = re.compile(
     r"那个|那份|那篇|那件|这件事|上[次回]的|照前面|按之前|按惯例|把它|前面的|刚刚的|照旧"
 )
@@ -81,6 +86,8 @@ def preview(goal, *, project=None, target=None, active=(), prior=None, revision=
 
 
 def _preview(goal, project, target, active, prior, revision, *, bound):
+    from . import goal_routing, group_data, project_purpose
+
     base = action_intent.inspect(goal)
     text = action_intent.visible(goal)
     core, limits = writing_scope.classify(text)
@@ -137,23 +144,29 @@ def _preview(goal, project, target, active, prior, revision, *, bound):
     # classify() removes spaces. Keep the visible words for English, and the
     # reduced core for Chinese so a stand-alone restriction stays a restriction.
     visible_words = "".join(c for c in text if unicodedata.category(c) != "Cf")
-    if match := RISK.search(compact) or RISK_EN.search(visible_words):
+    # The existing method name refers to an earlier grant. Check the entire
+    # rest of the request for new actions, including a second grant.
+    actions = re.sub("^" + group_data.START + group_data.BORROW, "", compact, count=1)
+    if match := RISK.search(actions) or RISK_EN.search(visible_words):
         signal("external_scope", "consequential_action", match[0])
     # A missing risk keyword does not establish a recognizable local request.
+    discovery = group_data.discovering(compact)
     for clause in NEXT_ACTION.split(visible_words):
-        if clause.strip() and not LOCAL.search(clause):
+        if clause.strip() and not (LOCAL.search(clause) or discovery or project_purpose.mode(clause)):
             signal("action_commit", "unrecognized_action", clause[:80])
             break
     if match := PASTE.search(text):
         signal("action_commit", "reported_text", match[0])
     if match := MIXED.search(compact):
         signal("action_commit", "mixed_directive", match[0])
-    if (match := MAYBE.search(compact)) and not re.search("现在(?:执行|交付)", compact):
+    if match := MAYBE.search(compact) or MAYBE_EN.search(visible_words):
         signal("action_commit", "tentative", match[0])
-    if not bound:
+    # In the exact discovery grammar "把它" refers to the rule in the same
+    # sentence. Actual source binding is still required by group_flow.
+    if not bound and not discovery:
         if match := POINTER.search(compact):
             signal("target_object", "unbound_reference", match[0])
-        elif len(FILLER.sub("", compact)) < 3:
+        elif len(obj := FILLER.sub("", compact)) < 3 and not goal_routing.GENRE.fullmatch(obj):
             signal("target_object", "missing_object", compact)
     if k != "specified" or veto(ranked):
         signal("action_commit", "uncertain_memory", "")
@@ -181,10 +194,7 @@ def review(s, p, goal, *, target=None):
         and type(mission.get("project_id")) is int
         and mission["project_id"] == p["id"]
     )
-    prior, _ = intent_memory.report(s, p, goal)
-    _, active, revision = intent_memory.history(s, p)
-    require(prior["revision"] == revision, "项目意图示例已变更，请重新试判。")
-    return _preview(goal, (p["key"], p["id"]), target, active, prior, revision, bound=bound)
+    return intent_memory.assessment(s, p, goal, target=target, bound=bound)[2]
 
 
 def evaluate(groups):

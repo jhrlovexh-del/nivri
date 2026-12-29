@@ -101,7 +101,14 @@ def directional(goal):
 def identify(s, p, goal, csv):
     intent = action_intent.inspect(goal)
     require(intent.kind == "specified", intent.reason)
+    if hold := action_intent.execution_hold(goal):
+        raise ValueError(hold)
+    kind = _delivery(s, p, goal, csv)
     intent_memory.guard(s, p, goal)
+    return kind
+
+
+def _delivery(s, p, goal, csv):
     text, limits = writing_scope.classify(action_intent.visible(goal))
     if limits:
         require(text, INSTRUCTION)
@@ -214,7 +221,14 @@ def compile_route(s, p, stamp, cmd, chosen, maximum, *, inner=False):
     ref = cmd["source_ref"]
     require(ref is None or type(ref) is str and re.fullmatch("[0-9a-f]{64}", ref), STALE)
     goal, csv = inputs(cmd["goal"])
-    kind = identify(s, p, goal, csv)
+    try:
+        kind = identify(s, p, goal, csv)
+    except intent_memory.NeedsApproval as exc:
+        notice = dict(ready=False, message=str(exc), **exc.fields)
+        if not inner and directional(goal) and project_purpose.mode(goal) == "inspect":
+            context, _, _ = project_purpose.summary(s, p)
+            notice.update(kind=project_purpose.KIND, context=dict(context, directive="inspect"))
+        return notice, None
     require(
         cap >= 5 or (kind == group_flow.KIND and group_data.teamed(goal)),
         "四次上限仅适用于团队设计测试的分组工具。请重新选择本次调用上限。",
@@ -369,6 +383,8 @@ def authorize(s, p, stamp, cmd, base, chosen, maximum):
     public, payload = compile_route(s, p, stamp, cmd, chosen, maximum)
     if preview:
         return public
+    if public.get("needs_approval"):
+        raise ValueError(public["message"])
     require(
         cmd["op"] == "mission_start"
         and cmd["delivery"] == "auto"

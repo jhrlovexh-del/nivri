@@ -130,10 +130,17 @@ export function IntentReview({
           <strong>
             {current.execution_hold
               ? "暂缓处理"
-              : current.needs_project
-                ? "有推进意图，需核对项目对象"
-                : names[current.decision]}
+              : current.needs_approval
+                ? "需要澄清，未派工"
+                : current.needs_project
+                  ? "有推进意图，需核对项目对象"
+                  : names[current.decision]}
           </strong>
+          {current.needs_approval && (
+            <p>
+              {current.question} 请改写目标后重新预览。记录判断不会授权执行。
+            </p>
+          )}
           {current.needs_project && (
             <p>
               先在本机自动分工中查看项目目标、已有成果和未结工作。试判没有派工。
@@ -149,7 +156,9 @@ export function IntentReview({
             <p>仅限本机处理。已禁止本次目标使用外部模型和订阅。</p>
           )}
           <p>
-            {current.reason} 原规则判断为“{names[current.baseline]}”。
+            {current.needs_approval
+              ? "已暂停这次请求。"
+              : `${current.reason} 原规则判断为“${names[current.baseline]}”。`}
             {current.supports.length > 0 &&
               "参考记录 " +
                 current.supports.map((n: number) => "#" + n).join("、") +
