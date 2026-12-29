@@ -114,6 +114,8 @@ def run(home):
         expect(result).to_contain_text("保留通常做法")
         result.locator("summary").nth(1).click()
         table = result.get_by_role("table", name="第 2 对投入与结果")
+        expect(table.get_by_role("rowheader", name="各轮已知严重错误", exact=True)).to_be_visible()
+        expect(table.get_by_role("rowheader", name="未评分次数", exact=True)).to_be_visible()
         expect(table).to_contain_text("更正 #" + str(old))
         expect(table).to_contain_text("202 分")
         snapshots(page, table, "details")
