@@ -7,7 +7,9 @@ import {
   FileArchive,
   RefreshCw,
   Search,
+  Scale,
 } from "lucide-react";
+import { OutcomeShelf } from "./OutcomeShelf";
 import { ReviewLesson } from "./ReviewLesson";
 import { ownerRequest } from "./Owner";
 import { DeliveryTransfer } from "./DeliveryTransfer";
@@ -61,6 +63,7 @@ export default function DeliveryLibrary({
   const [error, warn] = useState("");
   const [busy, setBusy] = useState(false);
   const [running, setRunning] = useState(false);
+  const [comparing, compare] = useState(false);
   const seq = useRef(0);
   function clear() {
     ++seq.current;
@@ -136,6 +139,17 @@ export default function DeliveryLibrary({
     }
   }
 
+  if (comparing)
+    return (
+      <OutcomeShelf
+        token={token}
+        back={() => {
+          compare(false);
+          void refresh();
+        }}
+      />
+    );
+
   const selected = rows?.filter((row) => {
     if ((filter === 1 && !row.ready) || (filter === 2 && !attention(row)))
       return false;
@@ -168,6 +182,16 @@ export default function DeliveryLibrary({
             }}
           />
         </div>
+        <button
+          className="small"
+          disabled={busy || running}
+          onClick={() => {
+            clear();
+            compare(true);
+          }}
+        >
+          <Scale size={15} /> 配对核对
+        </button>
         <button
           className="small"
           disabled={!rows || running}

@@ -1,6 +1,16 @@
 # C6 · 先看交付，再比较投入
 
-仅供本人用 `nivri run request.json` 离线核查。不发起派工、模型调用、付款或调配。以下只演示合成例子。真实样本、费用及参与者需另行授权。
+本人可以在个人工作区查看已登记的批次，也可用 `nivri run request.json` 离线核查。不发起派工、模型调用、付款或调配。以下只演示合成例子。真实样本、费用及参与者需另行授权。
+
+## 在工作台按批次核对
+
+进入个人工作区，选「交付记录 → 配对核对」，选择事前登记的批次。当前版本从本机个人库读取，外部登记的旧交付、演示区和发行核对区不参与。查看和刷新都不写账。原始材料、账单行与代号不传入此视图。
+
+1. 先核对两边的合格数和严重错误，再看投入。质量退步或多次返工即使省钱也不能直接判优。
+2. 整批净收益按通常做法减候选方法显示，负值表示候选更贵。金额单位是登记币种的百分之一。涉及不足一分时同时列出分数，避免把取整后的零当作未知。
+3. 展开每对查看顺序、质量、等待、返工、本人和成员时间、实付、额外损失及清单更正编号。缺件、失效、本人时间重叠、未事先计价均无法确认净额。若其他窗口补录或更正过清单，选「刷新批次」获取最新结果。
+
+参考 [Actual 的对账差额](https://github.com/actualbudget/actual/blob/4a53775f8c89a9fc1e77ea94d1a5467213394d4e/packages/desktop-client/src/components/accounts/Reconcile.tsx#L42-L71)和[相应测试](https://github.com/actualbudget/actual/blob/4a53775f8c89a9fc1e77ea94d1a5467213394d4e/packages/desktop-client/src/components/accounts/Reconcile.test.tsx#L33-L80)、[GrowthBook 的基准顺序](https://github.com/growthbook/growthbook/blob/f8514197e974f69c8b7a6f3e30063bc159642270/packages/front-end/components/Experiment/ResultsTable.tsx#L478-L507)。复算仍由本项目原有的配对核对和计价程序完成。建议只限本人复核，不自动采用。
 
 ## 在创建任何比较项目之前登记
 

@@ -320,16 +320,21 @@ def _decision(pairs):
     return "retain"
 
 
+def checked_plan(s, key, expected):
+    plans = list(s.get(PLAN, key))
+    require(len(plans) == 1 and integer(expected, 1) == plans[0]["id"], BAD)
+    plan = plans[0]
+    require(plan["basis"] == digest([plan["controls"], plan["seats"]]), BAD)
+    return plan
+
+
 def report(s, d):
     fields(d, "key")
     if d["op"] == PLAN:
         return register(s, d)
     require("expected" in d, BAD)
-    plans = list(s.get(PLAN, d["key"]))
-    require(len(plans) == 1 and integer(d["expected"], 1) == plans[0]["id"], BAD)
-    plan = plans[0]
+    plan = checked_plan(s, d["key"], d["expected"])
     spec = plan["controls"]
-    require(plan["basis"] == digest([spec, plan["seats"]]), BAD)
     if d["op"] == net_benefit.RECEIPT:
         return net_benefit.record(s, plan, d)
     settled = "valuation" in spec

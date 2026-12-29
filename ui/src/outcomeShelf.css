@@ -1,0 +1,131 @@
+.ocShelf {
+  max-width: 740px;
+  margin-inline: auto;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+  font-size: 15px;
+}
+.ocHead,
+.ocLine {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+}
+.ocShelf h2 {
+  margin: 24px 0 4px;
+  font-size: 21px;
+}
+.ocSub {
+  color: var(--sub);
+  font-size: 14px;
+  margin: 3px 0 14px;
+}
+.ocShelf label {
+  display: grid;
+  gap: 5px;
+  font-size: 14px;
+}
+.ocShelf select {
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  background: var(--paper);
+  border: 1px solid var(--edge);
+  color: var(--text);
+  font: inherit;
+  padding: 10px;
+  border-radius: 8px;
+  text-overflow: ellipsis;
+}
+.ocShelf .ocReport {
+  margin: 22px 0;
+  padding: 0;
+  overflow: visible;
+}
+.ocReport h3 {
+  font-size: 17px;
+  margin-bottom: 6px;
+}
+.ocReport strong,
+.ocPair summary,
+.ocDecision {
+  font-weight: 600;
+}
+.ocLine {
+  padding: 9px 0;
+  border-bottom: 1px solid var(--edge);
+}
+.ocDecision {
+  margin: 14px 0;
+}
+.ocNet {
+  background: var(--rail);
+  border-left: 3px solid var(--green);
+  padding: 14px 16px;
+  margin-bottom: 10px;
+}
+.ocNet > strong {
+  font-size: 17px;
+}
+.ocNet p {
+  font-size: 14px;
+  margin: 6px 0 0;
+}
+.ocPair {
+  border-top: 1px solid var(--edge);
+}
+.ocPair summary {
+  padding: 14px 0;
+  cursor: pointer;
+}
+.ocPair summary::marker {
+  color: var(--mint);
+}
+.ocPair table {
+  table-layout: fixed;
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  margin-bottom: 16px;
+}
+.ocPair th,
+.ocPair td {
+  border-bottom: 1px solid var(--edge);
+  padding: 8px;
+  text-align: right;
+  vertical-align: top;
+}
+.ocPair th:first-child {
+  width: 32%;
+  padding-left: 0;
+  text-align: left;
+}
+.ocPair tbody th {
+  font-weight: 400;
+  color: var(--sub);
+}
+.ocPair td:last-child,
+.ocPair th:last-child {
+  padding-right: 0;
+}
+@media (max-width: 480px) {
+  .ocShelf,
+  .ocSub {
+    font-size: 14px;
+  }
+  .ocLine {
+    display: grid;
+  }
+  .ocPair table {
+    font-size: 13px;
+  }
+  .ocPair th,
+  .ocPair td {
+    padding: 7px 4px;
+  }
+  .ocNet {
+    padding: 11px;
+  }
+}

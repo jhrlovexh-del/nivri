@@ -8,11 +8,11 @@ import zipfile
 from pathlib import Path
 
 from . import delivery_sources as sources
-from . import group_lab, group_team, portable
+from . import group_lab, group_team, outcome_shelf, portable
 from .mission_flow import Halt
 from .store import digest, require
 
-OPS = ("delivery_list", "delivery_open", "delivery_download")
+OPS = ("delivery_list", "delivery_open", "delivery_download", *outcome_shelf.OPS)
 CHANGED = "记录或依据已经变化，请刷新交付记录。"
 ERRORS = (
     Halt,
@@ -163,6 +163,11 @@ def action(home, cmd, *, registered=(), active=None):
     path = Path(home) / "personal.sqlite3"
     op = cmd.get("op")
     require(op in OPS, CHANGED)
+    if op in outcome_shelf.OPS:
+        try:
+            return outcome_shelf.read(path, cmd)
+        except ERRORS:
+            raise ValueError(outcome_shelf.CHANGED) from None
     if op == "delivery_list":
         require(set(cmd) == {"op"}, CHANGED)
         return _list(path, registered, active)
