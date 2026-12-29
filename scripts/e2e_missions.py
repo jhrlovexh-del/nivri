@@ -451,10 +451,19 @@ def main():
             page.goto(url + "?space=personal")
             panel = page.get_by_role("region", name="自主协作", exact=True)
 
-            def snap(label):
+            def snap(label, focus=None):
                 for w in (1440, 390, 320):
                     page.set_viewport_size(dict(width=w, height=900 if w > 400 else 790))
                     panel.scroll_into_view_if_needed()
+                    if focus is not None:
+                        focus.evaluate("e=>e.scrollIntoView({block:'center',behavior:'instant'})")
+                        assert focus.evaluate(
+                            """e=>{
+                              const b=e.getBoundingClientRect()
+                              return [b.top+3,b.bottom-3].every(y=>
+                                e.contains(document.elementFromPoint(b.left+b.width/2,y)))
+                            }"""
+                        )
                     assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
                     assert panel.evaluate("e=>e.scrollWidth<=e.clientWidth+1")
                     if out := os.getenv("NIVRI_SCREENSHOTS"):
@@ -472,7 +481,7 @@ def main():
             expect(observed).to_contain_text("记录判断不会授权执行")
             expect(panel.locator(".missionScope")).to_contain_text("这次是先讨论")
             expect(panel.locator(".missionLaunch")).to_be_disabled()
-            snap("clarify")
+            snap("clarify", observed.locator("p").first)
             field.fill("请写一份比赛总结")
             expect(panel.locator(".missionLaunch")).to_be_enabled()
             expect(observed).to_have_count(0)
@@ -481,7 +490,7 @@ def main():
             field.fill("要不写个比赛总结")
             expect(panel.locator(".missionScope")).to_contain_text("这次是先讨论")
             expect(panel.locator(".missionLaunch")).to_be_disabled()
-            snap("manual-clarify")
+            snap("manual-clarify", panel.locator(".missionScope"))
             field.fill("只用本机模型，等老师确认后再写活动总结")
             trial.click()
             expect(observed).to_contain_text("开工条件尚待确认")

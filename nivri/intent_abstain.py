@@ -1,7 +1,6 @@
 """Read-only intent gate. A positive result can never grant permission."""
 
 import re
-import unicodedata
 
 from . import action_intent, intent_memory, writing_scope
 from .store import digest, require
@@ -20,10 +19,7 @@ RISK_EN = re.compile(
     re.I,
 )
 LOCAL = re.compile(
-    r"草拟|起草|撰写|写|拟一|编制|生成|制作|设计|计划|给我一份|列出|整理|归类|分类|排序|压缩|"
-    r"改成|改为|改短|润色|编辑|翻译|总结|归纳|提取|提炼|概括|分析|讲解|解释|比较|对比|核对|"
-    r"复核|检查|校对|校验|计算|统计|估算|汇总|核算|核验|找出|选出|筛选|选择|推荐|挑选|挑出|"
-    r"求出|给出|(?:^|请|并|[,;。])求|准备一[份篇则]|拟个|"
+    rf"{action_intent.LOCAL_ACTIONS}|(?:^|请|并|[,;。])求|"
     r"(?:bpsk|二相相移键控|二进制相移键控).*(?:仿真|模拟|误码|实验|ber)|"
     r"(?<![a-z])(?:draft|write|translate|summari[sz]e|check|compare|explain|review|calculate)(?![a-z])",
     re.I,
@@ -32,6 +28,7 @@ NEXT_ACTION = re.compile(
     r"(?:[,;。!]|^)(?:接下来|然后|再|随后)|(?:完成|完稿|做完|写完)后|"
     r"同时|顺带|并且|(?<![合兼归])并(?!行|发|列|非|排|不|集)"
 )
+CONTENT = re.compile(r"^(?:要|请|需|应)?(?:包含|包括|注明|标明|说明|附上|标注|列明|体现)")
 MIXED = re.compile(
     r"(?:^|先|[,;。])讨论(?!提纲)|假设|先看看|先聊|如果|若是|必要时|视情况|可以的话|要是|有空就|再决定|拿不准"
 )
@@ -144,20 +141,24 @@ def _preview(goal, project, target, active, prior, revision, *, bound):
             out["uncertainty_slots"].append(slot)
         out["signals"].append(dict(code=code, span=span))
 
-    compact = "".join(c for c in core if not c.isspace() and unicodedata.category(c) != "Cf")
+    compact = re.sub(r"\s+", "", core)
     # classify() removes spaces. Keep the visible words for English, and the
     # reduced core for Chinese so a stand-alone restriction stays a restriction.
-    visible_words = "".join(c for c in text if unicodedata.category(c) != "Cf")
     # The existing method name refers to an earlier grant. Check the entire
     # rest of the request for new actions, including a second grant.
     actions = re.sub("^" + group_data.START + group_data.BORROW, "", compact, count=1)
     actions = re.sub(r"(关于|有关)授权管理(?=的)", r"\1〈主题〉", actions)
-    if match := RISK.search(actions) or RISK_EN.search(visible_words):
+    if match := RISK.search(actions) or RISK_EN.search(text):
         signal("external_scope", "consequential_action", match[0])
     # A missing risk keyword does not establish a recognizable local request.
     discovery = group_data.discovering(compact)
-    for clause in NEXT_ACTION.split(visible_words):
-        if clause.strip() and not (LOCAL.search(clause) or discovery or project_purpose.mode(clause)):
+    for position, clause in enumerate(NEXT_ACTION.split(text)):
+        if clause.strip() and not (
+            LOCAL.search(clause)
+            or discovery
+            or project_purpose.mode(clause)
+            or (position and CONTENT.match(clause.strip()))
+        ):
             signal("action_commit", "unrecognized_action", clause[:80])
             break
     if match := PASTE.search(text):
@@ -166,7 +167,7 @@ def _preview(goal, project, target, active, prior, revision, *, bound):
         signal("action_commit", "mixed_directive", match[0])
     if match := goal_routing.NONCOMMAND.search(writing_scope.notice_text(compact)):
         signal("action_commit", "noncommand", match[0])
-    if match := MAYBE.search(compact) or MAYBE_EN.search(visible_words):
+    if match := MAYBE.search(compact) or MAYBE_EN.search(text):
         signal("action_commit", "tentative", match[0])
     # In the exact discovery grammar "把它" refers to the rule in the same
     # sentence. Actual source binding is still required by group_flow.

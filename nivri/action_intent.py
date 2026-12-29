@@ -15,7 +15,7 @@ _QUOTES = re.compile(r'《[^》]*》|「[^」]*」|“[^”]*”|‘[^’]*’|"
 _HOLD = re.compile(
     r"(?:先|暂时|现在|暂且)?(?:别动|别发|别跑|别做|别写|别开始|别启动|别执行|不要执行|不要启动|不要运行|"
     r"不执行|先不做|先不跑|暂不|暂停|暂缓|取消本次|等我(?:确认|同意|决定|说)|等一下|等等再|还不确定)"
-    r"|^(?:先等|先别|还没决定|暂且不|do not |wait\b|stop\b|don['’]t\b)",
+    r"|^(?:先等|先别|还没决定|暂且不|(?:please[,\s]+)?(?:do not\b|wait\b|stop\b|don['’]t\b|never\b))",
     re.I,
 )
 _EXAMPLE = re.compile(
@@ -45,6 +45,21 @@ def mask_quotes(goal):
 
 # Quotation rules used for new decisions. Do not change the fingerprints of old examples.
 _INLINE = re.compile(r"\x60[^\x60\r\n]*\x60|(?<![a-zA-Z])'[^'\r\n]*'(?![a-zA-Z])")
+# The gate and the refusal parser must agree on which verbs describe work.
+# Negative-only verbs must not make an unsupported request executable.
+LOCAL_ACTIONS = (
+    r"草拟|起草|撰写|写|拟一|拟个|编制|生成|制作|设计|计划|给我一份|列出|整理|归类|分类|排序|压缩|"
+    r"改成|改为|改短|润色|编辑|翻译|总结|归纳|提取|提炼|概括|分析|讲解|解释|比较|对比|核对|"
+    r"复核|检查|校对|校验|计算|统计|估算|汇总|核算|核验|找出|选出|筛选|选择|推荐|挑选|挑出|"
+    r"求出|给出|准备一[份篇则]"
+)
+_STOP = re.compile(
+    r"(?:不要|不得|不许|不必|不允许|不用|无需|禁止|勿|(?<!能)不能|先不|暂时?不|不准|不需要|不想|"
+    r"(?<![分识类级区个特别性鉴辨甄])别|(?:^|[,。;:])不)"
+    r"(?:先|再|马上|立刻|立即|现在|直接|擅自|替我|帮我|为我|给我|继续|急着|去|进行){0,4}"
+    r"(?:(?:把|将|对|给|为)[^,。;:!?\n]{1,60}?)?"
+    rf"(?:{LOCAL_ACTIONS}|拟写|编写|改写|代写|模拟|开发|测试|复算|评估|求|执行|运行|处理|准备|做|产出)"
+)
 _SUSPEND = re.compile(
     r"(?:(?:先|现在|暂时)?(?:不(?:要|能|必|用)?|禁止|别|勿)(?:急着|着急|立刻|马上|再|现在|直接)?"
     r"(?:派工|安排执行|分配给|派给|交给团队|动手|开工|处理|落实|提交|启动|开始|下发|执行|运行))"
@@ -92,7 +107,9 @@ _PRIVATE = re.compile(
 
 
 def visible(goal):
-    return _INLINE.sub("〈引用〉", mask_quotes(unicodedata.normalize("NFKC", goal.strip())))
+    normalized = unicodedata.normalize("NFKC", goal.strip())
+    text = "".join(c for c in normalized if unicodedata.category(c) != "Cf")
+    return _INLINE.sub("〈引用〉", mask_quotes(text))
 
 
 def local_only(goal):
@@ -129,7 +146,7 @@ def inspect(goal):
         return Intent("hold", "开工条件尚待确认，未派工。条件满足后请更新本次目标。")
     if _TALK.match(clause) and not _HOLD.search(text):
         return Intent("consult", "本次只讨论，未派工。可以在「问成员」里继续。")
-    if _HOLD.search(text) or _SUSPEND.search(clause) or writing_scope.forbidden(clause):
+    if _HOLD.search(text) or _SUSPEND.search(clause) or _STOP.search(clause):
         return Intent("hold", "你提到了暂停或尚待确认，未开始协作。")
     if writing_scope.guidance_only(text):
         return Intent("consult", "这次由你自己完成，未派工。可以在「问成员」里逐步讨论。")

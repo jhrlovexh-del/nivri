@@ -165,6 +165,15 @@ def test_an_unresolved_request_cannot_start_manually(tmp_path, monkeypatch, goal
     "goal",
     [
         "请不要生成比赛总结",
+        "别生成比赛总结",
+        "别整理一份年度报告",
+        "别帮我把周报整理成一份年度报告",
+        "请不要对这批数据计算平均值",
+        "请勿把上周的记录改写成一份摘要",
+        "请勿整\u200b理一份活动报告",
+        "Please do not write a summary",
+        "请不要分析本周的实验数据",
+        "请勿计算报名费用",
         "请勿整理一份年度报告",
         "老师确认后写一份比赛总结",
         "暂时没决定是否写一份比赛总结",
@@ -207,6 +216,8 @@ def test_a_topic_is_not_a_grant_or_a_hold(tmp_path):
     _, call = board_for(tmp_path, no_dispatch)
     for goal in (
         "请写一份有关授权管理的简介",
+        "请写一份同时包含开场和讨论的读书会提纲",
+        "请起草一份比赛通知并注明地点",
         "请写一份《老师确认后再做》的活动提纲",
         "请写一份《请勿整理》的内容简介",
     ):
@@ -244,3 +255,38 @@ def test_correction_during_quota_check_prevents_a_late_permit(tmp_path, monkeypa
     with pytest.raises(ValueError, match="最新范围"):
         call("preview", goal=GOAL, stamp=stamp, limit=12, with_chatgpt=True)
     assert not board.grant and not call()["history"]
+
+
+def test_direct_negation_covers_the_supported_actions_without_matching_word_endings():
+    verbs = (
+        "撰写 起草 草拟 生成 制作 整理 改写 总结 润色 翻译 核对 检查 复核 校验 计算 统计 "
+        "估算 分析 对比 筛选 选出 找出 汇总 分类 设计 提取 编制 排序 解释 讲解 列出 推荐 "
+        "运行 模拟 开发 测试 归纳 校对 复算 比较 评估 归类 提炼 改成 核算 挑选"
+    ).split()
+    with database() as s:
+        p = s.put("project", "demo", version="v1")
+        for prefix in (
+            "别",
+            "不要",
+            "请勿",
+            "不用",
+            "不要再",
+            "禁止",
+            "先别",
+            "请你别",
+            "暂不",
+            "请先不要替我",
+        ):
+            for verb in verbs:
+                with pytest.raises(ValueError):
+                    intent_memory.guard(s, p, prefix + verb + "本周的实验报告")
+        for clear in (
+            "请分别统计每周的活动次数",
+            "请识别生成的图片是否清晰",
+            "请按类别统计本月支出",
+            "请写一篇《别生成比赛总结》的介绍",
+            "按设备分类，分别计算平均值",
+            "不必联网，写一份读书会通知",
+            "请把‘不要生成比赛总结’翻译成英文",
+        ):
+            intent_memory.guard(s, p, clear)
