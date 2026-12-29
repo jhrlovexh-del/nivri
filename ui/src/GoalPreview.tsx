@@ -6,6 +6,7 @@ import { ProjectDirection } from "./ProjectDirection";
 
 type Context = {
   active: boolean;
+  screenOnly: boolean;
   goal: string;
   limit: number;
   space: string;
@@ -17,6 +18,7 @@ type Context = {
 
 export function useGoalPreview({
   active,
+  screenOnly,
   goal,
   limit,
   space,
@@ -30,7 +32,7 @@ export function useGoalPreview({
   const [fixedAt, setFixedAt] = useState<string>();
   const { id, key } = project;
   const text = goal.trim();
-  const at = JSON.stringify([space, key, id, stamp, goal, limit]);
+  const at = JSON.stringify([space, key, id, stamp, goal, limit, screenOnly]);
   const source = selected?.at === at ? selected.hash : null;
   const fixed = fixedAt === at;
   const identity = JSON.stringify([at, source, revision, fixed]);
@@ -44,16 +46,18 @@ export function useGoalPreview({
       try {
         const answer = await ownerRequest(
           { space, token },
-          {
-            op: "mission_route",
-            key,
-            expected: id,
-            goal: text,
-            stamp,
-            limit,
-            source_ref: source,
-            ...(fixed ? { keep_writers: true } : {}),
-          },
+          screenOnly
+            ? { op: "mission_screen", key, expected: id, goal: text }
+            : {
+                op: "mission_route",
+                key,
+                expected: id,
+                goal: text,
+                stamp,
+                limit,
+                source_ref: source,
+                ...(fixed ? { keep_writers: true } : {}),
+              },
         );
         if (live) setPreview({ ...answer, identity });
       } catch (err) {
@@ -71,6 +75,7 @@ export function useGoalPreview({
     };
   }, [
     active,
+    screenOnly,
     text,
     id,
     key,

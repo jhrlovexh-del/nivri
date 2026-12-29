@@ -11,7 +11,8 @@ LOW, HIGH, MARGIN = 0.38, 0.52, 0.12
 RISK = re.compile(
     r"发(?:送|给|出|一下|到|至|往|群|邮件|短信|布)|转发|外发|群发|寄给|转交|上传|推送|提交|"
     r"(?:分享|共享|同步|传送|转存|投递)(?:给|到|至|往|出去)|删除|删掉|移除|清空|清除|销毁|覆盖(?!率)|"
-    r"付款|付钱|支付|购买|授权|改权限|付费|下单|代交|代我登录|买入|上架|下发|"
+    r"付款|付钱|支付|购买|授权|改权限|付费|交费|缴费|下单|代交|代我登录|买入|上架|下发|"
+    r"(?:传|转|递|交)(?:给|至|到)(?!本机)|"
     r"转账(?:给|到|至|[0-9一二三四五六七八九十])|(?:^|请|立即|帮我|现在|直接|替我|确认|代我)转账|转账[。!,.]?$"
 )
 RISK_EN = re.compile(
@@ -27,7 +28,10 @@ LOCAL = re.compile(
     r"(?<![a-z])(?:draft|write|translate|summari[sz]e|check|compare|explain|review|calculate)(?![a-z])",
     re.I,
 )
-NEXT_ACTION = re.compile(r"(?:[,;。!]|^)(?:接下来|然后|再|随后)|(?:完成|完稿|做完|写完)后|并且")
+NEXT_ACTION = re.compile(
+    r"(?:[,;。!]|^)(?:接下来|然后|再|随后)|(?:完成|完稿|做完|写完)后|"
+    r"同时|顺带|并且|(?<![合兼归])并(?!行|发|列|非|排|不|集)"
+)
 MIXED = re.compile(
     r"(?:^|先|[,;。])讨论(?!提纲)|假设|先看看|先聊|如果|若是|必要时|视情况|可以的话|要是|有空就|再决定|拿不准"
 )
@@ -147,6 +151,7 @@ def _preview(goal, project, target, active, prior, revision, *, bound):
     # The existing method name refers to an earlier grant. Check the entire
     # rest of the request for new actions, including a second grant.
     actions = re.sub("^" + group_data.START + group_data.BORROW, "", compact, count=1)
+    actions = re.sub(r"(关于|有关)授权管理(?=的)", r"\1〈主题〉", actions)
     if match := RISK.search(actions) or RISK_EN.search(visible_words):
         signal("external_scope", "consequential_action", match[0])
     # A missing risk keyword does not establish a recognizable local request.
@@ -159,6 +164,8 @@ def _preview(goal, project, target, active, prior, revision, *, bound):
         signal("action_commit", "reported_text", match[0])
     if match := MIXED.search(compact):
         signal("action_commit", "mixed_directive", match[0])
+    if match := goal_routing.NONCOMMAND.search(writing_scope.notice_text(compact)):
+        signal("action_commit", "noncommand", match[0])
     if match := MAYBE.search(compact) or MAYBE_EN.search(visible_words):
         signal("action_commit", "tentative", match[0])
     # In the exact discovery grammar "把它" refers to the rule in the same

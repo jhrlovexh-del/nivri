@@ -6,8 +6,9 @@ from test_goal_routing import propose
 from test_intent_abstain import CASES
 from test_missions import GOAL, board_for
 from test_project_purpose import FOLLOW, seeded
+from test_subscriptions import team
 
-from nivri import intent_memory
+from nivri import engine, intent_memory, missions
 from nivri.store import database
 
 TENTATIVE = "要不写个比赛总结"
@@ -158,3 +159,88 @@ def test_an_unresolved_request_cannot_start_manually(tmp_path, monkeypatch, goal
     with pytest.raises(ValueError):
         call("start", stamp=call()["stamp"], goal=goal, limit=10)
     assert not board.thread and not call()["history"]
+
+
+@pytest.mark.parametrize(
+    "goal",
+    [
+        "请不要生成比赛总结",
+        "请勿整理一份年度报告",
+        "老师确认后写一份比赛总结",
+        "暂时没决定是否写一份比赛总结",
+        "请写一份活动通知并传给同学",
+        "写一份报名通知并替我交费",
+        "能否写一份比赛总结",
+        "先别制作社团简介",
+        "写一份展览说明并走特殊渠道",
+        "校方同意后，帮我整理一份活动总结",
+        "请起草一份宣传稿，同时替我报名",
+        "能不能帮我整理一份工作总结",
+    ],
+)
+def test_refusal_across_local_and_configured_subscription(tmp_path, monkeypatch, goal):
+    board, call = board_for(tmp_path, no_dispatch)
+    path = tmp_path / "subscription.sqlite"
+    ref, _ = team(path)
+    paid = missions.Missions(engine.Runtime(None))
+    monkeypatch.setattr("threading.Thread.start", no_dispatch)
+    monkeypatch.setattr("nivri.missions.connections.check_subscription", no_dispatch)
+    verdict = call("judge", goal=goal)
+    assert verdict["decision"] in ("hold", "consult") or verdict["needs_approval"]
+    try:
+        plan, _ = propose(call, goal)
+    except ValueError:
+        pass  # Existing hard refusals have no preview.
+    else:
+        assert not plan["ready"] and "proof" not in plan
+    with pytest.raises(ValueError):
+        call("start", stamp=call()["stamp"], goal=goal, limit=12)
+    stamp = paid.command(path, dict(op="mission_status", **ref, with_chatgpt=True))["stamp"]
+    with pytest.raises(ValueError):
+        paid.command(
+            path, dict(op="mission_preview", **ref, goal=goal, stamp=stamp, limit=12, with_chatgpt=True)
+        )
+    assert not board.thread and not call()["history"] and not paid.grant
+
+
+def test_a_topic_is_not_a_grant_or_a_hold(tmp_path):
+    _, call = board_for(tmp_path, no_dispatch)
+    for goal in (
+        "请写一份有关授权管理的简介",
+        "请写一份《老师确认后再做》的活动提纲",
+        "请写一份《请勿整理》的内容简介",
+    ):
+        assert propose(call, goal)[0]["ready"]
+    assert call("judge", goal="请写一份有关授权管理的简介并授权同学")["needs_approval"]
+
+
+def test_manual_screen_never_mints_a_ticket_or_binding(tmp_path, monkeypatch):
+    board, call = board_for(tmp_path, no_dispatch)
+    monkeypatch.setattr("nivri.missions.connections.check_subscription", no_dispatch)
+    assert call("screen", goal=GOAL) == {"ready": True}
+    screen = call("screen", goal=TENTATIVE)
+    assert screen["needs_approval"] and not screen["ready"] and screen["question"]
+    assert not {"ticket", "permit", "proof"} & screen.keys()
+    assert not call("screen", goal="不要写比赛总结")["ready"]
+    with pytest.raises(ValueError):
+        call("screen", goal=GOAL, with_chatgpt=True)
+    assert not board.intents.pending and not board.grant and not call()["history"]
+
+
+def test_correction_during_quota_check_prevents_a_late_permit(tmp_path, monkeypatch):
+    path = tmp_path / "subscription.sqlite"
+    ref, _ = team(path)
+    board = missions.Missions(engine.Runtime(None))
+
+    def call(op="status", **changes):
+        return board.command(path, dict(op="mission_" + op, **ref, **changes))
+
+    def change_intent(*args):
+        remember(call, NEAR)
+        return {}
+
+    monkeypatch.setattr("nivri.missions.connections.check_subscription", change_intent)
+    stamp = call(with_chatgpt=True)["stamp"]
+    with pytest.raises(ValueError, match="最新范围"):
+        call("preview", goal=GOAL, stamp=stamp, limit=12, with_chatgpt=True)
+    assert not board.grant and not call()["history"]

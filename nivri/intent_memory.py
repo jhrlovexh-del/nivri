@@ -11,7 +11,7 @@ from time import monotonic
 from . import action_intent, writing_scope
 from .store import digest, integer, require
 
-OPS = ("mission_judge", "mission_label", "mission_examples", "mission_disable")
+OPS = ("mission_judge", "mission_label", "mission_examples", "mission_disable", "mission_screen")
 LABELS = ("hold", "consult", "specified", "reference")
 VERSION = "owner-intent-1"
 MAX_ACTIVE = 64
@@ -201,6 +201,15 @@ class Guide:
     def action(self, s, path, p, cmd, base):
         op = cmd["op"]
         key = str(p["id"])
+        if op == "mission_screen":
+            require(set(cmd) == base | {"goal"}, "只核对本次目标。")
+            try:
+                guard(s, p, cmd["goal"])
+            except NeedsApproval as exc:
+                return dict(ready=False, message=str(exc), **exc.fields)
+            except ValueError as exc:
+                return dict(ready=False, message=str(exc))
+            return dict(ready=True)
         if op == "mission_examples":
             require(set(cmd) == base, "只读核查无需其他字段。")
             return view(s, p)
