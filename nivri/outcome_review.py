@@ -170,11 +170,15 @@ def _review_history(s, history, spec, row):
         require(
             probe
             and review["role"] == spec["reviewer"]
+            and review["owner"] == probe["owner"]
+            and review["result"] in ("pass", "fail", "unknown")
             and review["version"] == probe["version"]
             and review["role"] not in (probe["owner"], *probe["contributors"]),
             BAD,
         )
+        fields(review, "claim counterexample proof")
         ordered(probe, review)
+        require(stamp(review["at"]) <= s.now, BAD)
         row["failed_reviews"] += int(review["result"] == "fail")
         if "assessment" in review:
             row["observed_severe"] += effort.assessment(review["assessment"])["severe"]

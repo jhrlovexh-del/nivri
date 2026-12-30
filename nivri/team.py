@@ -92,6 +92,15 @@ def plan(s, d, *, workload=None):
     if project:
         excluded.update([project["owner"], *project["contributors"]])
     available = [m for n, m in members(s).items() if n not in excluded and eligible(s, m, project)]
+    blocked = ""
+    if project and project["stage"] == 5 and d["kind"] == "critical":
+        from .comparison_review import describe
+
+        if frozen := describe(s, project):
+            blocked = frozen["blocked"]
+            available = [m for m in available if not blocked and m["number"] == frozen["role"]]
+            if not available and not blocked:
+                blocked = "指定复核人没有本项目当前轮次的可用复核渠道，不能改派。"
     prefs = role_for(agent["lens"]).peers
     available.sort(
         key=lambda m: (
@@ -111,6 +120,8 @@ def plan(s, d, *, workload=None):
         "mode": MODES[mode],
         "launch": False,
     }
+    if blocked:
+        result["comparison_blocker"] = blocked
     if d.get("op") == "plan" and d.get("project"):
         project = s.last("project", d["project"])
         if project and project["owner"] == agent["number"]:

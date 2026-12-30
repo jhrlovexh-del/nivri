@@ -1,9 +1,10 @@
-"""Preregister from an empty personal shelf. Never start a project or a model."""
+"""Register two synthetic pairs, review four projects and reconcile via the personal UI."""
 
 import tempfile
 from argparse import Namespace
 from pathlib import Path
 
+from comparison_rounds import finish, reconcile, shelf
 from e2e_model import ROOT, workbench
 from e2e_outcomes import snapshots
 from playwright.sync_api import expect, sync_playwright
@@ -13,42 +14,59 @@ from nivri.store import database
 from nivri.team import setup
 
 
-def start_project(page, panel, path, ops):
+def start_project(page, panel, path, ops, key="A1"):
+    first = key == "A1"
+    baseline = key.startswith("A")
+    title = "第一项复算" if first else "复算 " + key
     panel.get_by_role("button", name="按顺序立项").click()
     form = page.get_by_role("region", name="核对登记内容")
-    expect(form).to_contain_text("项目代号 · A1")
-    expect(form).to_contain_text("第一份")
+    expect(form).to_contain_text("项目代号 · " + key)
+    expect(form).to_contain_text("第一份" if key.endswith("1") else "第二份")
     expect(form).to_contain_text("独立复核人")
-    expect(form).to_contain_text("另选可行备选")
-    snapshots(page, form, "start")
+    if first:
+        expect(form).to_contain_text("另选可行备选")
+        snapshots(page, form, "start")
     values = dict(
-        title="第一项复算",
-        proof="评估原件甲",
+        title=title,
+        proof="评估原件" + key,
         value="复算数据",
         displaced="整理报告",
         why_now="合成交付",
         salvage="留下用例",
         cost="核查一次",
-        choice_method="另购",
-        choice_minutes=40,
-        choice_quality=92,
-        choice_cents=90,
     )
+    if baseline:
+        values.update(
+            choice_method="另购",
+            choice_minutes=40,
+            choice_quality=92,
+            choice_cents=90 if first else 120,
+        )
+        form.locator('[name="choice_feasible"]').check()
+    else:
+        expect(form.locator('[name="choice_method"]')).to_have_count(0)
     for k, v in values.items():
         form.locator(f'[name="{k}"]').fill(str(v))
-    form.locator('[name="choice_feasible"]').check()
     preview = form.get_by_role("button", name="预览并核对")
-    preview.click()
-    expect(form.get_by_role("alert")).to_contain_text("更便宜")
-    form.locator('[name="choice_cents"]').fill("120")
+    if first:
+        preview.click()
+        expect(form.get_by_role("alert")).to_contain_text("更便宜")
+        form.locator('[name="choice_cents"]').fill("120")
     preview.click()
     modal = page.get_by_role("dialog", name="核对项目立项")
     expect(modal).to_contain_text("最低可行替代")
-    expect(modal).to_contain_text("当前方法 · 手算")
-    expect(modal).to_contain_text("另购")
+    expect(modal).to_contain_text("当前方法 · " + ("手算" if baseline else "团队"))
+    if baseline:
+        expect(modal).to_contain_text("另购")
     expect(modal).to_contain_text("整理报告")
     save = modal.get_by_role("button", name="确认立项")
     expect(save).to_be_disabled()
+    if not first:
+        modal.get_by_role("checkbox").check()
+        save.click()
+        page.get_by_role("button", name="打开已立项项目").click()
+        expect(page.locator(".tab.sel")).to_contain_text(title)
+        return
     snapshots(page, modal, "start-confirm")
     with snapshot(path) as s:
         assert not list(s.get("project"))
@@ -104,7 +122,7 @@ def run(home):
     path = home / "personal.sqlite3"
     with database(path) as s:
         setup(s, ["甲", "乙", "丙"])
-        seats = [s.last("member", str(i))["id"] for i in (1, 3)]
+        seats = [s.last("member", str(i))["id"] for i in (1, 2)]
     opts = Namespace(dist=ROOT / "ui/dist")
     with workbench(opts, 18686, "unused", home=str(home)) as url, sync_playwright() as pw:
         browser = pw.chromium.launch(channel="chrome", headless=True)
@@ -147,7 +165,7 @@ def run(home):
             cap_cents=200,
             currency="CNY",
             floor=90,
-            observe_seconds=20,
+            observe_seconds=1,
             cheap_method="手算",
             cheap_quality=91,
             cheap_cents=100,
@@ -167,7 +185,7 @@ def run(home):
         expect(control("material").nth(1)).to_have_value("第二份")
         preview.click()
         expect(editor.get_by_role("alert")).to_contain_text("必须不同")
-        control("reviewer").select_option("3")
+        control("reviewer").select_option("2")
         control("floor").fill("92")
         preview.click()
         expect(editor.get_by_role("alert")).to_contain_text("替代方法的预计质量")
@@ -221,10 +239,15 @@ def run(home):
             "owner_cancel",
             "owner_confirm",
         }, ops
-        start_project(page, panel, path, ops)
+        for key in ("A1", "B1", "B2", "A2"):
+            if key != "A1":
+                panel = shelf(page, plan["id"])
+            start_project(page, panel, path, ops, key)
+            finish(page, path, key, seats[1])
+        reconcile(page, path, plan, ops)
         assert not errors, errors
         browser.close()
-    print("Registration: no projects. Next: one assessed project, refresh recovery, no dispatch OK")
+        print("Registration, recovery, four reviews and deliveries, net +40 cents, no dispatch OK")
 
 
 if __name__ == "__main__":
