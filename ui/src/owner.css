@@ -108,12 +108,13 @@
   margin-right: auto;
 }
 @media (max-width: 480px) {
-  .ownerDialog footer {
-    padding: 12px 14px;
+  .modal.ownerDialog footer {
+    padding: 12px;
     gap: 6px;
+    flex-wrap: wrap;
   }
-  .ownerDialog footer button {
-    padding: 0 10px;
+  .modal.ownerDialog footer button {
+    padding: 0 8px;
     min-height: 40px;
   }
   .ownerDialog .mbody {

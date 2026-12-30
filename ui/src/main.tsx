@@ -3310,6 +3310,7 @@ function App() {
               key={data.token}
               token={data.token}
               projects={ps}
+              members={ms}
               onRecord={refresh}
             />
           </React.Suspense>

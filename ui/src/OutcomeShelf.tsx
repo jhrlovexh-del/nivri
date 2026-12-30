@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, RefreshCw } from "lucide-react";
 import { ownerRequest } from "./Owner";
+import { OutcomePlan } from "./OutcomePlan";
 import { OutcomeReceipt, type ReceiptTarget } from "./OutcomeReceipt";
 import type { Row } from "./types";
 import "./outcomeShelf.css";
@@ -269,19 +270,27 @@ function Comparison({
 export function OutcomeShelf({
   token,
   back,
+  members,
 }: {
   token: string;
   back: () => void;
+  members: Row[];
 }) {
   const [rows, setRows] = useState<Row[]>([]);
   const [value, select] = useState("");
   const [data, setData] = useState<Row>();
   const [entry, edit] = useState<ReceiptTarget>();
-  const [saved, notice] = useState<number>();
+  const [planning, plan] = useState(false);
+  const [saved, notice] = useState<string>();
   const [error, warn] = useState("");
   const [busy, setBusy] = useState(true);
   const seq = useRef(0);
-  async function load(number: string, refresh = false, stored?: number) {
+  async function load(
+    number: string,
+    refresh = false,
+    stored?: string,
+    createdCheck?: string,
+  ) {
     const id = ++seq.current;
     notice(stored);
     setBusy(true);
@@ -301,11 +310,9 @@ export function OutcomeShelf({
       }
       if (!number) return;
       const row = available.find((r) => String(r.number) === number);
-      if (
-        !row?.available ||
-        (refresh &&
-          row.check !== rows.find((r) => String(r.number) === number)?.check)
-      ) {
+      const expected =
+        createdCheck ?? rows.find((r) => String(r.number) === number)?.check;
+      if (!row?.available || (refresh && row.check !== expected)) {
         select("");
         warn("批次已变化，请重新选择。");
         return;
@@ -328,6 +335,23 @@ export function OutcomeShelf({
       seq.current++;
     };
   }, [token]);
+  if (planning)
+    return (
+      <OutcomePlan
+        token={token}
+        members={members}
+        close={(id, check) => {
+          plan(false);
+          if (id)
+            void load(
+              String(id),
+              true,
+              "已登记批次 #" + id + "。尚未创建项目或派工。",
+              check,
+            );
+        }}
+      />
+    );
   if (entry && data)
     return (
       <OutcomeReceipt
@@ -336,7 +360,13 @@ export function OutcomeShelf({
         entry={entry}
         close={(id) => {
           edit(undefined);
-          void load(value, true, id);
+          void load(
+            value,
+            true,
+            id
+              ? "已追加清单 #" + id + "。仅记入本机，没有付款或自动采用。"
+              : undefined,
+          );
         }}
       />
     );
@@ -354,7 +384,22 @@ export function OutcomeShelf({
           <RefreshCw size={15} /> 刷新批次
         </button>
       </div>
-      <h2>配对核对</h2>
+      <div className="ocHead">
+        <h2>配对核对</h2>
+        <button
+          type="button"
+          className="small"
+          disabled={busy || members.length < 2}
+          onClick={() => plan(true)}
+        >
+          事前登记批次
+        </button>
+      </div>
+      {members.length < 2 && (
+        <p className="ocSub">
+          需要负责人和独立复核人两名成员。请先用「添加智能体」补齐。
+        </p>
+      )}
       <p className="ocSub">
         先看交付质量，再比较净收益。按事先登记的完整批次核对，不会重新派工。
       </p>
@@ -382,16 +427,11 @@ export function OutcomeShelf({
         </label>
       ) : !busy && !error ? (
         <p className="dlEmpty">
-          暂无比较批次。请在创建比较项目之前，用本机命令 outcome_plan
-          登记方法、顺序和计价依据。
+          暂无比较批次。请在创建第一个比较项目之前，登记整批的方法、顺序和计价依据。
         </p>
       ) : null}
       {busy && <p role="status">正在核对本机记录…</p>}
-      {saved && (
-        <p role="status">
-          已追加清单 #{saved}。仅记入本机，没有付款或自动采用。
-        </p>
-      )}
+      {saved && <p role="status">{saved}</p>}
       {error && (
         <p role="alert" className="error">
           {error}

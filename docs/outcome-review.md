@@ -1,6 +1,6 @@
 # C6 · 先看交付，再比较投入
 
-本人可以在个人工作区查看已登记的批次，也可用 `nivri run request.json` 离线核查。不发起派工、模型调用、付款或调配。以下只演示合成例子。真实样本、费用及参与者需另行授权。
+本人可以在个人工作区登记和查看整批对照，也可用 `nivri run request.json` 离线核查。登记不发起派工、模型调用、付款或调配。以下只演示合成例子。真实样本、费用及参与者需另行授权。
 
 ## 在工作台按批次核对
 
@@ -26,6 +26,16 @@
 浏览器沿用本机一次性确认，命令行用下方原有格式。参考 [Actual 的拆分差额](https://github.com/actualbudget/actual/blob/4a53775f8c89a9fc1e77ea94d1a5467213394d4e/packages/loot-core/src/shared/transactions.ts#L21-L29)和 [Django Formtools 的预览复核](https://github.com/jazzband/django-formtools/blob/eb9dec4033c8fdd50ff2a3d6c7f15d7bbeaf6cf7/formtools/preview.py#L57-L88)。参见[确认与更正回归](../tests/test_outcome_entry.py)。
 
 ## 在创建任何比较项目之前登记
+
+在个人工作区打开「交付记录 → 配对核对 → 事前登记批次」。先选两位不同的成员，分别负责项目和独立复核。用短代号填写两个方法、要复算的验收条件、时限和费用上限。最低可行替代须由本人核实，在质量、时间和费用范围内可用。如果它就是通常方法，两处名称要完全一致。
+
+1. 选择是否计价。选择「登记每小时单价」时，明确填写金额和依据代号。确认本人时间不折价可以填 0，实际工时仍须记录。选择「不计价」后不能事后补价。
+2. 每行一对，两边按同一份材料核验。填写各自的新项目编号。默认两对，最多四十对。奇数对可登记，但不能消除先后次序的影响，也不能据此报净收益。
+3. 预览时核对成员版本、每对的顺序和所有金额。返回修改不写库。本人确认时重新核对全批，任一编号被占用或相关成员换任都得重新预览。确认只生成一条批次记录，不能修改，也没有创建或派发项目。第一项结束后再创建第二项。
+
+参考 [OSF 独立登记记录](https://github.com/CenterForOpenScience/osf.io/blob/aab1c2994aceb2a2f80aa07cea9154ca27f7c28d/osf/models/node.py#L1409-L1471)、[MLflow 参数冲突检查](https://github.com/mlflow/mlflow/blob/95f7bcd61ab7d9c7de337c09c0048af62d75d900/mlflow/store/tracking/sqlalchemy_store.py#L2284-L2315)和 [React Hook Form 的动态行标识](https://github.com/react-hook-form/react-hook-form/blob/904acafdfbea4a4e979813ea4431856711c51861/src/useFieldArray.ts#L228-L296)。这里仍用本机数据库，整批在首个项目创建前固定，不调用外部服务。
+
+### 本机命令行登记
 
 每一批固定同一任务族、难度、两种方法、预算、独立验收人、质量门槛、停止条件和维护观察期。`cases` 写入每份材料、通常方法项目键和候选方法项目键。材料用可核对的短定位作为两个项目相同的 `goal`，不能带私人原文。第一对先通常后候选，第二对反过来，依次交替。
 

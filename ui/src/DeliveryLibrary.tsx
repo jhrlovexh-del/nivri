@@ -49,10 +49,12 @@ async function verifiedFile(data: Row, expected: string) {
 export default function DeliveryLibrary({
   token,
   projects,
+  members,
   onRecord,
 }: {
   token: string;
   projects: Row[];
+  members: Row[];
   onRecord: () => void;
 }) {
   const [rows, setRows] = useState<Row[]>();
@@ -143,6 +145,7 @@ export default function DeliveryLibrary({
     return (
       <OutcomeShelf
         token={token}
+        members={members}
         back={() => {
           compare(false);
           void refresh();

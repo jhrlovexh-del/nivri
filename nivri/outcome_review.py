@@ -6,7 +6,7 @@ from statistics import median
 from . import net_benefit
 from . import opportunity_review as effort
 from .receipt_chain import ordered, stamp
-from .store import digest, fields, integer, require
+from .store import clean, digest, fields, integer, require
 from .team import member
 
 PLAN = "outcome_plan"
@@ -25,7 +25,10 @@ METRICS = ("quality", "severe", *COSTS)
 BAD = "请核对事前名单、材料、执行顺序、预算和原始回执。"
 
 
-def register(s, d):
+def prepare_registration(s, d):
+    """Validate the entire ordered batch without reserving a single project."""
+    fields(d, "key")
+    require(len(d["key"]) <= 100, "批次编号最多 100 个字符。")
     controls = {
         "family",
         "difficulty",
@@ -45,38 +48,64 @@ def register(s, d):
     if "valuation" in d:
         net_benefit.rate(d["valuation"])
         controls.add("valuation")
-    require(set(d) == controls | {"op", "key"} and not s.last(PLAN, d["key"]), BAD)
-    for name in ("family", "difficulty", "test", "stop", *ARMS):
-        effort.label(d[name])
-    require(effort.label(d["baseline"]) != effort.label(d["candidate"]), BAD)
-    require(d["owner"] != d["reviewer"], BAD)
+    require(set(d) == controls | {"op", "key"} and d["op"] == PLAN, BAD)
+    require(not s.last(PLAN, d["key"]), "批次编号已登记，请核对现有批次。")
+    labels = {
+        "family": "任务类型",
+        "difficulty": "难度",
+        "test": "验收方法",
+        "stop": "停止条件",
+        "baseline": "通常方法",
+        "candidate": "候选方法",
+    }
+    names = {key: effort.label(d[key], title) for key, title in labels.items()}
+    require(names["baseline"] != names["candidate"], "通常方法和候选方法要能区分。")
+    require(d["owner"] != d["reviewer"], "负责人和独立复核人必须不同。")
     seats = [member(s, d[k])["id"] for k in ("owner", "reviewer")]
-    integer(d["minutes"], 1, 60 * 24 * 365)
-    integer(d["observe_seconds"], 0, 86400 * 365)
+    effort.quantity(d["minutes"], "每项限时（分钟）", 1, 60 * 24 * 365)
+    effort.quantity(d["observe_seconds"], "签收后观察期（秒）", 0, 86400 * 365)
     alternative = d["cheapest"]
     require(type(alternative) is dict and "method" in alternative, BAD)
     effort.cheapest(
         dict(d, method=d["candidate"], choices=[alternative]),
         dict(minutes=d["minutes"], alternative=alternative["method"]),
     )
-    require(alternative["cents"] <= integer(d["cap_cents"]), BAD)
+    require(
+        alternative["cents"] <= effort.quantity(d["cap_cents"], "费用上限（分）"),
+        "最低可行替代的预计费用不能超过每项费用上限。",
+    )
+    require(
+        d["baseline"] == alternative["method"]
+        or names["baseline"] != effort.label(alternative["method"]),
+        "通常方法如与最低可行替代相同，请使用完全一致的写法。",
+    )
     cases = d["cases"]
     require(type(cases) is list and 1 <= len(cases) <= 40, BAD)
     projects = {
         effort.label(c[a]) for old in s.get(PLAN) for c in old["controls"]["cases"] for a in ARMS
     }
+    projects.update(
+        effort.identity(key)
+        for (key,) in s.conn.execute("select distinct ref from entries where kind='project'")
+    )
     sources = set()
-    for case in cases:
+    for index, case in enumerate(cases, 1):
         require(type(case) is dict and set(case) == {"material", *ARMS}, BAD)
-        material = effort.label(case["material"])
-        require(material not in sources, BAD)
+        material = effort.label(case["material"], f"第 {index} 对的材料代号")
+        require(material not in sources, f"第 {index} 对的材料与前面重复。")
         sources.add(material)
         for arm in ARMS:
-            key = effort.label(case[arm])
-            require(key not in projects and not s.last("project", case[arm]), BAD)
+            key = effort.label(case[arm], f"第 {index} 对的项目编号")
+            require(key not in projects, f"第 {index} 对的项目编号重复、已建项或已登记。")
             projects.add(key)
     data = {k: d[k] for k in controls}
-    return s.put(PLAN, d["key"], controls=data, seats=seats, basis=digest([data, seats]))
+    snapshot = dict(controls=data, seats=seats, basis=digest([data, seats]))
+    clean([PLAN, d["key"], snapshot])
+    return snapshot
+
+
+def register(s, d):
+    return s.put(PLAN, d["key"], **prepare_registration(s, d))
 
 
 def _context(s, plan, origin, end, case):

@@ -55,3 +55,27 @@
   color: var(--sub);
   font-size: 13px;
 }
+.ocPlan .ocPlanCheck {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  cursor: pointer;
+}
+.ocPlan .ocPlanCheck input {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--green);
+}
+.ocPlan .ocPlanPair {
+  margin: 18px 0;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--edge);
+}
+.ocPlan .ocPlanPair legend {
+  font-weight: 600;
+  padding: 0;
+}
