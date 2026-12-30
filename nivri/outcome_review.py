@@ -210,6 +210,19 @@ def _costs(s, spec, ledger, start, data, row):
         row["maintenance_seconds"] = None
 
 
+def check_alternative(spec, method, chosen):
+    """A project's eligible alternative must not contradict the registered minimum."""
+    minimum = spec["cheapest"]
+    if method != minimum["method"]:
+        require(chosen == minimum, "本项目的最低可行替代与批次登记不一致。")
+        return
+    require(chosen["cents"] <= spec["cap_cents"], "备选的费用不能超过登记上限。")
+    require(
+        (chosen["cents"], chosen["minutes"]) >= (minimum["cents"], minimum["minutes"]),
+        "备选比已登记的最低可行替代更便宜或同价更快，请核对原批次。",
+    )
+
+
 def _read(s, plan, case, arm, ledger):
     spec = plan["controls"]
     key = case[arm]
@@ -232,8 +245,7 @@ def _read(s, plan, case, arm, ledger):
         and all(proposal[k] == spec[k] for k in ("test", "stop", "minutes")),
         BAD,
     )
-    if data["method"] != spec["cheapest"]["method"]:
-        require(data["cheapest"] == spec["cheapest"], BAD)
+    check_alternative(spec, data["method"], data["cheapest"])
     if data["status"] == "pending":
         _pending(s, history, spec, row)
         _context(s, plan, start, row["end"] or history[-1], case)

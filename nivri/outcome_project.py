@@ -100,11 +100,7 @@ def _prepare(s, change):
         stop=target["stop"],
     )
     effort.cheapest(options, proposal)
-    require(chosen["cents"] <= target["cap_cents"], "备选的费用不能超过登记上限。")
-    require(
-        (chosen["cents"], chosen["minutes"]) >= (minimum["cents"], minimum["minutes"]),
-        "备选比已登记的最低可行替代更便宜或同价更快，请核对原批次。",
-    )
+    outcome_review.check_alternative(target, target["method"], chosen)
     return target, proposal, options
 
 

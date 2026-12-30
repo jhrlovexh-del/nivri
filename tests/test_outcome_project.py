@@ -182,6 +182,44 @@ def test_a_frozen_cheapest_baseline_needs_a_distinct_noncontradictory_alternativ
         assert s.last("opportunity_plan", "a0")["choices"] == [choice]
 
 
+@pytest.mark.parametrize("failed", [False, True])
+@pytest.mark.parametrize(
+    "cents,minutes,valid", [(99, 30, False), (100, 29, False), (201, 30, False), (100, 30, True)]
+)
+def test_a_prior_cli_item_must_respect_the_same_alternative_rule(failed, cents, minutes, valid):
+    with database(now=START) as s:
+        plan, cmd = register(s, baseline="手算")
+        key = "a0"
+        execute(s, dict(op="project", key=key, title="评估", goal="独立案例0", role=1, version="v1"))
+        assessed = advance(s, key, 1, alternative="另购")
+        alt = dict(method="另购", feasible=True, minutes=minutes, cents=cents, quality=92)
+        execute(
+            s,
+            dict(
+                op="opportunity_plan",
+                key=key,
+                expected=assessed["id"],
+                method="手算",
+                choices=[alt],
+                floor=90,
+                currency="CNY",
+            ),
+        )
+        if failed:
+            for stage in (2, 3, 4, 5):
+                advance(s, key, stage)
+            evaluate(s, key, dict(quality=60, severe=1), result="fail")
+        else:
+            sign(s, key)
+        if valid:
+            assert next_item(s, cmd)["key"] == "b0"
+        else:
+            with pytest.raises(ValueError):
+                next_item(s, cmd)
+            assert review(s, plan)["pairs"][0]["baseline"]["status"] == "mismatch"
+        assert not s.last("project", "b0")
+
+
 def test_frozen_fields_cannot_be_supplied_or_selected_by_the_caller():
     with database(now=START) as s:
         _, cmd = register(s)
