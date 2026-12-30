@@ -1,0 +1,123 @@
+.panel.proofLab {
+  margin-block-end: 16px;
+  padding: clamp(12px, 2vw, 20px);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.proofLab .difference {
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  line-height: 1.65;
+}
+.proofLab .proofPair p {
+  margin-block: 2px;
+}
+.proofLab summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding-block: 5px;
+}
+.proofLab :is(fieldset, .proofPair, label) {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.proofLab fieldset {
+  border: 0;
+  padding: 0;
+  margin: 18px 0 0;
+}
+.proofLab legend {
+  font-weight: 600;
+  padding: 0;
+}
+.proofLab .proofPair {
+  border-top: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+  padding: 12px 0;
+}
+.proofLab .proofFields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+  gap: 10px;
+  min-width: 0;
+}
+.proofLab :is(input, select) {
+  width: 100%;
+  min-width: 0;
+  border-radius: 7px;
+  color: inherit;
+  background: transparent;
+  padding: 8px;
+  border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+}
+.proofLab button {
+  justify-self: start;
+  white-space: normal;
+  max-width: 100%;
+  padding: 7px 10px;
+  margin: 5px 5px 5px 0;
+  border-radius: 7px;
+  border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+}
+.proofLab button:disabled {
+  opacity: 0.48;
+}
+.proofLab [role="alert"] {
+  color: var(--rust, currentColor);
+  font-weight: 600;
+}
+
+.discovery > details > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.discovery label,
+.discovery input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+.discovery input {
+  margin: 0.5rem 0 1rem;
+  font: inherit;
+}
+.discovery article > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.discovery section,
+.discovery article {
+  overflow-wrap: anywhere;
+  margin: 0.75rem 0;
+}
+
+.discovery .fileWitness {
+  padding-bottom: 10px;
+}
+.discovery .fileWitness[open] {
+  border-bottom: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+  margin-bottom: 12px;
+}
+.fileWitness input::file-selector-button,
+.fileWitness button {
+  font: inherit;
+  background: transparent;
+  color: inherit;
+  border-radius: 9px;
+  padding: 7px 10px;
+  border: 1px solid color-mix(in srgb, currentColor 24%, transparent);
+  cursor: pointer;
+  margin-right: 8px;
+}
+.fileWitness input::file-selector-button:hover,
+.fileWitness button:hover {
+  background: color-mix(in srgb, currentColor 7%, transparent);
+}
+.fileWitness [role="status"]:not(:empty) {
+  border-inline-start: 2px solid var(--rust, currentColor);
+  padding-inline-start: 9px;
+  font-variant-numeric: tabular-nums;
+  margin-block: 14px;
+}

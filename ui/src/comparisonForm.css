@@ -1,0 +1,96 @@
+.ocEdit fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-inline-size: 0;
+}
+.ocEdit h3 {
+  font-size: 16px;
+  font-weight: 600;
+  border-top: 1px solid var(--edge);
+  margin: 22px 0 10px;
+  padding-top: 16px;
+}
+.ocEdit label {
+  margin: 9px 0;
+  min-width: 0;
+}
+.ocEdit input,
+.ocEdit textarea {
+  box-sizing: border-box;
+  max-width: 100%;
+  width: 100%;
+  min-width: 0;
+  background: var(--paper);
+  color: var(--text);
+  font: inherit;
+  padding: 9px 10px;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+}
+.ocEdit textarea {
+  resize: vertical;
+}
+.ocFields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr));
+  gap: 0 16px;
+}
+.ocButtons,
+.ocEntry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 16px 0;
+}
+.ocButtons {
+  justify-content: flex-end;
+}
+.ocButtons button {
+  padding: 9px 12px;
+  border-radius: 8px;
+}
+.ocEntry span {
+  color: var(--sub);
+  font-size: 13px;
+}
+.ocPlan .ocPlanCheck {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  cursor: pointer;
+}
+.ocPlan .ocPlanCheck input {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--green);
+}
+.ocPlan .ocPlanPair {
+  margin: 18px 0;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--edge);
+}
+.ocPlan .ocPlanPair legend {
+  font-weight: 600;
+  padding: 0;
+}
+.ocStart .ocStartCheck {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  cursor: pointer;
+}
+.ocStart .ocStartCheck input {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--green);
+}

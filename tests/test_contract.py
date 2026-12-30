@@ -3,6 +3,7 @@
 import pytest
 
 from nivri.connect import agent
+from nivri.owner import OwnerChanges
 from nivri.service import execute, state
 from nivri.store import database
 from nivri.team import context, pending, setup
@@ -27,11 +28,20 @@ def test_owner_intent_and_replacement():
         for i in ("example", "discuss", None):
             with pytest.raises(ValueError):
                 execute(s, dict(d, intent=i))
-        a = execute(s, dict(d, intent="confirmed"))
+        owner = OwnerChanges()
+
+        def approve(change):
+            preview = owner.action(s, "personal", dict(op="owner_preview", change=change))
+            return owner.action(
+                s, "personal", dict(op="owner_confirm", change=change, permit=preview["permit"])
+            )
+
+        for i in ("example", "discuss", None):
+            with pytest.raises(ValueError):
+                approve(dict(d, intent=i))
+        a = approve(dict(d, intent="confirmed"))
         assert not state(s)["memories"] and not context(s, 2)["active"]
-        b = execute(
-            s, dict(d, intent="confirmed", replaces=a["id"], why="rescheduled", fact="20 minutes")
-        )
+        b = approve(dict(d, intent="confirmed", replaces=a["id"], why="rescheduled", fact="20 minutes"))
         records = execute(s, dict(op="recall", role=1, key="budget", history=True))
         assert records["usable"][0]["id"] == b["id"] and records["archive"][0]["id"] == a["id"]
         assert context(s, 1)["goal"] == "learn"
