@@ -4,9 +4,13 @@
 
 一个能让你创建、导入和管理 AI 成员的本地工作台。成员、模型和项目各自独立，换模型保留成员的身份、分工和历史。支持个人工作区和隔离演示。
 
-**0.161.0 · 本地开发候选版**　[打开工作台](docs/desktop.md) · [一个目标交给团队](docs/autonomous-team.md) · [25+6 进展](docs/progress.md) · [验收](docs/acceptance.md)
+**0.162.0 · 本地开发候选版**　[打开工作台](docs/desktop.md) · [一个目标交给团队](docs/autonomous-team.md) · [25+6 进展](docs/progress.md) · [验收](docs/acceptance.md)
 
-本版可在本机[核对十类判断依据](docs/progress.md#0161-如何核对结果)。要看一项工作花了多少时间，先查[首次合格交付](docs/opportunity-review.md)。要比较两种流程，先[登记全部配对](docs/outcome-review.md)。同一份成果被课程和科研采用时，用[学期清单](docs/term-review.md)核实各自的依据。程序检查不代表真实团队提速或本人能力提升。
+要比较两种做法，在个人工作区打开「交付记录 → 配对核对」，先[登记全部配对](docs/outcome-review.md#在创建任何比较项目之前登记)，再按顺序立项、复核和签收。观察期结束后补齐投入，核对整批质量和净额。这里记录本人提供的凭据，不会自动向成员派工。
+
+「自主协作」的目标含糊时会先[请你澄清](docs/intent-learning.md)。已有分组工具的项目，可[检查新资料和旧算法的分歧](docs/group-tools.md#检查新资料与旧工具的分歧)，单独预览改进方案。开发者可在本机[分两种顺序复核证据](docs/blind-pairwise.md)。这些检查不能证明真实团队提速或本人能力提升。
+
+0.161 的[十类核对](docs/progress.md#0161-如何核对结果)继续可用，包括[首次合格交付](docs/opportunity-review.md)和[学期清单](docs/term-review.md)。
 
 0.160 的[双序盲评](docs/blind-pairwise.md)、[意图试判](nivri/intent_abstain.py)、[记忆回看](docs/memory-hygiene.md)、[来源变更核对](docs/claim-impact.md)和[多来源事件映射](docs/operations.md)继续可用。
 
@@ -28,7 +32,7 @@ Windows 上双击 [Nivri.cmd](Nivri.cmd)。已登记的工作台会载入原有�
 
 已有 ChatGPT 登录时，可以启动[独立订阅工作区](docs/subscriptions.md)，先核对模型和本次调用上限。
 
-试用「自主协作」时，输入文稿目标后点一次「交给团队」。Nivri 自动拆解、分派、执行、整合、独立复核，必要时退回修改。只有最终版通过才能下载。已有两份可信本机模型时，可按[独立启动说明](docs/autonomous-team.md)建一个空白工作区。
+已有可用的本机团队时，在「自主协作」输入明确的文稿目标。核对预览后点「交给团队」。Nivri 自动拆解、分派、执行、整合、独立复核，必要时退回修改。只有最终版通过才能下载。使用订阅时还须先检查额度并确认外发。已有两份可信本机模型时，可按[独立启动说明](docs/autonomous-team.md)建一个空白工作区。
 
 在同一项目中给本机成员安排任务，选「要求单行 JSON 对象」并约定字段。已有两份不同的签收和一份退回时，Nivri 会尝试推导字段关系。它先在新回件上静默检验，等新正例和反例都对得上，派工预览里才会提供「加入自查并重新预览」。默认不附加。点回件下的「团队自查」可核对来源或暂停。出现反例会停止借用，独立复核和本人验收仍然必需。
 
@@ -212,7 +216,9 @@ python -X utf8 scripts/e2e_subscriptions.py
 
 有已缓存的实验镜像时，另执行 `python -X utf8 scripts/e2e_experiment.py`，核对真实隔离执行与脚本模型的桌面、移动端交付。
 
-可信的完整 Git 副本另执行 `.venv\Scripts\python.exe -I -B -X utf8 scripts/check_upgrade.py` 复验历史迁移及回退。最后十七项需当前 Python 环境安装 playwright 包及本机 Chrome。浏览器测试自动建立临时区并在退出时停止测试服务。查看 [31 项工程清单](docs/engineering-map.md)。通过 [25 项验收表](docs/acceptance.md) 追踪每项目标、反例及仍需真人和模型验证的部分。后续建设先读 [愿景](VISION.md)、[续建记录](STATUS.md) 和 [协作约定](AGENTS.md)。
+在本机已缓存指定镜像、Windows Docker Desktop 的 Linux 引擎可用时，另运行 `python -m nivri.blind_pairwise --isolated-program`，检查 12 对材料的 24 个独立顺序。只运行 `python -m nivri.blind_pairwise` 可核对题库和固定基线。两条命令均无需外部账号。
+
+可信的完整 Git 副本另执行 `.venv\Scripts\python.exe -I -B -X utf8 scripts/check_upgrade.py` 复验历史迁移及回退。上述浏览器脚本需要本机 Chrome 和装有 Playwright 的 Python 环境。浏览器测试自动建立临时区并在退出时停止测试服务。查看 [31 项工程清单](docs/engineering-map.md)。通过 [25 项验收表](docs/acceptance.md) 追踪每项目标、反例及仍需真人和模型验证的部分。后续建设先读 [愿景](VISION.md)、[续建记录](STATUS.md) 和 [协作约定](AGENTS.md)。
 
 ## 个人数据
 

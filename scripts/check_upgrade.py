@@ -63,6 +63,7 @@ def verify(dest, handover_python=None, jobs=1):
         RECEIPT_BASE,
         REMEDIES_BASE,
         REUSE_BASE,
+        REVIEWED_BASE,
         ROUTING_BASE,
         RULING_BASE,
         SCOPE_BASE,
@@ -85,10 +86,10 @@ def verify(dest, handover_python=None, jobs=1):
     if report["missing"]:
         raise ValueError(f"Review untested releases before execution: {report['missing']}")
     history = report["cases"]
-    assert len(history) == len(set(history)) == 165
+    assert len(history) == len(set(history)) == 166
     handover_tip = "2be14fae3a31f0e04eda74bb77b1f9f6e5bf7708"
     assert handover_tip in history
-    assert history[-55:] == [
+    assert history[-56:] == [
         ARCHIVE_TIP,
         TEAM_BASE,
         WORKFLOW_BASE,
@@ -144,6 +145,7 @@ def verify(dest, handover_python=None, jobs=1):
         WORKBENCH_BASE,
         PARALLEL_BASE,
         OFFLINE_BASE,
+        REVIEWED_BASE,
     ]
     # The archive and the single-commit release both descend from the same pinned main.
     assert git("merge-base", ARCHIVE_TIP, "HEAD") in (history[0], ARCHIVE_TIP)
