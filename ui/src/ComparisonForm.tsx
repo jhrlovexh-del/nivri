@@ -39,10 +39,12 @@ export function ComparisonForm({
   close,
   build,
   present,
+  onSaved,
   children,
 }: EditProps & {
   build: (fields: FormData) => Row;
   present: (review: Review) => ReviewPresentation;
+  onSaved?: (saved: Row) => void;
   children: ReactNode;
 }) {
   const live = useRef(true);
@@ -128,7 +130,9 @@ export function ComparisonForm({
           presentation={present(review)}
           send={async (cmd) => {
             const saved = await ownerRequest(session, cmd);
-            if (live.current) close(saved.id, saved.check);
+            if (!live.current) return;
+            if (onSaved) onSaved(saved);
+            else close(saved.id, saved.check);
           }}
         />
       )}

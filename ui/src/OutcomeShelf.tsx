@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, RefreshCw } from "lucide-react";
 import { ownerRequest } from "./Owner";
 import { OutcomePlan } from "./OutcomePlan";
+import { OutcomeStart } from "./OutcomeStart";
 import { OutcomeReceipt, type ReceiptTarget } from "./OutcomeReceipt";
 import type { Row } from "./types";
 import "./outcomeShelf.css";
@@ -271,20 +272,50 @@ export function OutcomeShelf({
   token,
   back,
   members,
+  projects,
+  openProject,
+  refreshProjects,
 }: {
   token: string;
   back: () => void;
   members: Row[];
+  projects: Row[];
+  openProject: (key: string) => void;
+  refreshProjects: () => void;
 }) {
   const [rows, setRows] = useState<Row[]>([]);
   const [value, select] = useState("");
   const [data, setData] = useState<Row>();
   const [entry, edit] = useState<ReceiptTarget>();
   const [planning, plan] = useState(false);
+  const [target, setTarget] = useState<Row>();
+  const [created, setCreated] = useState<Row>();
   const [saved, notice] = useState<string>();
   const [error, warn] = useState("");
   const [busy, setBusy] = useState(true);
   const seq = useRef(0);
+  async function start() {
+    if (!data || busy) return;
+    const id = ++seq.current;
+    setBusy(true);
+    warn("");
+    notice(undefined);
+    try {
+      const next = await ownerRequest(
+        { space: "personal", token },
+        {
+          op: "owner_next_comparison",
+          number: data.plan.number,
+          check: data.plan.check,
+        },
+      );
+      if (id === seq.current) setTarget(next);
+    } catch (e) {
+      if (id === seq.current) warn((e as Error).message);
+    } finally {
+      if (id === seq.current) setBusy(false);
+    }
+  }
   async function load(
     number: string,
     refresh = false,
@@ -335,6 +366,70 @@ export function OutcomeShelf({
       seq.current++;
     };
   }, [token]);
+  if (created) {
+    const ready = projects.some(
+      (p) => p.key === created.key && p.id === created.id,
+    );
+    return (
+      <section className="deliveryLibrary ocShelf" aria-label="立项结果">
+        <h2>已创建并评估项目</h2>
+        <p role="status">
+          项目 {created.key} · 评估 #{created.id} · 机会方案 #
+          {created.opportunity}
+        </p>
+        <p>
+          当前停在评估阶段，没有派工。请留出登记的独立复核人，不要安排其参与执行。
+        </p>
+        <div className="ocButtons">
+          <button
+            type="button"
+            className="small"
+            onClick={() => {
+              setCreated(undefined);
+              void load(value, true);
+            }}
+          >
+            返回配对核对
+          </button>
+          {ready ? (
+            <button
+              type="button"
+              className="primary"
+              onClick={() => openProject(created.key)}
+            >
+              打开已立项项目
+            </button>
+          ) : (
+            <button type="button" className="small" onClick={refreshProjects}>
+              刷新工作区
+            </button>
+          )}
+        </div>
+        {!ready && (
+          <p className="ocSub">
+            尚未从工作区核对到同一版本。请刷新查看已保存的项目，无需重新立项。
+          </p>
+        )}
+      </section>
+    );
+  }
+  if (target)
+    return (
+      <OutcomeStart
+        token={token}
+        members={members}
+        target={target}
+        close={() => {
+          setTarget(undefined);
+          void load(value, true);
+        }}
+        onSaved={(result) => {
+          setTarget(undefined);
+          setCreated(result);
+          refreshProjects();
+        }}
+      />
+    );
   if (planning)
     return (
       <OutcomePlan
@@ -437,6 +532,22 @@ export function OutcomeShelf({
           {error}
         </p>
       )}
+      {data &&
+        data.report.pairs.some((p: Row) =>
+          [p.baseline, p.candidate].some((r) => r.status === "missing"),
+        ) && (
+          <div className="ocEntry">
+            <button
+              type="button"
+              className="small"
+              disabled={busy}
+              onClick={start}
+            >
+              按顺序立项
+            </button>
+            <span>只核对下一项的登记条件，预览不会建项。</span>
+          </div>
+        )}
       {data && (
         <Comparison
           plan={data.plan}

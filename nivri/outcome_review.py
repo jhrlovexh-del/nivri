@@ -25,6 +25,17 @@ METRICS = ("quality", "severe", *COSTS)
 BAD = "请核对事前名单、材料、执行顺序、预算和原始回执。"
 
 
+def arm_order(index):
+    return ARMS if index % 2 == 0 else ARMS[::-1]
+
+
+def project_keys(s):
+    keys = {}
+    for (key,) in s.conn.execute("select distinct ref from entries where kind='project'"):
+        keys.setdefault(effort.identity(key), set()).add(key)
+    return keys
+
+
 def prepare_registration(s, d):
     """Validate the entire ordered batch without reserving a single project."""
     fields(d, "key")
@@ -84,10 +95,7 @@ def prepare_registration(s, d):
     projects = {
         effort.label(c[a]) for old in s.get(PLAN) for c in old["controls"]["cases"] for a in ARMS
     }
-    projects.update(
-        effort.identity(key)
-        for (key,) in s.conn.execute("select distinct ref from entries where kind='project'")
-    )
+    projects.update(project_keys(s))
     sources = set()
     for index, case in enumerate(cases, 1):
         require(type(case) is dict and set(case) == {"material", *ARMS}, BAD)
@@ -391,10 +399,9 @@ def report(s, d):
             require(not refs.intersection(row["refs"]), "不同任务不能共用同一工时行或账单行")
             refs.update(row["refs"])
             results[arm].append(row)
-        pairs.append(
-            _pair(results["baseline"][-1], results["candidate"][-1], ARMS[index % 2], previous)
-        )
-        previous = results[ARMS[(index + 1) % 2]][-1]
+        first, last = arm_order(index)
+        pairs.append(_pair(results["baseline"][-1], results["candidate"][-1], first, previous))
+        previous = results[last][-1]
     result = dict(
         registered=len(pairs),
         order_verified=all(p["order_verified"] for p in pairs),

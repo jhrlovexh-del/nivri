@@ -113,6 +113,13 @@ def app_for(root, port=7316, dist=DIST, runtime=None, *, registered=()):
         try:
             if isinstance(cmd, dict) and cmd.get("op") in COMPARISON_CHANGES:
                 raise ValueError("请在配对核对中预览登记内容，再由本人确认。")
+            if isinstance(cmd, dict) and cmd.get("op") == "owner_next_comparison":
+                from .portable import snapshot
+
+                if space != "personal" or release_view:
+                    raise ValueError("配对立项仅限个人工作区。")
+                with snapshot(Path(root) / "personal.sqlite3") as s:
+                    return {"result": owner.action(s, space, cmd)}
             if isinstance(cmd, dict) and cmd.get("op") == "owner_cancel":
                 # Cancelling only releases a pending preview. No workspace snapshot.
                 with lock:
