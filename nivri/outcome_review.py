@@ -52,18 +52,21 @@ def prepare_registration(s, d):
     require(not s.last(PLAN, d["key"]), "批次编号已登记，请核对现有批次。")
     for name in ("family", "difficulty", "test", "stop", *ARMS):
         effort.label(d[name])
-    require(effort.label(d["baseline"]) != effort.label(d["candidate"]), BAD)
+    require(effort.label(d["baseline"]) != effort.label(d["candidate"]), "通常方法和候选方法要能区分。")
     require(d["owner"] != d["reviewer"], "负责人和独立复核人必须不同。")
     seats = [member(s, d[k])["id"] for k in ("owner", "reviewer")]
-    integer(d["minutes"], 1, 60 * 24 * 365)
-    integer(d["observe_seconds"], 0, 86400 * 365)
+    effort.quantity(d["minutes"], "每项限时（分钟）", 1, 60 * 24 * 365)
+    effort.quantity(d["observe_seconds"], "签收后观察期（秒）", 0, 86400 * 365)
     alternative = d["cheapest"]
     require(type(alternative) is dict and "method" in alternative, BAD)
     effort.cheapest(
         dict(d, method=d["candidate"], choices=[alternative]),
         dict(minutes=d["minutes"], alternative=alternative["method"]),
     )
-    require(alternative["cents"] <= integer(d["cap_cents"]), BAD)
+    require(
+        alternative["cents"] <= effort.quantity(d["cap_cents"], "费用上限（分）"),
+        "最低可行替代的预计费用不能超过每项费用上限。",
+    )
     require(
         d["baseline"] == alternative["method"]
         or effort.label(d["baseline"]) != effort.label(alternative["method"]),

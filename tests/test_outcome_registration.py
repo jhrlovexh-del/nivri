@@ -128,6 +128,27 @@ def test_no_missing_swapped_or_boolean_seats_and_no_unusable_plans():
         assert s.conn.total_changes == before
 
 
+@pytest.mark.parametrize(
+    "edits,field",
+    [
+        ({"minutes": 0}, "限时"),
+        ({"observe_seconds": -1}, "观察期"),
+        ({"floor": 101}, "质量"),
+        ({"currency": "cny"}, "币种"),
+        ({"cap_cents": 50}, "费用上限"),
+        ({"minutes": 29}, "耗时"),
+        ({"floor": 92}, "质量"),
+        ({"candidate": "手算"}, "候选"),
+    ],
+)
+def test_preview_names_the_invalid_condition(edits, field):
+    with database(now=START) as s:
+        change = draft(s, **edits)
+        with pytest.raises(ValueError, match=field):
+            preview(OwnerChanges(), s, change)
+        assert not list(s.get("outcome_plan"))
+
+
 def test_baseline_can_be_the_cheapest_method_only_with_matching_spelling():
     with database(now=START) as s:
         d = draft(s, baseline="手 算")

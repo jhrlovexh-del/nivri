@@ -37,28 +37,51 @@ def label(value):
     return compact
 
 
+def quantity(n, field, low=0, high=10**9):
+    try:
+        return integer(n, low, high)
+    except ValueError:
+        raise ValueError(f"{field}请填 {low} 至 {high} 的整数。") from None
+
+
 def cheapest(plan, proposal):
-    floor = integer(plan["floor"], 0, 100)
-    require(type(plan["currency"]) is str and re.fullmatch("[A-Z]{3}", plan["currency"]), BAD)
+    floor = quantity(plan["floor"], "最低质量分", 0, 100)
+    require(
+        type(plan["currency"]) is str and re.fullmatch("[A-Z]{3}", plan["currency"]),
+        "币种请填三位大写字母，如 CNY。",
+    )
     names = {label(plan["method"])}
     choices = plan["choices"]
     require(type(choices) is list and 1 <= len(choices) <= 20, BAD)
     eligible = {}
+    selected = proposal["alternative"]
     for item in choices:
         require(
             type(item) is dict and set(item) == {"method", "feasible", "minutes", "cents", "quality"},
             BAD,
         )
         name = label(item["method"])
-        require(name not in names and type(item["feasible"]) is bool, BAD)
+        require(name not in names, "候选和替代方法的名称不能重复。")
+        require(type(item["feasible"]) is bool, BAD)
         names.add(name)
-        time = integer(item["minutes"], 1)
-        cost = integer(item["cents"])
-        score = integer(item["quality"], 0, 100)
-        if item["feasible"] and time <= proposal["minutes"] and score >= floor:
+        time = quantity(item["minutes"], "替代方法的预计耗时（分钟）", 1)
+        cost = quantity(item["cents"], "替代方法的预计费用（分）")
+        score = quantity(item["quality"], "替代方法的预计质量分", 0, 100)
+        problem = ""
+        if not item["feasible"]:
+            problem = "请先确认替代方法确实可行。"
+        elif time > proposal["minutes"]:
+            problem = "替代方法的预计耗时超过每项限时。"
+        elif score < floor:
+            problem = "替代方法的预计质量未达到最低质量分。"
+        if not problem:
             eligible[item["method"]] = ((cost, time), item)
-    selected = proposal["alternative"]
-    require(selected in eligible and eligible[selected][0] == min(v[0] for v in eligible.values()), BAD)
+        elif item["method"] == selected:
+            raise ValueError(problem)
+    require(
+        selected in eligible and eligible[selected][0] == min(v[0] for v in eligible.values()),
+        "请选择所有达标方案中费用最低的替代，费用相同时选耗时最短的。",
+    )
     return eligible[selected][1]
 
 
