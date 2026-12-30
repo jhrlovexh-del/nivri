@@ -50,11 +50,13 @@ export default function DeliveryLibrary({
   token,
   projects,
   members,
+  openProject,
   onRecord,
 }: {
   token: string;
   projects: Row[];
   members: Row[];
+  openProject: (key: string) => void;
   onRecord: () => void;
 }) {
   const [rows, setRows] = useState<Row[]>();
@@ -146,6 +148,9 @@ export default function DeliveryLibrary({
       <OutcomeShelf
         token={token}
         members={members}
+        projects={projects}
+        openProject={openProject}
+        refreshProjects={onRecord}
         back={() => {
           compare(false);
           void refresh();

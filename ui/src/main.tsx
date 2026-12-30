@@ -1,4 +1,4 @@
-import type { Row } from "./types";
+import { modes, type Row } from "./types";
 import { Dictation, Speak } from "./Voice";
 import { Findings } from "./Findings";
 import { Research } from "./Research";
@@ -144,7 +144,6 @@ const layers = [
   "skill",
 ];
 const layerNames = ["身份", "用户", "项目", "知识", "经验", "技能"];
-const modes = { core: "本人练习", collab: "共同完成", routine: "自动处理" };
 const stageNames = [
   "临时解法",
   "可重复方法",
@@ -3311,6 +3310,7 @@ function App() {
               token={data.token}
               projects={ps}
               members={ms}
+              openProject={openTab}
               onRecord={refresh}
             />
           </React.Suspense>

@@ -1,6 +1,6 @@
-"""Owner-reviewed batch registration and individual signed delivery receipts."""
+"""Owner-reviewed batch registration, project assessment and signed receipts."""
 
-from . import net_benefit, outcome_review, outcome_shelf
+from . import net_benefit, outcome_project, outcome_review, outcome_shelf
 from .store import digest, fields, integer, require
 from .team import member
 
@@ -60,6 +60,8 @@ def _resolve(s, change):
 
 
 def preview(s, change):
+    if change["op"] == outcome_project.CREATE:
+        return outcome_project.preview(s, change)
     if change["op"] == outcome_review.PLAN:
         batch = _batch(s, change)
         controls = batch["controls"]
@@ -81,6 +83,8 @@ def preview(s, change):
 
 
 def commit(s, change):
+    if change["op"] == outcome_project.CREATE:
+        return outcome_project.commit(s, change)
     if change["op"] == outcome_review.PLAN:
         plan = s.put(outcome_review.PLAN, change["key"], **_batch(s, change))
         return dict(id=plan["id"], check=digest(s.by_id(outcome_review.PLAN, plan["id"])))

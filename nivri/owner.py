@@ -10,11 +10,12 @@ from .learning import apply_memory, current, prepare_memory
 from .store import clean, digest, fields, integer, require
 from .team import member
 
-COMPARISON_CHANGES = ("outcome_plan", "outcome_receipt")
+COMPARISON_CHANGES = ("outcome_plan", "outcome_receipt", "outcome_project")
 OWNER_OPS = (
     *channels.OPS,
     "owner_preview",
     "owner_cancel",
+    "owner_next_comparison",
     "owner_confirm",
     "owner_list",
     "owner_template",
@@ -174,6 +175,11 @@ class OwnerChanges:
         require(space in ("demo", "personal") and op in OWNER_OPS, "仅可在本人工作台操作")
         if op == "owner_cancel":
             return self.cancel(space, cmd)
+        if op == "owner_next_comparison":
+            from . import outcome_project
+
+            require(space == "personal", "配对立项仅限个人工作区。")
+            return outcome_project.next_item(s, cmd)
         if op in ("lesson_drill", "lesson_answer"):
             from .drills import action
 

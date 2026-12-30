@@ -13,6 +13,93 @@ from nivri.store import database
 from nivri.team import setup
 
 
+def start_project(page, panel, path, ops):
+    panel.get_by_role("button", name="按顺序立项").click()
+    form = page.get_by_role("region", name="核对登记内容")
+    expect(form).to_contain_text("项目代号 · A1")
+    expect(form).to_contain_text("第一份")
+    expect(form).to_contain_text("独立复核人")
+    expect(form).to_contain_text("另选可行备选")
+    snapshots(page, form, "start")
+    values = dict(
+        title="第一项复算",
+        proof="评估原件甲",
+        value="复算数据",
+        displaced="整理报告",
+        why_now="合成交付",
+        salvage="留下用例",
+        cost="核查一次",
+        choice_method="另购",
+        choice_minutes=40,
+        choice_quality=92,
+        choice_cents=90,
+    )
+    for k, v in values.items():
+        form.locator(f'[name="{k}"]').fill(str(v))
+    form.locator('[name="choice_feasible"]').check()
+    preview = form.get_by_role("button", name="预览并核对")
+    preview.click()
+    expect(form.get_by_role("alert")).to_contain_text("更便宜")
+    form.locator('[name="choice_cents"]').fill("120")
+    preview.click()
+    modal = page.get_by_role("dialog", name="核对项目立项")
+    expect(modal).to_contain_text("最低可行替代")
+    expect(modal).to_contain_text("当前方法 · 手算")
+    expect(modal).to_contain_text("另购")
+    expect(modal).to_contain_text("整理报告")
+    save = modal.get_by_role("button", name="确认立项")
+    expect(save).to_be_disabled()
+    snapshots(page, modal, "start-confirm")
+    with snapshot(path) as s:
+        assert not list(s.get("project"))
+
+    # The commit can succeed even when the first subsequent workspace read fails.
+    # Retrying the read must not create another project or open an unrelated tab.
+    failed = []
+
+    def fail_refresh(route):
+        if route.request.method == "GET" and not failed:
+            failed.append(True)
+            route.fulfill(status=503, json={"error": "模拟刷新中断"})
+        else:
+            route.continue_()
+
+    page.route("**/api/personal", fail_refresh)
+    modal.get_by_role("checkbox").check()
+    save.click()
+    result = page.get_by_role("region", name="立项结果")
+    expect(result).to_contain_text("已创建并评估项目")
+    expect(page.get_by_text("模拟刷新中断", exact=True).first).to_be_visible()
+    open_project = result.get_by_role("button", name="打开已立项项目")
+    expect(open_project).to_have_count(0)
+    result.get_by_role("button", name="刷新工作区").click()
+    expect(open_project).to_be_enabled()
+    assert failed == [True]
+    page.unroute("**/api/personal", fail_refresh)
+    snapshots(page, result, "created")
+    page.set_viewport_size(dict(width=1440, height=940))
+    open_project.click()
+    expect(page.locator(".tab.sel")).to_contain_text("第一项复算")
+    assert ops.count("owner_confirm") == 2 and ops.count("owner_next_comparison") == 1
+    assert not set(ops) - {
+        "delivery_list",
+        "delivery_comparisons",
+        "delivery_comparison",
+        "owner_preview",
+        "owner_confirm",
+        "owner_cancel",
+        "owner_next_comparison",
+        "mission_status",
+    }, ops
+    with snapshot(path) as s:
+        origin, assessed = s.get("project")
+        (opportunity,) = s.get("opportunity_plan")
+        assert origin["key"] == "A1" and origin["goal"] == "第一份" and assessed["stage"] == 1
+        assert opportunity["proposal"] == assessed["id"] and opportunity["method"] == "手算"
+        assert assessed["alternative"] == "另购" and opportunity["choices"][0]["cents"] == 120
+        assert not any(next(s.get(k), None) for k in ("mission", "review", "outcome_receipt"))
+
+
 def run(home):
     path = home / "personal.sqlite3"
     with database(path) as s:
@@ -134,9 +221,10 @@ def run(home):
             "owner_cancel",
             "owner_confirm",
         }, ops
+        start_project(page, panel, path, ops)
         assert not errors, errors
         browser.close()
-    print("Preregistration: edit, stable pairs, order, cost basis, seats, no projects or dispatch OK")
+    print("Registration: no projects. Next: one assessed project, refresh recovery, no dispatch OK")
 
 
 if __name__ == "__main__":
