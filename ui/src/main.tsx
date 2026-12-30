@@ -1,4 +1,10 @@
 import { modes, type Row } from "./types";
+import {
+  ComparisonReview,
+  comparisonGrade,
+  comparisonIdentity,
+  comparisonScore,
+} from "./ComparisonReview";
 import { Dictation, Speak } from "./Voice";
 import { Findings } from "./Findings";
 import { Research } from "./Research";
@@ -91,6 +97,7 @@ const Mission = React.lazy(() =>
 
 type View = {
   title: string;
+  comparison?: Row;
   intro?: string;
   fields?: string[];
   base?: Row;
@@ -409,6 +416,11 @@ function Modal({
   const [wait, busy] = useState(false);
   const [err, error] = useState("");
   const [review, setReview] = useState<Review>();
+  const errorNote = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (v.comparison && err)
+      errorNote.current?.scrollIntoView({ block: "center" });
+  }, [err, v.comparison]);
   const suggestedMinutes = useRef(false);
   const mounted = useRef(true);
   useEffect(
@@ -458,6 +470,7 @@ function Modal({
       />
     );
   const change = (k: string, y: any) => {
+    if (v.comparison && err) error("");
     const clear = daily && k === "source" && suggestedMinutes.current;
     if (daily && (k === "source" || k === "minutes"))
       suggestedMinutes.current = false;
@@ -580,6 +593,7 @@ function Modal({
                   ? JSON.parse(val)
                   : val;
       }
+      if (v.comparison) Object.assign(obj, comparisonScore(form));
       if (compareCost) {
         const filled = ["cases", ...positions].filter((k) => k in obj);
         if (filled.length && filled.length !== 3)
@@ -739,6 +753,13 @@ function Modal({
                   field
                 );
               })}
+              {v.comparison && (
+                <ComparisonReview
+                  comparison={v.comparison}
+                  form={form}
+                  change={change}
+                />
+              )}
               {checking &&
                 form.used === "true" &&
                 form.proof?.trim() === checking.source && (
@@ -747,7 +768,7 @@ function Modal({
                   </p>
                 )}
               {err && (
-                <p role="alert" className="error">
+                <p role="alert" className="error" ref={errorNote}>
                   {err}
                 </p>
               )}
@@ -791,6 +812,18 @@ type ThreadProps = {
   setFold: (b: boolean) => void;
   say: (s: string) => void;
 };
+function projectReview(p: Row, reviews: Row[]) {
+  if (p.review) return p.review;
+  if (p.comparison_review?.role && p.review_id)
+    return reviews.find(
+      (r) => r.id === p.review_id && r.key === p.key && r.version === p.version,
+    );
+}
+function reviewName(frozen: Row, role: number) {
+  return frozen.role === role
+    ? comparisonIdentity(frozen)
+    : "成员 #" + role + " · 与登记不符";
+}
 function Thread({
   refresh,
   token,
@@ -810,6 +843,7 @@ function Thread({
   say,
 }: ThreadProps) {
   const ms: Row[] = s.members;
+  const receipt = projectReview(p, s.reviews);
   const id = "nivri:" + s.instance + ":" + space + ":" + p.key;
   const [draft, write] = useState(() => sessionStorage.getItem(id) || "");
   const [kind, setKind] = useState("note");
@@ -1438,10 +1472,17 @@ function Thread({
                 </section>
               ),
             )}
-            {p.review && (
+            {receipt && (
               <div className="entry">
-                <h3>独立复核 · {status(p.review.result)}</h3>
-                <p>{p.review.proof}</p>
+                <h3>独立复核 · {status(receipt.result)}</h3>
+                {p.comparison_review?.role && (
+                  <p>
+                    {reviewName(p.comparison_review, receipt.role)}
+                    <br />
+                    {comparisonGrade(receipt)} · 复核 #{receipt.id}
+                  </p>
+                )}
+                <p>{receipt.proof}</p>
               </div>
             )}
             {p.stage === 5 && !p.review && (
@@ -2467,6 +2508,17 @@ function App() {
       : x.message;
     return scope + " · " + item.key + " #" + item.id + " · " + message;
   };
+  const noticeName = (x: Row) => {
+    if (x.origin === "review_request" || x.origin === "review_result") {
+      const p = ps.find((p) => p.key === x.subject);
+      const frozen = p?.comparison_review;
+      if (frozen?.role) {
+        if (x.origin === "review_request") return reviewName(frozen, x.role);
+        if (x.role === p?.owner && frozen.owner_name) return frozen.owner_name;
+      }
+    }
+    return m(x.role).name;
+  };
   const openTask = (x: Row) => {
     const linked =
       x.origin !== "external" &&
@@ -2474,7 +2526,14 @@ function App() {
       x.origin !== "practice" &&
       ps.find((p) => p.key === x.subject);
     if (x.closed_at) {
-      const reviewer = s.reviews.find((r: Row) => r.id === x.closed_by);
+      const frozen =
+        linked && linked.comparison_review?.role && linked.comparison_review;
+      const original = frozen && x.origin === "review_result";
+      const reviewer = s.reviews.find((r: Row) =>
+        original
+          ? r.id === Number(x.revision) && r.round === x.round
+          : r.id === x.closed_by,
+      );
       modal({
         title: x.reason,
         intro: taskMessage(x),
@@ -2482,10 +2541,20 @@ function App() {
           <>
             <FieldBook
               data={{
-                原负责人: m(x.role).name,
+                原负责人: frozen?.owner_name ?? noticeName(x),
                 原版本: x.version,
-                复核人: reviewer ? m(reviewer.role).name : undefined,
+                复核人: reviewer
+                  ? frozen
+                    ? reviewName(frozen, reviewer.role)
+                    : m(reviewer.role).name
+                  : undefined,
                 结果: reviewer ? status(reviewer.result) : undefined,
+                原件评分:
+                  frozen && reviewer ? comparisonGrade(reviewer) : undefined,
+                复核原件:
+                  original && reviewer
+                    ? "#" + reviewer.id + " · " + reviewer.proof
+                    : undefined,
                 归档时间: new Date(x.closed_at).toLocaleString("zh-CN"),
                 关联凭证: "#" + x.closed_by,
                 proof: x.proof,
@@ -2567,6 +2636,14 @@ function App() {
   };
   function openProject(p: Row, candidate?: Row) {
     const next = p.stage + 1;
+    const frozen = p.comparison_review;
+    const receipt = projectReview(p, s.reviews);
+    const blocked =
+      frozen && p.stage === 5
+        ? space !== "personal" || s.release_view
+          ? "配对复核与签收仅限个人工作区。"
+          : frozen.blocked
+        : "";
     const extra =
       next === 1
         ? [
@@ -2645,9 +2722,16 @@ function App() {
               failure_case: p.failure_case,
               assumption: p.assumption,
               unknowns: p.unknowns,
-              复核结果: p.review
-                ? status(p.review.result) + " · " + p.review.proof
+              指定复核人: frozen?.role ? comparisonIdentity(frozen) : null,
+              复核结果: receipt
+                ? status(receipt.result) + " · " + receipt.proof
                 : null,
+              复核原件:
+                frozen?.role && receipt
+                  ? "#" + receipt.id + " · " + reviewName(frozen, receipt.role)
+                  : null,
+              原件评分:
+                frozen?.role && receipt ? comparisonGrade(receipt) : null,
             }}
           />
           <div className="actions">
@@ -2666,49 +2750,83 @@ function App() {
                 沉淀团队方法
               </button>
             )}
-            {p.stage === 5 &&
-            !s.members.some(
-              (x: Row) =>
-                x.number !== p.owner && !p.contributors.includes(x.number),
-            ) ? (
-              <p className="reviewHint">请先添加一位未参与该项目的复核人。</p>
+            {blocked ? (
+              <p className="reviewHint" role="alert">
+                {blocked}
+              </p>
             ) : (
-              p.stage === 5 && (
+              p.stage === 5 &&
+              (!frozen &&
+              !s.members.some(
+                (x: Row) =>
+                  x.number !== p.owner && !p.contributors.includes(x.number),
+              ) ? (
+                <p className="reviewHint">请先添加一位未参与该项目的复核人。</p>
+              ) : (
                 <button
-                  onClick={() =>
-                    form(
-                      "登记独立复核",
-                      "review",
-                      ["role", "claim", "counterexample", "proof", "result"],
-                      { ...base, role: "" },
-                      "按真实复核人的答卷填写。作者和参与实现的成员不得签署。",
-                    )
-                  }
+                  onClick={() => {
+                    const fields = [
+                      "claim",
+                      "counterexample",
+                      "proof",
+                      "result",
+                    ];
+                    modal({
+                      title: "登记独立复核",
+                      intro: frozen
+                        ? "指定复核人 · " +
+                          comparisonIdentity(frozen) +
+                          "。按原件记录，不派工、不代评。"
+                        : "按真实复核人的答卷填写。作者和参与实现的成员不得签署。",
+                      comparison: frozen,
+                      fields: frozen ? fields : ["role", ...fields],
+                      base: {
+                        ...base,
+                        op: "review",
+                        role: frozen?.role ?? "",
+                        ...(frozen ? { expected_review: frozen.previous } : {}),
+                      },
+                    });
+                  }}
                 >
                   独立复核
                 </button>
-              )
+              ))
             )}
-            {p.stage === 5 && p.review?.result !== "pass" && (
+            {p.stage === 5 && !blocked && p.review?.result !== "pass" && (
               <p className="reviewHint">
                 本轮还没有通过复核。可登记独立复核，或退回修改。
               </p>
             )}
-            {p.stage < 7 && (p.stage !== 5 || p.review?.result === "pass") && (
-              <button
-                className="primary"
-                onClick={() =>
-                  form(
-                    "推进至" + s.stages[next],
-                    "advance",
-                    ["version", "proof", ...extra],
-                    { ...base, stage: next },
-                  )
-                }
-              >
-                进入{s.stages[next]} <ArrowRight />
-              </button>
-            )}
+            {p.stage < 7 &&
+              !blocked &&
+              (p.stage !== 5 || p.review?.result === "pass") && (
+                <button
+                  className="primary"
+                  onClick={() =>
+                    form(
+                      "推进至" + s.stages[next],
+                      "advance",
+                      ["version", "proof", ...extra],
+                      {
+                        ...base,
+                        stage: next,
+                        ...(frozen && next === 6
+                          ? { expected_review: frozen.previous }
+                          : {}),
+                      },
+                      frozen && next === 6
+                        ? "签收将关联复核 #" +
+                            frozen.previous +
+                            " · " +
+                            comparisonGrade(receipt)
+                        : undefined,
+                    )
+                  }
+                >
+                  进入{s.stages[next]} <ArrowRight />
+                </button>
+              )}
             {p.stage >= 4 && (
               <button
                 onClick={() =>
@@ -2763,7 +2881,7 @@ function App() {
               {decisions.get(x.id)?.label || label}
             </span>
             <span>
-              {m(x.role).name}
+              {noticeName(x)}
               {x.version ? " · " + x.version : ""}
             </span>
             {archived && (

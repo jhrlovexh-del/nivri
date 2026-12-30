@@ -264,6 +264,10 @@ def app_for(root, port=7316, dist=DIST, runtime=None, *, registered=()):
                         ):
                             raise ValueError("候选已变化")
                         return {"result": files(s, p["research"])}
+                    if cmd.get("op") in ("review", "advance"):
+                        from .comparison_review import guard
+
+                        guard(s, cmd, personal=space == "personal" and not release_view)
                     out = owner.action(s, space, cmd) if cmd.get("op") in OWNER_OPS else execute(s, cmd)
                 elif cmd is None:
                     tick(s)
@@ -280,6 +284,13 @@ def app_for(root, port=7316, dist=DIST, runtime=None, *, registered=()):
                         p["watching"] = p["key"] in active_watches
                         if p["id"] in pending:
                             p["research_pending"] = pending[p["id"]]
+                else:
+                    # POST state returns the dashboard in both result and state.
+                    views = [data, out] if cmd and cmd.get("op") == "state" else [data]
+                    for view in views:
+                        for p in view["projects"]:
+                            if "comparison_review" in p:
+                                p["comparison_review"] = {"blocked": "配对复核与签收仅限个人工作区。"}
                 active = catalog(s, runtime.config)
                 data.update(
                     voice_enabled=bool(voice.folder and space == "personal"),

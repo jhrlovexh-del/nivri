@@ -380,10 +380,13 @@ def state(s):
                 ),
             )
         )
-    from . import scrutiny
+    from . import comparison_review, scrutiny
 
     projects = latest(s, "project")
+    comparisons = comparison_review.targets(s)
     for p in projects:
+        if p["key"] in comparisons:
+            p["comparison_review"] = comparison_review.describe(s, p, comparisons)
         alerts = scrutiny.findings(s, scrutiny.scope(s, p["key"]))
         if alerts:
             p["findings"] = alerts

@@ -140,6 +140,8 @@ def _reviewers(s, project, author, jobs, d):
     from .cooperation import review_blockers
 
     causes = review_blockers(s, project, roles, author, limits) if selection["missing"] else {}
+    if "comparison_blocker" in selection:
+        causes = {"comparison": selection["comparison_blocker"]}
     return {
         **({"blockers": causes} if causes else {}),
         "reviewers": [
@@ -184,6 +186,11 @@ def _project_action(s, p, jobs, d, base):
     if stage == 5:
         review = s.last("review", key)
         if review and review["round"] == p["id"] and review["version"] == p["version"]:
+            from .comparison_review import describe
+
+            frozen = describe(s, p)
+            if frozen and frozen["blocked"]:
+                return dict(base, action="blocked", reason=frozen["blocked"])
             action, why = {
                 "pass": ("deliver", "本轮独立复核已通过，可交付当前版本。"),
                 "fail": ("revise", "当前版本未通过，先处理复核人的反例。"),
