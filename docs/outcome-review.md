@@ -12,6 +12,19 @@
 
 参考 [Actual 的对账差额](https://github.com/actualbudget/actual/blob/4a53775f8c89a9fc1e77ea94d1a5467213394d4e/packages/desktop-client/src/components/accounts/Reconcile.tsx#L42-L71)和[相应测试](https://github.com/actualbudget/actual/blob/4a53775f8c89a9fc1e77ea94d1a5467213394d4e/packages/desktop-client/src/components/accounts/Reconcile.test.tsx#L33-L80)、[GrowthBook 的基准顺序](https://github.com/growthbook/growthbook/blob/f8514197e974f69c8b7a6f3e30063bc159642270/packages/front-end/components/Experiment/ResultsTable.tsx#L478-L507)。复算仍由本项目原有的配对核对和计价程序完成。建议只限本人复核，不自动采用。
 
+## 由本人补记投入和更正
+
+展开对应的一对，选「登记通常清单」或「登记候选清单」。仅已签收且事先登记过时间单价的项目可以录入。观察期未结束时会提示剩余秒数，到期后刷新。每次只确认一份清单，不付款、不派工。
+
+旧清单若显示「待核实结算」，先找到账单，再选「更正」。更正前暂不核算净额，其他项目仍可使用各自的独立凭据。旧清单已占用的凭据行不能移给其他项目。若原签收或历史记录本身失效，不能用追加清单恢复计价。
+
+1. 先核对批次、方法与签收号。时段以项目创建为第 0 秒，每行填起止秒数。例如 `0 25` 表示前 25 秒。成员时段还要在行首加成员编号。本人参与的返工也要填入本人时段，重叠部分只算一次。已核实没有的时段填「无」，证据不全先暂缓。
+2. 填实付、结算依据和每行明细。明细按起秒、止秒、带符号的金额和代号分四列，例如 `0 60 -5 退款行2`。抵扣后须与实付相等。再写立项时被推迟的工作、后果和额外损失。只用脱敏代号。
+3. 在预览里核对实付、本人时间与损失，展开原始时段和明细检查。返回修改或取消不记账。本人确认后追加清单，查看整批最新结果。录入费用不改变原有质量结论。
+4. 更正需要完整重填、注明更正依据并核对旧编号。系统保留旧版。签收撤回、另一窗口已更正，或者负责人、独立复核人、清单中列明的成员在预览后换任，都要重新预览。已签收的历史仍以当时的成员版本复算。若确认时连接中断，先刷新核对当前清单编号，再决定是否需要更正。
+
+浏览器沿用本机一次性确认，命令行用下方原有格式。参考 [Actual 的拆分差额](https://github.com/actualbudget/actual/blob/4a53775f8c89a9fc1e77ea94d1a5467213394d4e/packages/loot-core/src/shared/transactions.ts#L21-L29)和 [Django Formtools 的预览复核](https://github.com/jazzband/django-formtools/blob/eb9dec4033c8fdd50ff2a3d6c7f15d7bbeaf6cf7/formtools/preview.py#L57-L88)。参见[确认与更正回归](../tests/test_outcome_entry.py)。
+
 ## 在创建任何比较项目之前登记
 
 每一批固定同一任务族、难度、两种方法、预算、独立验收人、质量门槛、停止条件和维护观察期。`cases` 写入每份材料、通常方法项目键和候选方法项目键。材料用可核对的短定位作为两个项目相同的 `goal`，不能带私人原文。第一对先通常后候选，第二对反过来，依次交替。

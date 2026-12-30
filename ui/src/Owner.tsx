@@ -1,4 +1,5 @@
 import type { Row } from "./types";
+import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, ChevronRight, Clock3, X } from "lucide-react";
 import { jobLabels, phaseLabels, runLabels } from "./activityLabels";
@@ -10,6 +11,13 @@ export type Review = {
   view: Row;
   change: Row;
   seconds: number;
+};
+
+export type ReviewPresentation = {
+  heading: string;
+  scope: string;
+  body: ReactNode;
+  confirm: string;
 };
 
 export class OwnerRejection extends Error {}
@@ -212,16 +220,20 @@ export function OwnerReview({
   send,
   close,
   edit,
+  presentation,
 }: {
   review: Review;
   session: Session;
   send: (o: Row) => Promise<void>;
   close: () => void;
   edit: () => void;
+  presentation?: ReviewPresentation;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [saveError, setSaveError] = useState("");
+  const [cancelError, setCancelError] = useState("");
+  const error = saveError || cancelError;
   const [expired, expire] = useState(false);
   const [checked, check] = useState(false);
   const { permit, change, view, seconds } = review;
@@ -231,7 +243,8 @@ export function OwnerReview({
     view.suggestion?.kind === "candidate" &&
     view.suggestion.minutes !== after.minutes;
   const withdrawing = change.op === "withdraw_evidence";
-  const heading = withdrawing ? "核对撤回影响" : "核对个人记忆";
+  const heading =
+    presentation?.heading ?? (withdrawing ? "核对撤回影响" : "核对个人记忆");
   const { space, token } = session;
   const consumed = useRef(false);
   useEffect(() => {
@@ -254,17 +267,21 @@ export function OwnerReview({
   }, [permit, space, token, seconds]);
   async function dismiss(next: () => void) {
     if (busy) return;
-    if (error || expired) {
+    if (saveError || expired) {
       next();
       return;
     }
     setBusy(true);
     try {
-      await ownerRequest(session, { op: "owner_cancel", permit });
+      const answer = await ownerRequest(session, {
+        op: "owner_cancel",
+        permit,
+      });
+      if (answer?.cancelled !== true) throw Error();
       consumed.current = true;
       next();
     } catch {
-      setError("未收到取消回执，请重试。预览到期后自动失效。");
+      setCancelError("未收到取消回执，请重试。预览到期后自动失效。");
       setBusy(false);
     }
   }
@@ -275,7 +292,7 @@ export function OwnerReview({
       await send({ op: "owner_confirm", permit, change });
       consumed.current = true;
     } catch (e) {
-      setError((e as Error).message + "。请先核对现有记录。");
+      setSaveError((e as Error).message + "。请先核对现有记录。");
       setBusy(false);
     }
   }
@@ -305,10 +322,16 @@ export function OwnerReview({
       </header>
       <div className="mbody">
         <p className="ownerWhere">
-          {space === "demo" ? "演示区" : "个人区"} <ChevronRight size={13} />
-          {view.project ? view.title + " · " + view.version : view.key}
+          <span style={{ whiteSpace: "nowrap" }}>
+            {space === "demo" ? "演示区" : "个人区"}
+          </span>{" "}
+          <ChevronRight size={13} />
+          {presentation?.scope ??
+            (view.project ? view.title + " · " + view.version : view.key)}
         </p>
-        {withdrawing ? (
+        {presentation ? (
+          presentation.body
+        ) : withdrawing ? (
           <>
             <div className="budgetInfo">
               <strong>证据 [{view.id}]</strong>
@@ -418,7 +441,7 @@ export function OwnerReview({
           <input
             type="checkbox"
             checked={checked}
-            disabled={busy || expired || blocked}
+            disabled={busy || expired || !!error || blocked}
             onChange={(e) => check(e.target.checked)}
           />
           {mismatch
@@ -443,7 +466,8 @@ export function OwnerReview({
           disabled={!checked || busy || expired || !!error || blocked}
           onClick={confirm}
         >
-          {withdrawing ? "确认撤回" : after ? "确认保存" : "确认停用"}
+          {presentation?.confirm ??
+            (withdrawing ? "确认撤回" : after ? "确认保存" : "确认停用")}
         </button>
       </footer>
     </dialog>
