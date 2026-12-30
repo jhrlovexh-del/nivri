@@ -17,7 +17,7 @@ import "./comparisonForm.css";
 
 export type EditProps = {
   token: string;
-  close: (id?: number) => void;
+  close: (id?: number, check?: string) => void;
 };
 
 export function field(data: FormData, key: string) {
@@ -128,7 +128,7 @@ export function ComparisonForm({
           presentation={present(review)}
           send={async (cmd) => {
             const saved = await ownerRequest(session, cmd);
-            if (live.current) close(saved.id);
+            if (live.current) close(saved.id, saved.check);
           }}
         />
       )}

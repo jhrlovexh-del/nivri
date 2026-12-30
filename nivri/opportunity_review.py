@@ -25,9 +25,14 @@ def covered(windows):
     return total
 
 
+def identity(value):
+    """Compare existing project keys even if they predate the label restrictions."""
+    return "".join(c for c in unicodedata.normalize("NFKC", value).casefold() if c.isalnum())
+
+
 def label(value):
     require(type(value) is str and 0 < len(value) <= 100 and value == value.strip(), BAD)
-    compact = "".join(c for c in unicodedata.normalize("NFKC", value).casefold() if c.isalnum())
+    compact = identity(value)
     require(compact, BAD)
     return compact
 

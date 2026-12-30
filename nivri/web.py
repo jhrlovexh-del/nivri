@@ -19,7 +19,7 @@ from .engine import MODEL_OPS, Runtime, runs
 from .missions import OPS as MISSION_OPS
 from .missions import Missions
 from .model_center import catalog
-from .owner import OWNER_OPS, OwnerChanges
+from .owner import COMPARISON_CHANGES, OWNER_OPS, OwnerChanges
 from .project_run import Jobs
 from .provider import LocalModel
 from .service import execute, state
@@ -111,8 +111,8 @@ def app_for(root, port=7316, dist=DIST, runtime=None, *, registered=()):
         if space not in ("personal", "demo"):
             return JSONResponse({"error": "无此工作区"}, 404)
         try:
-            if isinstance(cmd, dict) and cmd.get("op") == "outcome_receipt":
-                raise ValueError("在配对核对中预览投入清单，再由本人确认。")
+            if isinstance(cmd, dict) and cmd.get("op") in COMPARISON_CHANGES:
+                raise ValueError("请在配对核对中预览登记内容，再由本人确认。")
             if isinstance(cmd, dict) and cmd.get("op") == "owner_cancel":
                 # Cancelling only releases a pending preview. No workspace snapshot.
                 with lock:
@@ -121,15 +121,15 @@ def app_for(root, port=7316, dist=DIST, runtime=None, *, registered=()):
                 isinstance(cmd, dict)
                 and cmd.get("op") in ("owner_preview", "owner_confirm")
                 and isinstance(cmd.get("change"), dict)
-                and cmd["change"].get("op") == "outcome_receipt"
+                and cmd["change"].get("op") in COMPARISON_CHANGES
             ):
                 if space != "personal" or release_view:
-                    raise ValueError("投入清单仅限个人工作区。")
+                    raise ValueError("配对登记仅限个人工作区。")
                 with lock, database(Path(root) / "personal.sqlite3") as s:
                     return {"result": owner.action(s, space, cmd)}
             if (
                 isinstance(cmd, dict)
-                and cmd.get("op") in ("outcome_plan", "outcome_review")
+                and cmd.get("op") == "outcome_review"
                 and (space != "personal" or release_view)
             ):
                 raise ValueError("配对核对仅限个人工作区。")

@@ -1,8 +1,20 @@
-"""An owner reviews one signed arm at a time. Resolve its project on the server."""
+"""Owner-reviewed batch registration and individual signed delivery receipts."""
 
 from . import net_benefit, outcome_review, outcome_shelf
 from .store import digest, fields, integer, require
 from .team import member
+
+
+def _batch(s, change):
+    seats = change.get("seats")
+    require(type(seats) is list and len(seats) == 2, outcome_review.BAD)
+    request = {k: v for k, v in change.items() if k != "seats"}
+    batch = outcome_review.prepare_registration(s, request)
+    require(
+        [integer(x, 1) for x in seats] == batch["seats"],
+        "负责人或复核人已变化，请刷新工作台并重新核对。",
+    )
+    return batch
 
 
 def _resolve(s, change):
@@ -48,6 +60,10 @@ def _resolve(s, change):
 
 
 def preview(s, change):
+    if change["op"] == outcome_review.PLAN:
+        batch = _batch(s, change)
+        controls = batch["controls"]
+        return dict(anchor=batch["basis"], pairs=len(controls["cases"]), priced="valuation" in controls)
     plan, request = _resolve(s, change)
     anchor, facts = net_benefit.prepare(s, plan, request)
     spec = plan["controls"]
@@ -65,6 +81,9 @@ def preview(s, change):
 
 
 def commit(s, change):
+    if change["op"] == outcome_review.PLAN:
+        plan = s.put(outcome_review.PLAN, change["key"], **_batch(s, change))
+        return dict(id=plan["id"], check=digest(s.by_id(outcome_review.PLAN, plan["id"])))
     plan, request = _resolve(s, change)
     entry = net_benefit.record(s, plan, request)
     return dict(id=entry["id"])

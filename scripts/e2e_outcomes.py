@@ -51,6 +51,15 @@ def snapshots(page, panel, stage):
         page.set_viewport_size(dict(width=w, height=940))
         panel.evaluate("e=>e.scrollIntoView({block:'start',behavior:'instant'})")
         assert panel.evaluate("e=>e.scrollWidth<=e.clientWidth+1")
+        assert panel.evaluate("""dialog => {
+            if (dialog.tagName !== "DIALOG") return true;
+            const frame = dialog.getBoundingClientRect();
+            return [...dialog.querySelectorAll("footer button")].every(button => {
+                const b = button.getBoundingClientRect();
+                return b.left >= frame.left && b.right <= frame.right &&
+                       b.top >= frame.top && b.bottom <= frame.bottom;
+            });
+        }"""), f"clipped confirmation controls at {w}px"
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
         if out := os.getenv("NIVRI_SCREENSHOTS"):
             page.screenshot(path=str(Path(out) / f"comparison-{stage}-{w}.png"))
