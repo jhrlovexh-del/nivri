@@ -358,6 +358,60 @@ def test_lost_case_list_does_not_downgrade_to_legacy_review_or_block_unrelated_w
         assert s.last("project", "plain")["stage"] == 6
 
 
+@pytest.mark.parametrize("before", [True, False])
+@pytest.mark.parametrize("damage", ["basis", "missing", "material"])
+def test_corrupt_batch_cannot_claim_an_unrelated_opportunity(tmp_path, before, damage):
+    path = tmp_path / "personal.sqlite3"
+    key = "separate"
+    with database(path) as s:
+        setup(s, ["A", "B", "C", "D"])
+        if not before:
+            plan, _ = register(s, reviewer=2)
+        # Deliberately indistinguishable terms. Only the original list or the
+        # project's first event, never the time of its opportunity, can exclude it.
+        request = open_case(s, key, method="常规", goal="独立案例0")
+        if before:
+            plan, _ = register(s, reviewer=2)
+        entry = execute(s, request)
+        for stage in range(2, 6):
+            probe = advance(s, key, stage)
+        d = dict(opinion(probe), key=key, role=3)
+        final = dict(deliver(probe, 0), key=key)
+        del d["expected_review"], final["expected_review"]
+    if before:
+        # This record could predate the updated client.
+        modify(path, entry["id"], lambda row: row.pop("standalone", None))
+
+    def corrupt(row):
+        if damage == "basis":
+            row["basis"] = "broken"
+        elif damage == "material":
+            row["controls"]["cases"][0]["material"] = "已改"
+        else:
+            row["controls"]["cases"] = []
+
+    modify(path, plan["id"], corrupt)
+    post(tmp_path, d, final)
+    with database(path) as s:
+        assert "comparison_review" not in state(s)["projects"][0]
+        assert s.last("project", key)["stage"] == 6
+
+
+def test_copied_exclusion_cannot_turn_a_lost_case_into_a_standalone_opportunity(tmp_path):
+    path = tmp_path / "personal.sqlite3"
+    with database(path) as s:
+        plan, _ = prepare(s)
+        probe = advance(s, "a0", 5)
+        original = s.last("opportunity_plan", "a0")
+        execute(s, open_case(s, "other", method="常规", goal="独立案例0"))
+        exclusion = s.last("opportunity_plan", "other")["standalone"]
+    modify(path, original["id"], lambda row: row.update(standalone=exclusion))
+    modify(path, plan["id"], lambda row: row["controls"].update(cases=[]))
+    d = dict(opinion(probe), role=3)
+    del d["expected_review"]
+    post(tmp_path, d, status=422)
+
+
 @pytest.mark.parametrize("damage", [dict(owner=4), dict(proof="")])
 def test_delivery_must_recheck_the_underlying_pass_not_just_its_id(tmp_path, damage):
     path = tmp_path / "personal.sqlite3"

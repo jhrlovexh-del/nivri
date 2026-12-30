@@ -137,8 +137,12 @@ def register(s, request, history):
     key = proposal["key"]
     require(not next(work(s, key), None), "项目已经开始执行，不能事后登记")
     cheapest(request, proposal)
+    from .comparison_review import standalone
+
     data = {k: v for k, v in request.items() if k not in CORE}
-    return s.put(PLAN, key, basis=digest([origin, proposal]), proposal=proposal["id"], **data)
+    basis = digest([origin, proposal])
+    data.update(standalone(s, key, basis))
+    return s.put(PLAN, key, basis=basis, proposal=proposal["id"], **data)
 
 
 def assessment(grade):

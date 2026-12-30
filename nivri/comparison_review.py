@@ -9,8 +9,7 @@ CHANGED = "配对登记、成员或项目已变化，请核对原批次和当时
 STALE = "本轮复核已变化，请刷新并核对最新原件。"
 
 
-def targets(s):
-    """Index once per dashboard read. Never send the other cases to the form."""
+def _registrations(s):
     found = {}
     damaged = None
     for plan in s.get(outcome_review.PLAN):
@@ -31,12 +30,40 @@ def targets(s):
                     found[key] = (plan, case, arm) if key not in found else None
                 else:
                     damaged = damaged or plan["id"]
-    # Missing case keys cannot silently turn a subsequent opportunity into a
-    # generic project. Ordinary projects without an opportunity remain usable.
+    return found, damaged
+
+
+def standalone(s, key, basis):
+    """Record only a provable exclusion while the original lists are intact."""
+    found, damaged = _registrations(s)
+    if found and not damaged and key not in found:
+        return {"standalone": digest(["standalone", key, basis])}
+    return {}
+
+
+def targets(s):
+    """Index once per dashboard read. Never send the other cases to the form."""
+    found, damaged = _registrations(s)
+    # A missing list cannot turn its members into ordinary projects. The first
+    # event (not a subsequent evaluation) can also rule out an older project.
     if damaged:
         for opportunity in s.get(effort.PLAN):
-            if opportunity["id"] > damaged:
-                found.setdefault(opportunity["key"], None)
+            key = opportunity["key"]
+            if key in found or opportunity["id"] < damaged:
+                continue
+            history = s.get("project", key)
+            origin, proposal = next(history, None), next(history, None)
+            if origin and origin["id"] < damaged:
+                continue
+            basis = digest([origin, proposal])
+            if (
+                origin
+                and proposal
+                and opportunity.get("basis") == basis
+                and opportunity.get("standalone") == digest(["standalone", key, basis])
+            ):
+                continue
+            found[key] = None
     return found
 
 
