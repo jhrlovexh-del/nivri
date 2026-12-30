@@ -113,6 +113,10 @@ def app_for(root, port=7316, dist=DIST, runtime=None, *, registered=()):
         try:
             if isinstance(cmd, dict) and cmd.get("op") == "outcome_receipt":
                 raise ValueError("在配对核对中预览投入清单，再由本人确认。")
+            if isinstance(cmd, dict) and cmd.get("op") == "owner_cancel":
+                # Cancelling only releases a pending preview. No workspace snapshot.
+                with lock:
+                    return {"result": owner.cancel(space, cmd)}
             if (
                 isinstance(cmd, dict)
                 and cmd.get("op") in ("owner_preview", "owner_confirm")

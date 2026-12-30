@@ -47,7 +47,7 @@ def receipt(s, plan, project, **options):
             for i, amount in enumerate([paid + 5, -5])
         ],
         impact=dict(
-            work="补实验报告",
+            work=options.get("displaced", "补实验报告"),
             consequence="delayed",
             currency="CNY",
             cents=7 if base else 2,
@@ -301,6 +301,10 @@ def test_persisted_cli_reads_the_same_totals_without_private_text(tmp_path, monk
         "账单待补",
         "明细未知",
         "尚未结算",
+        "未结清",
+        "尚未付",
+        "不确定",
+        "待出账",
         "没有明细",
         "未支付",
         "pending-invoice",

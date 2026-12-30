@@ -22,7 +22,7 @@ sys.path[:0]=[str(root),str(root/"tests")]
 from test_outcome_shelf import make
 from nivri.service import execute
 from nivri.store import database
-path,now,requests,_=make(Path.cwd(),omit="a1")
+path,now,requests,_=make(Path.cwd(),omit="a1",last={"displaced":"课程甲\\r\\n课程乙"})
 with database(path,now=now) as s:
     plan = s.last("outcome_plan","compare")
     config = plan["controls"].copy()
@@ -71,6 +71,7 @@ def enter(page, result, request, *, correction=False):
     fill("bill", pay["bill"])
     fill("lines", "\n".join("{start} {end} {cents} {source}".format(**r) for r in request["lines"]))
     fill("work", impact["work"])
+    expect(editor.locator('[name="work"]')).to_have_value(impact["work"].replace("\r\n", "\n"))
     editor.get_by_label("实际后果").select_option(impact["consequence"])
     fill("impactRef", impact["source"])
     fill("loss", 202 if correction else impact["cents"])
@@ -98,14 +99,24 @@ def run(home):
         browser = pw.chromium.launch(channel="chrome", headless=True)
         page = browser.new_page(reduced_motion="reduce", viewport=dict(width=1440, height=940))
         page.set_default_timeout(18000)
-        errors, ops, pending = [], [], []
+        errors, ops, pending, cancellations = [], [], [], []
         hold = True
 
         def record(route):
             r = route.request
             op = r.post_data_json["op"] if r.method == "POST" else None
+            if op == "mission_status":
+                # The initial project view may request progress before the library opens.
+                assert "delivery_list" not in ops
+                assert set(r.post_data_json) == {"op", "key", "expected"}
+                route.continue_()
+                return
             ops.append(op)
-            if hold and op == "delivery_comparison" and r.post_data_json["number"] == legacy:
+            if op == "owner_cancel" and ops.count(op) == 1:
+                route.fulfill(status=503, json={"error": "暂时无法取消"})
+            elif op == "owner_cancel" and ops.count(op) == 2:
+                cancellations.append(route)
+            elif hold and op == "delivery_comparison" and r.post_data_json["number"] == legacy:
                 pending.append(route)
             else:
                 route.continue_()
@@ -134,6 +145,19 @@ def run(home):
         expect(result).not_to_contain_text("旧登记")
         modal, save = enter(page, result, requests["a1"])
         modal.get_by_role("button", name="取消", exact=True).click()
+        expect(modal.get_by_role("alert")).to_contain_text("未收到取消回执")
+        with page.expect_request(
+            lambda r: r.method == "POST" and r.post_data_json.get("op") == "owner_cancel"
+        ):
+            modal.get_by_role("button", name="取消", exact=True).click()
+        expect(modal).to_be_visible()
+        with page.expect_response(
+            lambda r: (
+                r.request.method == "POST" and r.request.post_data_json.get("op") == "owner_cancel"
+            )
+        ) as receipt:
+            cancellations.pop().continue_()
+        assert receipt.value.json() == {"result": {"cancelled": True}}
         expect(result).to_contain_text("缺 1 份")
         with snapshot(path) as s:
             assert not s.last("outcome_receipt", "a1")
@@ -152,6 +176,17 @@ def run(home):
             old = s.last("outcome_receipt", "b1")["id"]
         modal, save = enter(page, result, requests["b1"], correction=True)
         expect(modal).to_contain_text("更正清单 #" + str(old))
+        modal.locator("summary").click()
+        expect(modal).to_contain_text("更正依据 · 本机更正证据")
+        expect(modal).to_contain_text("课程甲 课程乙")
+        modal.get_by_role("checkbox").check()
+        modal.get_by_role("button", name="返回修改").click()
+        editor = page.get_by_role("region", name="核对登记内容")
+        expect(editor.locator('[name="work"]')).to_have_value("课程甲\n课程乙")
+        expect(editor.locator('[name="loss"]')).to_have_value("202")
+        editor.get_by_role("button", name="预览并核对").click()
+        expect(save).to_be_disabled()
+        expect(modal.get_by_role("checkbox")).not_to_be_checked()
         snapshots(page, modal, "confirm")
         modal.get_by_role("checkbox").check()
         save.click()
@@ -170,7 +205,7 @@ def run(home):
         select.select_option(str(legacy))
         expect(result).to_contain_text("没有事前单价")
         expect(result).not_to_contain_text("-50 分")
-        expect(result.get_by_role("button", name="登记通常清单")).to_have_count(0)
+        expect(result.locator(".ocEntry button")).to_have_count(0)
         panel.get_by_role("button", name="返回交付").click()
         expect(page.get_by_role("region", name="本机交付记录")).to_be_visible()
         assert not errors, errors
@@ -185,7 +220,8 @@ def run(home):
                 "owner_confirm",
             }
         ), ops
-        assert ops.count("owner_preview") == 3 and ops.count("owner_confirm") == 2
+        assert ops.count("owner_preview") == 4 and ops.count("owner_confirm") == 2
+        assert ops.count("owner_cancel") == 3
         browser.close()
     print("Comparison: delayed reply discarded, missing -> +150 -> -50, legacy and responsive rows OK")
 

@@ -231,7 +231,9 @@ export function OwnerReview({
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [saveError, setSaveError] = useState("");
+  const [cancelError, setCancelError] = useState("");
+  const error = saveError || cancelError;
   const [expired, expire] = useState(false);
   const [checked, check] = useState(false);
   const { permit, change, view, seconds } = review;
@@ -265,17 +267,21 @@ export function OwnerReview({
   }, [permit, space, token, seconds]);
   async function dismiss(next: () => void) {
     if (busy) return;
-    if (error || expired) {
+    if (saveError || expired) {
       next();
       return;
     }
     setBusy(true);
     try {
-      await ownerRequest(session, { op: "owner_cancel", permit });
+      const answer = await ownerRequest(session, {
+        op: "owner_cancel",
+        permit,
+      });
+      if (answer?.cancelled !== true) throw Error();
       consumed.current = true;
       next();
     } catch {
-      setError("未收到取消回执，请重试。预览到期后自动失效。");
+      setCancelError("未收到取消回执，请重试。预览到期后自动失效。");
       setBusy(false);
     }
   }
@@ -286,7 +292,7 @@ export function OwnerReview({
       await send({ op: "owner_confirm", permit, change });
       consumed.current = true;
     } catch (e) {
-      setError((e as Error).message + "。请先核对现有记录。");
+      setSaveError((e as Error).message + "。请先核对现有记录。");
       setBusy(false);
     }
   }
@@ -435,7 +441,7 @@ export function OwnerReview({
           <input
             type="checkbox"
             checked={checked}
-            disabled={busy || expired || blocked}
+            disabled={busy || expired || !!error || blocked}
             onChange={(e) => check(e.target.checked)}
           />
           {mismatch

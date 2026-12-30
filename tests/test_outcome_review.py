@@ -42,7 +42,8 @@ def run(s, key, *, paid=12, fail=False, **options):
     baseline = key.startswith("a")
     method = options.pop("method", "常规" if baseline else "团队")
     goal = options.pop("goal", "独立案例" + key[1:])
-    execute(s, open_case(s, key, method=method, goal=goal))
+    displaced = options.pop("displaced", "补实验报告")
+    execute(s, open_case(s, key, method=method, goal=goal, displaced=displaced))
     if fail:
         for i in (2, 3, 4, 5):
             advance(s, key, i)

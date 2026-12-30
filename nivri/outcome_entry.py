@@ -1,7 +1,8 @@
 """An owner reviews one signed arm at a time. Resolve its project on the server."""
 
 from . import net_benefit, outcome_review, outcome_shelf
-from .store import integer, require
+from .store import digest, fields, integer, require
+from .team import member
 
 
 def _resolve(s, change):
@@ -31,14 +32,32 @@ def _resolve(s, change):
         project=case[arm],
         **{k: change[k] for k in facts},
     )
+    # Browsers turn CRLF into LF in a textarea. Match all other characters
+    # exactly, then store the original proposal, including its line endings.
+    impact = request["impact"]
+    require(type(impact) is dict, net_benefit.BAD)
+    fields(impact, "work")
+    proposal = list(s.get("project", case[arm]))[1]["displaced"]
+    require(
+        impact["work"] == proposal.replace("\r\n", "\n").replace("\r", "\n")
+        or impact["work"] == proposal,
+        net_benefit.BAD,
+    )
+    request["impact"] = dict(impact, work=proposal)
     return plan, request
 
 
 def preview(s, change):
     plan, request = _resolve(s, change)
     anchor, facts = net_benefit.prepare(s, plan, request)
+    spec = plan["controls"]
+    roles = {spec["owner"], spec["reviewer"]}
+    roles.update(row[0] for row in facts["ledger"]["member"])
+    # Only the short-lived preview depends on today's seats. Signed history
+    # continues to replay against the versions at the original delivery.
+    seats = [member(s, number)["id"] for number in sorted(roles)]
     return dict(
-        anchor=anchor,
+        anchor=digest([anchor, seats]),
         previous=request.get("replaces"),
         line_count=len(facts["lines"]),
         **net_benefit.totals(facts["ledger"], facts["impact"]),

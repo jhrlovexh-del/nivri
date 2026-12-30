@@ -11,7 +11,8 @@ RECEIPT = "outcome_receipt"
 BAD = "请核对事前单价、签收、观察期、工时、账单明细和挤占记录。"
 CONSEQUENCES = ("unaffected", "delayed", "lost")
 _UNSETTLED = re.compile(
-    r"^0+$|待(?:补|查|核|开|付|结|定|确认)|未知|缺失|暂缺|未(?:知|提供|确认|收到|结算|付款|支付|出账|核实|入账)|"
+    r"^0+$|待(?:补|查|核|开|付|结|定|确认|出账)|未知|缺失|暂缺|不确定|"
+    r"未(?:知|提供|确认|收到|结算|结清|付|支付|出账|核实|入账)|"
     r"(?:无|暂无|没有|缺少|缺)(?:账单|明细|凭据|凭证|工时|记录|票据|收据|发票)|"
     r"估价|估算|预估|占位|unknown|pending|unpaid|unsettled|notsettled|notpaid|unavailable|"
     r"missing|placeholder|^(?:todo|tbd|none|null|na|no)(?:invoice|bill|receipt|record|evidence|details)?$"

@@ -12,6 +12,7 @@ from test_outcome_shelf import OPEN, URL, app_for, ask, make, selection
 from nivri.connect import agent
 from nivri.owner import TTL, OwnerChanges
 from nivri.store import database, encode
+from nivri.team import member
 
 
 def form(home, request, pair=2, arm="baseline", **extra):
@@ -136,6 +137,37 @@ def test_no_stale_confirmation_or_retry_on_failed_confirmation(tmp_path, changed
         assert len(list(s.get("outcome_receipt", "a1"))) == int(changed == "other")
 
 
+@pytest.mark.parametrize("role", [1, 2, 3, 4])
+def test_preview_tracks_only_owner_reviewer_and_reported_workers(tmp_path, role):
+    path, now, requests, _ = make(tmp_path, omit="a1")
+    board = OwnerChanges()
+    d = form(tmp_path, requests["a1"])
+    d["ledger"]["member"] = [[2, 0, 50]]
+    with database(path, now=now) as s:
+        first = preview(board, s, d)
+        execute(
+            s,
+            dict(
+                op="member",
+                role=role,
+                expected=member(s, role)["id"],
+                name="新成员",
+                authority="合成",
+                why="换任",
+            ),
+        )
+        if role != 4:
+            with pytest.raises(ValueError, match="重新核对"):
+                confirm(board, s, d, first)
+            assert s.last("outcome_receipt", "a1") is None
+            first = preview(board, s, d)
+        confirm(board, s, d, first)
+        assert len(list(s.get("outcome_receipt", "a1"))) == 1
+    assert (
+        ask(tmp_path, command=OPEN, **selection(tmp_path))["report"]["net_savings"]["net_cents"] == 150
+    )
+
+
 def test_current_receipt_correction_cannot_be_replaced_by_another_window(tmp_path):
     path, now, requests, _ = make(tmp_path)
     with database(path, now=now) as s:
@@ -154,6 +186,53 @@ def test_current_receipt_correction_cannot_be_replaced_by_another_window(tmp_pat
     assert (
         ask(tmp_path, command=OPEN, **selection(tmp_path))["report"]["net_savings"]["net_cents"] == -50
     )
+
+
+def test_rework_only_costs_personal_time_when_reported_by_owner(tmp_path):
+    path, now, requests, _ = make(tmp_path, omit="a1")
+    d = form(tmp_path, requests["a1"])
+    d["ledger"].update(human=[[0, 60]], maintenance=[], rework=[[30, 90]])
+    board = OwnerChanges()
+    with database(path, now=now) as s:
+        assert preview(board, s, d)["view"]["owner_seconds"] == 60
+        d["ledger"]["human"].append([30, 90])
+        assert preview(board, s, d)["view"]["owner_seconds"] == 90
+
+
+def test_form_newlines_preserve_original_displaced_work(tmp_path):
+    original = "课程甲\r\n课程乙"
+    path, now, requests, _ = make(tmp_path, omit="b1", last={"displaced": original})
+    d = form(tmp_path, requests["b1"], arm="candidate")
+    board = OwnerChanges()
+    with database(path, now=now) as s:
+        d["impact"]["work"] = "课程甲课程乙"
+        with pytest.raises(ValueError):
+            preview(board, s, d)
+        d["impact"]["work"] = "课程甲\n课程乙"
+        confirm(board, s, d, preview(board, s, d))
+        assert s.last("outcome_receipt", "b1")["evidence"]["impact"]["work"] == original
+
+
+@pytest.mark.parametrize("bad", [0, 1])
+def test_only_latest_correction_counts_and_older_receipts_still_matter(tmp_path, bad):
+    path, now, requests, _ = make(tmp_path)
+    board = OwnerChanges()
+    with database(path, now=now) as s:
+        for loss in (202, 72):
+            current = s.last("outcome_receipt", "b1")
+            d = form(
+                tmp_path, requests["b1"], arm="candidate", replaces=current["id"], reason=f"复查{loss}"
+            )
+            d["impact"]["cents"] = loss
+            confirm(board, s, d, preview(board, s, d))
+        history = list(s.get("outcome_receipt", "b1"))
+        assert [r["previous"] for r in history] == [None, history[0]["id"], history[1]["id"]]
+    report = ask(tmp_path, command=OPEN, **selection(tmp_path))["report"]
+    assert report["net_savings"]["net_cents"] == 80
+    with database(path, now=now) as s:
+        s.conn.execute("update entries set stamp=? where id=?", (START.isoformat(), history[bad]["id"]))
+    report = ask(tmp_path, command=OPEN, **selection(tmp_path))["report"]
+    assert report["net_savings"] is None and report["accounting"]["invalid"] == 1
 
 
 def test_a_freshly_signed_delivery_waits_for_the_observation_period(tmp_path):
@@ -186,6 +265,16 @@ def test_http_blocks_raw_receipts_demo_and_release_and_hides_private_state(tmp_p
                 assert set(only.json()) == {"result"}
                 assert (await client.post("/api/personal", json=requests["a1"])).status_code == 422
                 permit = only.json()["result"]["permit"]
+                cancelled = await client.post(
+                    "/api/personal", json=dict(op="owner_cancel", permit=permit)
+                )
+                assert cancelled.json() == {"result": {"cancelled": True}}
+                retry = await client.post(
+                    "/api/personal", json=dict(op="owner_confirm", permit=permit, change=d)
+                )
+                assert retry.status_code == 422
+                replacement = await client.post("/api/personal", json=cmd)
+                permit = replacement.json()["result"]["permit"]
                 saved = await client.post(
                     "/api/personal", json=dict(op="owner_confirm", permit=permit, change=d)
                 )

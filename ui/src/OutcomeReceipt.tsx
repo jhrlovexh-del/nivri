@@ -83,6 +83,9 @@ export function OutcomeReceipt({
           cents +
           " 分不符。请核对原账单。",
       );
+    const work = field(data, "work");
+    if (Array.from(work).length > 1000)
+      throw Error("请按立项原文填写被推迟的工作，最多 1000 个字符。");
     return {
       op: "outcome_receipt",
       number,
@@ -99,7 +102,7 @@ export function OutcomeReceipt({
       },
       lines,
       impact: {
-        work: field(data, "work"),
+        work,
         consequence: field(data, "consequence"),
         cents: integer(field(data, "loss")),
         source: field(data, "impactRef"),
@@ -182,6 +185,7 @@ export function OutcomeReceipt({
       <p className="ocSub">
         项目创建时为 0 秒，签收于 {seconds}{" "}
         秒。每行一个区间，起秒算入、止秒不计，用空格分隔。确认没有的项目填“无”。
+        本人返工也要填入本人时段，重叠时间只计一次。单列的返工时段不会另计费用。
         {observe_seconds
           ? "维护仅填 " +
             seconds +
@@ -229,7 +233,7 @@ export function OutcomeReceipt({
       <h3>挤占其他工作的后果</h3>
       <label>
         立项时被推迟的工作
-        <input name="work" required maxLength={1000} />
+        <textarea name="work" rows={2} required />
       </label>
       <div className="ocFields">
         <label>
