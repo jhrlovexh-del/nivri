@@ -3,12 +3,14 @@
 import asyncio
 from copy import deepcopy
 from datetime import timedelta
+from unittest.mock import patch
 
 import httpx
 import pytest
 from test_net_benefit import START, batch, execute
 from test_outcome_shelf import OPEN, URL, app_for, ask, make, selection
 
+from nivri import net_benefit, opportunity_review
 from nivri.connect import agent
 from nivri.owner import TTL, OwnerChanges
 from nivri.store import database, encode
@@ -197,6 +199,58 @@ def test_rework_only_costs_personal_time_when_reported_by_owner(tmp_path):
         assert preview(board, s, d)["view"]["owner_seconds"] == 60
         d["ledger"]["human"].append([30, 90])
         assert preview(board, s, d)["view"]["owner_seconds"] == 90
+
+
+def prior_unsettled_receipt(s, request):
+    # Earlier builds allowed this locator. Leave timestamps and the entire
+    # receipt chain intact, then read the result using today's checks.
+    d = deepcopy(request)
+    d["ledger"]["payment"]["bill"] = "待出账"
+    with patch.object(net_benefit, "_reference", opportunity_review.locator):
+        return execute(s, d)
+
+
+def test_unsettled_older_receipt_can_be_replaced_without_blocking_another_project(tmp_path):
+    path = tmp_path / "personal.sqlite3"
+    with database(path, now=START) as s:
+        _, requests = batch(s)
+        now = s.now
+        old = prior_unsettled_receipt(s, requests["a0"])
+        for k in ("a1", "b1"):
+            execute(s, requests[k])
+    board = OwnerChanges()
+    other = form(tmp_path, requests["b0"], pair=1, arm="candidate")
+    other["ledger"]["payment"].update(cents=0, bill="已结清-未付余额0-单17")
+    other["lines"] = [dict(other["lines"][0], cents=0)]
+    with database(path, now=now) as s:
+        confirm(board, s, other, preview(board, s, other))
+    report = ask(tmp_path, command=OPEN, **selection(tmp_path))["report"]
+    assert report["net_savings"] is None and report["accounting"]["invalid"] == 1
+    assert report["accounting"]["receipts"][0] == {"status": "unsettled", "id": old["id"]}
+    correction = form(tmp_path, requests["a0"], pair=1, replaces=old["id"], reason="已出账")
+    saved_source = correction["lines"][0]["source"]
+    correction["lines"][0]["source"] = "正式票据甲"
+    with database(path, now=now) as s:
+        confirm(board, s, correction, preview(board, s, correction))
+        assert len(list(s.get("outcome_receipt", "a0"))) == 2
+        other.update(replaces=s.last("outcome_receipt", "b0")["id"], reason="更正行甲")
+        other["lines"][0]["source"] = saved_source
+        with pytest.raises(ValueError, match="不能重复归属"):
+            preview(board, s, other)
+    report = ask(tmp_path, command=OPEN, **selection(tmp_path))["report"]
+    assert report["net_savings"]["net_cents"] == 210
+
+
+def test_unsettled_does_not_make_a_broken_chain_editable(tmp_path):
+    path, now, requests, _ = make(tmp_path, omit="a1")
+    with database(path, now=now) as s:
+        old = prior_unsettled_receipt(s, requests["a1"])
+        s.conn.execute("update entries set stamp=? where id=?", (START.isoformat(), old["id"]))
+    report = ask(tmp_path, command=OPEN, **selection(tmp_path))["report"]
+    assert report["accounting"]["receipts"][2] == {"status": "invalid", "id": None}
+    correction = form(tmp_path, requests["a1"], replaces=old["id"], reason="补单")
+    with database(path, now=now) as s, pytest.raises(ValueError):
+        preview(OwnerChanges(), s, correction)
 
 
 def test_form_newlines_preserve_original_displaced_work(tmp_path):

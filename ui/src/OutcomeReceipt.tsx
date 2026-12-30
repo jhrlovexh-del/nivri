@@ -58,7 +58,8 @@ export function OutcomeReceipt({
     label +
     " · 签收 #" +
     delivery;
-  const edit = previous.status === "recorded";
+  const unsettled = previous.status === "unsettled";
+  const edit = previous.status === "recorded" || unsettled;
   function build(data: FormData) {
     const cents = integer(field(data, "cents"));
     const lines = rows(field(data, "lines")).map((parts) => {
@@ -130,12 +131,19 @@ export function OutcomeReceipt({
               挤占后果为{impactLabels[view.consequence]}，额外损失{" "}
               {view.loss_cents} 分。
             </p>
-            {edit && (
+            {unsettled ? (
               <p>
-                更正清单 #{view.previous}。原为 {previous.owner_seconds}{" "}
-                秒，实付 {previous.paid_cents} 分，损失 {previous.loss_cents}{" "}
-                分。保留历史。
+                更正清单 #{view.previous}
+                。原凭据尚未核实，原金额不计入净额。保留历史。
               </p>
+            ) : (
+              edit && (
+                <p>
+                  更正清单 #{view.previous}。原为 {previous.owner_seconds}{" "}
+                  秒，实付 {previous.paid_cents} 分，损失 {previous.loss_cents}{" "}
+                  分。保留历史。
+                </p>
+              )
             )}
             <details>
               <summary>核对明细和依据代号</summary>
@@ -181,6 +189,7 @@ export function OutcomeReceipt({
         {currency} 的百分之一填写。
       </p>
       {edit && <p>请完整重填。确认后追加一版，保留原清单 #{previous.id}。</p>}
+      {unsettled && <p>原凭据无法证明已结算，请核实后再更正。</p>}
       <h3>工时与维护</h3>
       <p className="ocSub">
         项目创建时为 0 秒，签收于 {seconds}{" "}

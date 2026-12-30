@@ -12,7 +12,7 @@ BAD = "请核对事前单价、签收、观察期、工时、账单明细和挤�
 CONSEQUENCES = ("unaffected", "delayed", "lost")
 _UNSETTLED = re.compile(
     r"^0+$|待(?:补|查|核|开|付|结|定|确认|出账)|未知|缺失|暂缺|不确定|"
-    r"未(?:知|提供|确认|收到|结算|结清|付|支付|出账|核实|入账)|"
+    r"尚未付|未付$|未(?:知|提供|确认|收到|结算|结清|付款|支付|出账|核实|入账)|"
     r"(?:无|暂无|没有|缺少|缺)(?:账单|明细|凭据|凭证|工时|记录|票据|收据|发票)|"
     r"估价|估算|预估|占位|unknown|pending|unpaid|unsettled|notsettled|notpaid|unavailable|"
     r"missing|placeholder|^(?:todo|tbd|none|null|na|no)(?:invoice|bill|receipt|record|evidence|details)?$"
@@ -30,16 +30,19 @@ def rate(valuation):
     return integer(valuation["hourly_cents"])
 
 
-def _sources(evidence):
+def _sources(evidence, *, historical=False):
     ledger = evidence["ledger"]
     raw = [ledger["source"], ledger["payment"]["bill"], evidence["impact"]["source"]]
     raw.extend(line["source"] for line in evidence["lines"])
-    refs = {_reference(x) for x in raw}
+    # Old rows still own their source lines. Changing today's settlement
+    # rules must not invalidate their identity or block unrelated projects.
+    locate = effort.locator if historical else _reference
+    refs = {locate(x) for x in raw}
     require(len(refs) == len(raw), BAD)
     return refs
 
 
-def _check(s, plan, project, evidence, at):
+def _check(s, plan, project, evidence, at, *, historical=False):
     """Reconstruct the receipt from the original project and individual statement lines."""
     spec = plan["controls"]
     require(type(evidence) is dict and set(evidence) == {"ledger", "lines", "impact"}, BAD)
@@ -79,7 +82,7 @@ def _check(s, plan, project, evidence, at):
     )
     loss = integer(impact["cents"])
     require(impact["consequence"] != "unaffected" or loss == 0, BAD)
-    refs = _sources(evidence)
+    refs = _sources(evidence, historical=historical)
     # Stage 7 follow-up may be appended without changing an earlier delivery.
     anchor = digest(
         [
@@ -99,7 +102,7 @@ def _seal(anchor, project, at, evidence, previous, reason):
 def _replay(s, plan, project):
     previous = None
     for row in s.get(RECEIPT, project):
-        anchor, _, end = _check(s, plan, project, row["evidence"], row["at"])
+        anchor, _, end = _check(s, plan, project, row["evidence"], row["at"], historical=True)
         ordered(previous or end, row)
         require(
             integer(row["plan"], 1) == plan["id"] and row["previous"] == (previous and previous["id"]),
@@ -131,7 +134,10 @@ def prepare(s, plan, request):
     anchor, refs, _ = _check(s, plan, project, facts, s.now.isoformat())
     for row in s.get(RECEIPT):
         if row["key"] != project:
-            require(refs.isdisjoint(_sources(row["evidence"])), "不同项目不能重复归属同一行成本凭据。")
+            require(
+                refs.isdisjoint(_sources(row["evidence"], historical=True)),
+                "不同项目不能重复归属同一行成本凭据。",
+            )
     return anchor, facts
 
 
@@ -151,6 +157,12 @@ def replay(s, plan, project):
         if row is None:
             return dict(status="missing")
         data = row["evidence"]
+        try:
+            _sources(data)
+        except ValueError:
+            # The entire chain verified. Only the latest evidence is
+            # unsettled, so an owner may replace it, but cannot count it.
+            return dict(status="unsettled", receipt=row["id"])
         return dict(
             status="recorded",
             receipt=row["id"],
@@ -286,7 +298,7 @@ def assess(s, plan, receipts, report):
     """Only compare like-quality completed pairs. A negative amount remains a loss."""
     pairs = report["pairs"]
     missing = sum(r["status"] == "missing" for r in receipts)
-    invalid = sum(r["status"] == "invalid" for r in receipts)
+    invalid = sum(r["status"] in ("invalid", "unsettled") for r in receipts)
     try:
         overlap = _owner_overlap(s, plan, receipts)
     except (KeyError, TypeError, ValueError, ArithmeticError, AttributeError):

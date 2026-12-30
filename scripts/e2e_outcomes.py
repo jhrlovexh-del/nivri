@@ -20,10 +20,13 @@ from pathlib import Path
 root=Path(sys.argv[1])
 sys.path[:0]=[str(root),str(root/"tests")]
 from test_outcome_shelf import make
+from test_outcome_entry import prior_unsettled_receipt
 from nivri.service import execute
 from nivri.store import database
 path,now,requests,_=make(Path.cwd(),omit="a1",last={"displaced":"课程甲\\r\\n课程乙"})
 with database(path,now=now) as s:
+    prior = s.last("outcome_receipt", "a0")
+    prior_unsettled_receipt(s, dict(requests["a0"],replaces=prior["id"],reason="更正旧票"))
     plan = s.last("outcome_plan","compare")
     config = plan["controls"].copy()
     del config["valuation"]
@@ -53,12 +56,17 @@ def snapshots(page, panel, stage):
             page.screenshot(path=str(Path(out) / f"comparison-{stage}-{w}.png"))
 
 
-def enter(page, result, request, *, correction=False):
-    row = result.locator("details.ocPair").nth(1)
+def enter(page, result, request, *, correction=False, unsettled=False):
+    row = result.locator("details.ocPair").nth(0 if unsettled else 1)
     row.locator("summary").click()
-    row.get_by_role("button", name="更正候选清单" if correction else "登记通常清单").click()
+    button = "更正候选清单" if correction else "登记通常清单"
+    if unsettled:
+        expect(row).to_contain_text("待核实结算")
+        button = "更正通常清单"
+    row.get_by_role("button", name=button).click()
     editor = page.get_by_role("region", name="核对登记内容")
-    if not correction:
+    editing = correction or unsettled
+    if not editing:
         snapshots(page, editor, "inputs")
     ledger, pay, impact = request["ledger"], request["ledger"]["payment"], request["impact"]
 
@@ -76,7 +84,7 @@ def enter(page, result, request, *, correction=False):
     fill("impactRef", impact["source"])
     fill("loss", 202 if correction else impact["cents"])
     preview = editor.get_by_role("button", name="预览并核对")
-    if correction:
+    if editing:
         fill("why", "本机更正证据")
     else:
         fill("cents", pay["cents"] + 1)
@@ -84,9 +92,9 @@ def enter(page, result, request, *, correction=False):
         expect(editor.get_by_role("alert")).to_contain_text("与实付 81 分不符")
     fill("cents", pay["cents"])
     preview.click()
-    modal = page.get_by_role("dialog", name="核对清单更正" if correction else "核对投入清单")
+    modal = page.get_by_role("dialog", name="核对清单更正" if editing else "核对投入清单")
     expect(modal).to_contain_text("额外损失 202 分" if correction else "本人时间含维护 120 秒")
-    save = modal.get_by_role("button", name="确认更正" if correction else "确认记账")
+    save = modal.get_by_role("button", name="确认更正" if editing else "确认记账")
     expect(save).to_be_disabled()
     return modal, save
 
@@ -165,6 +173,12 @@ def run(home):
         modal.get_by_role("checkbox").check()
         save.click()
         expect(panel).to_contain_text("已追加清单 #")
+        expect(result).to_contain_text("缺 0 份，失效 1 份")
+        expect(result).to_contain_text("整批净收益 未知")
+        modal, save = enter(page, result, requests["a0"], unsettled=True)
+        expect(modal).to_contain_text("原金额不计入净额")
+        modal.get_by_role("checkbox").check()
+        save.click()
         expect(result).to_contain_text("整批净收益 +150 分")
         refresh = panel.get_by_role("button", name="刷新批次")
         refresh.click()
@@ -220,7 +234,7 @@ def run(home):
                 "owner_confirm",
             }
         ), ops
-        assert ops.count("owner_preview") == 4 and ops.count("owner_confirm") == 2
+        assert ops.count("owner_preview") == 5 and ops.count("owner_confirm") == 3
         assert ops.count("owner_cancel") == 3
         browser.close()
     print("Comparison: delayed reply discarded, missing -> +150 -> -50, legacy and responsive rows OK")

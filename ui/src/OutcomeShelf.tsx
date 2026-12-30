@@ -36,6 +36,7 @@ function netValue(net: Row) {
 
 function statement(item?: Row) {
   if (!item) return "未计价";
+  if (item.status === "unsettled") return "#" + item.id + " · 待核实结算";
   if (item.status !== "recorded")
     return item.status === "invalid" ? "凭据失效" : "待补清单";
   return (
@@ -124,7 +125,7 @@ function Pair({
                   edit({ arm, pair: index + 1, signed: target, previous })
                 }
               >
-                {previous.status === "recorded" ? "更正" : "登记"}
+                {previous.status === "missing" ? "登记" : "更正"}
                 {label}清单
               </button>
             );
