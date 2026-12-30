@@ -50,9 +50,16 @@ def prepare_registration(s, d):
         controls.add("valuation")
     require(set(d) == controls | {"op", "key"} and d["op"] == PLAN, BAD)
     require(not s.last(PLAN, d["key"]), "批次编号已登记，请核对现有批次。")
-    for name in ("family", "difficulty", "test", "stop", *ARMS):
-        effort.label(d[name])
-    require(effort.label(d["baseline"]) != effort.label(d["candidate"]), "通常方法和候选方法要能区分。")
+    labels = {
+        "family": "任务类型",
+        "difficulty": "难度",
+        "test": "验收方法",
+        "stop": "停止条件",
+        "baseline": "通常方法",
+        "candidate": "候选方法",
+    }
+    names = {key: effort.label(d[key], title) for key, title in labels.items()}
+    require(names["baseline"] != names["candidate"], "通常方法和候选方法要能区分。")
     require(d["owner"] != d["reviewer"], "负责人和独立复核人必须不同。")
     seats = [member(s, d[k])["id"] for k in ("owner", "reviewer")]
     effort.quantity(d["minutes"], "每项限时（分钟）", 1, 60 * 24 * 365)
@@ -69,7 +76,7 @@ def prepare_registration(s, d):
     )
     require(
         d["baseline"] == alternative["method"]
-        or effort.label(d["baseline"]) != effort.label(alternative["method"]),
+        or names["baseline"] != effort.label(alternative["method"]),
         "通常方法如与最低可行替代相同，请使用完全一致的写法。",
     )
     cases = d["cases"]
@@ -84,11 +91,11 @@ def prepare_registration(s, d):
     sources = set()
     for index, case in enumerate(cases, 1):
         require(type(case) is dict and set(case) == {"material", *ARMS}, BAD)
-        material = effort.label(case["material"])
+        material = effort.label(case["material"], f"第 {index} 对的材料代号")
         require(material not in sources, f"第 {index} 对的材料与前面重复。")
         sources.add(material)
         for arm in ARMS:
-            key = effort.label(case[arm])
+            key = effort.label(case[arm], f"第 {index} 对的项目编号")
             require(key not in projects, f"第 {index} 对的项目编号重复、已建项或已登记。")
             projects.add(key)
     data = {k: d[k] for k in controls}

@@ -19,15 +19,18 @@ _UNSETTLED = re.compile(
 )
 
 
-def _reference(value):
-    require(not _UNSETTLED.search(effort.label(value)), "待补、待结算或未知的凭据不能用于净额核算。")
+def _reference(value, field="凭据代号"):
+    require(
+        not _UNSETTLED.search(effort.label(value, field)),
+        f"{field}待补、待结算或未知，不能用于净额核算。",
+    )
     return effort.locator(value)
 
 
 def rate(valuation):
     require(type(valuation) is dict and set(valuation) == {"hourly_cents", "source"}, BAD)
-    _reference(valuation["source"])
-    return integer(valuation["hourly_cents"])
+    _reference(valuation["source"], "计价依据")
+    return effort.quantity(valuation["hourly_cents"], "本人每小时单价（分）")
 
 
 def _sources(evidence, *, historical=False):

@@ -30,10 +30,11 @@ def identity(value):
     return "".join(c for c in unicodedata.normalize("NFKC", value).casefold() if c.isalnum())
 
 
-def label(value):
-    require(type(value) is str and 0 < len(value) <= 100 and value == value.strip(), BAD)
+def label(value, field=None):
+    error = f"{field}请填 1 至 100 字，不能只有符号或在两端留空。" if field else BAD
+    require(type(value) is str and 0 < len(value) <= 100 and value == value.strip(), error)
     compact = identity(value)
-    require(compact, BAD)
+    require(compact, error)
     return compact
 
 
@@ -60,7 +61,7 @@ def cheapest(plan, proposal):
             type(item) is dict and set(item) == {"method", "feasible", "minutes", "cents", "quality"},
             BAD,
         )
-        name = label(item["method"])
+        name = label(item["method"], "替代方法")
         require(name not in names, "候选和替代方法的名称不能重复。")
         require(type(item["feasible"]) is bool, BAD)
         names.add(name)
